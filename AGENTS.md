@@ -1,0 +1,69 @@
+# Rhumb Map
+
+Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). There is no code yet. Agree on a plan with the maintainer before adding an app or a package.
+
+## Route
+
+Read only what the task needs.
+
+- **The map file:** [SPEC.md in Rhumb Tile](https://github.com/swork1/rhumb-tile/blob/main/SPEC.md). Section 13 says what a server answers.
+- **Commands:** `scripts/check.sh` runs every check.
+- **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).
+
+## Size and shape
+
+`scripts/guardrails.sh` enforces these. There is no exceptions list: split the code instead of raising a limit.
+
+| What | Warns above | Fails above |
+| --- | --- | --- |
+| Source file | 500 lines | 800 lines |
+| Test file | 1,000 lines | 1,500 lines |
+| Non-test `.blood` files in one folder | 15 | 25 |
+| `AGENTS.md` | | 8 KiB |
+| Any file | | 256 KiB |
+
+- One concept per file, named for it. No `util`, `helpers`, `common`, `misc`, or `shared`.
+- Three files that share a prefix (`clip_*.blood`) move into a folder (`clip/`).
+- Before adding to a file that already warns, split out the part you are changing, in its own pull request.
+- Split functions longer than about 60 lines.
+- Tests go beside the code, in `<name>_tests.blood`.
+- When a folder has traps of its own, give it a short `AGENTS.md`.
+
+## Rules
+
+- **The format lives in Rhumb Tile.** Do not change it here, and do not write a second reader for it here.
+- **Never trust a map file, a request, or a server's answer.** Check every length and offset before using it. Bad input returns an error; it never crashes, hangs, or reads past the end.
+- **No speed claim without a measurement** that anyone can repeat.
+- Measure before optimizing, and keep only changes that measure faster.
+- Read other map libraries' public docs freely, but do not copy or translate their code: some of it is not open source. If our work closely follows someone else's, credit it in `CREDITS.md` in the same pull request.
+- Keep one way to do each thing. When you replace something, delete the old version in the same pull request.
+- Keep changes small, and keep `main` working.
+- Ask before adding dependencies, vendored code, fonts, icons, or test data.
+- Keep downloads, toolchains, and map data in `.cache/`, which git ignores.
+
+## Before you finish
+
+1. Run `scripts/check.sh`.
+2. If you changed the guardrails, also run `scripts/guardrails_test.sh`.
+
+In a new clone, run `git config core.hooksPath .githooks` once so the guardrails run before every push.
+
+## Pull requests
+
+- Never credit an AI tool as an author or co-author, or add a "Generated with" line, in commits or pull requests.
+- Only `swork1` and the Google Labs Stitch app can open pull requests or create branches.
+- GitHub Actions runs the same checks on every pull request. A newer push stops the older run.
+- [pull-requests.yml](.github/workflows/pull-requests.yml) squash-merges what passes, oldest first, and deletes the branch. Open a draft to hold one back.
+- If yours conflicts or fails a check, you get one comment per commit. Fix it and push. For a conflict, merge `main` into your branch; do not force-push.
+
+## This repo is public
+
+Pushed history stays public. Keep these out of commits, pull requests, and issues:
+
+- secrets, tokens, and credentials, including map keys;
+- personal details, home folder paths, and machine names;
+- session IDs, chat logs, plans, and private notes;
+- the names or details of private projects;
+- raw logs, benchmark dumps, and build output.
+
+The guardrails catch common cases in files and commits, but not in pull request or issue text. To block more words, list them one per line in `.git/info/private-words`, which git never commits.

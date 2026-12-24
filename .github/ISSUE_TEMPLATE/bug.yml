@@ -1,0 +1,29 @@
+name: Something is wrong
+description: A crash, an error, or a map that draws wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot helps when a map draws wrong. Issues here are public, so remove anything private first.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen too?
+      description: The smallest code or command that shows it. Remove keys and private addresses.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Any error message
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version, browser, and operating system
+    validations:
+      required: true
