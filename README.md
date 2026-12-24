@@ -10,7 +10,7 @@ Draw vector maps on your website, with a map server you can run yourself.
 
 | | |
 | --- | --- |
-| [Rhumb Tile](https://github.com/swork1/rhumb-tile) | The map file |
+| [Rhumb Tile](https://github.com/swork1/rhumb-tile) | A file format for vector maps, with the whole map in one file |
 | [Rhumb Tiler](https://github.com/swork1/rhumb-tiler) | Turns map data into vector tiles |
 | **Rhumb Map** | Serves the map and draws it |
 
