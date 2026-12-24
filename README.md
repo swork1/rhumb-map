@@ -4,15 +4,15 @@
 
 Draw vector maps on your website, with a map server you can run yourself.
 
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%"><a href="https://github.com/swork1/rhumb-tile"><img src="https://raw.githubusercontent.com/swork1/rhumb-tile/main/assets/icon.svg" width="44" alt=""><br><b>Rhumb Tile</b></a><br>The map file format</td>
+    <td align="center" valign="top" width="33%"><a href="https://github.com/swork1/rhumb-tiler"><img src="https://raw.githubusercontent.com/swork1/rhumb-tiler/main/assets/icon.svg" width="44" alt=""><br><b>Rhumb Tiler</b></a><br>Turns map data into tiles</td>
+    <td align="center" valign="top" width="33%"><a href="https://github.com/swork1/rhumb-map"><img src="https://raw.githubusercontent.com/swork1/rhumb-map/main/assets/icon.svg" width="44" alt=""><br><b>Rhumb Map</b></a><br>Serves and draws the map</td>
+  </tr>
+</table>
+
 > **Just started.** There is nothing to use yet.
-
-## The Rhumb family
-
-| | |
-| --- | --- |
-| [Rhumb Tile](https://github.com/swork1/rhumb-tile) | A file format for vector maps, with the whole map in one file |
-| [Rhumb Tiler](https://github.com/swork1/rhumb-tiler) | Turns map data into vector tiles |
-| **Rhumb Map** | Serves the map and draws it |
 
 ## Contributing
 
