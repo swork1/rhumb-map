@@ -54,6 +54,7 @@ In a new clone, run `git config core.hooksPath .githooks` once so the guardrails
 - Only `swork1` and the Google Labs Stitch app can open pull requests or create branches.
 - GitHub Actions runs the same checks on every pull request. A newer push stops the older run.
 - [pull-requests.yml](.github/workflows/pull-requests.yml) squash-merges what passes, oldest first, and deletes the branch. Open a draft to hold one back.
+- GitHub blocks `pull_request_target` on public repositories. A policy in this repository's Actions settings allows it for that one workflow. Do not use it in another.
 - If yours conflicts or fails a check, you get one comment per commit. Fix it and push. For a conflict, merge `main` into your branch; do not force-push.
 
 ## This repo is public
