@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Downloads what the picture tests compare against: MapLibre's render tests, and the program it compares pictures with.
+# Downloads what the tests compare against: MapLibre's render tests, the program it compares pictures with, and the tests of
+# expressions from its style spec.
 # They stay in .cache/maplibre, about 250 MB. Safe to run again. Usage: scripts/setup-maplibre.sh [--with-library]
 #   --with-library  also downloads MapLibre itself, to check that the tests pass with it
 set -euo pipefail
@@ -25,22 +26,27 @@ package() { # name, version, hash
 package pixelmatch "$PIXELMATCH_VERSION" "$PIXELMATCH_SHA256"
 if [ "${1:-}" = --with-library ]; then package maplibre-gl "$MAPLIBRE_VERSION" "$MAPLIBRE_SHA256"; fi
 
-tests=$dir/tests-$MAPLIBRE_VERSION
-if [ ! -d "$tests" ]; then
-  echo "Downloading the tests of MapLibre $MAPLIBRE_VERSION"
-  git init -q "$tmp/tests"
-  git() { command git -C "$tmp/tests" "$@"; }
-  git remote add origin https://github.com/maplibre/maplibre-gl-js.git
+# Gets some folders of a pinned commit, without the history.
+folders() { # home, repository, commit, folders
+  if [ -d "$1" ]; then return; fi
+  echo "Downloading the tests of $2"
+  local clone=$tmp/$(basename "$1")
+  git init -q "$clone"
+  git() { command git -C "$clone" "$@"; }
+  git remote add origin "https://github.com/maplibre/$2.git"
   git config remote.origin.promisor true
   git config remote.origin.partialclonefilter blob:none
   git config core.autocrlf false
   git config gc.auto 0
-  git sparse-checkout set --no-cone --stdin <<<'/test/integration/render/tests/
+  git sparse-checkout set --no-cone --stdin <<<"$4"
+  git fetch -q --depth 1 --filter=blob:none origin "$3"
+  git checkout -q --detach "$3"
+  unset -f git
+  rm -rf "$clone/.git" # Another 100 MB that nothing needs.
+  mv "$clone" "$1"
+}
+folders "$dir/tests-$MAPLIBRE_VERSION" maplibre-gl-js "$MAPLIBRE_COMMIT" '/test/integration/render/tests/
 /test/integration/assets/
 /LICENSE.txt'
-  git fetch -q --depth 1 --filter=blob:none origin "$MAPLIBRE_COMMIT"
-  git checkout -q --detach "$MAPLIBRE_COMMIT"
-  unset -f git
-  rm -rf "$tmp/tests/.git" # Another 100 MB that nothing needs.
-  mv "$tmp/tests" "$tests"
-fi
+folders "$dir/spec-tests-$MAPLIBRE_SPEC_VERSION" maplibre-style-spec "$MAPLIBRE_SPEC_COMMIT" '/test/integration/expression/tests/
+/LICENSE.txt'
