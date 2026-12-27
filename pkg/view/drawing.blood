@@ -54,6 +54,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     let clear = true
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
+        let number = s.layers[i].number
         match s.layers[i].look {
             .Background { background: b } => {
                 let c = b.color_at(eye.zoom())
@@ -65,29 +66,29 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             .Fill { fill: f } => {
                 clear = false
                 if f.by_feature is .Some(needs) {
-                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), i, needs, eye.zoom()) { mut list, one =>
+                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom()) { mut list, one =>
                         for n in looks_of_areas(f, eye.zoom(), one) { list.push(n) }
                     }
                 }
-                add_fill(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, i, eye)
+                add_fill(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, number, eye)
             }
             .Line { line: l } => {
                 clear = false
                 if l.by_feature is .Some(needs) {
-                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), i, needs, eye.zoom()) { mut list, one =>
+                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), s.layers[i], needs, eye.zoom()) { mut list, one =>
                         for n in looks_of_lines(l, eye.zoom(), one) { list.push(n) }
                     }
                 }
-                add_line(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, i, eye)
+                add_line(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, number, eye)
             }
             .Circle { circle: c } => {
                 clear = false
                 if c.by_feature is .Some(needs) {
-                    view.files[c.source].fill_tables(mut d.steps, shown[c.source], wanted_circles(c), i, needs, eye.zoom()) { mut list, one =>
+                    view.files[c.source].fill_tables(mut d.steps, shown[c.source], wanted_circles(c), s.layers[i], needs, eye.zoom()) { mut list, one =>
                         for n in looks_of_circles(c, eye.zoom(), .Some(one)) { list.push(n) }
                     }
                 }
-                add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, i, eye)
+                add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, number, eye)
             }
         }
     }
@@ -100,8 +101,8 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     let .Some(s) = view.style else { return true }
     let filters = s.filters.view_of()
     for i in 0..view.files.len() {
-        let wanted = view.wanted(i, eye.zoom())
-        if wanted.len() == 0 { continue }
+        if !view.shows(i, eye.zoom()) { continue }
+        let wanted = view.wanted(i)
         for spot in view.files[i].spots(eye) {
             if !view.files[i].load(place_of(spot), wanted, filters, eye.zoom(), mut view.news, mut view.counter) { complete = false }
         }
@@ -111,10 +112,15 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     complete
 }
 
-/// All that the style makes of the tiles of a source. Nothing, when none of it shows at this zoom.
-priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Making> {
+/// Whether any layer of a source shows at this zoom.
+priv fn View.shows(view: View, source: u64, zoom: f64) -> bool {
+    let .Some(s) = view.style else { return false }
+    s.layers.any({ layer => layer.shows(zoom) && layer.source() == .Some(source) })
+}
+
+/// All that the style makes of the tiles of a source.
+pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
     let all: Vec<Making> = []
-    let shows = false
     if view.style is .Some(s) {
         for layer in s.layers {
             let (from, wanted, looks, measured) = match layer.look {
@@ -124,11 +130,10 @@ priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Making> {
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false),
             }
             if from != source { continue }
-            if layer.shows(zoom) { shows = true }
             add_making(mut all, Making { of: wanted, looks, measured })
         }
     }
-    if shows { all } else { [] }
+    all
 }
 
 /// Layers that share a shape also share its groups, and what its corners say.

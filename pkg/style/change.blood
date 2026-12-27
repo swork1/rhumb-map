@@ -1,0 +1,206 @@
+/// Changes a style while the map runs. Only the layer that changes is read again, so what was made for the others stays.
+namespace style
+
+/// Follows one of the page's calls, as a JSON list of its name and what it was given. A last value that was left out is `null`
+/// or not there. Returns what cannot be drawn yet. After a failure the style is as it was.
+pub fn Style.change(mut style: Style, call: str) -> Vec<str> fails { BadStyle } {
+    style.unsupported = []
+    let known = std.mem.take(mut style.known)
+    let done = try style.follow_well(call, mut known)
+    style.known = known
+    style.free_unused()
+    done?
+    style.unsupported.clone()
+}
+
+pub fn Style.follow_well(mut style: Style, call: str, mut known: Vec<KnownSource>) fails { BadStyle } {
+    try { style.follow(call, mut known)? } catch {
+        BadStyle { at, why } => fail BadStyle { at, why },
+        e => fail BadStyle { at: "what was given", why: "is not JSON: ${e.format()}" },
+    }
+}
+
+pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let given: Vec<std.json.Cursor> = []
+    let list = std.json.Cursor.new(std.bytes.of_str(call))
+    while list.next_elem()? is .Some(one) { given.push(one) }
+    if given.len() < 2 { fail BadStyle { at: "the call", why: "has nothing to change" } }
+    let what = words(given[0], "the call")?
+    if what == "addLayer" { return style.add_layer(text_of(given[1])?, text_at(given, 2)?, mut known)? }
+    let id = words(given[1], "the id")?
+    match what {
+        "addSource" => {
+            if given.len() < 3 { fail BadStyle { at: "source \"$id\"", why: "is missing" } }
+            add_source(id, given[2], mut known)?
+        }
+        "removeSource" => style.remove_source(id, mut known)?,
+        "setData" => style.set_data(id, json_at(given, 2)?, mut known)?,
+        "removeLayer" => {
+            let i = style.place_of(id)?
+            let _ = style.written.try_remove(i)
+            style.layers.retain({ l => l.id != id })
+        }
+        "moveLayer" => {
+            let layer = style.written[style.place_of(id)?].clone()
+            let drawn = style.drawn(id)
+            let before = text_at(given, 2)?
+            if before == .Some(id.clone()) { return }
+            if before is .Some(other) { let _ = style.place_of(other)? }
+            style.written.retain({ l => l.id != id })
+            style.layers.retain({ l => l.id != id })
+            style.put_layer(layer, drawn, before)?
+        }
+        "setFilter" => style.edit(id, "filter", json_at(given, 2)?, known)?,
+        "setLayerZoomRange" => {
+            let old = style.written[style.place_of(id)?].text.clone()
+            let new = with_field(with_field(old, "minzoom", json_at(given, 2)?)?, "maxzoom", json_at(given, 3)?)?
+            style.read_again(id, new, known)?
+        }
+        "setPaintProperty" | "setLayoutProperty" => {
+            if given.len() < 3 { fail BadStyle { at: "the property", why: "is missing" } }
+            let part = if what == "setPaintProperty" { "paint" } else { "layout" }
+            let old = field_in(style.written[style.place_of(id)?].text, part)? ?? "{}"
+            let new = with_field(old, words(given[2], "the property")?, json_at(given, 3)?)?
+            style.edit(id, part, .Some(new), known)?
+        }
+        _ => fail BadStyle { at: what, why: "is not a change of a style" },
+    }
+}
+
+/// The JSON at a place in the list. `null` is the same as nothing.
+priv fn json_at(given: Vec<std.json.Cursor>, i: u64) -> Option<str> fails { BadStyle, std.json.Bad } {
+    if i >= given.len() || given[i].kind()? == .Null { return .None }
+    .Some(text_of(given[i])?)
+}
+
+priv fn text_at(given: Vec<std.json.Cursor>, i: u64) -> Option<str> fails { BadStyle, std.json.Bad } {
+    if i >= given.len() || given[i].kind()? == .Null { return .None }
+    .Some(words(given[i], "the id")?)
+}
+
+priv fn add_source(id: str, json: std.json.Cursor, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    if known.any({ k => k.source.id == id }) { fail BadStyle { at: "source \"$id\"", why: "is in the style already" } }
+    known.push(know_source(id, json)?)
+}
+
+pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    if !known.any({ k => k.source.id == id }) { fail BadStyle { at: "source \"$id\"", why: "is not in the style" } }
+    for layer in style.written {
+        let .Some(source) = std.json.Cursor.new(std.bytes.of_str(layer.text)).get_field("source")? else { continue }
+        if source.kind()? == .Str && source.as_str()? == id { fail BadStyle { at: "source \"$id\"", why: "is used by layer \"${layer.id}\"" } }
+    }
+    known.retain({ k => k.source.id != id })
+    for i in 0..style.sources.len() {
+        if style.sources[i].id == id { style.sources[i] = Source { id: "", change: .All, url: "", geojson: .None } }
+    }
+}
+
+pub fn Style.set_data(mut style: Style, id: str, data: Option<str>, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    for i in 0..known.len() {
+        if known[i].source.id != id { continue }
+        if known[i].source.geojson is .None { fail BadStyle { at: "source \"$id\"", why: "is not GeoJSON" } }
+        let text = with_field(known[i].text, "data", data)?
+        known[i] = know_source(id, std.json.Cursor.new(std.bytes.of_str(text)))?
+        for j in 0..style.sources.len() {
+            if style.sources[j].id != id { continue }
+            let change = style.sources[j].change
+            style.sources[j] = known[i].with_data()?
+            if change != .All { style.sources[j].change = .Data }
+        }
+        return
+    }
+    fail BadStyle { at: "source \"$id\"", why: "is not in the style" }
+}
+
+/// A layer can bring its source, which then gets the id of the layer.
+pub fn Style.add_layer(mut style: Style, given: str, before: Option<str>, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let text = given.clone()
+    need_kind(std.json.Cursor.new(std.bytes.of_str(text)), .Object, "the layer", "an object")?
+    let .Some(name) = std.json.Cursor.new(std.bytes.of_str(text)).get_field("id")? else { fail BadStyle { at: "the layer", why: "has no id" } }
+    let id = words(name, "the id of the layer")?
+    if style.written.any({ l => l.id == id }) { fail BadStyle { at: "layer \"$id\"", why: "is in the style already" } }
+    if before is .Some(other) { let _ = style.place_of(other)? }
+    let sources = known.len()
+    if std.json.Cursor.new(std.bytes.of_str(text)).get_field("source")? is .Some(source) && source.kind()? == .Object {
+        add_source(id, source, mut known)?
+        text = with_field(text, "source", .Some(std.json.encode(id.clone())))?
+    }
+    let (_, layer) = try { read_layer(std.json.Cursor.new(std.bytes.of_str(text)), "layer \"$id\"", known, mut style)? } catch {
+        BadStyle { at, why } => { known.truncate(sources); fail BadStyle { at, why } }
+        e => { known.truncate(sources); fail BadStyle { at: "layer \"$id\"", why: "is not JSON: ${e.format()}" } }
+    }
+    style.put_layer(Written { id, text }, layer, before)?
+}
+
+/// Where a layer is in the list.
+pub fn Style.place_of(style: Style, id: str) -> u64 fails { BadStyle } {
+    for i in 0..style.written.len() { if style.written[i].id == id { return i } }
+    fail BadStyle { at: "layer \"$id\"", why: "is not in the style" }
+}
+
+/// The layer, if it can be drawn.
+pub fn Style.drawn(style: Style, id: str) -> Option<Layer> {
+    for l in style.layers { if l.id == id { return .Some(l.clone()) } }
+    .None
+}
+
+/// Puts a layer under another one, or on top.
+pub fn Style.put_layer(mut style: Style, layer: Written, drawn: Option<Layer>, before: Option<str>) fails { BadStyle } {
+    let at = if before is .Some(other) { style.place_of(other)? } else { style.written.len() }
+    if drawn is .Some(l) {
+        let place: u64 = 0
+        for i in 0..at { if place < style.layers.len() && style.layers[place].id == style.written[i].id { place += 1 } }
+        style.layers.insert(place, l.clone()) catch { std.NotFound { .. } => fail BadStyle { at: "layer \"${layer.id}\"", why: "has no place" } }
+    }
+    style.written.insert(at, layer.clone()) catch { std.NotFound { .. } => fail BadStyle { at: "layer \"${layer.id}\"", why: "has no place" } }
+}
+
+/// Changes one part of a layer.
+pub fn Style.edit(mut style: Style, id: str, part: str, value: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let new = with_field(style.written[style.place_of(id)?].text, part, value)?
+    style.read_again(id, new, known)?
+}
+
+pub fn Style.read_again(mut style: Style, id: str, text: str, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let at = style.place_of(id)?
+    let (_, now) = read_layer(std.json.Cursor.new(std.bytes.of_str(text)), "layer \"$id\"", known, mut style)?
+    let drawn = now.clone()
+    // It is still the same layer, so what was made for it can be used again.
+    if now is .Some(l) && style.drawn(id) is .Some(old) { drawn = .Some(Layer { number: old.number, ..l.clone() }) }
+    let before: Option<str> = if at + 1 < style.written.len() { .Some(style.written[at + 1].id.clone()) } else { .None }
+    let _ = style.written.try_remove(at)
+    style.layers.retain({ l => l.id != id })
+    style.put_layer(Written { id: id.clone(), text: text.clone() }, drawn, before)?
+}
+
+/// Makes room for other filters. What was made with one that is not used any more has to go before the next change.
+pub fn Style.free_unused(mut style: Style) {
+    style.free_filters = []
+    for i in 0..style.filters.len() {
+        if style.layers.any({ l => l.filter() == .Some(i) }) { continue }
+        style.filters[i].text = ""
+        style.free_filters.push(i)
+    }
+}
+
+/// A layer as JSON, if it is in the style.
+pub fn Style.layer_text(style: Style, id: str) -> Option<str> {
+    for l in style.written { if l.id == id { return .Some(l.text.clone()) } }
+    .None
+}
+
+/// A source as JSON, if it is in the style.
+pub fn Style.source_text(style: Style, id: str) -> Option<str> {
+    for k in style.known { if k.source.id == id { return .Some(k.text.clone()) } }
+    .None
+}
+
+/// The style as JSON, with all changes.
+pub fn Style.to_json(style: Style) -> str {
+    let parts = ["${std.json.encode(name.clone())}:$value" for (name, value) in style.rest]
+    let sources = ["${std.json.encode(k.source.id.clone())}:${k.text}" for k in style.known]
+    let layers = [l.text.clone() for l in style.written]
+    parts.push("\"sources\":{${std.text.join(sources, ",")}}")
+    parts.push("\"layers\":[${std.text.join(layers, ",")}]")
+    "{${std.text.join(parts, ",")}}"
+}

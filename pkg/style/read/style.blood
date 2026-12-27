@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], sources: [], filters: [], zoom: .None, center: .None, unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], zoom: .None, center: .None, unsupported: [] }
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
@@ -12,6 +12,7 @@ priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Ba
     while fields.next_field()? is .Some(field) {
         let value = field.value
         let key = field.key_str()?
+        if key != "sources" && key != "layers" { style.rest.push((key.clone(), text_of(value)?)) }
         match key {
             "version" => {
                 if value.kind()? != .Number || value.as_f64()? != 8.0 { fail BadStyle { at: "version", why: "must be 8" } }
@@ -43,9 +44,14 @@ priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Ba
     let ids: std.Set<str> = std.Set.new()
     let i: u64 = 0
     while list.next_elem()? is .Some(value) {
-        read_layer(value, "layers[$i]", known, mut ids, mut style)?
+        let at = "layers[$i]"
+        let (id, layer) = read_layer(value, at, known, mut style)?
+        if !ids.insert(id.clone()) { fail BadStyle { at: "$at.id", why: "is \"$id\", like an earlier layer" } }
+        if layer is .Some(l) { style.layers.push(l) }
+        style.written.push(Written { id, text: text_of(value)? })
         i += 1
     }
+    style.known = known
     // A background looks the same from everywhere.
     if style.sources.len() > 0 { for key in turned { style.unsupported.push(key.clone()) } }
     style

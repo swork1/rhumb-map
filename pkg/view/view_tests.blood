@@ -130,3 +130,56 @@ test "GeoJSON that is in the style is drawn at once, and when it is broken that 
     assert v.draw(512.0, 512.0).complete
     assert v.take_news().problems == [r#"the data of source "d" has a shape of type "Dot""#]
 }
+
+test "a change makes only the shapes that it needs" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "sources": {"d": {"type": "geojson", "data": {"type": "LineString", "coordinates": [[0, 0], [9, 9]]}}}, "layers": [
+        {"id": "a", "type": "line", "source": "d"}]}"#)?
+    let _ = v.draw(512.0, 512.0)
+    let first = v.take_news().shapes[0].number
+    // Colors do not change a shape.
+    let _ = v.change(r#"["setPaintProperty", "a", "line-color", "red"]"#)?
+    let _ = v.draw(512.0, 512.0)
+    let news = v.take_news()
+    assert news.shapes.len() == 0 && news.gone.len() == 0
+    // A color that differs by feature does.
+    let _ = v.change(r#"["setPaintProperty", "a", "line-color", ["get", "c"]]"#)?
+    let _ = v.draw(512.0, 512.0)
+    news = v.take_news()
+    assert news.shapes.len() == 1 && news.gone == [first]
+    let second = news.shapes[0].number
+    // Another layer brings its own.
+    let _ = v.change(r#"["addLayer", {"id": "b", "type": "circle", "source": "d"}]"#)?
+    let _ = v.draw(512.0, 512.0)
+    news = v.take_news()
+    assert news.shapes.len() == 1 && news.gone.len() == 0
+    let _ = v.change(r#"["removeLayer", "a"]"#)?
+    assert v.take_news().gone == [second]
+    // Other data makes all of them again.
+    let _ = v.change(r#"["setData", "d", {"type": "Point", "coordinates": [0, 0]}]"#)?
+    let _ = v.draw(512.0, 512.0)
+    news = v.take_news()
+    assert news.shapes.len() == 1 && news.gone.len() == 1
+}
+
+test "old data stays until the new is here" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "sources": {"d": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}}, "layers": [
+        {"id": "a", "type": "circle", "source": "d"}]}"#)?
+    let _ = v.draw(512.0, 512.0)
+    let old = v.take_news().shapes[0].number
+    let _ = v.change(r#"["setData", "d", "/a"]"#)?
+    assert !v.draw(512.0, 512.0).complete
+    let first = v.take_news().orders[0].number
+    let _ = v.change(r#"["setData", "d", "/b"]"#)?
+    let _ = v.draw(512.0, 512.0)
+    let news = v.take_news()
+    assert news.orders[0].url == "/b" && news.gone.len() == 0
+    // The answer to the first question comes too late.
+    v.give(first, true, [1])
+    assert v.take_news().problems.len() == 0
+    v.give(news.orders[0].number, true, std.slice.to_vec(std.bytes.of_str(r#"{"type": "Point", "coordinates": [9, 9]}"#)))
+    assert v.draw(512.0, 512.0).complete
+    news = v.take_news()
+    assert news.gone == [old] && news.shapes.len() == 1
+}

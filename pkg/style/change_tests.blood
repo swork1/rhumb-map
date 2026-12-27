@@ -1,0 +1,99 @@
+namespace style
+
+/// Three lines, of which the last is hidden, and a source that nothing uses.
+priv fn three() -> Style fails { BadStyle } {
+    Style.from_json(r#"{"version": 8, "name": "x", "sources": {"s": {"type": "geojson", "data": {"type": "Point"}}, "t": {"type": "raster"}}, "layers": [
+        {"id": "a", "type": "line", "source": "s"}, {"id": "b", "type": "line", "source": "s", "filter": ["has", "n"]},
+        {"id": "c", "type": "line", "source": "s", "layout": {"visibility": "none"}}]}"#)?
+}
+
+priv fn drawn_ids(s: Style) -> str { std.text.join([l.id.clone() for l in s.layers], " ") }
+
+test "layers come, go and move" {
+    let s = three()?
+    let cases = [
+        (r#"["setLayoutProperty", "c", "visibility", "visible"]"#, "a b c"), (r#"["moveLayer", "c", "b"]"#, "a c b"),
+        (r#"["moveLayer", "a"]"#, "c b a"), (r#"["moveLayer", "a", "a"]"#, "c b a"), (r#"["removeLayer", "b"]"#, "c a"),
+        (r#"["addLayer", {"id": "b", "type": "background"}, "a"]"#, "c b a"), (r#"["setLayoutProperty", "c", "visibility", "none"]"#, "b a"),
+        (r#"["addLayer", {"id": "d", "type": "circle", "source": "s"}, "b"]"#, "d b a"), (r#"["setLayoutProperty", "c", "visibility", null]"#, "c d b a"),
+        (r#"["addLayer", {"id": "e", "type": "line", "source": {"type": "geojson", "data": "/e"}}, null]"#, "c d b a e"),
+    ]
+    for (call, want) in cases {
+        assert s.change(call)?.len() == 0
+        std.test.assert_eq("$call gives ${drawn_ids(s)}", drawn_ids(s), want)
+    }
+    assert s.sources.len() == 2 && s.sources[1].url == "/e"
+    // What it says about itself gives the same style again.
+    assert drawn_ids(Style.from_json(s.to_json())?) == "c d b a e"
+}
+
+test "a layer changes, and the others stay as they are" {
+    let s = three()?
+    let other = s.layers[1].version
+    let number = s.layers[0].number
+    let _ = s.change(r#"["setPaintProperty", "a", "line-width", 7]"#)?
+    let _ = s.change(r#"["setLayerZoomRange", "a", 2, 9]"#)?
+    let .Line { line: l } = s.layers[0].look else { fail std.NotFound {} }
+    assert l.width.number_at(3.0, .None) == 7.0
+    assert !s.layers[0].shows(1.0) && s.layers[0].shows(8.0)
+    assert s.layers[0].number == number && s.layers[0].version != other && s.layers[1].version == other
+    assert s.layer_text("a") == .Some(r#"{"id":"a","type":"line","source":"s","paint":{"line-width":7},"minzoom":2,"maxzoom":9}"#)
+    let _ = s.change(r#"["setPaintProperty", "a", "line-width", null]"#)?
+    assert s.layer_text("a") == .Some(r#"{"id":"a","type":"line","source":"s","minzoom":2,"maxzoom":9,"paint":{}}"#)
+}
+
+test "filters that are not used any more make room" {
+    let s = three()?
+    for i in 0..20 { let _ = s.change("[\"setFilter\", \"b\", [\"==\", \"n\", $i]]")? }
+    assert s.filters.len() == 2
+    let _ = s.change(r#"["setFilter", "b", null]"#)?
+    assert s.layers[1].filter() is .None
+}
+
+test "sources come and go, and their data changes" {
+    let s = three()?
+    s.sources[0].change = .Nothing
+    let _ = s.change(r#"["setData", "s", "/b.geojson"]"#)?
+    assert s.sources[0].change == .Data && s.sources[0].url == "/b.geojson"
+    assert s.source_text("s") == .Some(r#"{"type":"geojson","data":"/b.geojson"}"#)
+    for id in ["a", "b", "c"] { let _ = s.change("[\"removeLayer\", \"$id\"]")? }
+    let _ = s.change(r#"["removeSource", "s"]"#)?
+    assert s.source_text("s") is .None
+    let _ = s.change(r#"["addSource", "n", {"type": "geojson", "data": "/n"}]"#)?
+    let _ = s.change(r#"["addLayer", {"id": "n", "type": "line", "source": "n"}]"#)?
+    // It takes the place of the one that went.
+    assert s.sources.len() == 1 && s.sources[0].id == "n" && s.sources[0].change == .All
+}
+
+test "what cannot be is refused, and changes nothing" {
+    let s = three()?
+    let before = s.to_json()
+    let cases = [
+        (r#"["addSource", "s", {"type": "geojson", "data": "/a"}]"#, "source \"s\" is in the style already"),
+        (r#"["addSource", "n"]"#, "source \"n\" is missing"), (r#"["addSource", "n", {}]"#, "sources.n has no type"),
+        (r#"["removeSource", "n"]"#, "source \"n\" is not in the style"), (r#"["removeSource", "s"]"#, "source \"s\" is used by layer \"a\""),
+        (r#"["setData", "t", "/a"]"#, "source \"t\" is not GeoJSON"), (r#"["setData", "n", "/a"]"#, "source \"n\" is not in the style"),
+        (r#"["setData", "s", 1]"#, "sources.s.data must be GeoJSON, or the address of it"), (r#"["setData", "s"]"#, "sources.s has no data"),
+        (r#"["addLayer", {"id": "a", "type": "background"}]"#, "layer \"a\" is in the style already"), (r#"["addLayer", {}]"#, "the layer has no id"),
+        (r#"["addLayer", 3]"#, "the layer must be an object"), (r#"["addLayer", {"id": "d", "type": "background"}, "x"]"#, "layer \"x\" is not in the style"),
+        (r#"["addLayer", {"id": "d", "type": "line", "source": "x"}]"#, "layer \"d\".source is \"x\", which is not in sources"),
+        (r#"["addLayer", {"id": "d", "type": "line", "source": {"type": "geojson", "data": "/a"}, "paint": 1}]"#, "layer \"d\".paint must be an object"),
+        (r#"["removeLayer", "x"]"#, "layer \"x\" is not in the style"), (r#"["moveLayer", "a", "x"]"#, "layer \"x\" is not in the style"),
+        (r#"["setPaintProperty", "a", "line-width", "x"]"#, "layer \"a\".paint.line-width must be number, not string"), (r#"["setFilter", "a", 1]"#, ""),
+        (r#"["setPaintProperty", "a"]"#, "the property is missing"), (r#"["jump", "a"]"#, "jump is not a change of a style"), ("[]", "the call has nothing to change"),
+    ]
+    for (call, want) in cases {
+        let said = try { let _ = s.change(call)?; "nothing" } catch { BadStyle { at, why } => "$at $why" }
+        if want != "" { std.test.assert_eq("$call: $said", said, want) }
+        assert s.to_json() == before || want == ""
+    }
+    assert drawn_ids(s) == "a b"
+}
+
+test "a change says what cannot be drawn yet" {
+    let s = three()?
+    assert s.change(r#"["setPaintProperty", "a", "line-offset", 3]"#)? == ["layer \"a\": line-offset"]
+    assert drawn_ids(s) == "b"
+    assert s.change(r#"["setPaintProperty", "a", "line-offset", null]"#)?.len() == 0
+    assert drawn_ids(s) == "a b"
+}

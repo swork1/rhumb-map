@@ -2,11 +2,20 @@
 namespace style
 
 pub struct Style {
+    /// Those that can be drawn.
     pub layers: Vec<Layer>,
-    /// The map files and GeoJSON that the layers use.
+    /// Counts the layers that were read, so that no two ever have the same number.
+    layer_count: u64,
+    /// All layers as they are written, in the same order.
+    written: Vec<Written>,
+    known: Vec<KnownSource>,
+    /// The rest of the style as it is written: names and values.
+    rest: Vec<(str, str)>,
+    /// The map files and GeoJSON that the layers use. One without an id is not in the style any more, and its place is free.
     pub sources: Vec<Source>,
-    /// The filters that the layers use, each once.
+    /// The filters that the layers use, each once. Those in `free_filters` are of layers that changed.
     pub filters: Vec<Filter>,
+    free_filters: Vec<u64>,
     /// Where the map starts, unless the page says so.
     pub zoom: Option<f64>,
     /// In degrees: how far east, then how far north.
@@ -15,12 +24,29 @@ pub struct Style {
     pub unsupported: Vec<str>,
 }
 
+/// A layer as JSON.
+pub struct Written {
+    id: str,
+    text: str,
+}
+
 pub struct Source {
     pub id: str,
+    /// What a change of the style did to it since someone looked.
+    pub change: Change,
     /// Where the file is, as the style says it. Empty when the style has the data itself.
     pub url: str,
     /// Nothing for a map file.
     pub geojson: Option<GeoJson>,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Change {
+    Nothing
+    /// It has other data.
+    Data
+    /// It is new here.
+    All
 }
 
 pub struct GeoJson {
@@ -38,6 +64,9 @@ pub struct Filter {
 
 pub struct Layer {
     pub id: str,
+    pub number: u64,
+    /// Another one after every change of the layer.
+    pub version: u64,
     pub min_zoom: f64,
     pub max_zoom: f64,
     pub look: Look,
@@ -144,6 +173,26 @@ pub struct BadStyle {
     pub why: str,
 }
 
+/// Which of the style's sources it uses.
+pub fn Layer.source(layer: Layer) -> Option<u64> {
+    match layer.look {
+        .Background { .. } => .None,
+        .Fill { fill: f } => .Some(f.source),
+        .Line { line: l } => .Some(l.source),
+        .Circle { circle: c } => .Some(c.source),
+    }
+}
+
+/// Which of the style's filters it has.
+pub fn Layer.filter(layer: Layer) -> Option<u64> {
+    match layer.look {
+        .Background { .. } => .None,
+        .Fill { fill: f } => f.filter,
+        .Line { line: l } => l.filter,
+        .Circle { circle: c } => c.filter,
+    }
+}
+
 pub fn Layer.shows(layer: Layer, zoom: f64) -> bool { zoom >= layer.min_zoom && zoom < layer.max_zoom }
 
 pub fn Style.from_json(text: str) -> Style fails { BadStyle } {
@@ -157,4 +206,9 @@ pub fn Style.from_json(text: str) -> Style fails { BadStyle } {
         BadStyle { at, why } => fail BadStyle { at, why },
         e => fail BadStyle { at: "the style", why: "is not JSON: ${e.format()}" },
     }
+}
+
+/// The data takes much room, and is only needed once.
+pub fn Source.forget_data(mut source: Source) {
+    if source.geojson is .Some(g) { source.geojson = .Some(GeoJson { text: "", options: g.options.clone() }) }
 }

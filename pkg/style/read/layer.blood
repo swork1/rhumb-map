@@ -1,7 +1,8 @@
 /// What all layers have: an id, a type, and the zooms where they show.
 namespace style
 
-priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut ids: std.Set<str>, mut style: Style) fails { BadStyle, std.json.Bad } {
+/// The id of a layer, and the layer if it can be drawn and is not hidden. `Style.unsupported` says what is missing for that.
+priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut style: Style) -> (str, Option<Layer>) fails { BadStyle, std.json.Bad } {
     need_kind(layer, .Object, at, "an object")?
     let id: Option<str> = .None
     let kind: Option<str> = .None
@@ -38,10 +39,9 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
         }
     }
     let .Some(name) = id else { fail BadStyle { at: at.clone(), why: "has no id" } }
-    if !ids.insert(name.clone()) { fail BadStyle { at: "$at.id", why: "is \"$name\", like an earlier layer" } }
     let .Some(drawn_as) = kind else {
         style.unsupported.push("layer \"$name\", which has no type")
-        return
+        return (name, .None)
     }
     if !is_layer_type(drawn_as) { fail BadStyle { at: "$at.type", why: "is \"$drawn_as\", which is not a type of layer" } }
     let look: Option<Look> = .None
@@ -58,9 +58,12 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
         }
         _ => { missing.push("type \"$drawn_as\"") }
     }
-    if hidden { return }
+    if hidden { return (name, .None) }
     for what in missing { style.unsupported.push("layer \"$name\": $what") }
-    if missing.len() == 0 && look is .Some(l) { style.layers.push(Layer { id: name, min_zoom, max_zoom, look: l }) }
+    if missing.len() > 0 { return (name, .None) }
+    let .Some(l) = look else { return (name, .None) }
+    style.layer_count += 1
+    (name.clone(), .Some(Layer { id: name, number: style.layer_count, version: style.layer_count, min_zoom, max_zoom, look: l }))
 }
 
 priv fn is_layer_type(kind: str) -> bool {
@@ -98,6 +101,8 @@ pub fn Style.read_filter(mut style: Style, value: std.json.Cursor, at: str, mut 
             return .None
         }
     }
-    style.filters.push(Filter { text, expression: read })
+    let new = Filter { text, expression: read }
+    if style.free_filters.try_pop() is .Some(i) { style.filters[i] = new; return .Some(i) }
+    style.filters.push(new)
     .Some(style.filters.len() - 1)
 }

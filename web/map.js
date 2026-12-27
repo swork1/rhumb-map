@@ -126,6 +126,43 @@ export class Map extends Evented {
     this.fire("style.load");
   }
 
+  getStyle() { return this.#engine.written("style"); }
+  getLayer(id) { return this.#engine.written("layer", id); }
+  getFilter(id) { return this.getLayer(id)?.filter; }
+  getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
+  getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }
+
+  /** What a source is, or `undefined`. GeoJSON can be changed with its `setData`. */
+  getSource(id) {
+    const source = this.#engine.written("source", id);
+    if (source?.type !== "geojson") return source && { id, ...source };
+    const { data, ...rest } = source;
+    const own = { id, ...rest, setData: (data) => { this.#change("setData", id, data); return own; } };
+    return own;
+  }
+
+  addSource(id, source) { return this.#change("addSource", id, source); }
+  removeSource(id) { return this.#change("removeSource", id); }
+  /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
+  addLayer(layer, before) { return this.#change("addLayer", layer, before); }
+  moveLayer(id, before) { return this.#change("moveLayer", id, before); }
+  removeLayer(id) { return this.#change("removeLayer", id); }
+  setLayerZoomRange(id, least, most) { return this.#change("setLayerZoomRange", id, least, most); }
+  setFilter(id, filter) { return this.#change("setFilter", id, filter); }
+  setPaintProperty(id, name, value) { return this.#change("setPaintProperty", id, name, value); }
+  setLayoutProperty(id, name, value) { return this.#change("setLayoutProperty", id, name, value); }
+
+  /** A change that is not possible is told in an `error` event, and leaves the style as it was. */
+  #change(...call) {
+    if (this.#removed) return this;
+    if (!this.#styled) throw new Error(`${call[0]}: the style is not loaded yet`);
+    const { error, unsupported } = this.#engine.change(...call);
+    unsupported.forEach(warn);
+    this.triggerRepaint();
+    if (error) this.fire("error", { error: new Error(`${call[0]}: ${error}`) });
+    return this;
+  }
+
   resize() {
     if (this.#removed) return this;
     this.#fit();

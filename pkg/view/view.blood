@@ -58,8 +58,15 @@ pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadSt
     if view.center is .None && new.center is .Some((lon, lat)) { view.center = .Some(camera.Center { lon, lat }) }
     view.news = News.new()
     view.files = [MapFile.new(s, mut view.news) for s in new.sources]
+    for i in 0..new.sources.len() { new.sources[i].change = .Nothing; new.sources[i].forget_data() }
     view.style = .Some(new)
     unsupported
+}
+
+/// A part of the style as JSON: "layer" or "source" with this id, or else all of it. Empty when it is not there.
+pub fn View.text_of(view: View, what: str, id: str) -> str {
+    let .Some(s) = view.style else { return "" }
+    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", _ => s.to_json() }
 }
 
 pub fn View.take_news(mut view: View) -> News { std.mem.replace(mut view.news, News.new()) }

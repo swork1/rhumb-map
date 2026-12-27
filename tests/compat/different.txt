@@ -1,2 +1,5 @@
 # MapLibre's render tests that we draw differently on purpose: the name of the test, a space, and the reason.
 circle-radius/antimeridian Half of this circle is in a copy of the world that only touches the edge of the screen, and we do not draw tiles for that.
+background-color/transition A change of the style shows at once here, and does not fade in.
+regressions/mapbox-gl-js#2769 A change of the style shows at once here, and does not fade in.
+regressions/mapbox-gl-js#6706 A change of the style shows at once here, and does not fade in.

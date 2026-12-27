@@ -33,7 +33,8 @@ priv fn read_geojson(source: std.json.Cursor, at: str) -> KnownSource fails { Ba
     }
     let .Some(data) = text else { fail BadStyle { at: at.clone(), why: "has no data" } }
     KnownSource {
-        source: Source { id: "", url, geojson: .Some(GeoJson { text: data, options }) },
+        source: Source { id: "", change: .All, url, geojson: .Some(GeoJson { text: data, options }) },
+        text: "",
         missing: if missing.len() > 0 { missing[0].clone() } else { "" },
     }
 }

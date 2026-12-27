@@ -26,7 +26,7 @@ pkg/*   one job each: all the real work
 | Adding... | Put it in |
 | --- | --- |
 | Colors, and how CSS writes them | `pkg/color/` |
-| Reading a style, and saying what it needs that cannot be drawn yet | `pkg/style/` |
+| Reading a style, changing it while the map runs, and saying what it needs that cannot be drawn yet | `pkg/style/` |
 | Reading expressions, and working them out for a zoom and a feature | `pkg/expression/` |
 | Where a map looks, and which tiles that shows | `pkg/camera/` |
 | What fingers, the mouse and the wheel mean: drags, throws, zooms and taps | `pkg/gesture/` |
