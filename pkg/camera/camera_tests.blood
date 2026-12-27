@@ -1,0 +1,40 @@
+namespace camera
+
+test "zoom 0 on one tile of the screen shows the whole world" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 0.0, 512.0, 512.0)
+    assert c.spots(0, 5) == [Spot { z: 0, x: 0, y: 0, world: 0 }]
+    assert c.matrix(Spot { z: 0, x: 0, y: 0, world: 0 }) == [2.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 1.0, 0.0, 1.0]
+}
+
+test "a wide screen shows the world more than once" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 0.0, 1600.0, 512.0)
+    let worlds = [s.world for s in c.spots(0, 5)]
+    worlds.sort()
+    assert worlds == [-2, -1, 0, 1, 2]
+}
+
+test "tiles come from the middle outwards" {
+    let c = Camera.new(Center { lon: 10.0, lat: 50.0 }, 4.5, 800.0, 600.0)
+    let spots = c.spots(0, 14)
+    assert spots == [Spot { z: 4, x: 8, y: 5, world: 0 }, Spot { z: 4, x: 7, y: 5, world: 0 }]
+}
+
+test "closer than the last zoom, its tiles are drawn larger" {
+    let c = Camera.new(Center { lon: 0.1, lat: 0.1 }, 7.0, 512.0, 512.0)
+    let spots = c.spots(0, 5)
+    assert spots.len() == 4 && spots[0] == Spot { z: 5, x: 16, y: 15, world: 0 }
+    assert c.matrix(spots[0])[0] == 8.0
+    assert c.spots(8, 9).len() == 0
+}
+
+test "nothing north or south of the world comes on the screen" {
+    let c = Camera.new(Center { lon: 0.0, lat: 90.0 }, 3.0, 512.0, 512.0)
+    let m = c.matrix(Spot { z: 0, x: 0, y: 0, world: 0 })
+    assert m[13] == 1.0
+    let tall = Camera.new(Center { lon: 0.0, lat: -90.0 }, 0.0, 100.0, 2048.0)
+    assert tall.zoom() == 2.0
+}
+
+test "a screen without a size shows nothing" {
+    assert Camera.new(Center { lon: 0.0, lat: 0.0 }, 3.0, 0.0, 0.0).spots(0, 14).len() == 0
+}

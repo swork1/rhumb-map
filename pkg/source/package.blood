@@ -1,0 +1,9 @@
+/// Gets the tiles of a map file, and says which parts of the file it needs for that. The page downloads them.
+Package {
+    name: "source"
+    caps: []
+    deps: [
+        Dep { name: "fill", caps: [] }
+        Dep { name: "rhumb_tile", source: .Git { url: "https://github.com/swork1/rhumb-tile", tag: "v0.1.0", path: "reader" }, caps: [] }
+    ]
+}

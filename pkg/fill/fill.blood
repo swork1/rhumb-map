@@ -1,0 +1,39 @@
+/// Turns the areas of a layer into what a graphics card fills.
+namespace fill
+
+/// Points as x and y, one after another, where the tile goes from 0 to 1.
+pub struct Fill {
+    /// Three points for each triangle.
+    pub triangles: Vec<f32>,
+    /// Two points for each line of the outlines and holes.
+    pub edges: Vec<f32>,
+}
+
+pub fn Fill.new() -> Fill { Fill { triangles: [], edges: [] } }
+
+/// Adds all areas of a layer. Its points and lines are not areas, so they are left out.
+pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer) {
+    let shapes = layer.shapes
+    let extent = layer.extent.to_f64()
+    for feature in shapes.features {
+        if feature.kind != rhumb_tile.AREA { continue }
+        for i in feature.triangles.start..feature.triangles.end {
+            let t = shapes.triangles[i]
+            for p in [t.a, t.b, t.c] { push(mut fill.triangles, p, extent) }
+        }
+        for i in feature.parts.start..feature.parts.end {
+            let part = shapes.parts[i]
+            if part.role == .LeftOut { continue }
+            let points = shapes.points_of(part)
+            for j in 0..points.len() {
+                push(mut fill.edges, points[j], extent)
+                push(mut fill.edges, points[(j + 1) % points.len()], extent)
+            }
+        }
+    }
+}
+
+priv fn push(mut list: Vec<f32>, p: rhumb_tile.Point, extent: f64) {
+    list.push((p.x.to_f64() / extent).to_f32())
+    list.push((p.y.to_f64() / extent).to_f32())
+}

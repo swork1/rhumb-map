@@ -1,0 +1,36 @@
+namespace source
+
+priv const START: rhumb_tile.Range = rhumb_tile.Range { start: 0, end: FIRST }
+priv const PLACE: rhumb_tile.Place = rhumb_tile.Place { z: 0, x: 0, y: 0 }
+
+test "the start of a file is asked for once" {
+    let s = Source.new()
+    assert s.find(PLACE)? == .NotYet
+    assert s.take_wanted() == [START]
+    assert s.find(PLACE)? == .NotYet
+    assert s.take_wanted().len() == 0
+    assert s.zooms() is .None
+}
+
+test "without its start, a file has nothing" {
+    let s = Source.new()
+    let _ = s.take_wanted()
+    s.refuse(START)
+    assert s.has_failed()
+    assert s.find(PLACE)? == .Nothing
+    assert s.take_wanted().len() == 0
+}
+
+test "bytes that are no map file are refused, and nothing more is asked" {
+    let long: Vec<u8> = []
+    for _ in 0..100 { long.push(255) }
+    let cases: Vec<Vec<u8>> = [[], [1, 2, 3], long]
+    for bytes in cases {
+        let s = Source.new()
+        let _ = s.take_wanted()
+        assert (try s.give(START, false, bytes.clone())).is_err()
+        assert s.has_failed()
+        assert s.find(PLACE)? == .Nothing
+        assert s.take_wanted().len() == 0
+    }
+}
