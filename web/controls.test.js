@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { openBrowser } from "../tests/browser/open_browser.js";
+
+const browser = await openBrowser({});
+after(() => browser.close());
+
+/** Runs in the page: a map of 400 by 300 pixels with the looks of the library, and `act` is the code of a test. */
+async function use(rhumb, { act, options }) {
+  if (!document.querySelector("link")) {
+    const looks = document.createElement("link");
+    Object.assign(looks, { rel: "stylesheet", href: "/web/rhumb-map.css" });
+    const ready = new Promise((resolve) => looks.addEventListener("load", resolve));
+    document.head.append(looks);
+    await ready;
+  }
+  const container = document.body.appendChild(document.createElement("div"));
+  container.style.cssText = "width: 400px; height: 300px";
+  const map = new rhumb.Map({ container, center: [0, 0], zoom: 4, ...options });
+  const still = async () => { do await new Promise(requestAnimationFrame); while (map.isMoving()); };
+  const result = await (0, eval)(`(${act})`)({ ...rhumb, map, container, still });
+  map.remove();
+  return result;
+}
+const run = (act, options) => browser.run(use, { act: act.toString(), options });
+
+test("controls come into their corners, and go", async () => {
+  const seen = await run(({ map, container }) => {
+    const heard = [];
+    const control = (name, corner) => ({
+      onAdd(given) { heard.push(`${name} ${given === map}`); this.box = document.createElement("i"); this.box.textContent = name; return this.box; },
+      onRemove() { heard.push(`no ${name}`); this.box.remove(); },
+      ...(corner && { getDefaultPosition: () => corner }),
+    });
+    const [a, b, c, d] = [control("a"), control("b", "top-left"), control("c"), control("d")];
+    map.addControl(a).addControl(b).addControl(c, "bottom-right").addControl(d, "bottom-right").removeControl(b);
+    const where = ["top-left", "top-right", "bottom-right"].map((corner) => container.querySelector(`.mapboxgl-ctrl-${corner}`).textContent);
+    const has = [map.hasControl(a), map.hasControl(b)];
+    const wrong = [];
+    for (const given of [[{}], [control("e"), "middle"]]) try { map.addControl(...given); } catch (error) { wrong.push(error.message); }
+    map.remove();
+    return { heard, where, has, wrong, left: container.children.length };
+  }, { attributionControl: false });
+  assert.deepEqual(seen, {
+    heard: ["a true", "b true", "c true", "d true", "no b", "no a", "no c", "no d"], where: ["", "a", "dc"], has: [true, false],
+    wrong: ["a control must have onAdd and onRemove", 'a map has no corner "middle"'], left: 0,
+  });
+});
+
+test("buttons zoom by one, and stop at the limits", async () => {
+  const seen = await run(async ({ map, container, still, NavigationControl }) => {
+    map.addControl(new NavigationControl());
+    const [closer, wider] = container.querySelectorAll(".mapboxgl-ctrl-group button");
+    const off = () => [closer.disabled, wider.disabled];
+    const seen = [];
+    for (const button of [closer, closer, wider, wider]) {
+      button.click();
+      await still();
+      seen.push([Math.round(map.getZoom() * 100) / 100, ...off()]);
+    }
+    map.setMinZoom(4.5);
+    seen.push([map.getZoom(), ...off()], [map.getMinZoom(), map.getMaxZoom()]);
+    return seen;
+  }, { maxZoom: 6 });
+  assert.deepEqual(seen, [[5, false, false], [6, true, false], [5, false, false], [4, false, false], [4.5, false, true], [4.5, 6]]);
+});
+
+test("the scale tells a round length, and is that long", async () => {
+  const seen = await run(({ map, container, ScaleControl }) => {
+    const scale = new ScaleControl();
+    map.addControl(scale);
+    const bar = container.querySelector(".mapboxgl-ctrl-scale");
+    const seen = [];
+    const look = () => seen.push([bar.textContent, bar.offsetWidth]);
+    look();
+    for (const zoom of [0, 10, 22]) { map.setZoom(zoom); look(); }
+    for (const unit of ["imperial", "nautical"]) { scale.setUnit(unit); look(); }
+    return seen;
+  });
+  // On the equator at zoom 4, a pixel is 4,888 meters with a radius of 6,371 km.
+  assert.deepEqual(seen[0], ["300 km", 61]);
+  assert.match(seen[1][0], /^5000 km$/);
+  assert.match(seen[2][0], /^5 km$/);
+  assert.match(seen[3][0], /^1 m$/);
+  assert.match(seen[4][0], /^5 ft$/);
+  assert.match(seen[5][0], /^0\.001 nm$/);
+  for (const [, width] of seen) assert.ok(width >= 30 && width <= 100, `${width}`);
+});
+
+test("credits are shown, without anything else that is in them", async () => {
+  const attribution = '© <a href="https://example.com/a" onclick="window.bad = 1">Some <b>one</b></a> <a href="javascript:window.bad=1">x</a><img src="/no" onerror="window.bad = 1"><script>window.bad = 1</script>';
+  const seen = await run(async ({ map, container }) => {
+    await map.once("idle");
+    const box = container.querySelector(".mapboxgl-ctrl-attrib");
+    const button = box.querySelector("button");
+    const inner = box.querySelector(".mapboxgl-ctrl-attrib-inner");
+    const seen = { html: inner.innerHTML, shown: [inner.offsetWidth > 0] };
+    const look = () => seen.shown.push(inner.offsetWidth > 0);
+    map.fire("dragstart");
+    look();
+    button.click();
+    look();
+    container.style.width = "800px";
+    map.resize();
+    map.fire("dragstart");
+    look();
+    map.removeLayer("a");
+    await map.once("idle");
+    seen.later = inner.textContent;
+    return { ...seen, bad: window.bad };
+  }, { customAttribution: "<i>Mine</i>", style: { version: 8, sources: { s: { type: "geojson", data: { type: "Point", coordinates: [0, 0] }, attribution } },
+    layers: [{ id: "a", type: "circle", source: "s" }] } });
+  assert.deepEqual(seen, {
+    html: '<i>Mine</i> | © <a href="https://example.com/a" target="_blank" rel="noopener nofollow">Some one</a> x', shown: [true, false, true, true],
+    later: "Mine",
+  });
+});
+
+test("a map without credits shows no box for them", async () => {
+  const seen = await run(({ container }) => container.querySelector(".mapboxgl-ctrl-attrib").offsetWidth);
+  assert.equal(seen, 0);
+});

@@ -1,6 +1,8 @@
 // The `Map` that a page makes. It passes what the page asks to the WebAssembly, and what comes of it back to the page.
 
+import { AttributionControl } from "./attribution_control.js";
 import { Canvas } from "./canvas.js";
+import { Controls } from "./controls.js";
 import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
 import { Evented } from "./events.js";
@@ -10,9 +12,8 @@ import { LngLat } from "./lng_lat.js";
 import { listenToPointing } from "./pointing.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
-  "interactive", "minZoom", "maxZoom", "clickTolerance"];
-// Options that ask for nothing when they are off.
-const OFF = ["attributionControl"];
+  "interactive", "minZoom", "maxZoom", "clickTolerance",
+  "attributionControl", "customAttribution"];
 
 const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
 
@@ -34,6 +35,7 @@ export class Map extends Evented {
   #moving = false;
   #input;
   #pointing = new AbortController();
+  #controls;
   #layerListeners = new LayerListeners(this);
   #asked = false; // the page asks for features
   #removed = false;
@@ -41,11 +43,10 @@ export class Map extends Evented {
   constructor(options) {
     super();
     for (const [name, value] of Object.entries(options)) {
-      const known = OPTIONS.includes(name) || value === undefined || (value === false && OFF.includes(name));
-      if (!known) warn(`the option "${name}"`);
+      if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, clickTolerance = 3 } = options;
+      interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
@@ -88,6 +89,8 @@ export class Map extends Evented {
       this.on("dragstart", () => this.#input.showDrag(true));
       this.on("dragend", () => this.#input.showDrag(false));
     }
+    this.#controls = new Controls(this, this.#container);
+    if (attributionControl) this.addControl(new AttributionControl({ customAttribution, ...attributionControl }));
     if (style) this.setStyle(style);
   }
 
@@ -118,6 +121,23 @@ export class Map extends Evented {
   getCenter() { return new LngLat(...this.#engine.where(this.#size()).slice(0, 2)); }
   getZoom() { return this.#engine.where(this.#size())[2]; }
   isMoving() { return this.#moving; }
+  getMinZoom() { return this.#engine.where(this.#size())[3]; }
+  getMaxZoom() { return this.#engine.where(this.#size())[4]; }
+  setMinZoom(zoom) { return this.#limitZoom(zoom ?? 0, undefined); }
+  setMaxZoom(zoom) { return this.#limitZoom(undefined, zoom ?? 22); }
+
+  /** Zooms smoothly by one, around the middle. */
+  zoomIn() { return this.#zoomBy(1); }
+  zoomOut() { return this.#zoomBy(-1); }
+
+  /** Puts a control in a corner of the map, such as "top-right". */
+  addControl(control, corner) { this.#controls.add(control, corner); return this; }
+  removeControl(control) { this.#controls.remove(control); return this; }
+  hasControl(control) { return this.#controls.has(control); }
+
+  /** The credits that the style and its map files want to be shown, as HTML that nobody checked. */
+  getCredits() { return this.#engine.written("credits") ?? []; }
+
   setCenter(center) { return this.jumpTo({ center }); }
   setZoom(zoom) { return this.jumpTo({ zoom }); }
 
@@ -129,6 +149,21 @@ export class Map extends Evented {
 
   /** The place on the earth at a point of the map. */
   unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
+
+  #limitZoom(...limits) {
+    const before = this.getZoom();
+    this.#engine.limitZoom(...limits);
+    const now = this.getZoom();
+    return now === before ? this : this.setZoom(now);
+  }
+
+  #zoomBy(levels) {
+    const { width, height } = this.#size();
+    // As much as a wheel that turns 300 pixels.
+    this.#engine.wheel(width / 2, height / 2, -300 * levels, 0, false);
+    this.triggerRepaint();
+    return this;
+  }
 
   /** Goes to a place at once. */
   jumpTo({ center, zoom, ...rest }) {
@@ -252,6 +287,7 @@ export class Map extends Evented {
     this.#sizes?.disconnect();
     this.#pointing.abort();
     this.#layerListeners.stop();
+    this.#controls.stop();
     this.#input?.stop();
     cancelAnimationFrame(this.#frame);
     this.#canvas.remove();

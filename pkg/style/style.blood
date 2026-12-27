@@ -36,6 +36,8 @@ pub struct Source {
     pub change: Change,
     /// Where the file is, as the style says it. Empty when the style has the data itself.
     pub url: str,
+    /// What to show about where the map comes from: HTML, or nothing.
+    pub credit: str,
     /// Nothing for a map file.
     pub geojson: Option<GeoJson>,
 }

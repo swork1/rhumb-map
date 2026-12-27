@@ -3,6 +3,7 @@ namespace style
 
 priv fn read_geojson(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
     let url = ""
+    let credit = ""
     let text: Option<str> = .None
     let options = geojson.Options.usual()
     let missing: Vec<str> = []
@@ -25,7 +26,8 @@ priv fn read_geojson(source: std.json.Cursor, at: str) -> KnownSource fails { Ba
             "generateId" => { options.numbered = is_on(value, "$at.generateId")? }
             "promoteId" => { options.id_from = words(value, "$at.promoteId")? }
             "cluster" => { if is_on(value, "$at.cluster")? { missing.push("cluster of a source") } }
-            "type" | "attribution" | "lineMetrics" => {}
+            "attribution" => { credit = words(value, "$at.attribution")? }
+            "type" | "lineMetrics" => {}
             // Without `cluster` these say nothing.
             "clusterRadius" | "clusterMaxZoom" | "clusterMinPoints" | "clusterProperties" => {}
             _ => { missing.push("$key of a source") }
@@ -33,7 +35,7 @@ priv fn read_geojson(source: std.json.Cursor, at: str) -> KnownSource fails { Ba
     }
     let .Some(data) = text else { fail BadStyle { at: at.clone(), why: "has no data" } }
     KnownSource {
-        source: Source { id: "", change: .All, url, geojson: .Some(GeoJson { text: data, options }) },
+        source: Source { id: "", change: .All, url, credit, geojson: .Some(GeoJson { text: data, options }) },
         text: "",
         missing: if missing.len() > 0 { missing[0].clone() } else { "" },
     }

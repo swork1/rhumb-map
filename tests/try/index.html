@@ -6,33 +6,32 @@
 <link rel="stylesheet" href="/web/rhumb-map.css">
 <style>
   html, body, #map { height: 100%; margin: 0 }
-  #bar, #credit { position: absolute; font: 16px sans-serif; background: #fffd; padding: 8px; border-radius: 8px }
+  #bar { position: absolute; font: 16px sans-serif; background: #fffd; padding: 8px; border-radius: 8px }
   #bar { left: 8px; top: 8px }
-  #credit { right: 8px; bottom: 8px; font-size: 12px }
   button { font: inherit; padding: 8px 12px }
 </style>
 <div id="map"></div>
 <div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <span id="says"></span></div>
-<div id="credit">Town: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></div>
 <script type="module">
-  import { Map, Popup } from "/web/index.js";
+  import { Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
   const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
   const fill = (name, color, line) => ({ id: name, type: "fill", source: "map", "source-layer": name,
     paint: { "fill-color": color, ...(line && { "fill-outline-color": line }) } });
   const line = (id, name, color, width) => ({ id, type: "line", source: "map", "source-layer": name,
     layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": width } });
   const places = {
-    streets: { center: [-109.547, 38.572], zoom: 14, layers: [back("#f8f4ec"), fill("landuse", "#e8e0cc"), fill("park", "#b9dca8"),
+    streets: { attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>', center: [-109.547, 38.572], zoom: 14, layers: [back("#f8f4ec"), fill("landuse", "#e8e0cc"), fill("park", "#b9dca8"),
       fill("building", "#c9baaa", "#a09080"), line("sides", "transportation", "#b09a80", 6), line("roads", "transportation", "#fff", 4)] },
     island: { center: [-61.875, 27.7], zoom: 1, layers: [back("#a5c9e8"), fill("land", "#efe9dc"), fill("water", "#7fb0d8"),
       fill("parks", "#a8d0a0"), line("trails", "trails", "#c05020", 3)] },
   };
   const says = document.getElementById("says");
   const map = new Map({ container: "map", center: places.streets.center, zoom: places.streets.zoom });
+  map.addControl(new NavigationControl()).addControl(new ScaleControl());
   function show(name) {
-    const { center, zoom, layers } = places[name];
+    const { attribution = "", center, zoom, layers } = places[name];
     map.jumpTo({ center, zoom });
-    map.setStyle({ version: 8, sources: { map: { type: "vector", url: `/samples/${name}.rhumb` } }, layers });
+    map.setStyle({ version: 8, sources: { map: { type: "vector", url: `/samples/${name}.rhumb`, attribution } }, layers });
   }
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");

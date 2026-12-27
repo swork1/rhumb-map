@@ -43,6 +43,7 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
     let url: Option<str> = .None
     let kind: Option<str> = .None
     let extra: Option<str> = .None
+    let credit = ""
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at)? }
     let fields = source
     while fields.next_field()? is .Some(field) {
@@ -51,7 +52,8 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
             "type" => { kind = .Some(words(field.value, "$at.type")?) }
             // Some types have a list of addresses here, and those are not there yet.
             "url" => { if field.value.kind()? == .Str { url = .Some(field.value.as_str()?) } }
-            "attribution" | "volatile" | "promoteId" => {}
+            "attribution" => { credit = words(field.value, "$at.attribution")? }
+            "volatile" | "promoteId" => {}
             _ => { if extra is .None { extra = .Some(key) } }
         }
     }
@@ -61,7 +63,7 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", change: .All, url: address, geojson: .None }, text: "", missing }
+    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None }, text: "", missing }
 }
 
 /// Whether the address ends in `.rhumb`, before any `?` or `#`.
