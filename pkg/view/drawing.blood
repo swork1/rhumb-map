@@ -40,7 +40,8 @@ pub struct Drawing {
 /// Works out what to draw on a screen of this size, and asks for what is missing.
 pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     let eye = view.camera(width, height)
-    let complete = view.load(eye)
+    let sheets_here = view.load_sheets()
+    let complete = view.load(eye) && sheets_here
     let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
     view.drawings += 1
     let shown: Vec<Vec<Shown>> = []

@@ -1,0 +1,161 @@
+/// The images of a map by name. Their pixels are in pictures, which the page keeps: a picture has one image, or a whole sheet.
+namespace images
+
+/// A piece of a picture, in its pixels.
+@derive(Copy, Eq, Show)
+pub struct Part {
+    pub x: u64,
+    pub y: u64,
+    pub width: u64,
+    pub height: u64,
+}
+
+@derive(Eq)
+pub struct Image {
+    /// The number of the picture that it is in.
+    pub picture: u64,
+    pub part: Part,
+    pub traits: Traits,
+}
+
+/// What is said about an image besides its size.
+@derive(Eq)
+pub struct Traits {
+    /// How many of its pixels go in one of the page.
+    pub ratio: f64,
+    /// It has no colors of its own, and says how far each pixel is from its edge.
+    pub sdf: bool,
+    /// The parts that get longer when it has to go around a text: from where to where, in its pixels.
+    pub stretch_x: Vec<(f64, f64)>,
+    pub stretch_y: Vec<(f64, f64)>,
+    /// Where a text goes on it: left, top, right and bottom.
+    pub content: Option<[f64; 4]>,
+    pub fit_width: Fit,
+    pub fit_height: Fit,
+}
+
+/// How an image follows the size of a text.
+@derive(Copy, Eq, Show)
+pub enum Fit {
+    Any
+    /// It never gets smaller than it is.
+    Larger
+    /// It keeps its shape.
+    Shape
+}
+
+pub struct Images {
+    all: std.Map<str, Known>,
+    /// Pictures that no image is in any more.
+    gone: Vec<u64>,
+}
+
+priv struct Known {
+    image: Image,
+    /// It belongs to the style that goes when the next one is here.
+    leaving: bool,
+}
+
+@derive(Eq, Show)
+pub struct BadImage { pub why: str }
+
+pub fn Traits.plain() -> Traits {
+    Traits { ratio: 1.0, sdf: false, stretch_x: [], stretch_y: [], content: .None, fit_width: .Any, fit_height: .Any }
+}
+
+pub fn Images.new() -> Images { Images { all: std.Map.new(), gone: [] } }
+
+pub fn Images.find(images: Images, name: str) -> Option<Image> {
+    if images.all.get_view(name) is .Some(known) { .Some(known.image.clone()) } else { .None }
+}
+
+pub fn Images.names(images: Images) -> Vec<str> { images.all.keys() }
+
+/// Adds one that comes from the page.
+pub fn Images.add(mut images: Images, name: str, image: Image) fails { BadImage } {
+    image.check()?
+    // Images of a style that is leaving do not stand in the way of new ones.
+    if images.all.get_view(name) is .Some(old) && !old.leaving { fail BadImage { why: "is there already" } }
+    images.put(name, image)
+}
+
+/// Gives an image other pixels.
+pub fn Images.update(mut images: Images, name: str, picture: u64, width: u64, height: u64) fails { BadImage } {
+    let .Some(old) = images.find(name) else { fail BadImage { why: "is not there" } }
+    if old.part.width != width || old.part.height != height {
+        fail BadImage { why: "is ${old.part.width} by ${old.part.height} pixels, and cannot become $width by $height" }
+    }
+    images.put(name, Image { picture, part: Part { x: 0, y: 0, width, height }, ..old })
+}
+
+pub fn Images.remove(mut images: Images, name: str) fails { BadImage } {
+    let .Some(old) = images.all.shift_remove(name) else { fail BadImage { why: "is not there" } }
+    images.let_go(old.image.picture)
+}
+
+/// Takes the images of a sheet. The page may have put others in their place, and those stay.
+pub fn Images.add_sheet(mut images: Images, picture: u64, sheet: Vec<(str, Image)>) {
+    for (name, image) in sheet {
+        if images.all.get_view(name) is .Some(old) && !old.leaving { continue }
+        images.put(name, image)
+    }
+    images.let_go(picture)
+}
+
+/// Another style is on its way. What is added from now on belongs to that one.
+pub fn Images.leave(mut images: Images) {
+    for name in images.all.keys() {
+        let .Some(old) = images.find(name) else { continue }
+        images.all.insert(name.clone(), Known { image: old, leaving: true })
+    }
+}
+
+/// The other style is here.
+pub fn Images.drop_leaving(mut images: Images) {
+    for name in images.all.keys() {
+        if images.all.get_view(name) is .Some(old) && !old.leaving { continue }
+        let .Some(old) = images.all.shift_remove(name) else { continue }
+        images.let_go(old.image.picture)
+    }
+}
+
+/// Pictures that are not needed any more, each once.
+pub fn Images.take_gone(mut images: Images) -> Vec<u64> { std.mem.replace(mut images.gone, []) }
+
+priv fn Images.put(mut images: Images, name: str, image: Image) {
+    let old = images.find(name)
+    images.all.insert(name.clone(), Known { image: image.clone(), leaving: false })
+    if old is .Some(o) { images.let_go(o.picture) }
+}
+
+priv fn Images.let_go(mut images: Images, picture: u64) {
+    for name in images.all.keys_view() { if images.all.get_view(name) is .Some(k) && k.image.picture == picture { return } }
+    images.gone.push(picture)
+}
+
+/// What is said of an image has to fit in it.
+pub fn Image.check(image: Image) fails { BadImage } {
+    let (width, height) = (image.part.width.to_f64(), image.part.height.to_f64())
+    if width == 0.0 || height == 0.0 { fail BadImage { why: "has no pixels" } }
+    check_stretch(image.traits.stretch_x, width, "stretchX")?
+    check_stretch(image.traits.stretch_y, height, "stretchY")?
+    if image.traits.content is .Some(c) {
+        if !(c[0] >= 0.0 && c[1] >= 0.0 && c[2] >= c[0] && c[3] >= c[1] && c[2] <= width && c[3] <= height) {
+            fail BadImage { why: "has a content that is not inside it" }
+        }
+    }
+}
+
+priv fn check_stretch(parts: Vec<(f64, f64)>, size: f64, what: str) fails { BadImage } {
+    let last = 0.0
+    for (from, to) in parts {
+        if !(from >= last && to >= from && to <= size) { fail BadImage { why: "has a $what that is not inside it, or not in order" } }
+        last = to
+    }
+}
+
+/// Where it is and how it is used, for the page.
+pub fn Image.to_json(image: Image) -> str {
+    let part = image.part
+    "{\"picture\":${image.picture},\"x\":${part.x},\"y\":${part.y},\"width\":${part.width},\"height\":${part.height},\"pixelRatio\":${std.json.encode(image.traits.ratio)},\"sdf\":${image.traits.sdf}}"
+}

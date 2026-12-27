@@ -1,0 +1,134 @@
+/// Reads what a sheet of icons, or a page, says about images: https://maplibre.org/maplibre-style-spec/sprite/
+namespace images
+
+/// Larger ratios than this are a mistake.
+priv const RATIO_MOST: f64 = 1000.0
+
+/// The images in the JSON of a sheet, with `prefix` before their names. The picture of the sheet has `width` by `height` pixels.
+pub fn read_sheet(json: [u8], prefix: str, picture: u64, width: u64, height: u64) -> Vec<(str, Image)> fails { BadImage } {
+    try { read_all(json, prefix, picture, width, height)? } catch {
+        BadImage { why } => fail BadImage { why },
+        e => fail BadImage { why: "is not JSON: ${e.format()}" },
+    }
+}
+
+priv fn read_all(json: [u8], prefix: str, picture: u64, width: u64, height: u64) -> Vec<(str, Image)> fails { BadImage, std.json.Bad } {
+    let whole = std.json.Cursor.new(json)
+    whole.skip_value()?
+    if !whole.at_end() { fail BadImage { why: "has something after its images" } }
+    let fields = std.json.Cursor.new(json)
+    if fields.kind()? != .Object { fail BadImage { why: "is not an object" } }
+    let all: Vec<(str, Image)> = []
+    while fields.next_field()? is .Some(field) {
+        let name = field.key_str()?
+        try {
+            let part = read_part(field.value)?
+            // Subtracting cannot go below 0 here, and adding could go too far.
+            if part.width > width || part.x > width - part.width || part.height > height || part.y > height - part.height {
+                fail BadImage { why: "is not inside the picture of $width by $height pixels" }
+            }
+            let image = Image { picture, part, traits: read_traits(field.value)? }
+            image.check()?
+            all.push(("$prefix$name", image))
+        } catch {
+            BadImage { why } => fail BadImage { why: "has \"$name\", which $why" },
+            _ => ?,
+        }
+    }
+    all
+}
+
+/// What a page says about an image that it adds: an object like those of a sheet, but only with a width and a height.
+pub fn read_image(json: str, picture: u64) -> Image fails { BadImage } {
+    let given = std.json.Cursor.new(std.bytes.of_str(json))
+    try {
+        let part = Part { x: 0, y: 0, width: whole(given, "width")?, height: whole(given, "height")? }
+        Image { picture, part, traits: read_traits(given)? }
+    } catch {
+        BadImage { why } => fail BadImage { why },
+        e => fail BadImage { why: "is not JSON: ${e.format()}" },
+    }
+}
+
+priv fn read_part(value: std.json.Cursor) -> Part fails { BadImage, std.json.Bad } {
+    if value.kind()? != .Object { fail BadImage { why: "is not an object" } }
+    Part { x: whole(value, "x")?, y: whole(value, "y")?, width: whole(value, "width")?, height: whole(value, "height")? }
+}
+
+priv fn read_traits(value: std.json.Cursor) -> Traits fails { BadImage, std.json.Bad } {
+    let traits = Traits.plain()
+    if given(value, "pixelRatio")? is .Some(ratio) {
+        traits.ratio = number(ratio, "pixelRatio")?
+        if !(traits.ratio > 0.0 && traits.ratio <= RATIO_MOST) { fail BadImage { why: "has a pixelRatio that is not from 0 to 1000" } }
+    }
+    if given(value, "sdf")? is .Some(sdf) {
+        if sdf.kind()? != .Bool { fail BadImage { why: "has a sdf that is not true or false" } }
+        traits.sdf = sdf.as_bool()?
+    }
+    traits.stretch_x = stretch(value, "stretchX")?
+    traits.stretch_y = stretch(value, "stretchY")?
+    if given(value, "content")? is .Some(content) {
+        let sides = numbers(content, "content")?
+        if sides.len() != 4 { fail BadImage { why: "has a content that is not four numbers" } }
+        traits.content = .Some([sides[0], sides[1], sides[2], sides[3]])
+    }
+    traits.fit_width = fit(value, "textFitWidth")?
+    traits.fit_height = fit(value, "textFitHeight")?
+    traits
+}
+
+/// `null` is the same as nothing.
+priv fn given(value: std.json.Cursor, name: str) -> Option<std.json.Cursor> fails { std.json.Bad } {
+    let .Some(found) = value.get_field(name)? else { return .None }
+    if found.kind()? == .Null { .None } else { .Some(found) }
+}
+
+priv fn number(value: std.json.Cursor, name: str) -> f64 fails { BadImage, std.json.Bad } {
+    if value.kind()? != .Number { fail BadImage { why: "has a $name that is not a number" } }
+    value.as_f64()?
+}
+
+/// A number of pixels.
+priv fn whole(value: std.json.Cursor, name: str) -> u64 fails { BadImage, std.json.Bad } {
+    let .Some(found) = given(value, name)? else { fail BadImage { why: "has no $name" } }
+    let n = number(found, name)?
+    if !(n >= 0.0 && n <= 1000000.0 && n == n.floor()) { fail BadImage { why: "has a $name that is not a number of pixels" } }
+    n.to_u64()
+}
+
+priv fn numbers(value: std.json.Cursor, name: str) -> Vec<f64> fails { BadImage, std.json.Bad } {
+    if value.kind()? != .Array { fail BadImage { why: "has a $name that is not a list" } }
+    let list = value
+    let all: Vec<f64> = []
+    while list.next_elem()? is .Some(one) { all.push(number(one, name)?) }
+    all
+}
+
+priv fn stretch(value: std.json.Cursor, name: str) -> Vec<(f64, f64)> fails { BadImage, std.json.Bad } {
+    let .Some(list) = given(value, name)? else { return [] }
+    if list.kind()? != .Array { fail BadImage { why: "has a $name that is not a list" } }
+    let parts: Vec<(f64, f64)> = []
+    while list.next_elem()? is .Some(one) {
+        let ends = numbers(one, name)?
+        if ends.len() != 2 { fail BadImage { why: "has a $name with a part that is not two numbers" } }
+        parts.push((ends[0], ends[1]))
+    }
+    parts
+}
+
+priv fn fit(value: std.json.Cursor, name: str) -> Fit fails { BadImage, std.json.Bad } {
+    let .Some(found) = given(value, name)? else { return .Any }
+    let word = if found.kind()? == .Str { found.as_str()? } else { "" }
+    match word {
+        "stretchOrShrink" => .Any,
+        "stretchOnly" => .Larger,
+        "proportional" => .Shape,
+        _ => fail BadImage { why: "has a $name that is not \"stretchOrShrink\", \"stretchOnly\" or \"proportional\"" },
+    }
+}
+
+/// Where a file of a sheet is: `kind` is "json" or "png". What comes after a `?` stays at the end.
+pub fn address(sheet: str, sharp: bool, kind: str) -> str {
+    let end = sheet.find("?") catch { std.NotFound { .. } => sheet.len() }
+    "${sheet[0..end]}${if sharp { "@2x" } else { "" }}.$kind${sheet[end..sheet.len()]}"
+}

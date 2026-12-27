@@ -89,6 +89,14 @@ export class Engine {
     return length > 0 ? this.#answer(length) : undefined;
   }
 
+  /** Does something with an image, as `View.image` in `pkg/view/sheets.blood` says. Returns the answer. */
+  image(what, name = "", about = {}) {
+    const call = JSON.stringify([what, name, JSON.stringify(about)]);
+    const { error, value } = this.#answer(this.#withText(call, (at, size) => wasm.map_image(this.#map, at, size) >>> 0));
+    if (error) throw new Error(`the image "${name}" ${error}`);
+    return value;
+  }
+
   /** What is drawn in a place, as `pkg/view/query.blood` says: a list, or a text that says what is wrong with the question. */
   query(question, { width, height }) {
     return this.#answer(this.#withText(JSON.stringify(question), (at, size) => wasm.map_query(this.#map, at, size, width, height) >>> 0));
@@ -105,15 +113,15 @@ export class Engine {
   }
 
   /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
-  draw({ width, height }) {
-    const count = wasm.map_draw(this.#map, width, height);
+  draw({ width, height }, ratio = 1) {
+    const count = wasm.map_draw(this.#map, width, height, ratio);
     return { complete: count > 0, steps: this.#numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
   }
 
-  /** `{ downloads, shapes, gone, problems }` since the last time. `wasm/exports.blood` says what is in them. */
+  /** `{ downloads, shapes, gone, gone_pictures, problems }` since the last time. `wasm/exports.blood` says what is in them. */
   news() {
     const length = wasm.map_news(this.#map) >>> 0;
-    if (length === 0) return { downloads: [], shapes: [], gone: [], problems: [] };
+    if (length === 0) return { downloads: [], shapes: [], gone: [], gone_pictures: [], problems: [] };
     const news = this.#answer(length);
     const shapes = news.shapes.map(({ number, each, length }) => ({
       number, each, points: this.#numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
@@ -129,6 +137,11 @@ export class Engine {
   /** Brings the bytes of a download, and whether they are the whole file. */
   give(download, whole, bytes) {
     this.#withBytes(bytes, (at, size) => wasm.map_give(this.#map, BigInt(download), whole ? 1 : 0, at, size));
+  }
+
+  /** Says that a picture was downloaded, and its size. */
+  givePicture(download, { width, height }) {
+    wasm.map_give_picture(this.#map, BigInt(download), width, height);
   }
 
   /** Says why a download did not come. */

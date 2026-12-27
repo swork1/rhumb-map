@@ -10,6 +10,7 @@ import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
+import { loadPicture, Pictures, pixelsOf, readPicture } from "./pictures.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
 import { readFit, readTrip } from "./trip.js";
@@ -28,6 +29,8 @@ export class Map extends Evented {
   #sizes;
   #turn; // the last call of setStyle
   #downloads = new Downloads();
+  #pictures = new Pictures();
+  #loads = new Downloads(); // of `loadImage`
   #frame = 0; // the next drawing that the browser will do
   #styled = false;
   #complete = false; // the last drawing had everything
@@ -230,6 +233,7 @@ export class Map extends Evented {
     if (this.#removed) return this;
     this.#downloads.stop();
     this.#styled = false;
+    this.#engine.image("leave");
     this.#readStyle(style, this.#turn = {});
     return this;
   }
@@ -277,6 +281,46 @@ export class Map extends Evented {
   setFilter(id, filter) { return this.#change("setFilter", id, filter); }
   setPaintProperty(id, name, value) { return this.#change("setPaintProperty", id, name, value); }
   setLayoutProperty(id, name, value) { return this.#change("setLayoutProperty", id, name, value); }
+
+  /**
+   * Adds an image for layers to use: an element, an `ImageBitmap`, an `ImageData`, or an object with a width, height and data. The
+   * options are those of an image in the sheet of a style, such as `pixelRatio` and `sdf`. The images go when the map gets another style.
+   */
+  addImage(name, image, options) { return this.#putImage("add", name, image, options); }
+  /** Gives an image other pixels, but no other size. */
+  updateImage(name, image) { return this.#putImage("update", name, image); }
+  removeImage(name) { return this.#tryImage(() => this.#engine.image("remove", name)); }
+  hasImage(name) { return this.#engine.image("get", name) !== null; }
+  /** The names of all images, also those of the style. */
+  listImages() { return this.#engine.image("names"); }
+
+  /** The pixels of an image and how it is used, or `undefined`. */
+  getImage(name) {
+    const found = this.#engine.image("get", name);
+    return found ? { data: this.#pictures.part(found), pixelRatio: found.pixelRatio, sdf: found.sdf } : undefined;
+  }
+
+  /** Downloads a picture for `addImage`. It comes as `data` of what is promised, or in a call of `done(error, picture)`. */
+  loadImage(url, done) {
+    const coming = loadPicture(this.#loads, url);
+    if (!done) return coming;
+    coming.then(({ data }) => done(null, data), done);
+  }
+
+  #putImage(what, name, image, options) {
+    return this.#tryImage(() => {
+      const pixels = pixelsOf(image);
+      const { width, height } = pixels;
+      this.#pictures.add(this.#engine.image(what, name, { ...options, width, height }), pixels);
+    });
+  }
+
+  #tryImage(use) {
+    if (this.#removed) return this;
+    try { use(); } catch (error) { this.fire("error", { error }); }
+    this.triggerRepaint();
+    return this;
+  }
 
   /** A change that is not possible is told in an `error` event, and leaves the style as it was. */
   #change(...call) {
@@ -330,6 +374,7 @@ export class Map extends Evented {
     if (this.#removed) return;
     this.#removed = true;
     this.#downloads.stop();
+    this.#loads.stop();
     this.#turn = undefined;
     this.#sizes?.disconnect();
     this.#pointing.abort();
@@ -345,12 +390,19 @@ export class Map extends Evented {
   }
 
   /** Downloads a part of a map file, and draws again with it. */
-  async #bring(number, url, start, end) {
+  async #bring({ number, url, start, end, picture }) {
     try {
       const part = await this.#downloads.part(url, start, end);
       if (!part) return;
-      this.#engine.give(number, part.whole, part.bytes);
+      if (!picture) this.#engine.give(number, part.whole, part.bytes);
+      else {
+        const pixels = await readPicture(part.bytes);
+        if (this.#removed) return;
+        this.#pictures.add(number, pixels);
+        this.#engine.givePicture(number, pixels);
+      }
     } catch (error) {
+      if (this.#removed) return;
       this.#engine.refuse(number, error.message);
     }
     this.triggerRepaint();
@@ -384,13 +436,14 @@ export class Map extends Evented {
     this.#tell(this.#engine.goOn(time, size));
     if (this.#removed) return;
     if (this.#moving) this.triggerRepaint();
-    const { steps, complete } = this.#engine.draw(size);
-    const { downloads, shapes, gone, problems } = this.#engine.news();
+    const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
+    const { downloads, shapes, gone, gone_pictures, problems } = this.#engine.news();
     for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
     for (const number of gone) this.#canvas.dropShape(number);
+    for (const number of gone_pictures) this.#pictures.drop(number);
     this.#canvas.draw(steps);
     this.#complete = complete;
-    for (const { number, url, start, end } of downloads) this.#bring(number, url, start, end);
+    for (const order of downloads) this.#bring(order);
     this.fire("render");
     for (const problem of problems) this.fire("error", { error: new Error(problem) });
     if (!this.#styled || !this.#complete || this.#removed) return;

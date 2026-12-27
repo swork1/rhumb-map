@@ -26,6 +26,8 @@ priv struct News {
     shapes: Vec<NewShape>,
     /// The numbers of shapes that are not needed any more.
     gone: Vec<u64>,
+    /// The same for pictures.
+    gone_pictures: Vec<u64>,
     problems: Vec<str>,
 }
 
@@ -36,6 +38,8 @@ priv struct Download {
     url: str,
     start: u64,
     end: u64,
+    /// The page keeps it as a picture, and calls `map_give_picture`.
+    picture: bool,
 }
 
 @derive(Copy, std.Json)
@@ -218,17 +222,36 @@ pub fn map_text(map: u64, what: u32, id: [u8]) -> u32 {
     }
 }
 
+/// Follows a call about an image: `[what, name, about]` in JSON, as `View.image` in `pkg/view/sheets.blood` says. Returns the length of
+/// the answer, which `map_answer` gives: an `error`, or a `value`.
+@export("map_image")
+pub fn map_image(map: u64, call: [u8]) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held =>
+        held.answer = try {
+            let given = std.json.decode<Vec<str>>(std.text.from_utf8_slice(call)?)?
+            if given.len() != 3 { return 0 }
+            "{\"value\":${held.view.image(given[0], given[1], given[2])?}}"
+        } catch {
+            images.BadImage { why } => "{\"error\":${std.json.encode(why)}}",
+            // `web/engine.js` writes only what can be read.
+            std.Malformed { .. } | std.json.Bad { .. } => { return 0 }
+        }
+        held.answer.len().to_u32()
+    }
+}
+
 @export("map_answer")
 pub fn map_answer(map: u64, mut out: [u8]) {
     let answer = std.hot.with_box_mut<Held, str>(map) { mut held => std.mem.take(mut held.answer) }
     let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(answer))
 }
 
-/// Works out what to draw on a screen of this size, in pixels of the page. Returns how many numbers `map_steps` gives. They
+/// Works out what to draw on a screen of this size, in pixels of the page. `ratio` is how many pixels it has for one of those. Returns how many numbers `map_steps` gives. They
 /// are below 0 when something is still on its way.
 @export("map_draw")
-pub fn map_draw(map: u64, width: f64, height: f64) -> i32 {
+pub fn map_draw(map: u64, width: f64, height: f64, ratio: f64) -> i32 {
     std.hot.with_box_mut<Held, i32>(map) { mut held =>
+        held.view.ratio = ratio
         let drawing = held.view.draw(width, height)
         let count = drawing.steps.len().to_i32()
         held.steps = drawing.steps
@@ -248,11 +271,12 @@ pub fn map_steps(map: u64, mut out: [f32]) {
 pub fn map_news(map: u64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let news = held.view.take_news()
-        if news.orders.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.problems.len() == 0 { return 0 }
+        if news.orders.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
-            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end } for o in news.orders],
+            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture } for o in news.orders],
             shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len() } for s in news.shapes],
             gone: news.gone.clone(),
+            gone_pictures: news.gone_pictures.clone(),
             problems: news.problems.clone(),
         })
         held.shapes = news.shapes
@@ -287,6 +311,12 @@ priv fn copy(mut out: [f32], from: [f32]) { for i in 0..std.num.min(out.len(), f
 pub fn map_give(map: u64, download: u64, whole: u32, bytes: [u8]) {
     let own = std.slice.to_vec(bytes)
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give(download, whole != 0, move own) }
+}
+
+/// Brings the size of a picture that was downloaded.
+@export("map_give_picture")
+pub fn map_give_picture(map: u64, download: u64, width: u32, height: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_picture(download, width.to_u64(), height.to_u64()) }
 }
 
 /// Says why a download did not come.

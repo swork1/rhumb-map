@@ -1,0 +1,18 @@
+namespace style
+
+priv fn sprites(json: str) -> str {
+    let text = "{\"version\": 8, \"sources\": {}, \"layers\": [], \"sprite\": $json}"
+    try { std.text.join(["${s.prefix}<${s.url}>" for s in Style.from_json(text)?.sprites], " ") } catch { BadStyle { at, why } => "$at $why" }
+}
+
+test "a style names one sheet of icons, or some with ids" {
+    let cases = [
+        ("null", ""),
+        (r#""/a""#, "</a>"),
+        (r#"[{"id": "default", "url": "/a"}, {"id": "b", "url": "/b"}]"#, "</a> b:</b>"),
+        ("3", "sprite must be an address or a list"),
+        (r#"[{"url": "/a"}]"#, "sprite[0] has no id"),
+        (r#"[{"id": "a", "url": "/a"}, {"id": "a", "url": "/b"}]"#, "sprite[1].id is \"a\", like an earlier one"),
+    ]
+    for (json, want) in cases { std.test.assert_eq(json, sprites(json), want) }
+}

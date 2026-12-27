@@ -1,0 +1,6 @@
+/// The small pictures of a style and its page: icons and patterns.
+Package {
+    name: "images"
+    caps: []
+    deps: []
+}

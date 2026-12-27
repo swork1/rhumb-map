@@ -10,6 +10,7 @@ Package {
         Dep { name: "fill", caps: [] }
         Dep { name: "gesture", caps: [] }
         Dep { name: "hit", caps: [] }
+        Dep { name: "images", caps: [] }
         Dep { name: "line", caps: [] }
         Dep { name: "source", caps: [] }
         Dep { name: "style", caps: [] }

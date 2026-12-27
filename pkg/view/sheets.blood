@@ -1,0 +1,117 @@
+/// The images of a map, and getting the sheets of icons that its style names.
+namespace view
+
+/// A sheet on its way.
+pub struct Sheet {
+    prefix: str,
+    /// Its address, as the style has it.
+    url: str,
+    json: Coming,
+    picture: Coming,
+    /// What is said about its images, once that is here.
+    text: Vec<u8>,
+    /// How many pixels its picture has to the right and down.
+    size: (u64, u64),
+}
+
+@derive(Copy, Eq)
+priv enum Coming {
+    Wanted
+    Ordered { number: u64 }
+    Here { number: u64 }
+}
+
+pub fn Sheet.new(from: style.Sprite) -> Sheet {
+    Sheet { prefix: from.prefix.clone(), url: from.url.clone(), json: .Wanted, picture: .Wanted, text: [], size: (0, 0) }
+}
+
+/// Asks for the sheets. Returns whether they are all here, or cannot be had.
+pub fn View.load_sheets(mut view: View) -> bool {
+    for i in 0..view.sheets.len() {
+        if view.sheets[i].json != .Wanted { continue }
+        let url = view.sheets[i].url.clone()
+        // Such a screen has room for icons with twice the pixels.
+        let sharp = view.ratio > 1.0
+        view.counter += 2
+        view.news.orders.push(Order { number: view.counter - 1, url: images.address(url, sharp, "json"), start: 0, end: 0, picture: false })
+        view.news.orders.push(Order { number: view.counter, url: images.address(url, sharp, "png"), start: 0, end: 0, picture: true })
+        view.sheets[i].json = .Ordered { number: view.counter - 1 }
+        view.sheets[i].picture = .Ordered { number: view.counter }
+    }
+    view.sheets.len() == 0
+}
+
+/// Takes what is said about the images of a sheet. Returns false when the order was for something else.
+pub fn View.give_sheet(mut view: View, number: u64, bytes: Vec<u8>) -> bool {
+    for i in 0..view.sheets.len() {
+        let order = Coming.Ordered { number }
+        if view.sheets[i].json != order { continue }
+        view.sheets[i].json = .Here { number }
+        view.sheets[i].text = bytes.clone()
+        view.finish_sheet(i)
+        return true
+    }
+    false
+}
+
+/// Says that a picture that was ordered is here, and how many pixels it has. The page keeps it under the number of the order.
+pub fn View.give_picture(mut view: View, number: u64, width: u64, height: u64) {
+    for i in 0..view.sheets.len() {
+        let order = Coming.Ordered { number }
+        if view.sheets[i].picture != order { continue }
+        view.sheets[i].picture = .Here { number }
+        view.sheets[i].size = (width, height)
+        view.finish_sheet(i)
+        return
+    }
+    // It was for something that is not needed any more.
+    view.news.gone_pictures.push(number)
+}
+
+/// Goes on without a sheet when one of its files cannot be had. Returns false when the order was for something else.
+pub fn View.refuse_sheet(mut view: View, number: u64, why: str) -> bool {
+    for i in 0..view.sheets.len() {
+        let order = Coming.Ordered { number }
+        if view.sheets[i].json != order && view.sheets[i].picture != order { continue }
+        view.news.problems.push("the icons at ${view.sheets[i].url}: $why")
+        if view.sheets[i].picture is .Here { number: picture } { view.news.gone_pictures.push(picture) }
+        let _ = view.sheets.try_remove(i)
+        return true
+    }
+    false
+}
+
+/// Reads a sheet when both of its files are here.
+pub fn View.finish_sheet(mut view: View, i: u64) {
+    if !(view.sheets[i].json is .Here { .. }) { return }
+    let .Here { number } = view.sheets[i].picture else { return }
+    let .Some(sheet) = view.sheets.try_remove(i) else { return }
+    try { view.images.add_sheet(number, images.read_sheet(sheet.text, sheet.prefix, number, sheet.size.0, sheet.size.1)?) } catch {
+        images.BadImage { why } => {
+            view.news.problems.push("the icons at ${sheet.url}: the sheet $why")
+            view.news.gone_pictures.push(number)
+        }
+    }
+}
+
+/// Follows a call of the page about an image: "add" with what is said about it, "update", "remove", "get", "names", or "leave"
+/// when it gets another style. Returns the answer in JSON. For a new image, that is the number of its picture.
+pub fn View.image(mut view: View, what: str, name: str, about: str) -> str fails { images.BadImage } {
+    match what {
+        "add" => {
+            view.counter += 1
+            view.images.add(name, images.read_image(about, view.counter)?)?
+            "${view.counter}"
+        }
+        "update" => {
+            view.counter += 1
+            let new = images.read_image(about, view.counter)?
+            view.images.update(name, new.picture, new.part.width, new.part.height)?
+            "${view.counter}"
+        }
+        "remove" => { view.images.remove(name)?; "null" }
+        "get" => if view.images.find(name) is .Some(image) { image.to_json() } else { "null" },
+        "names" => std.json.encode(view.images.names()),
+        _ => { view.images.leave(); "null" }
+    }
+}
