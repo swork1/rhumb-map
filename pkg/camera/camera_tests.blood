@@ -38,3 +38,29 @@ test "nothing north or south of the world comes on the screen" {
 test "a screen without a size shows nothing" {
     assert Camera.new(Center { lon: 0.0, lat: 0.0 }, 3.0, 0.0, 0.0).spots(0, 14).len() == 0
 }
+
+priv fn near(a: f64, b: f64) -> bool { (a - b).abs() < 0.000001 }
+
+test "the center comes back as it was given" {
+    let c = Camera.new(Center { lon: -61.875, lat: 27.5 }, 3.0, 300.0, 200.0).center()
+    assert near(c.lon, -61.875) && near(c.lat, 27.5)
+}
+
+test "dragging moves the map, around the world and up to its ends" {
+    let c = Camera.new(Center { lon: 170.0, lat: 0.0 }, 0.0, 512.0, 512.0)
+    let east = c.moved(-256.0, 0.0).center()
+    assert near(east.lon, -10.0) && near(east.lat, 0.0)
+    let closer = Camera.new(Center { lon: 0.0, lat: 0.0 }, 1.0, 512.0, 512.0)
+    assert near(closer.moved(0.0, 100000.0).matrix(Spot { z: 0, x: 0, y: 0, world: 0 })[13].to_f64(), 1.0)
+}
+
+test "zooming keeps the place under the finger" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0)
+    // Moving that place to the middle must show the same place, before and after.
+    let before = c.moved(400.0 - 700.0, 300.0 - 100.0).center()
+    let after = c.zoomed(7.5, 700.0, 100.0)
+    assert after.zoom() == 7.5
+    let there = after.moved(400.0 - 700.0, 300.0 - 100.0).center()
+    assert near(before.lon, there.lon) && near(before.lat, there.lat)
+    assert c.zoomed(99.0, 0.0, 0.0).zoom() == ZOOM_MOST
+}

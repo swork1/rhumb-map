@@ -36,10 +36,41 @@ pub struct Spot {
 /// A camera that never shows what is north or south of the world. If the screen is taller than the world, it goes closer.
 pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera {
     let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height }
-    if c.world() < height { c.zoom = (height / TILE).ln() / (2.0f64).ln() }
-    let half = height / 2.0 / c.world()
-    c.y = within(c.y, half, 1.0 - half)
+    c.stay_in_world()
     c
+}
+
+priv fn Camera.stay_in_world(mut c: Camera) {
+    if c.world() < c.height { c.zoom = (c.height / TILE).log2() }
+    let half = c.height / 2.0 / c.world()
+    c.y = within(c.y, half, 1.0 - half)
+}
+
+/// The place in the middle of the screen, from -180 up to 180 degrees east.
+pub fn Camera.center(c: Camera) -> Center {
+    let lat = (PI * (1.0 - 2.0 * c.y)).sinh().atan() * 180.0 / PI
+    Center { lon: (c.x - c.x.floor()) * 360.0 - 180.0, lat }
+}
+
+/// The camera after the map moved over the screen by so many pixels.
+pub fn Camera.moved(c: Camera, right: f64, down: f64) -> Camera {
+    let new = c
+    new.x -= right / c.world()
+    new.y -= down / c.world()
+    new.stay_in_world()
+    new
+}
+
+/// The camera at another zoom, with the same place at point `x`, `y` of the screen.
+pub fn Camera.zoomed(c: Camera, zoom: f64, x: f64, y: f64) -> Camera {
+    let new = c
+    new.zoom = within(zoom, 0.0, ZOOM_MOST)
+    new.stay_in_world()
+    let change = 1.0 / c.world() - 1.0 / new.world()
+    new.x = c.x + (x - c.width / 2.0) * change
+    new.y = c.y + (y - c.height / 2.0) * change
+    new.stay_in_world()
+    new
 }
 
 /// From 0 at the north end of the world to 1 at the south end.

@@ -4,19 +4,15 @@ import { Canvas } from "./canvas.js";
 import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
 import { Evented } from "./events.js";
+import { Input } from "./input.js";
+import { LngLat } from "./lng_lat.js";
 
-const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize"];
+const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
+  "interactive", "minZoom", "maxZoom"];
 // Options that ask for nothing when they are off.
-const OFF = ["attributionControl", "interactive"];
+const OFF = ["attributionControl"];
 
 const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
-
-/** `[longitude, latitude]` from any of the ways that a page can say it. */
-function lonLat(place) {
-  const [lon, lat] = (Array.isArray(place) ? place : [place.lng ?? place.lon, place.lat]).map(Number);
-  if (!Number.isFinite(lon) || !(Math.abs(lat) <= 90)) throw new Error(`this is not a place on the earth: ${JSON.stringify(place)}`);
-  return [lon, lat];
-}
 
 export class Map extends Evented {
   #engine;
@@ -30,6 +26,8 @@ export class Map extends Evented {
   #styled = false;
   #complete = false; // the last drawing had everything
   #loaded = false;
+  #moving = false;
+  #input;
   #removed = false;
 
   constructor(options) {
@@ -38,11 +36,13 @@ export class Map extends Evented {
       const known = OPTIONS.includes(name) || value === undefined || (value === false && OFF.includes(name));
       if (!known) warn(`the option "${name}"`);
     }
-    const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true } = options;
+    const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
+      interactive = true, minZoom, maxZoom } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
-    const start = center && lonLat(center);
+    const start = center && LngLat.convert(center);
     this.#engine = new Engine();
+    this.#engine.limitZoom(minZoom, maxZoom);
     this.#engine.jump(start, zoom);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
@@ -65,12 +65,37 @@ export class Map extends Evented {
       });
       this.#sizes.observe(this.#container);
     }
+    if (interactive) {
+      this.#input = new Input(this.#holder, {
+        finger: (...given) => this.#engine.finger(...given, this.#size()),
+        wheel: (...given) => this.#engine.wheel(...given),
+        after: () => this.triggerRepaint(),
+      });
+      this.on("dragstart", () => this.#input.showDrag(true));
+      this.on("dragend", () => this.#input.showDrag(false));
+    }
     if (style) this.setStyle(style);
   }
 
   getCanvas() { return this.#canvas.element; }
   getCanvasContainer() { return this.#holder; }
   getContainer() { return this.#container; }
+  getCenter() { return new LngLat(...this.#engine.where(this.#size()).slice(0, 2)); }
+  getZoom() { return this.#engine.where(this.#size())[2]; }
+  isMoving() { return this.#moving; }
+  setCenter(center) { return this.jumpTo({ center }); }
+  setZoom(zoom) { return this.jumpTo({ zoom }); }
+
+  /** Goes to a place at once. */
+  jumpTo({ center, zoom, ...rest }) {
+    if (this.#removed) return this;
+    for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
+    const events = this.#engine.jump(center && LngLat.convert(center), zoom);
+    this.triggerRepaint();
+    this.#tell(events);
+    return this;
+  }
+
   isStyleLoaded() { return this.#styled; }
   loaded() { return this.#styled && this.#complete && this.#frame === 0; }
 
@@ -110,7 +135,7 @@ export class Map extends Evented {
   }
 
   triggerRepaint() {
-    if (!this.#removed) this.#frame ||= requestAnimationFrame(() => this.#draw());
+    if (!this.#removed) this.#frame ||= requestAnimationFrame((time) => this.#draw(time));
   }
 
   remove() {
@@ -119,6 +144,7 @@ export class Map extends Evented {
     this.#downloads.stop();
     this.#turn = undefined;
     this.#sizes?.disconnect();
+    this.#input?.stop();
     cancelAnimationFrame(this.#frame);
     this.#canvas.remove();
     this.#engine.remove();
@@ -139,15 +165,33 @@ export class Map extends Evented {
     this.triggerRepaint();
   }
 
-  #fit() {
-    this.#canvas.resize(this.#container.clientWidth, this.#container.clientHeight);
+  /** Of the map, in pixels of the page. */
+  #size() {
+    return { width: this.#container.clientWidth, height: this.#container.clientHeight };
   }
 
-  #draw() {
+  #fit() {
+    const { width, height } = this.#size();
+    this.#canvas.resize(width, height);
+  }
+
+  #tell(events) {
+    for (const type of events) {
+      if (this.#removed) return;
+      if (type === "movestart") this.#moving = true;
+      if (type === "moveend") this.#moving = false;
+      this.fire(type);
+    }
+  }
+
+  #draw(time = performance.now()) {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
-    const { clientWidth, clientHeight } = this.#container;
-    const { steps, complete } = this.#engine.draw(clientWidth, clientHeight);
+    const size = this.#size();
+    this.#tell(this.#engine.goOn(time, size));
+    if (this.#removed) return;
+    if (this.#moving) this.triggerRepaint();
+    const { steps, complete } = this.#engine.draw(size);
     const { downloads, shapes, problems } = this.#engine.news();
     for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
     this.#canvas.draw(steps);
