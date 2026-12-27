@@ -1,0 +1,101 @@
+/// The middle of an area: the place inside it that is furthest from its edges. It follows Polylabel, which `THIRD-PARTY-NOTICES.md`
+/// says more about: look at squares that cover the area, the most promising first, and cut those in four that can still be better.
+namespace symbol
+
+/// After so many squares the best place so far is good enough. A file could be made to need very many.
+priv const LOOKS_MOST: u64 = 4000
+
+@derive(Copy)
+priv struct Square {
+    x: f64,
+    y: f64,
+    /// Half of its side.
+    half: f64,
+    /// How far its middle is from the edges. Below 0 outside of the area.
+    far: f64,
+    /// No place in it can be further than this.
+    most: f64,
+}
+
+/// The first ring is the outline, and the others are holes. The place is right up to `near`.
+priv fn middle(rings: Vec<Vec<(f64, f64)>>, near: f64) -> (f64, f64) {
+    let outline = rings[0]
+    let (left, top) = outline[0]
+    let (right, bottom) = (left, top)
+    for (x, y) in outline {
+        left = std.num.min(left, x)
+        right = std.num.max(right, x)
+        top = std.num.min(top, y)
+        bottom = std.num.max(bottom, y)
+    }
+    let side = std.num.min(right - left, bottom - top)
+    if side <= 0.0 { return (left, top) }
+    let best = square(balance(rings[0]), 0.0, rings)
+    let center = square(((left + right) / 2.0, (top + bottom) / 2.0), 0.0, rings)
+    if center.far > best.far { best = center }
+    // In the order of what they can bring, the best last.
+    let waiting: Vec<Square> = []
+    let half = side / 2.0
+    let columns = std.num.min(((right - left) / side).ceil().to_u64(), LOOKS_MOST)
+    let rows = std.num.min(((bottom - top) / side).ceil().to_u64(), LOOKS_MOST)
+    for i in 0..columns {
+        for j in 0..rows { put(mut waiting, square((left + i.to_f64() * side + half, top + j.to_f64() * side + half), half, rings)) }
+    }
+    let looks = waiting.len()
+    while waiting.try_pop() is .Some(next) {
+        if next.far > best.far { best = next }
+        if next.most - best.far <= near || looks > LOOKS_MOST { break }
+        let h = next.half / 2.0
+        for (right_by, down_by) in [(-h, -h), (h, -h), (-h, h), (h, h)] { put(mut waiting, square((next.x + right_by, next.y + down_by), h, rings)) }
+        looks += 4
+    }
+    (best.x, best.y)
+}
+
+priv fn put(mut waiting: Vec<Square>, new: Square) {
+    let (low, high) = (0u64, waiting.len())
+    while low < high {
+        let between = (low + high) / 2
+        if waiting[between].most < new.most { low = between + 1 } else { high = between }
+    }
+    waiting.insert(low, new) catch { std.NotFound { .. } => { return } }
+}
+
+priv fn square(at: (f64, f64), half: f64, rings: Vec<Vec<(f64, f64)>>) -> Square {
+    let inside = false
+    let nearest = std.f64.INFINITY
+    for ring in rings {
+        for i in 0..ring.len() {
+            let a = ring[i]
+            let b = ring[if i == 0 { ring.len() - 1 } else { i - 1 }]
+            if (a.1 > at.1) != (b.1 > at.1) && at.0 < (b.0 - a.0) * (at.1 - a.1) / (b.1 - a.1) + a.0 { inside = !inside }
+            nearest = std.num.min(nearest, squared(at, a, b))
+        }
+    }
+    let far = if inside { nearest.sqrt() } else { -nearest.sqrt() }
+    Square { x: at.0, y: at.1, half, far, most: far + half * (2.0f64).sqrt() }
+}
+
+/// The square of how far a place is from a side.
+priv fn squared(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1)
+    let length = dx * dx + dy * dy
+    let along = if length > 0.0 { ((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length } else { 0.0 }
+    let t = if along > 1.0 { 1.0 } else if along > 0.0 { along } else { 0.0 }
+    let (x, y) = (p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
+    x * x + y * y
+}
+
+/// Where the area would balance on a needle, without its holes.
+priv fn balance(ring: Vec<(f64, f64)>) -> (f64, f64) {
+    let (x, y, area) = (0.0f64, 0.0f64, 0.0f64)
+    for i in 0..ring.len() {
+        let a = ring[i]
+        let b = ring[if i == 0 { ring.len() - 1 } else { i - 1 }]
+        let twice = a.0 * b.1 - b.0 * a.1
+        x += (a.0 + b.0) * twice
+        y += (a.1 + b.1) * twice
+        area += twice * 3.0
+    }
+    if area == 0.0 { ring[0] } else { (x / area, y / area) }
+}

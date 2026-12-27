@@ -41,6 +41,7 @@ export class Pictures {
   #all = new Map();
 
   add(number, pixels) { this.#all.set(number, pixels); }
+  get(number) { return this.#all.get(number); }
   drop(number) { this.#all.delete(number); }
 
   /** A copy of a piece of a picture. */

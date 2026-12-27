@@ -28,6 +28,8 @@ priv struct News {
     gone: Vec<u64>,
     /// The same for pictures.
     gone_pictures: Vec<u64>,
+    /// The names of images that the style needs and nobody has.
+    missing_images: Vec<str>,
     problems: Vec<str>,
 }
 
@@ -271,12 +273,13 @@ pub fn map_steps(map: u64, mut out: [f32]) {
 pub fn map_news(map: u64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let news = held.view.take_news()
-        if news.orders.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.problems.len() == 0 { return 0 }
+        if news.orders.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.missing_images.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
             downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture } for o in news.orders],
             shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len() } for s in news.shapes],
             gone: news.gone.clone(),
             gone_pictures: news.gone_pictures.clone(),
+            missing_images: news.missing_images.clone(),
             problems: news.problems.clone(),
         })
         held.shapes = news.shapes

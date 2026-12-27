@@ -150,6 +150,13 @@ pub fn Source.circles(s: Source, number: u64, place: rhumb_tile.Place, name: str
     circles
 }
 
+/// Where icons go in the layers with this name, in a tile that was found.
+pub fn Source.anchors(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> Vec<symbol.Anchor> {
+    let anchors: Vec<symbol.Anchor> = []
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen => symbol.add_anchors(mut anchors, layer, chosen) }
+    anchors
+}
+
 /// The layers with this name in a tile that was found, with the group of each feature. GeoJSON has one layer, without a name.
 priv fn Source.each_layer(
     s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups, use: |rhumb_tile.Layer, Vec<Option<u64>>|,

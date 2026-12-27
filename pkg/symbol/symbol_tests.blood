@@ -1,0 +1,61 @@
+namespace symbol
+
+priv fn near(a: (f64, f64), b: (f64, f64), by: f64) -> bool { (a.0 - b.0).abs() <= by && (a.1 - b.1).abs() <= by }
+
+/// One feature: its kind, and its parts with their roles.
+priv fn layer(kind: u64, parts: Vec<(rhumb_tile.Role, Vec<(i64, i64)>)>) -> rhumb_tile.Layer {
+    let shapes = rhumb_tile.Shapes.new()
+    for (role, points) in parts {
+        let start = shapes.points.len()
+        for (x, y) in points { shapes.points.push(rhumb_tile.Point { x, y }) }
+        shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start, end: shapes.points.len() }, closed: kind == 3, role })
+    }
+    shapes.features.push(rhumb_tile.Feature {
+        kind, parts: rhumb_tile.Run { start: 0, end: parts.len() }, triangles: rhumb_tile.Run { start: 0, end: 0 }, parent: .None,
+    })
+    rhumb_tile.Layer { name: 0, extent: 1000, version: 2, grows: false, shapes, ids: [], columns: [] }
+}
+
+priv fn anchors(of: rhumb_tile.Layer) -> Vec<(f64, f64)> {
+    let all: Vec<Anchor> = []
+    add_anchors(mut all, of, [.Some(0)])
+    [(a.x, a.y) for a in all]
+}
+
+test "points each have an icon, lines have one at their start, and areas in their middle" {
+    assert anchors(layer(1, [(.Outline, [(100, 200)]), (.Outline, [(300, 400), (1000, 0), (-1, 5)])])) == [(0.1, 0.2), (0.3, 0.4)]
+    assert anchors(layer(2, [(.Outline, [(500, 600), (700, 800)])])) == [(0.5, 0.6)]
+    let square: Vec<(i64, i64)> = [(100, 100), (500, 100), (500, 500), (100, 500)]
+    let other: Vec<(i64, i64)> = [(600, 600), (800, 600), (800, 800), (600, 800)]
+    let found = anchors(layer(3, [(.Outline, square), (.Outline, other)]))
+    assert found.len() == 2
+    assert near(found[0], (0.3, 0.3), 0.004) && near(found[1], (0.7, 0.7), 0.004)
+    let none: Vec<Anchor> = []
+    add_anchors(mut none, layer(1, [(.Outline, [(1, 1)])]), [.None])
+    assert none.len() == 0
+}
+
+test "the middle of an area is inside it, also when it bends around or has a hole" {
+    let bent: Vec<(f64, f64)> = [(0.0, 0.0), (100.0, 0.0), (100.0, 10.0), (30.0, 10.0), (30.0, 100.0), (0.0, 100.0)]
+    let at = middle([bent.clone()], 1.0)
+    assert square(at, 0.0, [bent]).far > 14.0
+    let whole: Vec<(f64, f64)> = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]
+    let hole: Vec<(f64, f64)> = [(20.0, 20.0), (60.0, 20.0), (60.0, 60.0), (20.0, 60.0)]
+    assert near(middle([whole, hole], 0.5), (76.6, 76.6), 1.0)
+    // Without any room inside there still is a place.
+    assert middle([[(5.0, 7.0), (9.0, 7.0), (6.0, 7.0)]], 1.0) == (5.0, 7.0)
+    assert middle([[(5.0, 7.0)]], 1.0) == (5.0, 7.0)
+}
+
+test "an icon lies around its place" {
+    let icon = Icon { left: 11.0, top: 21.0, width: 20.0, height: 10.0, ratio: 2.0, align: (0.5, 1.0), offset: (3.0, 0.0), turn: 0.0 }
+    let corners: Vec<f32> = []
+    let at = Anchor { x: 0.25, y: 0.5, group: 4, feature: 0 }
+    add_icon(mut corners, at, icon)
+    icon.turn = 90.0
+    add_icon(mut corners, at, icon)
+    assert corners.len() == 2 * 6 * EACH
+    assert corners[0..8].to_vec() == [0.25, 0.5, -2.5, -5.5, 10.0, 20.0, 4.0, 0.0]
+    assert corners[40..48].to_vec() == [0.25, 0.5, 8.5, 0.5, 32.0, 32.0, 4.0, 0.0]
+    assert (corners[50].to_f64() - 5.5).abs() < 0.001 && (corners[51].to_f64() + 2.5).abs() < 0.001 && corners[55] == 1.0
+}

@@ -1,7 +1,9 @@
 // Follows the drawing steps from the WebAssembly with WebGL. `pkg/view/drawing.blood` says what each step means.
 
-const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY] =
-  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+import { Atlas, ICON, ICON_PLACE } from "./atlas.js";
+
+const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
+  ATLAS, PUT, ICONS, ICONS_BY] = Array.from({ length: 19 }, (_, i) => i + 1);
 const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two or three.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places. `BY` says which has the color.
@@ -159,12 +161,13 @@ void main() {
 }`;
 
 const INPUTS = ["point", "beside", "around", "group"]; // Two numbers for each. The last has the group, and how far along a line it is.
-const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks"];
+const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
   [TRIANGLES_BY]: [PLACE, PLAIN, "BY 0"], [EDGES_BY]: [PLACE, SOFT, "BY 1"], [LINES_BY]: [BESIDE, LINE, "BY 0"],
   [CIRCLES]: [SPOT, CIRCLE], [CIRCLES_BY]: [SPOT, CIRCLE, "BY 0"],
+  [ICONS]: [ICON_PLACE, ICON], [ICONS_BY]: [ICON_PLACE, ICON, "BY 0"],
 };
 const SQUARE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const WHOLE_SCREEN = new Float32Array([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
@@ -175,10 +178,12 @@ export class Drawing {
   #dashes; // of the next lines
   #ratio;
   #square;
+  #atlas;
   #shapes = new Map(); // number of a shape to where its points are, and its tables
 
   constructor(gl) {
     this.#gl = gl;
+    this.#atlas = new Atlas(gl);
     this.#square = this.#points(2, SQUARE);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
@@ -203,8 +208,8 @@ export class Drawing {
     for (const number of this.#shapes.keys()) this.drop(number);
   }
 
-  /** `ratio` is how many pixels of the canvas there are for one of the page. */
-  follow(steps, ratio) {
+  /** `ratio` is how many pixels of the canvas there are for one of the page. `pictures` are those of the page, by number. */
+  follow(steps, ratio, pictures) {
     const gl = this.#gl;
     this.#ratio = ratio;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -238,17 +243,22 @@ export class Drawing {
       } else if (step === TABLE) {
         const [shape, layer, count] = take(3);
         this.#fillTable(this.#shapes.get(shape).tables, layer, take(count));
-      } else if (step === TRIANGLES_BY || step === EDGES_BY || step === LINES_BY || step === CIRCLES_BY) {
+      } else if (step === TRIANGLES_BY || step === EDGES_BY || step === LINES_BY || step === CIRCLES_BY || step === ICONS_BY) {
         const [number, first, count, mark, layer] = take(5);
         this.#stayInside(mark);
         const shape = this.#shapes.get(number);
         gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
         this.#draw(step, shape, step === EDGES_BY ? gl.LINES : gl.TRIANGLES, first, count, { matrix: take(16), measure });
         measure = undefined;
-      } else if (step === CIRCLES) {
+      } else if (step === CIRCLES || step === ICONS) {
         const [shape, first, count, mark] = take(4);
         this.#stayInside(mark);
         this.#draw(step, this.#shapes.get(shape), gl.TRIANGLES, first, count, { looks: take(12), matrix: take(16) });
+      } else if (step === ATLAS) {
+        this.#atlas.resize(...take(2));
+      } else if (step === PUT) {
+        const [picture] = take(1);
+        this.#atlas.put(pictures.get(picture), ...take(6));
       } else if (step === DASHES) {
         const pattern = take(3);
         this.#dashes = { pattern, ends: take(2 * pattern[2]) };
@@ -292,6 +302,11 @@ export class Drawing {
     gl.uniformMatrix4fv(places.matrix, false, matrix);
     gl.uniform2f(places.size, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1f(places.ratio, this.#ratio);
+    if (places.atlas) {
+      this.#atlas.bind();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(places.atlas, 1);
+    }
     if (color) gl.uniform4fv(places.color, color);
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);

@@ -1,0 +1,47 @@
+namespace images
+
+priv fn sized(picture: u64, width: u64, height: u64) -> Image { Image { picture, part: Part { x: 0, y: 0, width, height }, traits: Traits.plain() } }
+
+test "images get a place in the atlas when they are drawn, and keep it" {
+    let all = Images.new()
+    let atlas = Atlas.new()
+    all.add("a", sized(1, 10, 20))?
+    all.add("b", sized(2, 30, 20))?
+    atlas.follow(all)
+    assert atlas.take_changes(all) == (.None, [])
+    assert [atlas.id_of(all, "a") == std.u64.MAX, atlas.id_of(all, "x") == 0] == [true, true]
+    let a = atlas.slot(all, "a") ?? (fail std.NotFound {})
+    let b = atlas.slot(all, "b") ?? (fail std.NotFound {})
+    assert [a.x, a.y, b.x, b.y] == [1, 1, 13, 1]
+    assert atlas.slot(all, "x") is .None
+    let (size, uploads) = atlas.take_changes(all)
+    assert size == .Some((2048, 128)) && uploads.len() == 2
+    assert atlas.slot(all, "a") == .Some(a)
+    assert atlas.take_changes(all) == (.None, [])
+    // Other pixels go in the same place.
+    all.update("a", 3, 10, 20)?
+    atlas.follow(all)
+    assert atlas.take_changes(all) == (.None, [Upload { picture: 3, from: Part { x: 0, y: 0, width: 10, height: 20 }, x: 1, y: 1 }])
+    assert atlas.id_of(all, "a") == a.id
+    // The place of one that is gone is used again, but it is another one.
+    all.remove("a")?
+    all.add("c", sized(4, 10, 20))?
+    atlas.follow(all)
+    assert atlas.id_of(all, "a") == 0
+    let c = atlas.slot(all, "c") ?? (fail std.NotFound {})
+    assert (c.x, c.y) == (1, 1) && c.id != a.id
+    atlas.renew()
+    let (again, everything) = atlas.take_changes(all)
+    assert again == .Some((2048, 128)) && everything.len() == 2
+}
+
+test "the atlas grows until it is full" {
+    let all = Images.new()
+    let atlas = Atlas.new()
+    for i in 0..5u64 { all.add("$i", sized(i, 2000, 1000))? }
+    all.add("wide", sized(9, 2047, 1))?
+    let found = [atlas.slot(all, "$i") is .Some(_) for i in 0..5u64]
+    assert found == [true, true, true, true, false]
+    assert atlas.slot(all, "wide") is .None
+    assert atlas.take_changes(all).0 == .Some((2048, 4096))
+}

@@ -1,0 +1,92 @@
+// The picture with all icons on the graphics card, and the programs that draw them. `pkg/view/icons.blood` says what the looks are.
+
+// A corner goes `beside` its place in pixels of the page, before the size, and `around` is where it is in the atlas.
+export const ICON_PLACE = `
+uniform mat4 matrix;
+uniform vec2 size;
+uniform float ratio;
+in vec2 point;
+in vec2 beside;
+in vec2 around;
+#ifdef BY
+  uniform highp sampler2D table;
+  in vec2 group;
+  vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
+#else
+  uniform vec4 looks[3];
+  vec4 look(int i) { return looks[i]; }
+#endif
+out highp vec2 place;
+flat out highp vec4 color;
+flat out highp vec4 halo;
+flat out highp vec4 sizes;
+void main() {
+  color = look(0);
+  halo = look(1);
+  sizes = look(2);
+  gl_Position = matrix * vec4(point, 0, 1);
+  gl_Position.xy += beside * vec2(1, -1) * sizes.x * 2.0 * ratio / size * gl_Position.w;
+  place = around;
+}`;
+
+// An icon without colors says in its alpha how far a pixel is from the edge: at 0.75 it is on it, and 1 is eight pixels.
+export const ICON = `
+precision highp float;
+uniform sampler2D atlas;
+uniform float ratio;
+in vec2 place;
+flat in vec4 color;
+flat in vec4 halo;
+flat in vec4 sizes;
+out vec4 result;
+void main() {
+  bool exact = sizes.w == 2.0;
+  vec4 found = texture(atlas, (exact ? floor(place) + 0.5 : place) / vec2(textureSize(atlas, 0)));
+  if (sizes.w != 1.0) {
+    result = found * color.a;
+    return;
+  }
+  float inside = (found.a - 0.75) * 8.0 * sizes.x;
+  float soft = 0.84 / ratio;
+  result = color * smoothstep(-soft, soft, inside);
+  if (sizes.y > 0.0 && halo.a > 0.0) {
+    float blur = soft + 1.19 * sizes.z;
+    float around = min(smoothstep(-blur, blur, inside + sizes.y), 1.0 - smoothstep(0.0, 2.0 * blur, inside));
+    result += halo * around * (1.0 - result.a);
+  }
+}`;
+
+export class Atlas {
+  #gl;
+  #texture;
+
+  constructor(gl) { this.#gl = gl; }
+
+  /** Starts over with an empty one. */
+  resize(width, height) {
+    const gl = this.#gl;
+    gl.deleteTexture(this.#texture ?? null);
+    this.#texture = gl.createTexture();
+    this.bind();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.LINEAR);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Puts a piece of a picture in it. */
+  put({ data, width: whole }, fromX, fromY, width, height, x, y) {
+    const gl = this.#gl;
+    this.bind();
+    const how = { UNPACK_ROW_LENGTH: whole, UNPACK_SKIP_PIXELS: fromX, UNPACK_SKIP_ROWS: fromY, UNPACK_PREMULTIPLY_ALPHA_WEBGL: true };
+    for (const [name, value] of Object.entries(how)) gl.pixelStorei(gl[name], value);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(data.buffer, data.byteOffset, data.length));
+    for (const name of Object.keys(how)) gl.pixelStorei(gl[name], 0);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** The tables of looks are in the first place for textures, and this is in the second. */
+  bind() {
+    this.#gl.activeTexture(this.#gl.TEXTURE1);
+    this.#gl.bindTexture(this.#gl.TEXTURE_2D, this.#texture);
+  }
+}

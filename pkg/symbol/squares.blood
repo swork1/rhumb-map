@@ -1,0 +1,44 @@
+/// The squares of icons. Their size is on the screen, so it is not known here: they are as large as the icon is without
+/// `icon-size`, and the graphics card makes them larger or smaller.
+namespace symbol
+
+/// A piece of the atlas, and how it lies around its place.
+pub struct Icon {
+    /// In pixels of the atlas.
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+    /// How many of those go in one pixel of the page.
+    pub ratio: f64,
+    /// How much of it is to the left of its place, and above it, from 0 to 1.
+    pub align: (f64, f64),
+    /// In pixels of the page.
+    pub offset: (f64, f64),
+    /// In degrees, clockwise.
+    pub turn: f64,
+}
+
+/// How many numbers there are for each corner.
+pub const EACH: u64 = 8
+
+/// Two triangles that fill a square: how far to the right and down.
+priv const CORNERS: [(f64, f64); 6] = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
+
+/// Adds six corners: where the place is in the tile, from 0 to 1, how far the corner is from there in pixels of the page, where it is in
+/// the atlas, the number of the group, and the number of the icon in this shape.
+pub fn add_icon(mut corners: Vec<f32>, at: Anchor, icon: Icon) {
+    let number = corners.len() / (EACH * 6)
+    let angle = icon.turn * std.f64.PI / 180.0
+    let (sin, cos) = if icon.turn == 0.0 { (0.0f64, 1.0f64) } else { (angle.sin(), angle.cos()) }
+    for (right, down) in CORNERS {
+        // The empty pixel around it is a part of the square.
+        let x = right * (icon.width + 2.0) - 1.0
+        let y = down * (icon.height + 2.0) - 1.0
+        let beside = (x - icon.align.0 * icon.width) / icon.ratio + icon.offset.0
+        let below = (y - icon.align.1 * icon.height) / icon.ratio + icon.offset.1
+        for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos, icon.left + x, icon.top + y, at.group.to_f64(), number.to_f64()] {
+            corners.push(n.to_f32())
+        }
+    }
+}

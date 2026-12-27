@@ -118,10 +118,10 @@ export class Engine {
     return { complete: count > 0, steps: this.#numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
   }
 
-  /** `{ downloads, shapes, gone, gone_pictures, problems }` since the last time. `wasm/exports.blood` says what is in them. */
+  /** `{ downloads, shapes, gone, gone_pictures, missing_images, problems }` since the last time. `wasm/exports.blood` says what is in them. */
   news() {
     const length = wasm.map_news(this.#map) >>> 0;
-    if (length === 0) return { downloads: [], shapes: [], gone: [], gone_pictures: [], problems: [] };
+    if (length === 0) return { downloads: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], problems: [] };
     const news = this.#answer(length);
     const shapes = news.shapes.map(({ number, each, length }) => ({
       number, each, points: this.#numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),

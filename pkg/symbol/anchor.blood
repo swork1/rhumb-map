@@ -1,0 +1,47 @@
+/// Where the icons of features go: at points, at the start of lines, and in the middle of areas.
+namespace symbol
+
+@derive(Copy, Eq, Show)
+pub struct Anchor {
+    /// With the tile from 0 to 1.
+    pub x: f64,
+    pub y: f64,
+    /// Which group its feature is in.
+    pub group: u64,
+    /// Counts the features that have places.
+    pub feature: u64,
+}
+
+/// Adds the places in a layer. `groups` says for each feature which group it is in, or `.None` to leave it out. What is outside the
+/// tile is also in the tile next to it, so it is left out here.
+pub fn add_anchors(mut anchors: Vec<Anchor>, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
+    let extent = layer.extent.to_f64()
+    let shapes = layer.shapes
+    for number in 0..shapes.features.len() {
+        let .Some(group) = groups[number] else { continue }
+        let feature = shapes.features[number]
+        for i in feature.parts.start..feature.parts.end {
+            let part = shapes.parts[i]
+            let points = shapes.points_of(part)
+            if points.len() == 0 { continue }
+            let found: Vec<(f64, f64)> = match feature.kind {
+                1 => [spot(p) for p in points],
+                2 => [spot(points[0])],
+                _ => {
+                    if part.role != .Outline { continue }
+                    let rings: Vec<Vec<(f64, f64)>> = [[spot(p) for p in points]]
+                    for j in i + 1..feature.parts.end {
+                        if shapes.parts[j].role != .Hole { break }
+                        rings.push([spot(p) for p in shapes.points_of(shapes.parts[j])])
+                    }
+                    [middle(rings, extent / 512.0)]
+                }
+            }
+            for (x, y) in found {
+                if x >= 0.0 && y >= 0.0 && x < extent && y < extent { anchors.push(Anchor { x: x / extent, y: y / extent, group, feature: number }) }
+            }
+        }
+    }
+}
+
+priv fn spot(p: rhumb_tile.Point) -> (f64, f64) { (p.x.to_f64(), p.y.to_f64()) }

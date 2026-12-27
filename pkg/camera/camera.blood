@@ -150,3 +150,11 @@ pub fn Camera.matrix(c: Camera, spot: Spot) -> [f32; 16] {
 }
 
 priv fn within(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if x > high { high } else { x } }
+
+/// The matrix for what is so many pixels of the page further to the right and down.
+pub fn Camera.shifted(c: Camera, matrix: [f32; 16], right: f64, down: f64) -> [f32; 16] {
+    let new = matrix
+    new[12] += (2.0 * right / c.width).to_f32()
+    new[13] -= (2.0 * down / c.height).to_f32()
+    new
+}

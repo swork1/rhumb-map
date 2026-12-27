@@ -156,6 +156,8 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
     let far = hit.FAR
     match layer.look {
         .Background { .. } => { return .None }
+        // Not there yet.
+        .Symbol { .. } => { return .None }
         .Fill { .. } => {
             // Lines are filled when they have triangles, and those of GeoJSON get them.
             if closed || feature.kind != rhumb_tile.POINT && tile.columns.len() == 0 { far = t.box.to_area(parts) }
@@ -171,7 +173,7 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
 /// How far a feature is drawn beside its shape, in pixels of the page.
 priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.Feature>) -> f64 {
     match layer.look {
-        .Background { .. } | .Fill { .. } => 0.0,
+        .Background { .. } | .Fill { .. } | .Symbol { .. } => 0.0,
         .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
         .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
     }

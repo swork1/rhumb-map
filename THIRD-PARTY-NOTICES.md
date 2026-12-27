@@ -12,6 +12,24 @@ The WebAssembly has the code of [Rhumb Tile](https://github.com/swork1/rhumb-til
 >
 > THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
+`pkg/symbol/middle.blood`, which finds the middle of an area, follows [Polylabel](https://github.com/mapbox/polylabel) closely:
+
+> ISC License
+>
+> Copyright (c) 2026 Mapbox
+>
+> Permission to use, copy, modify, and/or distribute this software for any purpose
+> with or without fee is hereby granted, provided that the above copyright notice
+> and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND ISC DISCLAIMS ALL WARRANTIES WITH REGARD TO
+> THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+> IN NO EVENT SHALL ISC BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR
+> CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA
+> OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS
+> ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS
+> SOFTWARE.
+
 ## Only for tests
 
 The tests download these, and compare our pictures with theirs:
@@ -25,6 +43,6 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 
 ## Followed, not copied
 
-How `web/drawing.js` softens edges and circles, and where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
+How `web/drawing.js` softens edges and circles, how `web/atlas.js` draws icons that can have any color, where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
 The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors). The numbers in `pkg/color/spaces.blood` come from there too, and from Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/).

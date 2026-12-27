@@ -53,6 +53,9 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
         "circle" => {
             look = read_circle(paint, layout, from, known, at, mut missing, mut style)?
         }
+        "symbol" => {
+            look = read_symbol(paint, layout, from, known, at, mut missing, mut style)?
+        }
         "line" => {
             look = read_line(paint, layout, from, known, at, mut missing, mut style)?
         }
@@ -62,6 +65,7 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
     for what in missing { style.unsupported.push("layer \"$name\": $what") }
     if missing.len() > 0 { return (name, .None) }
     let .Some(l) = look else { return (name, .None) }
+    if l is .Symbol { symbol: s } && !style.layouts[s.layout].all_drawn { style.unsupported.push("layer \"$name\": leaving out icons that touch others") }
     style.layer_count += 1
     (name.clone(), .Some(Layer { id: name, number: style.layer_count, version: style.layer_count, min_zoom, max_zoom, look: l }))
 }

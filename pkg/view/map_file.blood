@@ -31,6 +31,9 @@ pub struct Tile {
     size: u64,
     /// The whole zoom that they are for.
     zoom: f64,
+    /// The images that its icons depend on, with what the atlas said of them, and the version of all images that it was checked for.
+    images: Vec<(str, u64)>,
+    images_version: u64,
 }
 
 /// What the page has as shape `number`: so many points of triangles, then so many of edges.
@@ -47,6 +50,8 @@ pub enum Kind {
     Areas
     Lines { kind: line.Kind }
     Circles
+    /// With one of the layouts of the style.
+    Icons { layout: u64 }
 }
 
 @derive(Eq)
@@ -76,6 +81,8 @@ priv struct Made {
     groups: Vec<expression.Feature>,
     /// The layers that have a table for these groups on the graphics card, and the version and zoom that it is for.
     tables: std.Map<u64, (u64, f64)>,
+    /// For icons that are sorted over all tiles, as [[Icons]] says.
+    runs: Vec<(f64, u64)>,
 }
 
 pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
@@ -89,14 +96,16 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
 }
 
 /// Reads the tile at a place, unless its shapes are ready. Returns false while parts of the file have to come first.
-/// `wanted` is all that the style makes of a tile, with its `filters`.
+/// `wanted` is all that the style makes of a tile.
 pub fn MapFile.load(
-    mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>, filters: [style.Filter], zoom: f64, mut news: News, mut counter: u64,
+    mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>, s: style.Style, zoom: f64, all: images.Images,
+    mut atlas: images.Atlas, mut news: News, mut counter: u64, mut missing: Vec<str>,
 ) -> bool {
+    let filters = s.filters.view_of()
     let key = place.key()
     let whole_zoom = file.zoom_in(place, zoom)
     if file.tiles.get_view(key) is .Some(old) {
-        let same = old.zoom == whole_zoom || !wanted.any({ w => w.of.changes(filters) })
+        let same = (old.zoom == whole_zoom || !wanted.any({ w => w.of.changes(s) })) && !old.has_other_images(all, atlas)
         if same && wanted.all({ w => old.done.contains(w) }) { return true }
     }
     let questions: Vec<source.Question> = []
@@ -113,11 +122,13 @@ pub fn MapFile.load(
         }
     }
     if found == .NotYet { return false }
-    let tile = Tile { done: wanted.clone(), made: [], size: 0, zoom: whole_zoom }
+    let tile = Tile { done: wanted.clone(), made: [], size: 0, zoom: whole_zoom, images: [], images_version: all.version }
     // Shapes that are still the same stay.
     if file.tiles.remove(key) is .Some(old) {
+        let other_images = old.has_other_images(all, atlas)
+        if !other_images { tile.images = old.images.clone() }
         for m in old.made {
-            let same = old.zoom == whole_zoom || !m.of.changes(filters)
+            let same = (old.zoom == whole_zoom || !m.of.changes(s)) && !(other_images && m.of.kind is .Icons { .. })
             if same && old.done.any({ d => d.of == m.of && wanted.contains(d) }) { tile.add(m) } else { news.gone.push(m.held.number) }
         }
     }
@@ -133,16 +144,23 @@ pub fn MapFile.load(
                 measured: w.measured,
             }
             let groups = source.Groups.new()
-            let (shape, triangles) = file.shape_of(counter, number, place, w.of, choice, mut groups)
-            let all = shape.numbers.len() / shape.each
-            if all == 0 { continue }
+            let runs: Vec<(f64, u64)> = []
+            let (shape, triangles) = if w.of.kind is .Icons { layout } {
+                let icons = file.icons_of(number, place, w.of, s.layouts[layout], choice, mut groups, all, mut atlas, mut tile.images)
+                runs = icons.runs
+                let corners = icons.corners.len() / symbol.EACH
+                (Shape { number: counter, each: symbol.EACH, numbers: icons.corners }, corners)
+            } else { file.shape_of(counter, number, place, w.of, choice, mut groups) }
+            let points = shape.numbers.len() / shape.each
+            if points == 0 { continue }
             tile.add(Made {
-                of: w.of.clone(), held: Held { number: counter, triangles, edges: all - triangles }, size: 4 * shape.numbers.len(),
-                groups: groups.features, tables: std.Map.new(),
+                of: w.of.clone(), held: Held { number: counter, triangles, edges: points - triangles }, size: 4 * shape.numbers.len(),
+                groups: groups.features, tables: std.Map.new(), runs,
             })
             news.shapes.push(shape)
         }
     }
+    for (name, id) in tile.images { if id == 0 && !missing.contains(name) { missing.push(name.clone()) } }
     file.tiles.insert(key, tile)
     true
 }
@@ -160,7 +178,10 @@ pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64
 }
 
 /// Whether its shapes are different at another zoom.
-pub fn Wanted.changes(w: Wanted, filters: [style.Filter]) -> bool { if w.filter is .Some(n) { filters[n].expression.needs.zoom } else { false } }
+pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
+    if w.filter is .Some(n) && s.filters[n].expression.needs.zoom { return true }
+    if w.kind is .Icons { layout } { s.layouts[layout].needs.zoom } else { false }
+}
 
 /// Makes a shape, and counts the points that belong to triangles.
 pub fn MapFile.shape_of(
@@ -181,6 +202,8 @@ pub fn MapFile.shape_of(
             let corners = lines.corners.len() / each
             (Shape { number, each, numbers: lines.corners }, corners)
         }
+        // These need more, so `load` makes them.
+        .Icons { .. } => (Shape { number, each: symbol.EACH, numbers: [] }, 0),
         .Circles => {
             let circles = file.source.circles(tile, place, w.source_layer, choice, mut groups)
             let each = circles.each()
@@ -210,6 +233,7 @@ pub fn MapFile.make_room(mut file: MapFile, spots: Vec<camera.Spot>, asked: bool
 pub fn View.renew_shapes(mut view: View) {
     for i in 0..view.files.len() { view.files[i].tiles = std.Map.new() }
     view.news.shapes = []
+    view.atlas.renew()
 }
 
 /// The tiles of the file that can be seen. None before its start is here.

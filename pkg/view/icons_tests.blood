@@ -1,0 +1,62 @@
+namespace view
+
+/// Two places, north and south of each other.
+priv const PLACES: str = r#"{"type": "FeatureCollection", "features": [
+    {"type": "Feature", "properties": {"icon": "a", "rank": 2}, "geometry": {"type": "Point", "coordinates": [10, 40]}},
+    {"type": "Feature", "properties": {"icon": "b", "rank": 1}, "geometry": {"type": "Point", "coordinates": [10, -40]}}]}"#
+
+/// A layer whose icons are named by the places.
+priv fn with_icons(more: str) -> str {
+    let layout = "{\"icon-image\": [\"get\", \"icon\"], \"icon-allow-overlap\": true$more}"
+    let layer = "{\"id\": \"i\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": $layout}"
+    "{\"version\": 8, \"center\": [0, 0], \"zoom\": 0, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $PLACES}}, \"layers\": [$layer]}"
+}
+
+priv const SMALL: str = r#"{"width": 10, "height": 10}"#
+
+/// Where the icons in the news are, in their tile.
+priv fn places(news: News) -> Vec<(f64, f64)> {
+    let found: Vec<(f64, f64)> = []
+    for s in news.shapes {
+        for i in 0..s.numbers.len() / (6 * symbol.EACH) { found.push((s.numbers[i * 6 * symbol.EACH].to_f64(), s.numbers[i * 6 * symbol.EACH + 1].to_f64())) }
+    }
+    found
+}
+
+test "an icon that nobody has is told once, and drawn when it comes" {
+    let v = View.new()
+    let _ = v.set_style(with_icons(""))?
+    let _ = v.image("add", "a", SMALL)?
+    let _ = v.draw(512.0, 512.0)
+    let first = v.take_news()
+    assert first.missing_images == ["b"]
+    assert places(first).len() == 1
+    let _ = v.draw(512.0, 512.0)
+    let second = v.take_news()
+    assert second.missing_images.len() == 0 && second.shapes.len() == 0
+    let _ = v.image("add", "b", SMALL)?
+    let _ = v.draw(512.0, 512.0)
+    let third = v.take_news()
+    assert third.missing_images.len() == 0 && places(third).len() == 2
+    // Other pixels of the same size need no new squares.
+    let _ = v.image("update", "b", SMALL)?
+    let _ = v.draw(512.0, 512.0)
+    assert v.take_news().shapes.len() == 0
+}
+
+test "lower icons lie over higher ones, or the style sorts them" {
+    let by_height = View.new()
+    let sorted = View.new()
+    let _ = by_height.set_style(with_icons(""))?
+    let _ = sorted.set_style(with_icons(", \"symbol-sort-key\": [\"get\", \"rank\"]"))?
+    for name in ["a", "b"] {
+        let _ = by_height.image("add", name, SMALL)?
+        let _ = sorted.image("add", name, SMALL)?
+    }
+    let _ = by_height.draw(512.0, 512.0)
+    let _ = sorted.draw(512.0, 512.0)
+    let down = places(by_height.take_news())
+    let up = places(sorted.take_news())
+    assert down.len() == 2 && down[0].1 < down[1].1
+    assert up.len() == 2 && up[0].1 > up[1].1
+}
