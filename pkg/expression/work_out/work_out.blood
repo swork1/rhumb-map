@@ -63,11 +63,12 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             work_out(args[args.len() - 1], at, mut known)?
         }
         .Coalesce => {
+            let images: Vec<str> = []
             for arg in args {
                 let value = work_out(arg, at, mut known)?
-                if value != Value.Null { return value }
+                if value is .Image { names } { for name in names { images.push(name.clone()) } } else if value != Value.Null { return value }
             }
-            .Null
+            if images.len() > 0 { .Image { names: images } } else { .Null }
         }
         .Match { labels } => {
             let input = work_out(args[0], at, mut known)?
@@ -133,6 +134,7 @@ priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
         .Lower => .Text { text: std.text.lower(text(values[0])?) },
         .TypeOf => .Text { text: values[0].type_of().name() },
         .ToText => .Text { text: values[0].to_text() },
+        .ToImage => if values[0] is .Image { .. } { values[0].clone() } else { .Image { names: [values[0].to_text()] } },
         .ToFlag => .Flag { on: is_true(values[0]) },
         .ToRgba => {
             let .Color { color: exact } = values[0] else { fail unfit(.Color, values[0]) }

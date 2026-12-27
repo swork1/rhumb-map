@@ -1,0 +1,43 @@
+/// Names of properties in curly brackets, as in `"{name} m"`: how styles put a property in a text before there were expressions.
+namespace expression
+
+/// Reads a setting where these can be. They count only in plain text, also that of a function of the zoom.
+pub fn Expression.read_with_tokens(json: Value, want: Type) -> Expression fails { Wrong, NotYet } {
+    let e = Expression.read(json, want)?
+    match json {
+        .Text { .. } => {}
+        .Object { names, values } if find(names, values, "property") is .None => {}
+        _ => { return e }
+    }
+    let node = with_tokens(e.node)
+    Expression { needs: needs_of(node), node }
+}
+
+priv fn with_tokens(node: Node) -> Node {
+    match node.op {
+        .Constant { value: .Text { text } } => if text.contains("{") { filled(text) } else { node.clone() },
+        .Constant { value: .Image { names } } => {
+            let name = names[0].clone()
+            if name.contains("{") { Node { type: .Image, op: .ToImage, args: [filled(name)] } } else { node.clone() }
+        }
+        _ => Node { type: node.type.clone(), op: node.op.clone(), args: [with_tokens(arg) for arg in node.args] },
+    }
+}
+
+/// The text with the properties in the place of their names. A bracket that is not closed is only a bracket.
+priv fn filled(text: str) -> Node {
+    let args: Vec<Node> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let (open, close) = try {
+            let open = text.find_from("{", at)?
+            (open, text.find_from("}", open)?)
+        } catch { std.NotFound { .. } => { break } }
+        if open > at { args.push(Node.constant(.Text { text: text[at..open].clone() })) }
+        let name = Node.constant(.Text { text: text[open + 1..close].clone() })
+        args.push(Node { type: .Text, op: .ToText, args: [Node { type: .Any, op: .Get, args: [name] }] })
+        at = close + 1
+    }
+    if at < text.len() { args.push(Node.constant(.Text { text: text[at..text.len()].clone() })) }
+    Node { type: .Text, op: .Concat, args }
+}

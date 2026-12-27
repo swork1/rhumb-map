@@ -91,3 +91,23 @@ test "a wrong filter says where" {
         std.test.assert_eq(text, at, want)
     }
 }
+
+priv fn image_name(json: str, tokens: bool) -> str {
+    let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(json)) catch { std.json.Bad { .. } => std.json.Value.Null })
+    let feature = Feature { shape: .Point, id: .Null, names: ["kind", "n"], values: [.Text { text: "peak" }, .Number { n: 3.0 }] }
+    let read = try { if tokens { Expression.read_with_tokens(given, .Image)? } else { Expression.read(given, .Image)? } } catch {
+        Wrong { why, .. } => { return why }
+        NotYet { what } => { return what }
+    }
+    let value = read.value(5.0, .Some(feature)) catch { NoValue { why } => { return why } }
+    if value is .Image { names } { std.text.join(names, "|") } else { "no image" }
+}
+
+test "an image can be one of several, and a text can have properties in it" {
+    let cases = [
+        (r#""a""#, false, "a"), (r#""{kind}-{n}{gone}{""#, true, "peak-3{"), (r#""{kind}""#, false, "{kind}"),
+        (r#"["coalesce", ["image", ["get", "kind"]], ["image", "b"]]"#, false, "peak|b"), (r#"["get", "kind"]"#, false, "peak"),
+        (r#"{"stops": [[0, "a"], [4, "{kind}"]]}"#, true, "peak"), (r#"["literal", "{kind}"]"#, true, "{kind}"), ("3", false, "must be resolvedImage, not number"),
+    ]
+    for (json, tokens, want) in cases { std.test.assert_eq(json, image_name(json, tokens), want) }
+}

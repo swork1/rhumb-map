@@ -24,7 +24,7 @@ function ask(question) {
   return answer;
 }
 
-const PLAIN = ["number", "string", "boolean", "color"];
+const PLAIN = ["number", "string", "boolean", "color", "resolvedImage"];
 /** The type that a setting of a style has, or undefined when we do not know that kind yet. */
 function typeOf(spec) {
   if (!spec) return null;
@@ -47,8 +47,8 @@ function same(a, b) {
 function trouble({ expression, propertySpec, inputs = [], expected }) {
   const type = typeOf(propertySpec);
   if (type === undefined) return { notYet: `settings of type ${propertySpec.type}` };
-  const moments = inputs.map(([{ zoom }, { properties, id, geometry }]) => ({ zoom, feature: { properties, id, shape: geometry?.type } }));
-  const answer = ask({ expression, type, filter: propertySpec?.type === "filter", otherwise: ordinary(propertySpec?.default ?? null), moments });
+  const moments = inputs.map(([{ zoom, availableImages: images }, { properties, id, geometry }]) => ({ zoom, images, feature: { properties, id, shape: geometry?.type } }));
+  const answer = ask({ expression, type, filter: propertySpec?.type === "filter", tokens: propertySpec?.tokens, otherwise: ordinary(propertySpec?.default ?? null), moments });
   if (answer.result === "not yet") return { notYet: answer.why };
   const { result, isFeatureConstant, isZoomConstant } = expected.compiled;
   if (answer.result !== result) return { wrong: `${answer.result} ${answer.why ?? ""}, not ${result}` };
