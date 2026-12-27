@@ -2,11 +2,14 @@
 
 export class Input {
   #holder;
+  #finger;
+  #held = new Set();
   #stop = new AbortController();
 
   /** Calls `finger` and `wheel` with what happened, and then `after`. */
   constructor(holder, { finger, wheel, after }) {
     this.#holder = holder;
+    this.#finger = finger;
     // Without this, the browser moves the page instead.
     holder.style.cssText = "position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab";
     const place = ({ clientX, clientY }) => {
@@ -23,18 +26,30 @@ export class Input {
       if (event.pointerType === "mouse" && event.button !== 0) return;
       // Hear of it outside the map too. A pointer that is gone already cannot do that.
       try { holder.setPointerCapture(event.pointerId); } catch { return; }
+      this.#held.add(event.pointerId);
       down(event);
     }, { signal });
     const moved = tell("move");
     holder.addEventListener("pointermove", (event) => { if (holder.hasPointerCapture(event.pointerId)) moved(event); }, { signal });
-    holder.addEventListener("pointerup", tell("up"), { signal });
-    holder.addEventListener("pointercancel", tell("lost"), { signal });
+    for (const [type, what] of [["pointerup", "up"], ["pointercancel", "lost"]]) {
+      const ended = tell(what);
+      holder.addEventListener(type, (event) => { this.#held.delete(event.pointerId); ended(event); }, { signal });
+    }
     holder.addEventListener("wheel", (event) => {
       event.preventDefault();
       // Browsers tell a pinch on a touchpad as a wheel with the control key.
       wheel(...place(event), event.deltaY, event.deltaMode, event.ctrlKey);
       after();
     }, { signal, passive: false });
+  }
+
+  /** Lets go of all fingers, and stops what they started. */
+  letGo() {
+    for (const id of this.#held) this.#finger("lost", id, 0, 0, 0);
+    this.#held.clear();
+    // Touching the map stops a zoom that goes on by itself.
+    this.#finger("down", -1, 0, 0, 0);
+    this.#finger("lost", -1, 0, 0, 0);
   }
 
   showDrag(on) { this.#holder.style.cursor = on ? "grabbing" : "grab"; }

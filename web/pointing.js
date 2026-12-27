@@ -1,0 +1,49 @@
+// Tells a page what the mouse and fingers do on a map, and where. What moves the map is in `input.js`.
+
+const MOUSE = ["mousedown", "mouseup", "click", "dblclick", "mousemove", "mouseover", "mouseout", "contextmenu", "wheel"];
+const TOUCH = ["touchstart", "touchmove", "touchend", "touchcancel"];
+
+/** What a listener gets, with the event of the browser as `originalEvent`. */
+class PointingEvent {
+  defaultPrevented = false;
+
+  constructor(map, originalEvent, points) {
+    this.originalEvent = originalEvent;
+    this.point = { x: middle(points, "x"), y: middle(points, "y") };
+    this.lngLat = map.unproject(this.point);
+    if (TOUCH.includes(originalEvent.type)) Object.assign(this, { points, lngLats: points.map((point) => map.unproject(point)) });
+  }
+
+  /** Keeps the map from moving or zooming because of this. */
+  preventDefault() { this.defaultPrevented = true; }
+}
+
+const middle = (points, part) => points.reduce((sum, point) => sum + point[part], 0) / points.length;
+
+/** Tells `map` until `signal` stops it. A press that moves more than `tolerance` pixels is no click. */
+export function listenToPointing(map, holder, { tolerance, signal, prevented }) {
+  const place = ({ clientX, clientY }) => {
+    const { left, top } = holder.getBoundingClientRect();
+    return { x: clientX - left, y: clientY - top };
+  };
+  let pressed;
+  const tell = (event, points) => {
+    if (points.length === 0 || !map.listens(event.type)) return;
+    const told = new PointingEvent(map, event, points);
+    map.fire(event.type, told);
+    if (told.defaultPrevented) prevented(event);
+  };
+  for (const type of MOUSE) {
+    holder.addEventListener(type, (event) => {
+      const point = place(event);
+      if (type === "mousedown") pressed = point;
+      // Browsers also tell a click at the end of a drag.
+      if (type === "click" && pressed && Math.hypot(point.x - pressed.x, point.y - pressed.y) > tolerance) return;
+      tell(event, [point]);
+    }, { signal, passive: false });
+  }
+  for (const type of TOUCH) {
+    const ends = type === "touchend" || type === "touchcancel";
+    holder.addEventListener(type, (event) => tell(event, Array.from(ends ? event.changedTouches : event.touches, place)), { signal });
+  }
+}
