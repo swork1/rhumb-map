@@ -1,0 +1,101 @@
+namespace gesture
+
+/// Lets the map go on by itself until it stops, and adds everything up.
+priv fn rest(mut g: Gesture, from: f64) -> Move {
+    let sum = Move.none()
+    let time = from
+    for _ in 0..1000 {
+        if !g.is_going_on() { return sum }
+        time += 16.0
+        let m = g.step(time)
+        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y }
+    }
+    sum
+}
+
+priv fn near(a: f64, b: f64) -> bool { (a - b).abs() < 0.0001 }
+
+test "a finger drags the map along, without a jump at the start" {
+    let g = Gesture.new()
+    g.down(1, 100.0, 100.0, 0.0)
+    assert g.moved(1, 102.0, 100.0, 10.0) == Move.none()
+    assert !g.is_dragging()
+    assert g.moved(1, 110.0, 100.0, 20.0) == Move.none()
+    assert g.is_dragging()
+    let m = g.moved(1, 115.0, 92.0, 30.0)
+    assert m.right == 5.0 && m.down == -8.0 && m.closer == 0.0
+}
+
+test "a throw goes on and slows down, and a rest before letting go stops it" {
+    let g = Gesture.new()
+    g.down(1, 0.0, 0.0, 0.0)
+    for i in 1..=10 { let _ = g.moved(1, i.to_f64() * 10.0, 0.0, i.to_f64() * 10.0) }
+    g.up(1, 105.0, false)
+    assert g.is_going_on() && !g.is_dragging()
+    let m = rest(mut g, 105.0)
+    assert m.right > 200.0 && m.right <= 250.0 && m.down == 0.0
+
+    let slow = Gesture.new()
+    slow.down(1, 0.0, 0.0, 0.0)
+    for i in 1..=10 { let _ = slow.moved(1, i.to_f64() * 10.0, 0.0, i.to_f64() * 10.0) }
+    slow.up(1, 300.0, false)
+    assert !slow.is_going_on()
+}
+
+test "touching the map holds it" {
+    let g = Gesture.new()
+    g.wheel(5.0, 5.0, -100.0, false)
+    assert g.is_zooming()
+    g.down(1, 0.0, 0.0, 0.0)
+    assert !g.is_going_on()
+}
+
+test "two fingers zoom around the middle between them" {
+    let g = Gesture.new()
+    g.down(1, 100.0, 100.0, 0.0)
+    g.down(2, 200.0, 100.0, 5.0)
+    assert g.is_zooming()
+    let m = g.moved(2, 300.0, 100.0, 10.0)
+    assert near(m.closer, 1.0) && m.x == 200.0 && m.right == 50.0
+    g.up(1, 20.0, false)
+    let alone = g.moved(2, 310.0, 100.0, 30.0)
+    assert alone.right == 10.0 && alone.closer == 0.0
+}
+
+/// Taps at 50, 60 and then further to the right.
+priv fn tap_twice(x: f64, time: f64) -> Move {
+    let g = Gesture.new()
+    g.down(1, 50.0, 60.0, 0.0)
+    g.up(1, 50.0, false)
+    g.down(1, x, 60.0, time)
+    g.up(1, time + 50.0, false)
+    rest(mut g, time + 50.0)
+}
+
+test "two quick taps zoom in once, and slow or far ones do not" {
+    let m = tap_twice(52.0, 150.0)
+    assert near(m.closer, 1.0) && m.x == 52.0
+    assert tap_twice(52.0, 900.0).closer == 0.0
+    assert tap_twice(150.0, 150.0).closer == 0.0
+}
+
+test "the wheel zooms in steps that add up" {
+    let g = Gesture.new()
+    g.wheel(10.0, 20.0, -150.0, false)
+    g.wheel(10.0, 20.0, -150.0, false)
+    let m = rest(mut g, 0.0)
+    assert near(m.closer, 1.0) && m.x == 10.0 && m.y == 20.0
+    g.wheel(10.0, 20.0, 100000.0, false)
+    assert near(rest(mut g, 0.0).closer, -1.0)
+}
+
+test "fingers that were lost or never came down do nothing" {
+    let g = Gesture.new()
+    assert g.moved(7, 10.0, 10.0, 0.0) == Move.none()
+    g.up(7, 0.0, false)
+    g.down(1, 0.0, 0.0, 0.0)
+    let _ = g.moved(1, 50.0, 0.0, 10.0)
+    let _ = g.moved(1, 90.0, 0.0, 20.0)
+    g.up(1, 21.0, true)
+    assert !g.is_going_on() && !g.is_dragging()
+}

@@ -1,0 +1,211 @@
+/// Turns fingers, a mouse and its wheel into movements of a map. Places are in pixels of the page, times in milliseconds.
+namespace gesture
+
+/// A finger may shake this much and still tap, in pixels.
+priv const SHAKE: f64 = 3.0
+/// Two taps are one double tap when they are this near each other, in pixels and in time.
+priv const TAP_NEAR: f64 = 30.0
+priv const TAP_TIME: f64 = 300.0
+/// The speed of a throw comes from this last part of the drag.
+priv const THROW_TIME: f64 = 100.0
+/// After a rest this long before letting go, the map stays where it is.
+priv const REST_TIME: f64 = 50.0
+priv const SPEED_MOST: f64 = 4.0 // pixels in a millisecond
+priv const SPEED_LEAST: f64 = 0.02
+/// How long it takes until a throw is about three times slower, and until about two thirds of a zoom are done.
+priv const GLIDE: f64 = 250.0
+priv const EASE: f64 = 70.0
+priv const ZOOM_LEAST: f64 = 0.001
+/// How much one turn of a wheel zooms at most.
+priv const WHEEL_MOST: f64 = 1.0
+
+/// A movement of the map. First it moves by `right` and `down`, then it zooms by `closer` around the point `x`, `y`.
+@derive(Copy, Eq, Show)
+pub struct Move {
+    pub right: f64,
+    pub down: f64,
+    pub closer: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+pub fn Move.none() -> Move { Move { right: 0.0, down: 0.0, closer: 0.0, x: 0.0, y: 0.0 } }
+
+/// Something that touches the map: a finger, or the mouse with its button down.
+@derive(Copy)
+priv struct Finger {
+    id: i64,
+    x: f64,
+    y: f64,
+}
+
+/// Where the middle of the fingers was.
+@derive(Copy)
+priv struct Trace {
+    x: f64,
+    y: f64,
+    time: f64,
+}
+
+pub struct Gesture {
+    fingers: Vec<Finger>,
+    /// Where the first finger came down, while this can still be a tap.
+    tap: Option<Trace>,
+    /// The tap before this one.
+    tapped: Option<Trace>,
+    dragging: bool,
+    /// The last places, for the speed of a throw.
+    traces: Vec<Trace>,
+    /// Pixels in a millisecond.
+    speed: (f64, f64),
+    /// How much zooming is still to do, and around which point.
+    closer: f64,
+    around: (f64, f64),
+    /// When the last step of a throw or zoom was.
+    stepped: Option<f64>,
+}
+
+pub fn Gesture.new() -> Gesture {
+    Gesture {
+        fingers: [], tap: .None, tapped: .None, dragging: false, traces: [], speed: (0.0, 0.0), closer: 0.0, around: (0.0, 0.0),
+        stepped: .None,
+    }
+}
+
+/// Whether the map moves along with a finger now.
+pub fn Gesture.is_dragging(g: Gesture) -> bool { g.dragging }
+/// Whether the map moves on by itself.
+pub fn Gesture.is_going_on(g: Gesture) -> bool { g.closer != 0.0 || g.speed != (0.0, 0.0) }
+
+/// Whether two fingers hold the map, or it is still zooming.
+pub fn Gesture.is_zooming(g: Gesture) -> bool { g.dragging && g.fingers.len() > 1 || g.closer != 0.0 }
+
+/// Stops everything. Fingers that are still there do nothing until they come down again.
+pub fn Gesture.stop(mut g: Gesture) { g = Gesture.new() }
+
+pub fn Gesture.down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) {
+    g.fingers.retain({ f => f.id != id })
+    g.fingers.push(Finger { id, x, y })
+    // Touching a map that goes on by itself holds it.
+    g.speed = (0.0, 0.0)
+    g.closer = 0.0
+    g.traces = []
+    if g.fingers.len() == 1 { g.tap = .Some(Trace { x, y, time }) }
+    else {
+        g.tap = .None
+        g.dragging = true
+    }
+}
+
+/// A finger that is not down does nothing here.
+pub fn Gesture.moved(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) -> Move {
+    let before = g.hold()
+    let found = false
+    for i in 0..g.fingers.len() {
+        if g.fingers[i].id != id { continue }
+        if g.tap is .Some(t) && far(t, x, y) <= SHAKE { return Move.none() }
+        g.fingers[i].x = x
+        g.fingers[i].y = y
+        found = true
+    }
+    if !found { return Move.none() }
+    let now = g.hold()
+    g.traces.push(Trace { x: now.x, y: now.y, time })
+    g.traces.retain({ t => time - t.time <= THROW_TIME })
+    if g.tap is .Some(_) {
+        // The drag starts here, so that the map does not jump.
+        g.tap = .None
+        g.tapped = .None
+        g.dragging = true
+        return Move.none()
+    }
+    let closer = if before.apart > 1.0 && now.apart > 1.0 { (now.apart / before.apart).log2() } else { 0.0 }
+    Move { right: now.x - before.x, down: now.y - before.y, closer, x: now.x, y: now.y }
+}
+
+/// The middle of the fingers, and how far apart the first two are.
+@derive(Copy)
+priv struct Hold {
+    x: f64,
+    y: f64,
+    apart: f64,
+}
+
+priv fn Gesture.hold(g: Gesture) -> Hold {
+    if g.fingers.len() == 0 { return Hold { x: 0.0, y: 0.0, apart: 0.0 } }
+    let a = g.fingers[0]
+    if g.fingers.len() == 1 { return Hold { x: a.x, y: a.y, apart: 0.0 } }
+    let b = g.fingers[1]
+    let (dx, dy) = (b.x - a.x, b.y - a.y)
+    Hold { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, apart: (dx * dx + dy * dy).sqrt() }
+}
+
+/// A finger went up. `lost` says that the browser took it away, which is neither a tap nor a throw.
+pub fn Gesture.up(mut g: Gesture, id: i64, time: f64, lost: bool) {
+    let count = g.fingers.len()
+    g.fingers.retain({ f => f.id != id })
+    if g.fingers.len() == count { return }
+    if g.fingers.len() > 0 {
+        // The others go on from where they are.
+        g.traces = []
+        return
+    }
+    if g.dragging && !lost { g.speed = throw(g.traces, time) }
+    if g.tap is .Some(t) && !lost && time - t.time <= TAP_TIME { g.count_tap(Trace { time, ..t }) }
+    g.tap = .None
+    g.dragging = false
+    g.traces = []
+    g.stepped = .None
+}
+
+priv fn Gesture.count_tap(mut g: Gesture, tap: Trace) {
+    if g.tapped is .Some(old) && tap.time - old.time <= TAP_TIME && far(old, tap.x, tap.y) <= TAP_NEAR {
+        g.tapped = .None
+        g.closer = 1.0
+        g.around = (tap.x, tap.y)
+        return
+    }
+    g.tapped = .Some(tap)
+}
+
+priv fn throw(traces: Vec<Trace>, time: f64) -> (f64, f64) {
+    if traces.len() < 2 { return (0.0, 0.0) }
+    let first = traces[0]
+    let last = traces[traces.len() - 1]
+    let took = last.time - first.time
+    if took <= 0.0 || time - last.time > REST_TIME { return (0.0, 0.0) }
+    let (x, y) = ((last.x - first.x) / took, (last.y - first.y) / took)
+    let speed = (x * x + y * y).sqrt()
+    if speed < SPEED_LEAST { return (0.0, 0.0) }
+    let slower = std.num.min(1.0, SPEED_MOST / speed)
+    (x * slower, y * slower)
+}
+
+/// The wheel turned by `turn` pixels: away from the hand is below 0, and zooms closer. `fine` is for two fingers on the
+/// touchpad of a laptop, which browsers tell as a wheel with small turns.
+pub fn Gesture.wheel(mut g: Gesture, x: f64, y: f64, turn: f64, fine: bool) {
+    let closer = -turn / if fine { 100.0 } else { 300.0 }
+    if g.closer == 0.0 { g.stepped = .None }
+    g.speed = (0.0, 0.0)
+    g.closer += std.num.max(-WHEEL_MOST, std.num.min(WHEEL_MOST, closer))
+    g.around = (x, y)
+}
+
+/// The next step of a map that goes on by itself.
+pub fn Gesture.step(mut g: Gesture, time: f64) -> Move {
+    // A page that was away for long goes on from where it was.
+    let passed = if g.stepped is .Some(last) { std.num.max(0.0, std.num.min(100.0, time - last)) } else { 16.0 }
+    g.stepped = .Some(time)
+    let slower = (-passed / GLIDE).exp()
+    let went = GLIDE * (1.0 - slower)
+    let (right, down) = (g.speed.0 * went, g.speed.1 * went)
+    g.speed = (g.speed.0 * slower, g.speed.1 * slower)
+    if (g.speed.0 * g.speed.0 + g.speed.1 * g.speed.1).sqrt() < SPEED_LEAST { g.speed = (0.0, 0.0) }
+    let left = g.closer * (-passed / EASE).exp()
+    if left.abs() < ZOOM_LEAST { left = 0.0 }
+    let closer = g.closer - left
+    g.closer = left
+    Move { right, down, closer, x: g.around.0, y: g.around.1 }
+}
+
+priv fn far(from: Trace, x: f64, y: f64) -> f64 { ((x - from.x) * (x - from.x) + (y - from.y) * (y - from.y)).sqrt() }

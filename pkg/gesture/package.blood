@@ -1,0 +1,5 @@
+/// Turns fingers, a mouse and its wheel into movements of a map.
+Package {
+    name: "gesture"
+    caps: []
+}

@@ -83,3 +83,37 @@ test "the answer to an order of an earlier style is left alone" {
     assert v.take_news().problems.len() == 0
     assert !v.draw(512.0, 512.0).complete
 }
+
+test "a drag tells its start, its steps and its end" {
+    let v = View.new()
+    v.jump(.Some(camera.Center { lon: 0.0, lat: 0.0 }), .Some(3.0))
+    assert v.tell() == MOVE_START | ZOOM_START | MOVE | ZOOM | ZOOM_END | MOVE_END
+    assert v.tell() == 0
+    v.finger_down(1, 100.0, 100.0, 0.0)
+    assert v.tell() == 0
+    v.finger_moved(1, 110.0, 100.0, 10.0, 512.0, 512.0)
+    v.finger_moved(1, 120.0, 100.0, 20.0, 512.0, 512.0)
+    assert v.tell() == MOVE_START | DRAG_START | MOVE | DRAG
+    assert v.camera(512.0, 512.0).center().lon < 0.0
+    v.finger_up(1, 500.0, false)
+    assert v.tell() == DRAG_END | MOVE_END
+}
+
+test "a wheel zooms within the limits, and the map says when it is done" {
+    let v = View.new()
+    v.jump(.None, .Some(3.0))
+    let _ = v.tell()
+    v.limit_zoom(2.0, 3.5)
+    v.wheel(0.0, 0.0, -300.0, false)
+    let all: u32 = 0
+    let time: f64 = 0.0
+    while all & MOVE_END == 0 && time < 10000.0 {
+        time += 16.0
+        v.go_on(time, 512.0, 512.0)
+        all = all | v.tell()
+    }
+    assert all == MOVE_START | ZOOM_START | MOVE | ZOOM | ZOOM_END | MOVE_END
+    assert v.camera(512.0, 512.0).zoom() == 3.5
+    v.jump(.None, .Some(0.0))
+    assert v.camera(512.0, 512.0).zoom() == 2.0
+}

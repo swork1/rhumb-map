@@ -6,6 +6,7 @@ pub struct View {
     /// What the page asked for. Without it, the style says.
     center: Option<camera.Center>,
     zoom: Option<f64>,
+    motion: Motion,
     /// The map files of the style, in the same order.
     files: Vec<MapFile>,
     news: News,
@@ -39,16 +40,10 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, files: [], news: News.new(), counter: 0 }
+    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0 }
 }
 
 priv fn News.new() -> News { News { orders: [], shapes: [], problems: [] } }
-
-/// Goes to a place. What is `.None` stays as it is.
-pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>) {
-    if center is .Some(c) { view.center = .Some(c) }
-    if zoom is .Some(z) { view.zoom = .Some(z) }
-}
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.
@@ -67,5 +62,5 @@ pub fn View.take_news(mut view: View) -> News { std.mem.replace(mut view.news, N
 
 /// Where the map looks on a screen of this size.
 pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
-    camera.Camera.new(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.zoom ?? 0.0, width, height)
+    camera.Camera.new(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.motion.within_limits(view.zoom ?? 0.0), width, height)
 }

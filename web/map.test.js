@@ -134,7 +134,7 @@ test("memory that the WebAssembly lends is given back", async () => {
     const use = () => {
       const engine = new Engine();
       engine.setStyle(style);
-      engine.draw(300, 200);
+      engine.draw({ width: 300, height: 200 });
       engine.news();
       engine.setStyle("{");
       engine.remove();

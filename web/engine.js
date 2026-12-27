@@ -6,6 +6,10 @@ const { instance } = await WebAssembly.instantiate(await (await fetch(file)).arr
 const wasm = instance.exports; // For all maps: browsers have room for only about a hundred of these.
 wasm.__wasm_call_ctors?.();
 
+// In the order of `pkg/view/motion.blood`.
+const EVENTS = ["movestart", "zoomstart", "dragstart", "move", "zoom", "drag", "dragend", "zoomend", "moveend"];
+const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
+
 /** The part of one map that is in the WebAssembly. */
 export class Engine {
   #map;
@@ -19,9 +23,35 @@ export class Engine {
     wasm.map_remove(this.#map);
   }
 
-  /** Goes to `[longitude, latitude]` and a zoom. Without one of them, it stays as it is, or as the style says. */
-  jump([lon, lat] = [NaN, NaN], zoom = NaN) {
-    wasm.map_jump(this.#map, lon, lat, zoom);
+  /** Goes to a place and a zoom. Without one of them, it stays as it is, or as the style says. Returns the events. */
+  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN) {
+    return events(wasm.map_jump(this.#map, lng, lat, zoom));
+  }
+
+  limitZoom(least = NaN, most = NaN) {
+    wasm.map_limit_zoom(this.#map, least, most);
+  }
+
+  /** `what` is "down", "move", "up" or "lost". */
+  finger(what, id, x, y, time, { width, height }) {
+    wasm.map_finger(this.#map, ["down", "move", "up", "lost"].indexOf(what), id, x, y, time, width, height);
+  }
+
+  wheel(x, y, turn, unit, fine) {
+    wasm.map_wheel(this.#map, x, y, turn, unit, fine ? 1 : 0);
+  }
+
+  /** Moves the map on by itself if it does that. Returns the events since the last time. */
+  goOn(time, { width, height }) {
+    return events(wasm.map_go_on(this.#map, time, width, height));
+  }
+
+  /** `[longitude, latitude, zoom]` */
+  where({ width, height }) {
+    return this.#withMemory(24, (at) => {
+      wasm.map_where(this.#map, width, height, at, 3);
+      return [...new Float64Array(wasm.memory.buffer, at, 3)];
+    });
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
@@ -31,7 +61,7 @@ export class Engine {
   }
 
   /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
-  draw(width, height) {
+  draw({ width, height }) {
     const count = wasm.map_draw(this.#map, width, height);
     return { complete: count > 0, steps: this.#numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
   }

@@ -28,10 +28,11 @@ pkg/*   one job each: all the real work
 | Colors, and how CSS writes them | `pkg/color/` |
 | Reading a style, and saying what it needs that cannot be drawn yet | `pkg/style/` |
 | Where a map looks, and which tiles that shows | `pkg/camera/` |
+| What fingers, the mouse and the wheel mean: drags, throws, zooms and taps | `pkg/gesture/` |
 | Getting tiles out of a map file, and which parts of it to download. The reader itself is in Rhumb Tile | `pkg/source/` |
 | Turning areas into triangles and edges for the graphics card | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
-| What a map remembers, and what to draw next | `pkg/view/` |
+| What a map remembers, how it moves, and what to draw next | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |
 | A new way to draw | A step in `pkg/view/drawing.blood`, and what WebGL does for it in `web/drawing.js` |
