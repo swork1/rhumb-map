@@ -2,6 +2,7 @@
 
 import { LngLat } from "./lng_lat.js";
 import { Map } from "./map.js";
+import { Popup } from "./popup.js";
 
-export { LngLat, Map };
-export default { LngLat, Map };
+export { LngLat, Map, Popup };
+export default { LngLat, Map, Popup };

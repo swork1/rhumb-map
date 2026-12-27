@@ -14,7 +14,7 @@ const web = fileURLToPath(new URL("../../web/", import.meta.url));
 /** Only the page, the library and two sample maps. Names have no slashes, so nothing else can be reached. */
 function find(path) {
   if (path === "/") return fileURLToPath(new URL("index.html", import.meta.url));
-  const [, file] = /^\/web\/(\w[\w-]*\.(?:js|wasm))$/.exec(path) ?? [];
+  const [, file] = /^\/web\/(\w[\w-]*\.(?:css|js|wasm))$/.exec(path) ?? [];
   if (file) return web + file;
   const [, sample] = /^\/samples\/(island|streets)\.rhumb$/.exec(path) ?? [];
   return sample && `${samples}/${sample}.rhumb`;

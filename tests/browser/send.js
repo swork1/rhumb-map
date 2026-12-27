@@ -1,6 +1,6 @@
 // Sends files to a browser, as the servers of the tests and of the page to try need it.
 
-export const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm" };
+export const TYPES = { ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm" };
 
 /** Sends a file, or the part of it that was asked for. An address that ends in `?whole` always gets the whole file. */
 export function send(request, response, content) {

@@ -1,0 +1,29 @@
+/* The looks of what lies on a map. A page can change them: the names stay. */
+
+.mapboxgl-map { overflow: hidden; font: 12px/20px system-ui, sans-serif; }
+
+.mapboxgl-popup { position: absolute; top: 0; left: 0; display: flex; pointer-events: none; will-change: transform; }
+.mapboxgl-popup[hidden] { display: none; }
+.mapboxgl-popup-content { position: relative; padding: 10px 10px 15px; border-radius: 4px; background: #fff; color: #222; box-shadow: 0 1px 4px #0005;
+  pointer-events: auto; overflow-wrap: anywhere; }
+.mapboxgl-popup-close-button { position: absolute; top: 0; right: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 0 4px 0 4px;
+  background: none; color: inherit; font: 16px/24px system-ui, sans-serif; cursor: pointer; }
+.mapboxgl-popup-close-button:hover { background: #0001; }
+
+.mapboxgl-popup-tip { z-index: 1; width: 0; height: 0; border: 10px solid transparent; }
+.mapboxgl-popup-anchor-center .mapboxgl-popup-tip { display: none; }
+.mapboxgl-popup[class*="-anchor-top"] { flex-direction: column; }
+.mapboxgl-popup[class*="-anchor-bottom"] { flex-direction: column-reverse; }
+.mapboxgl-popup-anchor-right { flex-direction: row-reverse; }
+.mapboxgl-popup[class*="-anchor-top"] .mapboxgl-popup-tip { align-self: center; border-top: 0; border-bottom-color: #fff; }
+.mapboxgl-popup[class*="-anchor-bottom"] .mapboxgl-popup-tip { align-self: center; border-bottom: 0; border-top-color: #fff; }
+.mapboxgl-popup-anchor-left .mapboxgl-popup-tip { align-self: center; border-left: 0; border-right-color: #fff; }
+.mapboxgl-popup-anchor-right .mapboxgl-popup-tip { align-self: center; border-right: 0; border-left-color: #fff; }
+
+/* In a corner, the tip is half as wide and at the edge. */
+.mapboxgl-popup:is(.mapboxgl-popup-anchor-top-left, .mapboxgl-popup-anchor-bottom-left) .mapboxgl-popup-tip { align-self: flex-start; border-left: 0; }
+.mapboxgl-popup:is(.mapboxgl-popup-anchor-top-right, .mapboxgl-popup-anchor-bottom-right) .mapboxgl-popup-tip { align-self: flex-end; border-right: 0; }
+.mapboxgl-popup-anchor-top-left .mapboxgl-popup-content { border-top-left-radius: 0; }
+.mapboxgl-popup-anchor-top-right .mapboxgl-popup-content { border-top-right-radius: 0; }
+.mapboxgl-popup-anchor-bottom-left .mapboxgl-popup-content { border-bottom-left-radius: 0; }
+.mapboxgl-popup-anchor-bottom-right .mapboxgl-popup-content { border-bottom-right-radius: 0; }
