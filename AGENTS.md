@@ -7,8 +7,17 @@ Draws vector maps on the web, with a map server people can run. Language: [Blood
 Read only what the task needs.
 
 - **The map file:** [SPEC.md in Rhumb Tile](https://github.com/swork1/rhumb-tile/blob/main/SPEC.md). Section 13 says what a server answers.
-- **Commands:** `scripts/check.sh` runs every check.
+- **Writing Blood:** the [Blood skill](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/SKILL.md), [style guide](https://github.com/anomalyco/blood/blob/v0.0.24/docs/style.md), and [compiler errors and fixes](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/references/traps.md). Offline: `blood guide`.
+- **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`. `scripts/check.sh` runs every check.
 - **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).
+
+## Pins
+
+`scripts/pins.sh` holds the exact versions and hashes. Change them only there, in their own pull request.
+
+- **Compiler:** Blood 0.0.24, on Linux or Windows, x86-64. Blood calls its Windows version experimental.
+  - **Linux:** glibc 2.27+. If there is no Clang 16+ with lld, the setup script unpacks one with apt.
+  - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
 
 ## Size and shape
 
@@ -53,7 +62,7 @@ In a new clone, run `git config core.hooksPath .githooks` once so the guardrails
 
 - Never credit an AI tool as an author or co-author, or add a "Generated with" line, in commits or pull requests.
 - Only `swork1` and the Google Labs Stitch app can open pull requests or create branches.
-- GitHub Actions runs the same checks on every pull request. A newer push stops the older run.
+- GitHub Actions runs the same checks on every pull request, on Linux and Windows. A newer push stops the older run.
 - [pull-requests.yml](.github/workflows/pull-requests.yml) squash-merges what passes, oldest first, and deletes the branch. Open a draft to hold one back.
 - GitHub blocks `pull_request_target` on public repositories. A policy in this repository's Actions settings allows it for that one workflow. Do not use it in another.
 - If yours conflicts or fails a check, you get one comment per commit. Fix it and push. For a conflict, merge `main` into your branch; do not force-push.
