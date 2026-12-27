@@ -8,6 +8,8 @@ pub struct Choice {
     pub zoom: f64,
     /// What the looks of a feature depend on. Without it, all look the same.
     pub looks: Option<view expression.Needs>,
+    /// Whether lines say how far along they are.
+    pub measured: bool,
 }
 
 /// Features that look the same are in one group. For each there is one feature that stands for all.

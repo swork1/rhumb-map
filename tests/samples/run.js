@@ -54,6 +54,13 @@ const differing = [back("white"), fill("land", { "fill-color": { property: "kind
 const newer = [back("oklch(0.97 0.02 90)"), fill("landuse", { "fill-color": ["interpolate-oklab", ["linear"], ["zoom"], 12, "color(display-p3 0.9 0.8 0.5)", 15, "oklab(0.6 -0.1 0.1)"] }),
   fill("building", { "fill-color": ["interpolate-hcl", ["linear"], ["zoom"], 12, "red", 15, "blue"], "fill-opacity": 0.6 }),
   line("transportation", { "line-color": { colorSpace: "lab", stops: [[12, "navy"], [15, "orange"]] }, "line-width": 3 })];
+// Dashes: flat, round and dots, that change with the zoom, and with widths that differ. Only for lines that are shorter than two
+// tiles, because MapLibre starts the dashes again there, and we do not. Outlines of areas start at another point in our files.
+const dashes = (paint, layout) => [back("#f8f4ec"), line("transportation", paint, layout)];
+const flat = dashes({ "line-color": "navy", "line-width": 4, "line-dasharray": [2, 1, 0.5, 1] });
+const dots = dashes({ "line-color": "#c03000", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 3, 15, 9], "line-dasharray": [0, 2] }, { "line-cap": "round", "line-join": "round" });
+const odd = dashes({ "line-color": "teal", "line-width": 3, "line-gap-width": 3, "line-dasharray": ["step", ["zoom"], ["literal", [3, 1, 1]], 13, ["literal", [1, 1]]] }, { "line-cap": "square" });
+const dashedKinds = dashes({ "line-color": kind("primary", "red", "secondary", "orange", "gray"), "line-width": wide(6, 40), "line-dasharray": [2, 1] }, { "line-cap": "round" });
 // Everything here changes with the zoom, in the new way and the old.
 const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
   fill("landuse", { "fill-color": { stops: [[12, "#e0d8c0"], [15, "#806020"]] }, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.3] }),
@@ -91,6 +98,13 @@ const cases = [
   { name: "roads by their class, between zooms", map: "streets", zoom: 13.7, layers: classes },
   { name: "roads by their class, close", map: "streets", zoom: 16.5, layers: classes },
   { name: "newer colors", map: "streets", zoom: 13.4, layers: newer },
+  { name: "dashes, a whole zoom", map: "streets", zoom: 14, layers: flat },
+  { name: "dashes, between zooms", map: "streets", zoom: 13.6, layers: flat },
+  { name: "dashes, dots", map: "streets", zoom: 13.6, layers: dots },
+  { name: "dashes, dots on a sharp screen", map: "streets", zoom: 14, pixelRatio: 2, layers: dots },
+  { name: "dashes, an odd count and a gap", map: "streets", zoom: 12.5, layers: odd },
+  { name: "dashes, others from the next zoom on", map: "streets", zoom: 13.2, layers: odd },
+  { name: "dashes that differ", map: "streets", zoom: 13.4, layers: dashedKinds },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },

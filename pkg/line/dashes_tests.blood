@@ -1,0 +1,44 @@
+namespace line
+
+priv fn dashes(lengths: Vec<f64>, round: bool) -> Vec<(f64, f64)> { if Dashes.of(lengths, round) is .Some(d) { d.ends.clone() } else { [] } }
+
+test "dashes are in the pattern, and once more on the other side of its ends" {
+    assert dashes([2.0, 1.0], false) == [(0.0, 2.0), (3.0, 5.0), (-3.0, -1.0)]
+    assert dashes([1.0, 1.0, 3.0, 1.0], false) == [(0.0, 1.0), (2.0, 5.0), (6.0, 7.0), (-4.0, -1.0)]
+}
+
+test "an odd count joins the last dash to the first" {
+    assert dashes([1.0, 1.0, 2.0], false) == [(2.0, 5.0), (6.0, 9.0), (-2.0, 1.0)]
+}
+
+test "a dash without a length is a dot when it is round, and else nothing" {
+    assert dashes([0.0, 2.0], true) == [(0.0, 0.0), (2.0, 2.0), (-2.0, -2.0)]
+    let .Some(empty) = Dashes.of([0.0, 2.0], false) else { fail std.Malformed { at: 0 } }
+    assert empty.length == 2.0 && empty.ends.len() == 0
+}
+
+test "without gaps there are no dashes" {
+    for lengths in [Vec<f64>.new(), [3.0], [1.0, 0.0], [0.0, 0.0], [1.0, 0.0, 2.0]] { assert Dashes.of(lengths, false) is .None }
+    assert Dashes.of([std.f64.INFINITY, 1.0], false) is .None
+}
+
+/// How far along the line each corner of this line is.
+priv fn far(points: Vec<(i64, i64)>) -> Vec<f32> {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [rhumb_tile.Point { x, y } for (x, y) in points]
+    shapes.parts = [rhumb_tile.Part { points: rhumb_tile.Run { start: 0, end: points.len() }, closed: false, role: .Outline }]
+    let none = rhumb_tile.Run { start: 0, end: 0 }
+    shapes.features = [rhumb_tile.Feature { kind: LINE, parts: rhumb_tile.Run { start: 0, end: 1 }, triangles: none, parent: .None }]
+    let lines = Lines.new(Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05 }, .GroupAndDistance)
+    lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+    [lines.corners[i * lines.each() + NUMBERS + 1] for i in 0..lines.corners.len() / lines.each()]
+}
+
+test "each corner knows how far along the line it is" {
+    assert far([(0, 0), (40, 30), (90, 30)]) == [0.0, 0.0, 0.5, 0.0, 0.5, 0.5, 0.5, 0.5, 1.0, 0.5, 1.0, 1.0]
+}
+
+test "a sharp turn gets a point on both sides, if there is room" {
+    assert far([(0, 0), (50, 0), (50, 50)]).len() == 4 * 6
+    assert far([(0, 0), (50, 0), (50, 5)]).len() == 3 * 6
+}

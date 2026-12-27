@@ -22,24 +22,36 @@ pub struct Kind {
     pub round_limit: f64,
 }
 
-/// How many numbers there are for each corner, without the number of its group.
+/// How many numbers there are for each corner, without what [[More]] says.
 pub const NUMBERS: u64 = 6
+
+/// What each corner says besides that.
+@derive(Copy, Eq, Show)
+pub enum More {
+    Nothing
+    /// The number of the feature's group.
+    Group
+    /// The number of the group, and how far along the line the corner is, with the width of the tile as 1. For dashes.
+    GroupAndDistance
+}
 
 pub struct Lines {
     kind: Kind,
-    grouped: bool,
+    more: More,
     /// The group of the feature that is drawn now.
     group: u64,
     /// Three corners for each triangle. A corner is where it is, with the tile from 0 to 1, then how far beside that it goes,
     /// then how far it is from the line: along it, past an end, and across it. Both are 1 at the edge.
-    /// With `grouped`, the number of the feature's group comes last.
+    /// What [[More]] says comes last.
     pub corners: Vec<f32>,
 }
 
-pub fn Lines.new(kind: Kind, grouped: bool) -> Lines { Lines { kind, grouped, group: 0, corners: [] } }
+pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, more, group: 0, corners: [] } }
 
 /// How many numbers there are for each corner.
-pub fn Lines.each(lines: Lines) -> u64 { if lines.grouped { NUMBERS + 1 } else { NUMBERS } }
+pub fn Lines.each(lines: Lines) -> u64 {
+    NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2 }
+}
 
 /// Adds the lines of a layer, and the outlines of its areas. `groups` says for each feature which group it
 /// is in, or `.None` to leave it out. Dots are left out.
@@ -73,14 +85,17 @@ priv struct Way {
 
 priv fn Way.plus(a: Way, b: Way) -> Way { Way { x: a.x + b.x, y: a.y + b.y } }
 priv fn Way.times(a: Way, n: f64) -> Way { Way { x: a.x * n, y: a.y * n } }
+priv fn Way.dot(a: Way, b: Way) -> f64 { a.x * b.x + a.y * b.y }
 /// Turned by a quarter.
 priv fn Way.side(a: Way) -> Way { Way { x: -a.y, y: a.x } }
 
-/// The way from `a` to `b`, with length 1. They are never the same.
-priv fn heading(a: Way, b: Way) -> Way {
+priv fn distance(a: Way, b: Way) -> f64 {
     let d = b.plus(a.times(-1.0))
-    d.times(1.0 / (d.x * d.x + d.y * d.y).sqrt())
+    (d.x * d.x + d.y * d.y).sqrt()
 }
+
+/// The way from `a` to `b`, with length 1. They are never the same.
+priv fn heading(a: Way, b: Way) -> Way { b.plus(a.times(-1.0)).times(1.0 / distance(a, b)) }
 
 /// A corner beside the point that is drawn now.
 @derive(Copy)
@@ -93,6 +108,7 @@ priv struct Corner {
 @derive(Copy)
 priv struct Placed {
     at: Way,
+    far: f64,
     corner: Corner,
 }
 
@@ -103,16 +119,19 @@ priv struct Edge {
 }
 
 /// Draws a line through points that are never twice the same in a row.
-priv fn Lines.draw(mut lines: Lines, way: Vec<Way>, closed: bool, extent: f64) {
-    let repeats = closed && way.len() > 1 && way[0] == way[way.len() - 1]
-    let count = if repeats { way.len() - 1 } else { way.len() }
-    if count < 2 || closed && count < 3 { return }
-    let pen = Pen { extent, at: way[0], edge: .None }
+priv fn Lines.draw(mut lines: Lines, given: Vec<Way>, closed: bool, extent: f64) {
+    let repeats = closed && given.len() > 1 && given[0] == given[given.len() - 1]
+    let corners = if repeats { given.len() - 1 } else { given.len() }
+    if corners < 2 || closed && corners < 3 { return }
+    let way = if lines.more == .GroupAndDistance { near_turns(given[0..corners], closed, extent) } else { given[0..corners].to_vec() }
+    let count = way.len()
+    let pen = Pen { extent, at: way[0], far: 0.0, edge: .None }
     let first = heading(way[0], way[1])
     if closed { lines.turn(mut pen, heading(way[count - 1], way[0]), first, false) }
     else { lines.end(mut pen, first, -1.0, lines.kind.cap) }
     let before = first
     for i in 1..count {
+        pen.far += distance(way[i - 1], way[i])
         pen.at = way[i]
         if i + 1 == count && !closed { break }
         let next = heading(way[i], way[(i + 1) % count])
@@ -120,6 +139,7 @@ priv fn Lines.draw(mut lines: Lines, way: Vec<Way>, closed: bool, extent: f64) {
         before = next
     }
     if closed {
+        pen.far += distance(way[count - 1], way[0])
         pen.at = way[0]
         lines.turn(mut pen, before, first, true)
     } else { lines.end(mut pen, before, 1.0, lines.kind.cap) }
@@ -129,13 +149,15 @@ priv fn Lines.draw(mut lines: Lines, way: Vec<Way>, closed: bool, extent: f64) {
 priv struct Pen {
     extent: f64,
     at: Way,
+    /// How far it went since the start of the line.
+    far: f64,
     /// The piece of line that comes next goes on from here.
     edge: Option<Edge>,
 }
 
 /// Draws a piece of line up to two corners, and goes on from there.
 priv fn Lines.reach(mut lines: Lines, mut pen: Pen, left: Corner, right: Corner) {
-    let now = Edge { left: Placed { at: pen.at, corner: left }, right: Placed { at: pen.at, corner: right } }
+    let now = Edge { left: Placed { at: pen.at, far: pen.far, corner: left }, right: Placed { at: pen.at, far: pen.far, corner: right } }
     if pen.edge is .Some(old) {
         lines.triangle(old.left, old.right, now.left, pen.extent)
         lines.triangle(old.right, now.left, now.right, pen.extent)
@@ -238,7 +260,7 @@ priv fn Lines.reach_turn(mut lines: Lines, mut pen: Pen, outer: Corner, inner: C
 
 /// A triangle with all corners beside the point that is drawn now.
 priv fn Lines.beside(mut lines: Lines, pen: Pen, a: Corner, b: Corner, c: Corner) {
-    lines.triangle(Placed { at: pen.at, corner: a }, Placed { at: pen.at, corner: b }, Placed { at: pen.at, corner: c }, pen.extent)
+    lines.triangle(Placed { at: pen.at, far: pen.far, corner: a }, Placed { at: pen.at, far: pen.far, corner: b }, Placed { at: pen.at, far: pen.far, corner: c }, pen.extent)
 }
 
 priv fn Lines.triangle(mut lines: Lines, a: Placed, b: Placed, c: Placed, extent: f64) {
@@ -247,6 +269,37 @@ priv fn Lines.triangle(mut lines: Lines, a: Placed, b: Placed, c: Placed, extent
         for n in [p.at.x / extent, p.at.y / extent, corner.beside.x, corner.beside.y, corner.along, corner.across] {
             lines.corners.push(n.to_f32())
         }
-        if lines.grouped { lines.corners.push(lines.group.to_f32()) }
+        if lines.more != .Nothing { lines.corners.push(lines.group.to_f32()) }
+        if lines.more == .GroupAndDistance { lines.corners.push((p.far / extent).to_f32()) }
     }
+}
+
+/// Turns sharper than this get more points, by the cosine of how far they turn: 75 degrees.
+priv const SHARP: f64 = 0.258819
+/// How far from the turn they are, when the tile is 1 wide.
+priv const NEAR: f64 = 15.0 / 512.0
+
+/// Adds points shortly before and after sharp turns. The two sides of a line are not equally long at a turn, which makes its
+/// dashes slant up to the next point. This way they do so only near the turn. MapLibre does the same.
+priv fn near_turns(way: [Way], closed: bool, extent: f64) -> Vec<Way> {
+    let all: Vec<Way> = []
+    let near = NEAR * extent
+    let count = way.len()
+    for i in 0..count {
+        let at = way[i]
+        let turns = closed || i > 0 && i + 1 < count
+        let before = way[(i + count - 1) % count]
+        let after = way[(i + 1) % count]
+        let sharp = turns && heading(before, at).dot(heading(at, after)) < SHARP
+        if sharp && i > 0 { add_near(mut all, at, all[all.len() - 1], near) }
+        all.push(at)
+        if sharp { add_near(mut all, at, after, near) }
+    }
+    if closed && count > 2 && heading(way[count - 1], way[0]).dot(heading(way[0], way[1])) < SHARP { add_near(mut all, way[0], all[all.len() - 1], near) }
+    all
+}
+
+/// Adds the point that is `near` to `at`, on the way to `other`, if that is far enough away.
+priv fn add_near(mut all: Vec<Way>, at: Way, other: Way, near: f64) {
+    if distance(at, other) > 2.0 * near { all.push(at.plus(heading(at, other).times(near))) }
 }

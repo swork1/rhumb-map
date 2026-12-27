@@ -53,6 +53,8 @@ pub struct Wanted {
 pub struct Making {
     pub of: Wanted,
     pub looks: Option<expression.Needs>,
+    /// Whether any of them has dashes.
+    pub measured: bool,
 }
 
 pub fn Making.needed(m: Making) -> Option<view expression.Needs> { if m.looks is .Some(needs) { .Some(needs) } else { .None } }
@@ -108,6 +110,7 @@ pub fn MapFile.load(
                 filter: if w.of.filter is .Some(n) { .Some(filters[n].expression) } else { .None },
                 zoom: whole_zoom,
                 looks: w.needed(),
+                measured: w.measured,
             }
             let groups = source.Groups.new()
             let (shape, triangles) = file.shape_of(counter, number, place, w.of, choice, mut groups)

@@ -16,6 +16,9 @@ pub fn Setting.number(n: f64, low: f64, high: f64) -> Setting { Setting.of(.Numb
 pub fn Setting.black() -> Setting { Setting.of(.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 } }, 0.0, 0.0) }
 pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).for_all() }
 
+/// A list of numbers that are not less than 0.
+pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
+
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
     Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false }
 }
@@ -44,6 +47,11 @@ pub fn Setting.color_at(s: Setting, zoom: f64, feature: Option<view expression.F
     if s.value(zoom, feature) is .Color { color: c } { c.shown() } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
 }
 
+pub fn Setting.numbers_at(s: Setting, zoom: f64) -> Vec<f64> {
+    let .List { items } = s.value(zoom, .None) else { return [] }
+    [if n > 0.0 { n } else { 0.0 } for item in items if item is .Number { n }]
+}
+
 pub fn Setting.flag_at(s: Setting, zoom: f64) -> bool { s.value(zoom, .None) == expression.Value.Flag { on: true } }
 
 /// Takes what a style says, where `null` is the same as nothing. `missing` says what it needs that is not there yet.
@@ -51,8 +59,17 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     let given = expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?)
     if given is .Null { return }
     let at = "$place.$key"
+    let lists = s.otherwise is .List { .. }
+    // A list of numbers is no expression.
+    if lists && given is .List { items } && !(items.len() > 0 && items[0] is .Text { .. }) {
+        for i in 0..items.len() {
+            if !(items[i] is .Number { n } && n >= 0.0) { fail BadStyle { at: "$at[$i]", why: "must be a number of at least 0" } }
+        }
+        s.expression = expression.Expression.constant(given)
+        return
+    }
     let read = try {
-        let e = expression.Expression.read(given, s.otherwise.type_of())?
+        let e = expression.Expression.read(given, if lists { expression.Type.list(.Number) } else { s.otherwise.type_of() })?
         if given is .List { .. } { e.check_zoom()? }
         e
     } catch {

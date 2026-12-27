@@ -21,6 +21,8 @@ priv fn read_line(
     let width = Setting.number(1.0, 0.0, WIDTH_MOST)
     let gap = Setting.number(0.0, 0.0, WIDTH_MOST)
     let blur = Setting.number(0.0, 0.0, WIDTH_MOST)
+    let dashes = Setting.numbers()
+    let dashed = false
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
@@ -33,6 +35,12 @@ priv fn read_line(
                 "line-width" => width.read(value, place, key, mut missing)?,
                 "line-gap-width" => gap.read(value, place, key, mut missing)?,
                 "line-blur" => blur.read(value, place, key, mut missing)?,
+                "line-dasharray" => {
+                    dashed = value.kind()? != .Null
+                    dashes.read(value, place, key, mut missing)?
+                    if dashes.expression.needs.feature { missing.push("a value that differs by feature for $key") }
+                    if dashes.numbers_at(0.0).len() > line.DASHES_MOST { missing.push("more than ${line.DASHES_MOST} numbers for $key") }
+                }
                 // It only says from where `line-translate` counts.
                 "line-translate-anchor" => {}
                 // How fast a later change shows. A new style shows at once.
@@ -44,7 +52,7 @@ priv fn read_line(
     let by_feature = needs_of([shade, opacity, width, gap, blur])
     .Some(.Line { line: Line {
         source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", filter: from.filter,
-        kind, color: shade, opacity, width, gap, blur, by_feature,
+        kind, color: shade, opacity, width, gap, blur, by_feature, dashes: if dashed { .Some(dashes) } else { .None },
     } })
 }
 
