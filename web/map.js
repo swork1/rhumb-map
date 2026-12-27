@@ -5,10 +5,12 @@ import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
 import { Evented } from "./events.js";
 import { Input } from "./input.js";
+import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
+import { listenToPointing } from "./pointing.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
-  "interactive", "minZoom", "maxZoom"];
+  "interactive", "minZoom", "maxZoom", "clickTolerance"];
 // Options that ask for nothing when they are off.
 const OFF = ["attributionControl"];
 
@@ -31,6 +33,9 @@ export class Map extends Evented {
   #loaded = false;
   #moving = false;
   #input;
+  #pointing = new AbortController();
+  #layerListeners = new LayerListeners(this);
+  #asked = false; // the page asks for features
   #removed = false;
 
   constructor(options) {
@@ -40,7 +45,7 @@ export class Map extends Evented {
       if (!known) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom } = options;
+      interactive = true, minZoom, maxZoom, clickTolerance = 3 } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
@@ -68,6 +73,12 @@ export class Map extends Evented {
       });
       this.#sizes.observe(this.#container);
     }
+    listenToPointing(this, this.#holder, { tolerance: clickTolerance, signal: this.#pointing.signal, prevented: (event) => {
+      if (this.#removed) return;
+      // The wheel did nothing yet: its listener in `input.js` comes after this.
+      if (event.type === "wheel") event.stopImmediatePropagation();
+      else if (["mousedown", "touchstart", "dblclick"].includes(event.type)) this.#input?.letGo();
+    } });
     if (interactive) {
       this.#input = new Input(this.#holder, {
         finger: (...given) => this.#engine.finger(...given, this.#size()),
@@ -78,6 +89,27 @@ export class Map extends Evented {
       this.on("dragend", () => this.#input.showDrag(false));
     }
     if (style) this.setStyle(style);
+  }
+
+  /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
+  on(type, ...rest) {
+    if (rest.length < 2) return super.on(type, ...rest);
+    this.#layerListeners.on(type, ...rest);
+    this.#ask();
+    return this;
+  }
+
+  once(type, ...rest) {
+    if (rest.length < 2) return super.once(type, ...rest);
+    this.#layerListeners.on(type, ...rest, true);
+    this.#ask();
+    return this;
+  }
+
+  off(type, ...rest) {
+    if (rest.length < 2) return super.off(type, ...rest);
+    this.#layerListeners.off(type, ...rest);
+    return this;
   }
 
   getCanvas() { return this.#canvas.element; }
@@ -186,11 +218,18 @@ export class Map extends Evented {
     const points = !place ? undefined : Array.isArray(place) && typeof place[0] !== "number" ? place : [place, place];
     const { layers, filter } = options ?? {};
     const found = this.#engine.query({ box: points?.flatMap(pointOf), layers, filter }, this.#size());
-    // The first question makes the map get more of its map files, for the next ones.
-    this.triggerRepaint();
+    this.#ask();
     if (typeof found !== "string") return found;
     this.fire("error", { error: new Error(`queryRenderedFeatures: ${found}`) });
     return [];
+  }
+
+  /** The first question makes the map get more of its map files, for the next ones. So ask one early, about nothing. */
+  #ask() {
+    if (this.#asked || this.#removed) return;
+    this.#asked = true;
+    this.#engine.query({ layers: [] }, this.#size());
+    this.triggerRepaint();
   }
 
   resize() {
@@ -211,6 +250,8 @@ export class Map extends Evented {
     this.#downloads.stop();
     this.#turn = undefined;
     this.#sizes?.disconnect();
+    this.#pointing.abort();
+    this.#layerListeners.stop();
     this.#input?.stop();
     cancelAnimationFrame(this.#frame);
     this.#canvas.remove();

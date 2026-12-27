@@ -13,6 +13,10 @@ test("listeners come and go, also while they are called", () => {
   assert.deepEqual(heard, ["a", true, undefined, true, 1]);
 });
 
+test("a listener must be a function", () => {
+  assert.throws(() => new Evented().on("a", "b"), /must be a function/);
+});
+
 test("once without a listener is a promise", async () => {
   const thing = new Evented();
   const soon = thing.once("a");
