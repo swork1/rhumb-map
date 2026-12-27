@@ -1,0 +1,58 @@
+namespace style
+
+priv const PLACES: str = r#""s": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}"#
+
+priv fn icons(layout: str, paint: str) -> str {
+    "{\"version\": 8, \"sources\": {$PLACES}, \"layers\": [{\"id\": \"i\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": $layout, \"paint\": $paint}]}"
+}
+
+priv fn wrong(layout: str, paint: str) -> str {
+    try { std.text.join(Style.from_json(icons(layout, paint))?.unsupported, "\n") } catch { BadStyle { at, why } => "$at $why" }
+}
+
+test "a symbol layer has icons, and how they lie" {
+    let s = Style.from_json(icons(r#"{"icon-image": "{kind}-15", "icon-size": 2, "icon-offset": [3, -4], "icon-anchor": "top", "icon-allow-overlap": true}"#,
+        r##"{"icon-color": "#ff0000", "icon-opacity": 0.5, "icon-translate": [1, 2]}"##))?
+    assert s.unsupported.len() == 0
+    let .Symbol { symbol: look } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    let layout = s.layouts[look.layout].clone()
+    let peak = expression.Feature { shape: .Point, id: .Null, names: ["kind"], values: [.Text { text: "peak" }] }
+    assert layout.image.images_at(3.0, .Some(peak)) == ["peak-15"]
+    assert layout.offset.pair_at(3.0, .None) == (3.0, -4.0)
+    assert layout.align.word_at(3.0, .None) == "top"
+    assert layout.all_drawn && layout.by_height
+    assert look.translate.pair_at(3.0, .None) == (1.0, 2.0)
+    assert look.size.number_at(3.0, .None) == 2.0
+    assert look.color_at(3.0, .None) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
+    assert look.by_feature is .Some(needs) && needs.names == ["kind"]
+}
+
+test "what is wrong or missing in a symbol layer is said" {
+    let touch = "layer \"i\": leaving out icons that touch others"
+    let cases = [
+        ("{}", "{}", touch.clone()),
+        (r#"{"icon-overlap": "always", "text-size": 3}"#, r#"{"text-color": "red"}"#, ""),
+        (r#"{"icon-overlap": "never", "icon-allow-overlap": true}"#, "{}", touch),
+        (r#"{"text-field": "a"}"#, "{}", "layer \"i\": text-field"),
+        (r#"{"symbol-placement": "line"}"#, "{}", "layer \"i\": symbol-placement"),
+        (r#"{"icon-anchor": "middle"}"#, "{}", "layers[0].layout.icon-anchor must be \"center\", \"left\", \"right\", \"top\", \"bottom\", \"top-left\", \"top-right\", \"bottom-left\", \"bottom-right\""),
+        (r#"{"icon-offset": [1]}"#, "{}", "layers[0].layout.icon-offset must be two numbers"),
+        (r#"{"icon-offset": [1, "a"]}"#, "{}", "layers[0].layout.icon-offset[1] must be a number"),
+        (r#"{"icon-image": 3}"#, "{}", "layers[0].layout.icon-image must be resolvedImage, not number"),
+        ("{}", r#"{"icon-translate": ["get", "x"]}"#, "layers[0].paint.icon-translate cannot differ by feature"),
+    ]
+    for (layout, paint, want) in cases { std.test.assert_eq("$layout $paint", wrong(layout, paint), want) }
+}
+
+test "layers with the same layout share it, until it changes" {
+    let s = Style.from_json(icons(r#"{"icon-image": "a"}"#, "{}"))?
+    let _ = s.change(r#"["addLayer", {"id": "j", "type": "symbol", "source": "s", "layout": {"icon-image": "a"}}]"#)?
+    assert s.layouts.len() == 1
+    let _ = s.change(r##"["setPaintProperty", "j", "icon-color", "#ff0000"]"##)?
+    assert s.layouts.len() == 1
+    let _ = s.change(r#"["setLayoutProperty", "j", "icon-size", 2]"#)?
+    assert s.layouts.len() == 2
+    let _ = s.change(r#"["removeLayer", "j"]"#)?
+    let _ = s.change(r#"["addLayer", {"id": "k", "type": "symbol", "source": "s", "layout": {"icon-image": "b"}}]"#)?
+    assert s.layouts.len() == 2
+}

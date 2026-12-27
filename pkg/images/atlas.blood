@@ -1,0 +1,135 @@
+/// One large picture for the graphics card, with all images that are drawn. Around each there is an empty pixel, so that its edges
+/// can be softened.
+namespace images
+
+priv const WIDTH: u64 = 2048
+priv const HEIGHT_FIRST: u64 = 128
+/// All graphics cards that can draw maps have room for this.
+priv const HEIGHT_MOST: u64 = 4096
+
+/// Where an image is in the atlas, without the empty pixels around it.
+@derive(Copy, Eq, Show)
+pub struct Slot {
+    /// No two places ever have the same one, also not after each other.
+    pub id: u64,
+    pub x: u64,
+    pub y: u64,
+    pub width: u64,
+    pub height: u64,
+}
+
+/// A piece of a picture to put in the atlas.
+@derive(Copy, Eq, Show)
+pub struct Upload {
+    pub picture: u64,
+    pub from: Part,
+    pub x: u64,
+    pub y: u64,
+}
+
+/// A row of images that are about as high.
+@derive(Copy)
+priv struct Shelf {
+    y: u64,
+    height: u64,
+    /// How much of its width is used.
+    used: u64,
+}
+
+@derive(Copy)
+priv struct Filled {
+    slot: Slot,
+    picture: u64,
+}
+
+pub struct Atlas {
+    height: u64,
+    shelves: Vec<Shelf>,
+    slots: std.Map<str, Filled>,
+    /// Places of images that are gone.
+    free: Vec<Slot>,
+    uploads: Vec<Upload>,
+    /// The graphics card has one of another height, or none.
+    grown: bool,
+    count: u64,
+    /// The images that it is for: their version.
+    version: u64,
+}
+
+pub fn Atlas.new() -> Atlas {
+    Atlas { height: HEIGHT_FIRST, shelves: [], slots: std.Map.new(), free: [], uploads: [], grown: true, count: 0, version: 0 }
+}
+
+/// The size of the atlas in pixels, if the graphics card has to make a new one, and what to put in it then.
+pub fn Atlas.take_changes(mut atlas: Atlas, images: Images) -> (Option<(u64, u64)>, Vec<Upload>) {
+    if !atlas.grown { return (.None, std.mem.take(mut atlas.uploads)) }
+    if atlas.slots.len() == 0 { return (.None, []) }
+    atlas.grown = false
+    atlas.uploads = []
+    let all: Vec<Upload> = []
+    for name in atlas.slots.keys_view() {
+        if atlas.slots.get_view(name) is .Some(f) && images.find(name) is .Some(image) { all.push(upload(image, f.slot)) }
+    }
+    (.Some((WIDTH, atlas.height)), all)
+}
+
+/// The graphics card lost everything.
+pub fn Atlas.renew(mut atlas: Atlas) { atlas.grown = true }
+
+/// Follows what happened to the images since the last time.
+pub fn Atlas.follow(mut atlas: Atlas, images: Images) {
+    if atlas.version == images.version { return }
+    atlas.version = images.version
+    for name in atlas.slots.keys() {
+        let .Some(old) = atlas.slots.get_cloned(name) else { continue }
+        if images.find(name) is .Some(image) && image.part.width == old.slot.width && image.part.height == old.slot.height {
+            if image.picture == old.picture { continue }
+            atlas.uploads.push(upload(image, old.slot))
+            atlas.slots.insert(name.clone(), Filled { slot: old.slot, picture: image.picture })
+            continue
+        }
+        let _ = atlas.slots.remove(name)
+        atlas.free.push(old.slot)
+    }
+}
+
+/// The place of an image. The first time, it gets one. `.None` when the image is not there, or there is no room.
+pub fn Atlas.slot(mut atlas: Atlas, images: Images, name: str) -> Option<Slot> {
+    if atlas.slots.get_view(name) is .Some(f) { return .Some(f.slot) }
+    let .Some(image) = images.find(name) else { return .None }
+    let .Some((x, y)) = atlas.room(image.part.width, image.part.height) else { return .None }
+    atlas.count += 1
+    let slot = Slot { id: atlas.count, x, y, width: image.part.width, height: image.part.height }
+    atlas.slots.insert(name.clone(), Filled { slot, picture: image.picture })
+    atlas.uploads.push(upload(image, slot))
+    .Some(slot)
+}
+
+/// Another number when the image has another place, and 0 when it has none.
+pub fn Atlas.id_of(atlas: Atlas, images: Images, name: str) -> u64 {
+    if atlas.slots.get_view(name) is .Some(f) { f.slot.id } else if images.find(name) is .Some(_) { std.u64.MAX } else { 0 }
+}
+
+priv fn upload(image: Image, slot: Slot) -> Upload { Upload { picture: image.picture, from: image.part, x: slot.x, y: slot.y } }
+
+/// A free place of this size, with room for the empty pixels around it.
+priv fn Atlas.room(mut atlas: Atlas, width: u64, height: u64) -> Option<(u64, u64)> {
+    for i in 0..atlas.free.len() {
+        let slot = atlas.free[i]
+        if slot.width == width && slot.height == height { let _ = atlas.free.try_remove(i); return .Some((slot.x, slot.y)) }
+    }
+    let (wide, high) = (width + 2, height + 2)
+    if wide > WIDTH || high > HEIGHT_MOST { return .None }
+    for i in 0..atlas.shelves.len() {
+        let shelf = atlas.shelves[i]
+        // Much lower images would waste the rest of it.
+        if high > shelf.height || high * 2 < shelf.height || shelf.used + wide > WIDTH { continue }
+        atlas.shelves[i].used += wide
+        return .Some((shelf.used + 1, shelf.y + 1))
+    }
+    let y = if atlas.shelves.len() == 0 { 0 } else { let last = atlas.shelves[atlas.shelves.len() - 1]; last.y + last.height }
+    if y + high > HEIGHT_MOST { return .None }
+    while atlas.height < y + high { atlas.height *= 2; atlas.grown = true }
+    atlas.shelves.push(Shelf { y, height: high, used: wide })
+    .Some((1, y + 1))
+}

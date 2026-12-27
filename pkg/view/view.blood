@@ -13,6 +13,10 @@ pub struct View {
     /// Counts the shapes and orders, so that no two ever have the same number.
     counter: u64,
     images: images.Images,
+    atlas: images.Atlas,
+    /// The names of images that a tile needs and that are not there, and those that the page heard of.
+    missing: Vec<str>,
+    told: std.Set<str>,
     /// The sheets of icons that are not here yet.
     sheets: Vec<Sheet>,
     /// How many pixels of the screen there are for one of the page.
@@ -32,6 +36,8 @@ pub struct News {
     pub gone: Vec<u64>,
     /// Pictures that are not needed any more.
     pub gone_pictures: Vec<u64>,
+    /// The names of images that the style needs and nobody has.
+    pub missing_images: Vec<str>,
     /// What went wrong, in words for people.
     pub problems: Vec<str>,
 }
@@ -55,10 +61,10 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, images: images.Images.new(), sheets: [], ratio: 1.0, drawings: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, images: images.Images.new(), atlas: images.Atlas.new(), missing: [], told: std.Set.new(), sheets: [], ratio: 1.0, drawings: 0, asked: false }
 }
 
-pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], problems: [] } }
+pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], problems: [] } }
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.
@@ -73,6 +79,8 @@ pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadSt
     view.news = News.new()
     view.news.gone_pictures = gone
     view.images.drop_leaving()
+    view.missing = []
+    view.told = std.Set.new()
     view.sheets = [Sheet.new(s) for s in new.sprites]
     view.files = [MapFile.new(s, mut view.news) for s in new.sources]
     for i in 0..new.sources.len() { new.sources[i].change = .Nothing; new.sources[i].forget_data() }

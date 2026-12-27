@@ -49,7 +49,7 @@ pub fn MapFile.drop_tiles(mut file: MapFile, mut news: News) {
 pub fn MapFile.keep_only(mut file: MapFile, wanted: Vec<Making>, mut news: News) {
     for key in file.tiles.keys() {
         let .Some(old) = file.tiles.remove(key) else { continue }
-        let tile = Tile { done: [], made: [], size: 0, zoom: old.zoom }
+        let tile = Tile { done: [], made: [], size: 0, zoom: old.zoom, images: old.images.clone(), images_version: old.images_version }
         for d in old.done { if wanted.any({ w => w.of == d.of }) { tile.done.push(d.clone()) } }
         for m in old.made { if wanted.any({ w => w.of == m.of }) { tile.add(m) } else { news.gone.push(m.held.number) } }
         file.tiles.insert(key, tile)

@@ -115,3 +115,11 @@ pub fn View.image(mut view: View, what: str, name: str, about: str) -> str fails
         _ => { view.images.leave(); "null" }
     }
 }
+
+/// Tells the names of images that the style needs and nobody has, each once. Only when all sheets are here.
+pub fn View.tell_missing(mut view: View) {
+    if view.sheets.len() > 0 { return }
+    for name in std.mem.take(mut view.missing) {
+        if view.images.find(name) is .None && view.told.insert(name.clone()) { view.news.missing_images.push(name.clone()) }
+    }
+}

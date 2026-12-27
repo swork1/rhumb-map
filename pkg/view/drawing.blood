@@ -17,7 +17,7 @@ priv const EDGES: f32 = 6.0
 /// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
 /// in the middle goes, the blur, and the width that dashes count in, all in pixels of the page.
 priv const LINES: f32 = 7.0
-/// 8 is in `tables.blood`, and from 14 on in `circles.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
+/// 8 is in `tables.blood`, 14 and 15 are in `circles.blood`, and from 16 on in `icons.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
 /// they have the number of the layer.
 priv const TRIANGLES_BY: f32 = 9.0
 priv const EDGES_BY: f32 = 10.0
@@ -41,8 +41,11 @@ pub struct Drawing {
 pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     let eye = view.camera(width, height)
     let sheets_here = view.load_sheets()
+    view.atlas.follow(view.images)
     let complete = view.load(eye) && sheets_here
+    view.tell_missing()
     let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
+    add_atlas(mut d.steps, mut view.atlas, view.images)
     view.drawings += 1
     let shown: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
@@ -91,6 +94,21 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
                 }
                 add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, number, eye)
             }
+            .Symbol { symbol: icons } => {
+                clear = false
+                let layout = s.layouts[icons.layout].clone()
+                let zoom = eye.zoom()
+                let ratio = view.ratio
+                let all = std.mem.replace(mut view.images, images.Images.new())
+                if icons.by_feature is .Some(needs) {
+                    view.files[icons.source].fill_tables(mut d.steps, shown[icons.source], wanted_icons(icons), s.layers[i], needs, zoom) { mut list, one =>
+                        for n in looks_of_icons(icons, layout, all, ratio, zoom, .Some(one)) { list.push(n) }
+                    }
+                }
+                let looks = looks_of_icons(icons, layout, all, ratio, zoom, .None)
+                view.images = all
+                add_icons(mut d.steps, mut marks, view.files[icons.source], shown[icons.source], icons, looks, number, eye)
+            }
         }
     }
     d
@@ -100,7 +118,6 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
 priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     let complete = true
     let .Some(s) = view.style else { return true }
-    let filters = s.filters.view_of()
     for i in 0..view.files.len() {
         if !view.shows(i, eye.zoom()) { continue }
         let wanted = view.wanted(i)
@@ -108,7 +125,7 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
         view.files[i].make_room(spots, view.asked)
         let here = true
         for spot in spots {
-            if !view.files[i].load(place_of(spot), wanted, filters, eye.zoom(), mut view.news, mut view.counter) { here = false }
+            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), view.images, mut view.atlas, mut view.news, mut view.counter, mut view.missing) { here = false }
         }
         // What is drawn comes first.
         if view.asked && here { for spot in spots { if !view.files[i].load_all(place_of(spot), wanted) { here = false } } }
@@ -135,6 +152,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_)),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false),
+                .Symbol { symbol: icons } => (icons.source, wanted_icons(icons), icons.by_feature.clone(), false),
             }
             if from != source { continue }
             add_making(mut all, Making { of: wanted, looks, measured })
@@ -172,6 +190,7 @@ priv struct Marks {
 
 /// A shape in a tile, ready to draw.
 priv struct Ready {
+    place: rhumb_tile.Place,
     held: Held,
     /// The zoom of the tile.
     z: u64,
@@ -193,7 +212,7 @@ priv fn ready(
         marks.of = .Some((source, group))
         for i in from..to {
             let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
-            use(mut steps, Ready { held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
+            use(mut steps, Ready { place: place_of(shown[i].from), held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
         }
     }
 }

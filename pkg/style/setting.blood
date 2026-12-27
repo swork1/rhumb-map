@@ -10,20 +10,38 @@ pub struct Setting {
     high: f64,
     /// It has one value for the whole layer.
     for_all: bool,
+    /// The style says something about it.
+    given: bool,
+    /// The only words that it can be, or empty.
+    words: Vec<str>,
 }
 
 pub fn Setting.number(n: f64, low: f64, high: f64) -> Setting { Setting.of(.Number { n }, low, high) }
 pub fn Setting.black() -> Setting { Setting.of(.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 } }, 0.0, 0.0) }
+pub fn Setting.clear() -> Setting { Setting.of(.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }, 0.0, 0.0) }
 pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).for_all() }
 
 /// A list of numbers that are not less than 0.
 pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
 
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
-    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false }
+    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, words: [] }
 }
 
+/// Two numbers: to the right and down.
+pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
+
+/// One of these words. The first counts when the style says nothing.
+pub fn Setting.word(words: Vec<str>) -> Setting { Setting { words: words.clone(), ..Setting.of(.Text { text: words[0].clone() }, 0.0, 0.0) } }
+
+/// The name of an image.
+pub fn Setting.image() -> Setting { Setting.of(.Image { names: [""] }, 0.0, 0.0) }
+
 pub fn Setting.for_all(s: Setting) -> Setting { Setting { for_all: true, ..s.clone() } }
+
+pub fn Setting.is_always(s: Setting, n: f64) -> bool { s.expression.always() is .Some(value) && value.to_owned() == (expression.Value.Number { n }) }
+pub fn Setting.is_given(s: Setting) -> bool { s.given }
+pub fn Setting.needs(s: Setting) -> expression.Needs { s.expression.needs.clone() }
 
 /// What all of these together need, if any of them differs by feature.
 pub fn needs_of(settings: Vec<view Setting>) -> Option<expression.Needs> {
@@ -52,6 +70,20 @@ pub fn Setting.numbers_at(s: Setting, zoom: f64) -> Vec<f64> {
     [if n > 0.0 { n } else { 0.0 } for item in items if item is .Number { n }]
 }
 
+pub fn Setting.pair_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> (f64, f64) {
+    if s.value(zoom, feature) is .List { items } && items.len() == 2 && items[0] is .Number { n: right } && items[1] is .Number { n: down } { (right, down) } else { (0.0, 0.0) }
+}
+
+pub fn Setting.word_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> str {
+    let word = s.value(zoom, feature).to_text()
+    if s.words.contains(word) { word } else { s.words[0].clone() }
+}
+
+/// The image to take is the first of these that is there. Empty when none is wanted.
+pub fn Setting.images_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> Vec<str> {
+    if s.value(zoom, feature) is .Image { names } { [name.clone() for name in names if name != ""] } else { [] }
+}
+
 pub fn Setting.flag_at(s: Setting, zoom: f64) -> bool { s.value(zoom, .None) == expression.Value.Flag { on: true } }
 
 /// Takes what a style says, where `null` is the same as nothing. `missing` says what it needs that is not there yet.
@@ -60,16 +92,19 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     if given is .Null { return }
     let at = "$place.$key"
     let lists = s.otherwise is .List { .. }
+    let pair = s.otherwise is .List { items } && items.len() == 2
     // A list of numbers is no expression.
     if lists && given is .List { items } && !(items.len() > 0 && items[0] is .Text { .. }) {
         for i in 0..items.len() {
-            if !(items[i] is .Number { n } && n >= 0.0) { fail BadStyle { at: "$at[$i]", why: "must be a number of at least 0" } }
+            if !(items[i] is .Number { n } && n >= s.low) { fail BadStyle { at: "$at[$i]", why: if s.low == 0.0 { "must be a number of at least 0" } else { "must be a number" } } }
         }
+        if pair && items.len() != 2 { fail BadStyle { at, why: "must be two numbers" } }
         s.expression = expression.Expression.constant(given)
         return
     }
     let read = try {
-        let e = expression.Expression.read(given, if lists { expression.Type.list(.Number) } else { s.otherwise.type_of() })?
+        let want = if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
+        let e = if want == .Image { expression.Expression.read_with_tokens(given, want)? } else { expression.Expression.read(given, want)? }
         if given is .List { .. } { e.check_zoom()? }
         e
     } catch {
@@ -83,5 +118,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     if given is .Number { n } && (n < s.low || n > s.high) {
         fail BadStyle { at, why: if s.high == std.f64.INFINITY { "must be at least ${s.low.to_i64()}" } else { "must be from ${s.low.to_i64()} to ${s.high.to_i64()}" } }
     }
+    if s.words.len() > 0 && given is .Text { text } && !s.words.contains(text) { fail BadStyle { at, why: "must be \"${std.text.join(s.words, "\", \"")}\"" } }
+    s.given = true
     s.expression = read
 }

@@ -437,14 +437,19 @@ export class Map extends Evented {
     if (this.#removed) return;
     if (this.#moving) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
-    const { downloads, shapes, gone, gone_pictures, problems } = this.#engine.news();
+    const { downloads, shapes, gone, gone_pictures, missing_images, problems } = this.#engine.news();
     for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) this.#pictures.drop(number);
-    this.#canvas.draw(steps);
+    this.#canvas.draw(steps, this.#pictures);
     this.#complete = complete;
     for (const order of downloads) this.#bring(order);
     this.fire("render");
+    for (const id of missing_images) {
+      this.fire("styleimagemissing", { id });
+      if (this.#removed) return;
+      if (!this.listens("styleimagemissing") && !this.hasImage(id)) console.warn(`Rhumb Map: there is no image "${id}". The page can add it with addImage.`);
+    }
     for (const problem of problems) this.fire("error", { error: new Error(problem) });
     if (!this.#styled || !this.#complete || this.#removed) return;
     if (!this.#loaded) {

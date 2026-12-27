@@ -48,6 +48,8 @@ pub struct Images {
     all: std.Map<str, Known>,
     /// Pictures that no image is in any more.
     gone: Vec<u64>,
+    /// Another one after every change.
+    pub version: u64,
 }
 
 priv struct Known {
@@ -63,7 +65,7 @@ pub fn Traits.plain() -> Traits {
     Traits { ratio: 1.0, sdf: false, stretch_x: [], stretch_y: [], content: .None, fit_width: .Any, fit_height: .Any }
 }
 
-pub fn Images.new() -> Images { Images { all: std.Map.new(), gone: [] } }
+pub fn Images.new() -> Images { Images { all: std.Map.new(), gone: [], version: 0 } }
 
 pub fn Images.find(images: Images, name: str) -> Option<Image> {
     if images.all.get_view(name) is .Some(known) { .Some(known.image.clone()) } else { .None }
@@ -123,12 +125,14 @@ pub fn Images.drop_leaving(mut images: Images) {
 pub fn Images.take_gone(mut images: Images) -> Vec<u64> { std.mem.replace(mut images.gone, []) }
 
 priv fn Images.put(mut images: Images, name: str, image: Image) {
+    images.version += 1
     let old = images.find(name)
     images.all.insert(name.clone(), Known { image: image.clone(), leaving: false })
     if old is .Some(o) { images.let_go(o.picture) }
 }
 
 priv fn Images.let_go(mut images: Images, picture: u64) {
+    images.version += 1
     for name in images.all.keys_view() { if images.all.get_view(name) is .Some(k) && k.image.picture == picture { return } }
     images.gone.push(picture)
 }

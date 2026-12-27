@@ -1,0 +1,121 @@
+/// Layers of type `symbol`: an icon for each feature.
+namespace style
+
+/// Larger numbers than this are a mistake.
+priv const SYMBOL_MOST: f64 = 10000.0
+
+priv const ANCHORS: [str; 9] = ["center", "left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right"]
+
+/// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
+priv fn read_symbol(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    check_source(from, known, at, mut missing)?
+    let shade = Setting.black()
+    let opacity = Setting.number(1.0, 0.0, 1.0)
+    let halo = Setting.clear()
+    let halo_width = Setting.number(0.0, 0.0, SYMBOL_MOST)
+    let halo_blur = Setting.number(0.0, 0.0, SYMBOL_MOST)
+    let translate = Setting.pair().for_all()
+    let place = "$at.paint"
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "icon-color" => shade.read(value, place, key, mut missing)?,
+                "icon-opacity" => opacity.read(value, place, key, mut missing)?,
+                "icon-halo-color" => halo.read(value, place, key, mut missing)?,
+                "icon-halo-width" => halo_width.read(value, place, key, mut missing)?,
+                "icon-halo-blur" => halo_blur.read(value, place, key, mut missing)?,
+                "icon-translate" => translate.read(value, place, key, mut missing)?,
+                // It only says from where `icon-translate` counts.
+                "icon-translate-anchor" => {}
+                // How fast a later change shows, and texts, which a layer without `text-field` does not have.
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") && !key.starts_with("text-") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    let number = style.read_layout(layout, at, mut missing)?
+    if missing.len() > 0 { return .None }
+    let size = style.layouts[number].size.clone()
+    let by_feature = needs_of([shade, opacity, halo, halo_width, halo_blur, size])
+    if style.layouts[number].needs.feature {
+        let all = style.layouts[number].needs.clone()
+        // What is laid out for a whole zoom does not change the looks in between.
+        all.zoom = false
+        if by_feature is .Some(looks) { all.join(looks) }
+        by_feature = .Some(all)
+    }
+    .Some(.Symbol { symbol: Symbol {
+        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
+        layout: number, color: shade, opacity, halo, halo_width, halo_blur, translate, size, by_feature,
+    } })
+}
+
+/// The number of a layout in the style. Layers with the same one share it.
+pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> u64 fails { BadStyle, std.json.Bad } {
+    let text = if given is .Some(object) { text_of(object)? } else { "{}" }
+    let layout = Layout {
+        text: text.clone(), image: Setting.image(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY),
+        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), sort: .None, by_height: false, all_drawn: false, needs: Setting.black().needs(),
+    }
+    let place = "$at.layout"
+    // Without these, icons that touch are not all drawn.
+    let over = Setting.word(["never", "always", "cooperative"]).for_all()
+    let allowed = Setting.flag(false)
+    let ignored = Setting.flag(false)
+    let order = Setting.word(["auto", "viewport-y", "source"]).for_all()
+    if given is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "icon-image" => layout.image.read(value, place, key, mut missing)?,
+                "icon-size" => layout.size.read(value, place, key, mut missing)?,
+                "icon-rotate" => layout.turn.read(value, place, key, mut missing)?,
+                "icon-offset" => layout.offset.read(value, place, key, mut missing)?,
+                "icon-anchor" => layout.align.read(value, place, key, mut missing)?,
+                "icon-overlap" => over.read(value, place, key, mut missing)?,
+                "icon-allow-overlap" => allowed.read(value, place, key, mut missing)?,
+                "icon-ignore-placement" => ignored.read(value, place, key, mut missing)?,
+                "symbol-z-order" => order.read(value, place, key, mut missing)?,
+                "symbol-sort-key" => {
+                    if value.kind()? != .Null {
+                        let sort = Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY)
+                        sort.read(value, place, key, mut missing)?
+                        layout.sort = .Some(sort)
+                    }
+                }
+                "symbol-placement" => {
+                    if value.kind()? == .Str && value.as_str()? == "point" || value.kind()? == .Null { continue }
+                    missing.push(key.clone())
+                }
+                // These say how much room an icon needs, or matter only on a map that is turned or tilted, or for icons along lines.
+                "visibility" | "icon-padding" | "icon-optional" | "symbol-avoid-edges" | "symbol-spacing" => {}
+                "icon-rotation-alignment" | "icon-pitch-alignment" | "icon-keep-upright" => {}
+                "text-field" => { if value.kind()? != .Null && !(value.kind()? == .Str && value.as_str()? == "") { missing.push(key.clone()) } }
+                // Without a text there is nothing to go around, and nothing else about texts matters.
+                "icon-text-fit" | "icon-text-fit-padding" => {}
+                _ => { if value.kind()? != .Null && !key.starts_with("text-") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    let all_drawn = if over.is_given() { over.word_at(0.0, .None) == "always" } else { allowed.flag_at(0.0) }
+    layout.all_drawn = all_drawn
+    layout.by_height = match order.word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => layout.sort is .None && (all_drawn || ignored.flag_at(0.0)) }
+    for needs in [layout.image.needs(), layout.turn.needs(), layout.offset.needs(), layout.align.needs()] { layout.needs.join(needs) }
+    if layout.sort is .Some(s) { layout.needs.join(s.needs()) }
+    for i in 0..style.layouts.len() { if style.layouts[i].text == text { return i } }
+    if style.free_layouts.try_pop() is .Some(i) { style.layouts[i] = layout; return i }
+    style.layouts.push(layout)
+    style.layouts.len() - 1
+}
