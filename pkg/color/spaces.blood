@@ -1,0 +1,102 @@
+/// Other ways to say a color with three numbers, and the way to and from red, green and blue.
+/// The numbers are from the sample code of CSS Color 4, section 18, and from https://bottosson.github.io/posts/oklab/
+namespace color
+
+/// Three numbers of a color: red, green and blue, or what another space has.
+@derive(Copy)
+pub struct Triple {
+    a: f64,
+    b: f64,
+    c: f64,
+}
+
+/// Red, green and blue as amounts of light. Colors that a screen cannot show are below 0 or above 1.
+priv fn to_light(c: Color) -> Triple { Triple { a: light(c.r.to_f64()), b: light(c.g.to_f64()), c: light(c.b.to_f64()) } }
+
+priv fn from_light(t: Triple, alpha: f64) -> Color {
+    Color { r: shade(t.a).to_f32(), g: shade(t.b).to_f32(), b: shade(t.c).to_f32(), a: part(alpha) }
+}
+
+/// From a part of a color to an amount of light. Below 0 it is the same the other way around.
+priv fn light(x: f64) -> f64 {
+    if x < 0.0 { return -light(-x) }
+    if x <= 0.04045 { x / 12.92 } else { std.f64.pow((x + 0.055) / 1.055, 2.4) }
+}
+
+priv fn shade(x: f64) -> f64 {
+    if x < 0.0 { return -shade(-x) }
+    if x <= 0.0031308 { x * 12.92 } else { 1.055 * std.f64.pow(x, 1.0 / 2.4) - 0.055 }
+}
+
+priv fn Triple.through(t: Triple, m: [f64; 9]) -> Triple {
+    Triple {
+        a: m[0] * t.a + m[1] * t.b + m[2] * t.c,
+        b: m[3] * t.a + m[4] * t.b + m[5] * t.c,
+        c: m[6] * t.a + m[7] * t.b + m[8] * t.c,
+    }
+}
+
+/// Display P3 reaches further than the usual colors, with parts from 0 to 1 too.
+priv fn from_p3(t: Triple, alpha: f64) -> Color {
+    let xyz = Triple { a: light(t.a), b: light(t.b), c: light(t.c) }.through([
+        608311.0 / 1250200.0, 189793.0 / 714400.0, 198249.0 / 1000160.0,
+        35783.0 / 156275.0, 247089.0 / 357200.0, 198249.0 / 2500400.0,
+        0.0, 32229.0 / 714400.0, 5220557.0 / 5000800.0,
+    ])
+    from_light(xyz.through([
+        12831.0 / 3959.0, -329.0 / 214.0, -1974.0 / 3959.0,
+        -851781.0 / 878810.0, 1648619.0 / 878810.0, 36519.0 / 878810.0,
+        705.0 / 12673.0, -2585.0 / 12673.0, 705.0 / 667.0,
+    ]), alpha)
+}
+
+/// Lightness from 0 to 1, then how green or red, then how blue or yellow.
+priv fn to_oklab(c: Color) -> Triple {
+    let t = to_light(c).through([
+        0.4122214708, 0.5363325363, 0.0514459929, 0.2119034982, 0.6806995451, 0.1073969566, 0.0883024619, 0.2817188376, 0.6299787005,
+    ])
+    Triple { a: root(t.a), b: root(t.b), c: root(t.c) }.through([
+        0.2104542553, 0.7936177850, -0.0040720468, 1.9779984951, -2.4285922050, 0.4505937099, 0.0259040371, 0.7827717662, -0.8086757660,
+    ])
+}
+
+priv fn from_oklab(t: Triple, alpha: f64) -> Color {
+    let roots = t.through([1.0, 0.3963377774, 0.2158037573, 1.0, -0.1055613458, -0.0638541728, 1.0, -0.0894841775, -1.2914855480])
+    from_light(Triple { a: cube(roots.a), b: cube(roots.b), c: cube(roots.c) }.through([
+        4.0767416621, -3.3077115913, 0.2309699292, -1.2684380046, 2.6097574011, -0.3413193965, -0.0041960863, -0.7034186147, 1.7076147010,
+    ]), alpha)
+}
+
+priv fn cube(x: f64) -> f64 { x * x * x }
+priv fn root(x: f64) -> f64 { if x > 0.0 { std.f64.pow(x, 1.0 / 3.0) } else { 0.0 } }
+
+/// White in the light that `lab` counts from.
+priv const WHITE: [f64; 3] = [0.96422, 1.0, 0.82521]
+/// Where the curve of `lab` becomes a straight line.
+priv const BEND: f64 = 6.0 / 29.0
+
+/// Like Oklab, but older, and with lightness from 0 to 100.
+priv fn to_lab(c: Color) -> Triple {
+    let xyz = to_light(c).through([0.4360747, 0.3850649, 0.1430804, 0.2225045, 0.7168786, 0.0606169, 0.0139322, 0.0971045, 0.7141733])
+    let (x, y, z) = (lab_part(xyz.a / WHITE[0]), lab_part(xyz.b / WHITE[1]), lab_part(xyz.c / WHITE[2]))
+    Triple { a: 116.0 * y - 16.0, b: 500.0 * (x - y), c: 200.0 * (y - z) }
+}
+
+priv fn from_lab(t: Triple, alpha: f64) -> Color {
+    let y = (t.a + 16.0) / 116.0
+    let xyz = Triple { a: WHITE[0] * from_part(y + t.b / 500.0), b: WHITE[1] * from_part(y), c: WHITE[2] * from_part(y - t.c / 200.0) }
+    from_light(xyz.through([3.1338561, -1.6168667, -0.4906146, -0.9787684, 1.9161415, 0.0334540, 0.0719453, -0.2289914, 1.4052427]), alpha)
+}
+
+priv fn lab_part(x: f64) -> f64 { if x > cube(BEND) { root(x) } else { x / (3.0 * BEND * BEND) + 4.0 / 29.0 } }
+priv fn from_part(x: f64) -> f64 { if x > BEND { cube(x) } else { 3.0 * BEND * BEND * (x - 4.0 / 29.0) } }
+
+/// The last two numbers of a lab color as an angle and how far from gray it is: lightness, chroma, and hue in degrees.
+priv fn to_round(t: Triple) -> Triple {
+    Triple { a: t.a, b: (t.b * t.b + t.c * t.c).sqrt(), c: std.f64.atan2(t.c, t.b) * 180.0 / std.f64.PI }
+}
+
+priv fn from_round(t: Triple) -> Triple {
+    let angle = t.c * std.f64.PI / 180.0
+    Triple { a: t.a, b: t.b * angle.cos(), c: t.b * angle.sin() }
+}

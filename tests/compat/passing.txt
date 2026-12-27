@@ -1,4 +1,8 @@
 # MapLibre's render tests that we pass. This list only grows: scripts/compat.sh --update adds new passes.
+background-color/colorSpace-hcl
+background-color/colorSpace-lab
+background-color/colorSpace-oklab
+background-color/colorSpace-oklch
 background-color/default
 background-color/function
 background-color/literal

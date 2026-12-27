@@ -94,10 +94,11 @@ priv fn add_stop(c: Call, i: u64, mut stops: Vec<f64>) fails { Wrong } {
     stops.push(n)
 }
 
-priv fn between(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+/// `space` is given for the kinds that only mix colors.
+priv fn between(c: Call, space: Option<color.Space>, mut scope: Scope) -> Node fails { Wrong, NotYet } {
     if count(c) < 4 || count(c) % 2 == 1 { fail wrong(c, "needs a kind, an input, and stops with their outputs") }
     let curve = read_curve(c)?
-    let o = outputs(c)
+    let o = if space is .Some(_) { Outputs { type: .Some(.Color) } } else { outputs(c) }
     let args: Vec<Node> = [arg(c, 2, .Number, .Check, mut scope)?]
     let stops: Vec<f64> = []
     for i in 1..count(c) / 2 {
@@ -106,7 +107,7 @@ priv fn between(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
     }
     let type = o.type ?? .Any
     if !can_mix(type) { fail wrong(c, "cannot go from one ${type.name()} to another") }
-    Node { type, op: .Between { curve, stops }, args }
+    Node { type, op: .Between { curve, stops, space: space ?? .Rgb }, args }
 }
 
 priv fn read_curve(c: Call) -> Curve fails { Wrong } {

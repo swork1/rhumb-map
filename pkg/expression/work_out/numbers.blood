@@ -62,19 +62,13 @@ priv fn bezier(a: f64, b: f64, t: f64) -> f64 {
 }
 
 /// Something between two values: `a` for 0, and `b` for 1.
-priv fn mix(a: Value, b: Value, part: f64) -> Value fails { NoValue } {
+priv fn mix(a: Value, b: Value, space: color.Space, part: f64) -> Value fails { NoValue } {
     match (a, b) {
         (.Number { n: x }, .Number { n: y }) => .Number { n: x + (y - x) * part },
-        (.Color { color: x }, .Color { color: y }) => {
-            .Color { color: color.Color {
-                r: along(x.r, y.r, part), g: along(x.g, y.g, part), b: along(x.b, y.b, part), a: along(x.a, y.a, part),
-            } }
-        }
+        (.Color { color: x }, .Color { color: y }) => .Color { color: x.mix(y, space, part) },
         (.List { items: x }, .List { items: y }) if x.len() == y.len() => {
-            .List { items: [mix(x[i], y[i], part)? for i in 0..x.len()] }
+            .List { items: [mix(x[i], y[i], space, part)? for i in 0..x.len()] }
         }
         _ => fail NoValue { why: "cannot go from ${a.type_of().name()} to ${b.type_of().name()}" },
     }
 }
-
-priv fn along(a: f32, b: f32, part: f64) -> f32 { (a.to_f64() + (b.to_f64() - a.to_f64()) * part).to_f32() }

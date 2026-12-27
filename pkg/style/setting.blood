@@ -41,7 +41,7 @@ pub fn Setting.number_at(s: Setting, zoom: f64, feature: Option<view expression.
 }
 
 pub fn Setting.color_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
-    if s.value(zoom, feature) is .Color { color: c } { c } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+    if s.value(zoom, feature) is .Color { color: c } { c.shown() } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
 }
 
 pub fn Setting.flag_at(s: Setting, zoom: f64) -> bool { s.value(zoom, .None) == expression.Value.Flag { on: true } }

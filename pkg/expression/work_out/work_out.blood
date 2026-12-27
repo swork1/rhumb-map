@@ -78,13 +78,13 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             let input = number_in(work_out(args[0], at, mut known)?)?
             work_out(args[1 + passed(stops, input)], at, mut known)?
         }
-        .Between { curve, stops } => {
+        .Between { curve, stops, space } => {
             let input = number_in(work_out(args[0], at, mut known)?)?
             let after = passed(stops, input)
             if after == 0 { return work_out(args[1], at, mut known)? }
             if after == stops.len() { return work_out(args[after], at, mut known)? }
             let part = curve.part(input, stops[after - 1], stops[after])
-            mix(work_out(args[after], at, mut known)?, work_out(args[after + 1], at, mut known)?, part)?
+            mix(work_out(args[after], at, mut known)?, work_out(args[after + 1], at, mut known)?, space, part)?
         }
         .Equal | .Unequal | .Compare { .. } => {
             let a = work_out(args[0], at, mut known)?
@@ -135,7 +135,8 @@ priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
         .ToText => .Text { text: values[0].to_text() },
         .ToFlag => .Flag { on: is_true(values[0]) },
         .ToRgba => {
-            let .Color { color: c } = values[0] else { fail unfit(.Color, values[0]) }
+            let .Color { color: exact } = values[0] else { fail unfit(.Color, values[0]) }
+            let c = exact.shown()
             .List { items: [Value.Number { n: n } for n in [c.r.to_f64() * 255.0, c.g.to_f64() * 255.0, c.b.to_f64() * 255.0, c.a.to_f64()]] }
         }
         .Rgba => rgba([number_in(v)? for v in values])?,

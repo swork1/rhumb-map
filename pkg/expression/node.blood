@@ -38,8 +38,8 @@ pub enum Op {
     Compare { order: Order }
     /// Where each output but the first begins. The arguments are the input, and the outputs.
     Step { stops: Vec<f64> }
-    /// Where each output is reached. Between two of them they are mixed.
-    Between { curve: Curve, stops: Vec<f64> }
+    /// Where each output is reached. Between two of them they are mixed, colors in this space.
+    Between { curve: Curve, stops: Vec<f64>, space: color.Space }
 
     Add
     Times

@@ -1,8 +1,10 @@
 /// A color, and reading it from the ways CSS writes one: https://www.w3.org/TR/css-color-4/
-/// Styles use names, hex, `rgb()` and `hsl()`, so other ways, such as `lab()`, are refused.
+/// Styles use names, hex, `rgb()`, `hsl()`, `oklab()`, `oklch()` and `color(display-p3 ..)`, so other ways, such as `lab()`,
+/// are refused.
 namespace color
 
-/// Red, green, blue and alpha, each from 0 to 1. The first three are not multiplied by alpha.
+/// Red, green, blue and alpha, each from 0 to 1. The first three are not multiplied by alpha, and can be outside that when no
+/// usual screen can show the color. Then what is mixed with it is still right.
 @derive(Copy, Eq, Show)
 pub struct Color {
     pub r: f32,
@@ -11,13 +13,18 @@ pub struct Color {
     pub a: f32,
 }
 
+/// The nearest that a screen can show: each part stops at its end.
+pub fn Color.shown(c: Color) -> Color {
+    Color { r: part(c.r.to_f64()), g: part(c.g.to_f64()), b: part(c.b.to_f64()), a: part(c.a.to_f64()) }
+}
+
 /// The text is not a color that a style may use.
 @derive(Copy, Eq, Show)
 pub struct NotAColor { at: u64 }
 
 pub fn Color.from_css(text: str) -> Color fails { NotAColor } {
     let lower = [small(c) for c in std.bytes.of_str(text)]
-    let s = Scan { text: lower, at: 0 }
+    let s = Scan { text: lower, at: 0, huge: false }
     s.spaces()
     let color = if s.eat('#') { hex(mut s)? } else {
         let word = s.word()

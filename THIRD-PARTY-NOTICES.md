@@ -11,4 +11,4 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 
 How `web/drawing.js` softens edges, and where `pkg/line/line.blood` changes from one kind of turn to another, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
-The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors).
+The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors). The numbers in `pkg/color/spaces.blood` come from there too, and from Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/).
