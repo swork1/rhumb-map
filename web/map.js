@@ -4,7 +4,9 @@ import { Canvas } from "./canvas.js";
 import { Engine } from "./engine.js";
 import { Evented } from "./events.js";
 
-const OPTIONS = ["container", "style", "zoom", "antialias", "preserveDrawingBuffer", "trackResize"];
+const OPTIONS = ["container", "style", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize"];
+// Options that ask for nothing when they are off.
+const OFF = ["attributionControl", "interactive"];
 
 const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
 
@@ -22,8 +24,11 @@ export class Map extends Evented {
 
   constructor(options) {
     super();
-    for (const name of Object.keys(options)) if (!OPTIONS.includes(name)) warn(`the option "${name}"`);
-    const { container, style, zoom, antialias = false, preserveDrawingBuffer = false, trackResize = true } = options;
+    for (const [name, value] of Object.entries(options)) {
+      const known = OPTIONS.includes(name) || value === undefined || (value === false && OFF.includes(name));
+      if (!known) warn(`the option "${name}"`);
+    }
+    const { container, style, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     this.#engine = new Engine(zoom);
@@ -32,7 +37,7 @@ export class Map extends Evented {
     this.#holder = document.createElement("div");
     this.#holder.className = "mapboxgl-canvas-container";
     this.#container.append(this.#holder);
-    this.#canvas = new Canvas(this.#holder, { antialias, preserveDrawingBuffer });
+    this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer });
     this.#canvas.element.addEventListener("webglcontextlost", (event) => event.preventDefault());
     this.#canvas.element.addEventListener("webglcontextrestored", () => this.triggerRepaint());
     this.#fit();
@@ -55,6 +60,7 @@ export class Map extends Evented {
 
   /** Takes a style, or the address of one. */
   setStyle(style) {
+    if (this.#removed) return this;
     this.#download?.abort();
     this.#download = new AbortController();
     this.#styled = false;
@@ -98,6 +104,7 @@ export class Map extends Evented {
     this.#sizes?.disconnect();
     cancelAnimationFrame(this.#frame);
     this.#canvas.remove();
+    this.#engine.remove();
     this.#holder.remove();
     this.#container.classList.remove("mapboxgl-map");
     this.fire("remove");

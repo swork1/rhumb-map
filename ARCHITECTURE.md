@@ -16,7 +16,7 @@ pkg/*   one job each: all the real work
 - **JavaScript does only what a browser cannot do without it:** start the WebAssembly, listen to touch and mouse, download what Blood asks for, hand finished shapes to WebGL, offer the public functions, and make the page elements of buttons and popups. The guardrails limit its size. Shaders are the only other language.
 - A package may use others in `pkg/`, but never in a circle, and never `wasm/`.
 - Packages declare `caps: []`, so the compiler stops them from touching files or the network. Work out what is needed, and let `web/` get it.
-- Each map on a page has its own copy of the WebAssembly. JavaScript holds a number that stands for the map in there.
+- All maps on a page share one copy of the WebAssembly: browsers run out of room after about a hundred copies. JavaScript holds a number that stands for the map in there, and gives it back when the map is removed.
 - What a style asks for is drawn right, or it is left out and named in a warning. It is never drawn wrong without a word.
 - `wasm/` turns bytes and numbers into calls to the packages. It makes no decisions.
 
@@ -29,6 +29,7 @@ pkg/*   one job each: all the real work
 | What a map remembers, and what to draw next | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |
+| A render test from MapLibre | Nothing: `scripts/compat.sh` runs them all. One that we differ from on purpose goes in `tests/compat/different.txt`, with the reason |
 | A repository check | `scripts/guardrails.sh`, with a case in `scripts/guardrails_test.sh` |
 
 ## Adding a package

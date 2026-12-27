@@ -5,7 +5,7 @@ import { openBrowser } from "../tests/browser/open_browser.js";
 const plain = (color) => JSON.stringify({
   version: 8, sources: {}, layers: [{ id: "back", type: "background", paint: { "background-color": color } }],
 });
-const browser = await openBrowser({ "/green.json": plain("#00ff0080"), "/broken.json": "{" });
+const browser = await openBrowser({ files: { "/green.json": plain("#00ff0080"), "/broken.json": "{" } });
 after(() => browser.close());
 
 // Every function below runs in the page, so each has to bring all it needs.
@@ -104,21 +104,40 @@ test("what goes wrong is told, and what is missing is warned about", async () =>
   assert.equal(seen.missing, 'there is no container "nowhere" on the page');
 });
 
+test("a removed map no longer draws, and says so only once", async () => {
+  const events = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const map = new Map({ container, style: { version: 8, sources: {}, layers: [] } });
+    const events = [];
+    for (const type of ["style.load", "render", "error", "remove"]) map.on(type, (event) => events.push(event.type));
+    map.remove();
+    map.remove();
+    map.setStyle({ version: 8, sources: {}, layers: [] }).resize().triggerRepaint();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return events;
+  });
+  assert.deepEqual(events, ["remove"]);
+});
+
 test("memory that the WebAssembly lends is given back", async () => {
   const [before, afterwards] = await browser.run(async () => {
-    const { Engine } = await import("/web/engine.js");
     let memory;
-    const { Instance } = WebAssembly;
-    WebAssembly.Instance = function (module) {
-      const instance = new Instance(module);
-      memory = instance.exports.memory;
-      return instance;
+    const { instantiate } = WebAssembly;
+    WebAssembly.instantiate = async (bytes) => {
+      const started = await instantiate(bytes);
+      memory = started.instance.exports.memory;
+      return started;
     };
-    const engine = new Engine();
-    WebAssembly.Instance = Instance;
+    const { Engine } = await import("/web/engine.js?again"); // A copy of its own, to see its memory.
     const layers = Array.from({ length: 5000 }, (_, i) => ({ id: `layer ${i}`, type: "fill" }));
     const style = JSON.stringify({ version: 8, sources: {}, layers });
-    const use = () => { engine.setStyle(style); engine.background(); engine.setStyle("{"); };
+    const use = () => {
+      const engine = new Engine();
+      engine.setStyle(style);
+      engine.background();
+      engine.setStyle("{");
+      engine.remove();
+    };
     for (let i = 0; i < 3; i++) use();
     const size = memory.buffer.byteLength;
     for (let i = 0; i < 30; i++) use();

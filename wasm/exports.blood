@@ -1,5 +1,5 @@
 /// The functions that JavaScript calls. `web/engine.js` has the other side of each.
-/// Each map on a page has its own copy of the WebAssembly, so nothing here gives a map back.
+/// All maps on a page share the WebAssembly. A `map` that is not there any more stops the call with an error.
 namespace rhumb_map
 
 /// A map, and the last answer that was too long to return at once.
@@ -20,6 +20,10 @@ priv struct StyleAnswer {
 pub fn map_new(zoom: f64) -> u64 {
     std.hot.box_new<Held>(Held { view: view.View.new(if zoom == zoom { .Some(zoom) } else { .None }), answer: "" })
 }
+
+/// Forgets a map.
+@export("map_remove")
+pub fn map_remove(map: u64) { std.hot.box_drop<Held>(map) }
 
 /// Reads a style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.
 @export("map_set_style")

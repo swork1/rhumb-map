@@ -2,9 +2,11 @@
 
 export class Canvas {
   #gl;
+  #ratio;
   element = document.createElement("canvas");
 
-  constructor(holder, { antialias, preserveDrawingBuffer }) {
+  constructor(holder, { antialias, preserveDrawingBuffer, pixelRatio }) {
+    this.#ratio = pixelRatio;
     this.element.className = "mapboxgl-canvas";
     this.element.tabIndex = 0;
     this.element.setAttribute("aria-label", "Map");
@@ -20,7 +22,7 @@ export class Canvas {
 
   /** Width and height are in pixels of the page. The canvas itself has as many as the screen can show. */
   resize(width, height) {
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = this.#ratio ?? (window.devicePixelRatio || 1);
     this.element.width = Math.floor(width * ratio);
     this.element.height = Math.floor(height * ratio);
     this.element.style.width = `${width}px`;

@@ -10,6 +10,7 @@ Read only what the task needs.
 - **The map file:** [SPEC.md in Rhumb Tile](https://github.com/swork1/rhumb-tile/blob/main/SPEC.md). Section 13 says what a server answers.
 - **Writing Blood:** the [Blood skill](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/SKILL.md), [style guide](https://github.com/anomalyco/blood/blob/v0.0.24/docs/style.md), and [compiler errors and fixes](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/references/traps.md). Offline: `blood guide`.
 - **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`. `scripts/check.sh` runs every check. `scripts/build-wasm.sh` builds the WebAssembly.
+- **Picture tests:** `scripts/compat.sh` draws MapLibre's render tests and compares the pictures. The top of the script lists its options. `.cache/compat/report.html` shows what differs.
 - **Finding code:** `blood map` and `blood show`. Do not write file or function lists into docs.
 - **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).
 
@@ -21,6 +22,8 @@ Read only what the task needs.
   - **Linux:** glibc 2.27+. If there is no Clang 16+ with lld, the setup script unpacks one with apt.
   - **Both:** Node.js 20+ and Chrome, Edge or Chromium, for the tests in `web/`.
   - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
+
+- **MapLibre's render tests and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`. They are only for comparing: never commit or publish them, or copy their code.
 
 ## Size and shape
 
@@ -67,7 +70,8 @@ Read only what the task needs.
 ## Before you finish
 
 1. Run `scripts/check.sh`: the guardrails, then `blood check`, `blood lint` and `blood test`, then the library in a browser.
-2. If you changed the guardrails, also run `scripts/guardrails_test.sh`.
+2. If you changed what is drawn, run `scripts/compat.sh --update` and commit the new passes. Never loosen what a test allows, and never take a test off the list.
+3. If you changed the guardrails, also run `scripts/guardrails_test.sh`.
 
 In a new clone, run `git config core.hooksPath .githooks` once so the guardrails run before every push.
 
