@@ -1,0 +1,14 @@
+/// Who made what is on the map.
+namespace view
+
+/// The credits of the sources that layers use, as a list in JSON, each once. What the style says goes before what the map file says.
+pub fn View.credits(view: View) -> str {
+    let .Some(s) = view.style else { return "[]" }
+    let all: Vec<str> = []
+    for i in 0..s.sources.len() {
+        if !s.layers.any({ layer => layer.source() == .Some(i) }) { continue }
+        let credit = if s.sources[i].credit != "" { s.sources[i].credit.clone() } else { view.files[i].source.credit() ?? "" }
+        if credit != "" && !all.contains(credit) { all.push(credit) }
+    }
+    std.json.encode(all)
+}

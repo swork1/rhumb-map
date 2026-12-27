@@ -68,7 +68,7 @@ pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadSt
 /// A part of the style as JSON: "layer" or "source" with this id, or else all of it. Empty when it is not there.
 pub fn View.text_of(view: View, what: str, id: str) -> str {
     let .Some(s) = view.style else { return "" }
-    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", _ => s.to_json() }
+    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), _ => s.to_json() }
 }
 
 pub fn View.take_news(mut view: View) -> News { std.mem.replace(mut view.news, News.new()) }

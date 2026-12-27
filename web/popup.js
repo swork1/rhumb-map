@@ -1,5 +1,6 @@
 // A box with text of the page, that points at a place on the map. `rhumb-map.css` has its looks.
 
+import { element } from "./element.js";
 import { Evented } from "./events.js";
 import { LngLat } from "./lng_lat.js";
 
@@ -13,13 +14,6 @@ const ANCHORS = {
 const CAN_FOCUS = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 const classes = (names) => (names ?? "").split(/\s+/).filter(Boolean);
-
-function element(kind, name, parent) {
-  const made = document.createElement(kind);
-  made.className = name;
-  parent?.append(made);
-  return made;
-}
 
 export class Popup extends Evented {
   #options;

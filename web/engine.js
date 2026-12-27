@@ -46,11 +46,11 @@ export class Engine {
     return events(wasm.map_go_on(this.#map, time, width, height));
   }
 
-  /** `[longitude, latitude, zoom]` */
+  /** `[longitude, latitude, zoom, least zoom, most zoom]` */
   where({ width, height }) {
-    return this.#withMemory(24, (at) => {
-      wasm.map_where(this.#map, width, height, at, 3);
-      return [...new Float64Array(wasm.memory.buffer, at, 3)];
+    return this.#withMemory(40, (at) => {
+      wasm.map_where(this.#map, width, height, at, 5);
+      return [...new Float64Array(wasm.memory.buffer, at, 5)];
     });
   }
 
@@ -65,9 +65,9 @@ export class Engine {
     return this.#answer(this.#withText(JSON.stringify(call), (at, size) => wasm.map_change(this.#map, at, size) >>> 0));
   }
 
-  /** The "style", or a "layer" or "source" of it with this id. `undefined` when it is not there. */
+  /** The "style", a "layer" or "source" of it with this id, or the "credits" of its sources. `undefined` when it is not there. */
   written(what, id = "") {
-    const length = this.#withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source"].indexOf(what), at, size) >>> 0);
+    const length = this.#withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source", "credits"].indexOf(what), at, size) >>> 0);
     return length > 0 ? this.#answer(length) : undefined;
   }
 

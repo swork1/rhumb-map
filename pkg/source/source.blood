@@ -77,6 +77,9 @@ pub fn Source.zooms(s: Source) -> Option<(u64, u64)> {
     if s.map is .Some(map) { .Some((map.file.about.min, map.file.about.max)) } else { .None }
 }
 
+/// What the map file wants viewers to show. `.None` before its start is here.
+pub fn Source.credit(s: Source) -> Option<str> { if s.map is .Some(map) { map.file.about.credit.clone() } else { .None } }
+
 /// Whether nothing more can come of this file.
 pub fn Source.has_failed(s: Source) -> bool { s.failed }
 

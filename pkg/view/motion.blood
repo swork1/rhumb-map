@@ -40,6 +40,8 @@ pub fn View.limit_zoom(mut view: View, least: f64, most: f64) {
     if most == most { view.motion.zoom_most = most }
 }
 
+pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, view.motion.zoom_most) }
+
 /// Goes to a place at once. What is `.None` stays as it is.
 pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>) {
     view.motion.gesture.stop()

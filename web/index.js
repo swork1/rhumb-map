@@ -1,8 +1,11 @@
 // What a page gets: `import rhumb from "./index.js"`, or `import { Map } from "./index.js"`.
 
+import { AttributionControl } from "./attribution_control.js";
 import { LngLat } from "./lng_lat.js";
 import { Map } from "./map.js";
+import { NavigationControl } from "./navigation_control.js";
 import { Popup } from "./popup.js";
+import { ScaleControl } from "./scale_control.js";
 
-export { LngLat, Map, Popup };
-export default { LngLat, Map, Popup };
+export { AttributionControl, LngLat, Map, NavigationControl, Popup, ScaleControl };
+export default { AttributionControl, LngLat, Map, NavigationControl, Popup, ScaleControl };

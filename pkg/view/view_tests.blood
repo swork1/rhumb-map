@@ -183,3 +183,16 @@ test "old data stays until the new is here" {
     news = v.take_news()
     assert news.gone == [old] && news.shapes.len() == 1
 }
+
+test "the credits of sources that are used are told once" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "sources": {
+        "a": {"type": "geojson", "data": "/a", "attribution": "<b>One</b>"}, "b": {"type": "geojson", "data": "/b", "attribution": "Two"},
+        "c": {"type": "geojson", "data": "/c", "attribution": "Two"}, "d": {"type": "geojson", "data": "/d"},
+        "unused": {"type": "geojson", "data": "/e", "attribution": "Three"}},
+        "layers": [{"id": "1", "type": "line", "source": "a"}, {"id": "2", "type": "line", "source": "b"},
+        {"id": "3", "type": "line", "source": "c"}, {"id": "4", "type": "line", "source": "d"}]}"#)?
+    assert v.credits() == r#"["<b>One</b>","Two"]"#
+    let _ = v.change(r#"["removeLayer", "1"]"#)?
+    assert v.credits() == r#"["Two"]"#
+}
