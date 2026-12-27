@@ -1,0 +1,45 @@
+namespace style
+
+/// A style with one layer of lines, with these settings.
+priv fn with_lines(settings: str) -> str {
+    "{\"version\": 8, \"sources\": {\"s\": {\"type\": \"vector\", \"url\": \"/a.rhumb\"}}, \"layers\": [{\"id\": \"a\", \"type\": \"line\", \"source\": \"s\", \"source-layer\": \"roads\"$settings}]}"
+}
+
+priv fn first_line(style: Style) -> Line fails { std.Malformed } {
+    let .Line { line: l } = style.layers[0].look else { fail std.Malformed { at: 0 } }
+    l.clone()
+}
+
+test "a line is thin and black unless the style says so" {
+    let l = first_line(Style.from_json(with_lines(""))?)?
+    assert l.source == 0 && l.source_layer == "roads"
+    assert l.kind == line.Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05 }
+    assert l.color == color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+    assert l.width == 1.0 && l.gap == 0.0 && l.blur == 0.0
+}
+
+test "a line has all that the style says" {
+    let l = first_line(Style.from_json(with_lines(r#", "layout": {"line-cap": "round", "line-join": "bevel", "line-miter-limit": 3},
+        "paint": {"line-color": "red", "line-opacity": 0.5, "line-width": 4.5, "line-gap-width": 2, "line-blur": 1}"#))?)?
+    assert l.kind == line.Kind { cap: .Round, join: .Bevel, miter_limit: 3.0, round_limit: 1.05 }
+    assert l.color == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
+    assert l.width == 4.5 && l.gap == 2.0 && l.blur == 1.0
+}
+
+test "lines that cannot be drawn yet are left out" {
+    for (settings, want) in [
+        (r#", "paint": {"line-dasharray": [1, 2]}"#, "line-dasharray"),
+        (r#", "paint": {"line-offset": 2}"#, "line-offset"),
+        (r#", "paint": {"line-width": ["get", "w"]}"#, "an expression or function for line-width"),
+        (r#", "filter": ["has", "x"]"#, "filter"),
+    ] {
+        let s = Style.from_json(with_lines(settings))?
+        assert s.layers.len() == 0
+        std.test.assert_eq(want, std.text.join(s.unsupported, "\n"), "layer \"a\": $want")
+    }
+}
+
+test "wrong settings of a line say where" {
+    assert error(with_lines(r#", "layout": {"line-cap": "flat"}"#)) == "layers[0].layout.line-cap must be \"butt\", \"round\" or \"square\""
+    assert error(with_lines(r#", "paint": {"line-width": -1}"#)) == "layers[0].paint.line-width must be from 0 to 10000"
+}

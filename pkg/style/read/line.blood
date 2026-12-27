@@ -1,0 +1,85 @@
+/// Layers of type `line`: lines with a color and a width.
+namespace style
+
+/// Wider lines than this are a mistake.
+priv const WIDTH_MOST: f64 = 10000.0
+
+/// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
+priv fn read_line(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    let url = find_map_file(from, known, at, mut missing)?
+    let kind = line_kind(layout, at, mut missing)?
+    let shade = color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+    let opacity = 1.0
+    let width = 1.0
+    let gap = 0.0
+    let blur = 0.0
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "line-color" => { if is_plain(value, key, mut missing)? { shade = read_color(value, "$at.paint.$key")? } }
+                "line-opacity" => { if is_plain(value, key, mut missing)? { opacity = number(value, "$at.paint.$key", 0.0, 1.0)? } }
+                "line-width" => { if is_plain(value, key, mut missing)? { width = number(value, "$at.paint.$key", 0.0, WIDTH_MOST)? } }
+                "line-gap-width" => { if is_plain(value, key, mut missing)? { gap = number(value, "$at.paint.$key", 0.0, WIDTH_MOST)? } }
+                "line-blur" => { if is_plain(value, key, mut missing)? { blur = number(value, "$at.paint.$key", 0.0, WIDTH_MOST)? } }
+                // It only says from where `line-translate` counts.
+                "line-translate-anchor" => {}
+                // How fast a later change shows. A new style shows at once.
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    if missing.len() > 0 { return .None }
+    .Some(.Line { line: Line {
+        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "",
+        kind, color: fainter(shade, opacity), width, gap, blur,
+    } })
+}
+
+priv fn line_kind(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> line.Kind fails { BadStyle, std.json.Bad } {
+    let kind = line.Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05 }
+    let .Some(object) = layout else { return kind }
+    let settings = object
+    while settings.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        let place = "$at.layout.$key"
+        match key {
+            "visibility" => {}
+            "line-cap" => {
+                if is_plain(value, key, mut missing)? {
+                    kind.cap = match words(value, place)? {
+                        "butt" => line.Cap.Butt,
+                        "round" => line.Cap.Round,
+                        "square" => line.Cap.Square,
+                        _ => fail BadStyle { at: place.clone(), why: "must be \"butt\", \"round\" or \"square\"" },
+                    }
+                }
+            }
+            "line-join" => {
+                if is_plain(value, key, mut missing)? {
+                    kind.join = match words(value, place)? {
+                        "bevel" => line.Join.Bevel,
+                        "round" => line.Join.Round,
+                        "miter" => line.Join.Miter,
+                        _ => fail BadStyle { at: place.clone(), why: "must be \"bevel\", \"round\" or \"miter\"" },
+                    }
+                }
+            }
+            "line-miter-limit" => { if is_plain(value, key, mut missing)? { kind.miter_limit = number(value, place, 0.0, 1000.0)? } }
+            "line-round-limit" => { if is_plain(value, key, mut missing)? { kind.round_limit = number(value, place, 0.0, 1000.0)? } }
+            _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
+        }
+    }
+    kind
+}

@@ -14,6 +14,9 @@ priv const NO_TILES: f32 = 4.0
 /// green, blue and alpha, then the matrix.
 priv const TRIANGLES: f32 = 5.0
 priv const EDGES: f32 = 6.0
+/// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
+/// in the middle goes, and the blur, all in pixels of the page.
+priv const LINES: f32 = 7.0
 
 /// WebGL keeps marks from 1 to 255.
 priv const MARK_MOST: u64 = 255
@@ -45,6 +48,10 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
                 clear = false
                 add_fill(mut d.steps, mut marks, view.files[f.source], f, eye)
             }
+            .Line { line: l } => {
+                clear = false
+                add_line(mut d.steps, mut marks, view.files[l.source], l, eye)
+            }
         }
     }
     d
@@ -54,10 +61,10 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
 priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     let complete = true
     for i in 0..view.files.len() {
-        let layers = view.source_layers(i, eye.zoom())
-        if layers.len() == 0 { continue }
+        let wanted = view.wanted(i, eye.zoom())
+        if wanted.len() == 0 { continue }
         for spot in view.files[i].spots(eye) {
-            if !view.files[i].load(place_of(spot), layers, mut view.news, mut view.counter) { complete = false }
+            if !view.files[i].load(place_of(spot), wanted, mut view.news, mut view.counter) { complete = false }
         }
         view.files[i].order(mut view.news, mut view.counter)
         if view.files[i].is_waiting() { complete = false }
@@ -65,20 +72,27 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     complete
 }
 
-/// The layers of a source that the style draws areas of. None, when nothing of the source shows at this zoom.
-priv fn View.source_layers(view: View, source: u64, zoom: f64) -> Vec<str> {
-    let names: Vec<str> = []
+/// All that the style makes of the tiles of a source. Nothing, when none of it shows at this zoom.
+priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Wanted> {
+    let all: Vec<Wanted> = []
     let shows = false
     if view.style is .Some(s) {
         for layer in s.layers {
-            if layer.look is .Fill { fill: f } && f.source == source {
-                if layer.shows(zoom) { shows = true }
-                if !names.contains(f.source_layer) { names.push(f.source_layer.clone()) }
+            let (from, wanted) = match layer.look {
+                .Background { .. } => { continue }
+                .Fill { fill: f } => (f.source, wanted_areas(f)),
+                .Line { line: l } => (l.source, wanted_lines(l)),
             }
+            if from != source { continue }
+            if layer.shows(zoom) { shows = true }
+            if !all.contains(wanted) { all.push(wanted) }
         }
     }
-    if shows { names } else { [] }
+    if shows { all } else { [] }
 }
+
+priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas } }
+priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind } } }
 
 priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y } }
 
@@ -91,24 +105,45 @@ priv struct Marks {
     next: u64,
 }
 
-priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, f: style.Fill, eye: camera.Camera) {
+/// A shape in a tile, ready to draw.
+priv struct Ready {
+    held: Held,
+    mark: u64,
+    matrix: [f32; 16],
+}
+
+/// The shapes to draw in all tiles that can be seen, with the marks of those tiles.
+priv fn ready(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, source: u64, wanted: Wanted, eye: camera.Camera, use: |mut Vec<f32>, Ready|) {
     let spots = file.spots(eye)
     for group in 0..(spots.len() + MARK_MOST - 1) / MARK_MOST {
         let from = group * MARK_MOST
         let to = std.num.min(from + MARK_MOST, spots.len())
-        if marks.of != .Some((f.source, group)) { mark_tiles(mut steps, mut marks, spots[from..to], eye) }
-        marks.of = .Some((f.source, group))
+        if marks.of != .Some((source, group)) { mark_tiles(mut steps, mut marks, spots[from..to], eye) }
+        marks.of = .Some((source, group))
         for i in from..to {
-            let .Some(held) = file.areas(place_of(spots[i]), f.source_layer) else { continue }
-            let mark = marks.first + i - from
-            let matrix = eye.matrix(spots[i])
-            if f.color.a > 0.0 && held.triangles > 0 {
-                add_points(mut steps, TRIANGLES, held.number, 0, held.triangles, mark, f.color, matrix)
-            }
-            if f.edges is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
-                add_points(mut steps, EDGES, held.number, held.triangles, held.edges, mark, edges, matrix)
-            }
+            let .Some(held) = file.held(place_of(spots[i]), wanted) else { continue }
+            use(mut steps, Ready { held, mark: marks.first + i - from, matrix: eye.matrix(spots[i]) })
         }
+    }
+}
+
+priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, f: style.Fill, eye: camera.Camera) {
+    ready(mut steps, mut marks, file, f.source, wanted_areas(f), eye) { mut list, r =>
+        let held = r.held
+        if f.color.a > 0.0 && held.triangles > 0 { add_points(mut list, TRIANGLES, r, 0, held.triangles, f.color, []) }
+        if f.edges is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
+            add_points(mut list, EDGES, r, held.triangles, held.edges, edges, [])
+        }
+    }
+}
+
+priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, l: style.Line, eye: camera.Camera) {
+    if l.width <= 0.0 || l.color.a <= 0.0 { return }
+    let inner = l.gap / 2.0
+    let outer = if l.gap > 0.0 { inner + l.width } else { l.width / 2.0 }
+    let sizes = [outer.to_f32(), inner.to_f32(), l.blur.to_f32()]
+    ready(mut steps, mut marks, file, l.source, wanted_lines(l), eye) { mut list, r =>
+        add_points(mut list, LINES, r, 0, r.held.triangles, l.color, sizes)
     }
 }
 
@@ -126,12 +161,11 @@ priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, spots: [camera.Spot], 
     }
 }
 
-priv fn add_points(
-    mut steps: Vec<f32>, what: f32, shape: u64, first: u64, count: u64, mark: u64, shade: color.Color, matrix: [f32; 16],
-) {
-    for n in [what, shape.to_f32(), first.to_f32(), count.to_f32(), mark.to_f32()] { steps.push(n) }
+priv fn add_points(mut steps: Vec<f32>, what: f32, r: Ready, first: u64, count: u64, shade: color.Color, sizes: [f32]) {
+    for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32()] { steps.push(n) }
     for n in times_alpha(shade) { steps.push(n) }
-    for n in matrix { steps.push(n) }
+    for n in sizes { steps.push(n) }
+    for n in r.matrix { steps.push(n) }
 }
 
 /// Red, green and blue are multiplied by alpha, as WebGL and the page want them.

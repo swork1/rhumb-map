@@ -86,7 +86,7 @@ test("what goes wrong is told, and what is missing is warned about", async () =>
       errors.push((await map.once("error")).error.message);
       map.remove();
     }
-    const map = new Map({ container, pitch: 3, style: { version: 8, sources: {}, layers: [{ id: "w", type: "line", source: "s" }] } });
+    const map = new Map({ container, pitch: 3, style: { version: 8, sources: {}, layers: [{ id: "w", type: "circle", source: "s" }] } });
     await map.once("load");
     map.remove();
     console.warn = warn;
@@ -99,7 +99,7 @@ test("what goes wrong is told, and what is missing is warned about", async () =>
     "cannot download the style /gone.json: 404", "cannot use this style: version must be 8",
   ]);
   assert.deepEqual(seen.warnings, [
-    'Rhumb Map: not supported yet: the option "pitch"', 'Rhumb Map: not supported yet: layer "w": type "line"',
+    'Rhumb Map: not supported yet: the option "pitch"', 'Rhumb Map: not supported yet: layer "w": type "circle"',
   ]);
   assert.equal(seen.missing, 'there is no container "nowhere" on the page');
 });

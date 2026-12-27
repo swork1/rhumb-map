@@ -30,6 +30,7 @@ pub struct Layer {
 pub enum Look {
     Background { color: color.Color }
     Fill { fill: Fill }
+    Line { line: Line }
 }
 
 /// Areas, filled with a color.
@@ -41,6 +42,19 @@ pub struct Fill {
     /// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when
     /// they are not drawn.
     pub edges: Option<color.Color>,
+}
+
+/// Lines, and the outlines of areas. Lengths are in pixels of the page.
+pub struct Line {
+    pub source: u64,
+    pub source_layer: str,
+    pub kind: line.Kind,
+    pub color: color.Color,
+    pub width: f64,
+    /// With more than 0 there are two lines, each `width` wide, with this much between them.
+    pub gap: f64,
+    /// Over how much more than usual the edges fade out.
+    pub blur: f64,
 }
 
 /// The style breaks a rule of the spec. `at` says where, such as `layers[2].paint`.

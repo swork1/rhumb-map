@@ -41,8 +41,8 @@ export class Engine {
     const length = wasm.map_news(this.#map) >>> 0;
     if (length === 0) return { downloads: [], shapes: [], problems: [] };
     const news = this.#answer(length);
-    const shapes = news.shapes.map(({ number, length }) => ({
-      number, points: this.#numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
+    const shapes = news.shapes.map(({ number, each, length }) => ({
+      number, each, points: this.#numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
     }));
     return { ...news, shapes };
   }

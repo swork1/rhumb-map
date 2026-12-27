@@ -1,0 +1,84 @@
+namespace line
+
+priv fn drawn(kind: Kind, points: Vec<(i64, i64)>, closed: bool) -> Vec<f32> {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [rhumb_tile.Point { x, y } for (x, y) in points]
+    let whole = rhumb_tile.Run { start: 0, end: points.len() }
+    shapes.parts = [rhumb_tile.Part { points: whole, closed, role: .Outline }]
+    let none = rhumb_tile.Run { start: 0, end: 0 }
+    shapes.features = [rhumb_tile.Feature { kind: LINE, parts: rhumb_tile.Run { start: 0, end: 1 }, triangles: none, parent: .None }]
+    let lines = Lines.new(kind)
+    lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] })
+    lines.corners
+}
+
+priv fn plain(cap: Cap, join: Join) -> Kind { Kind { cap, join, miter_limit: 2.0, round_limit: 1.05 } }
+
+/// How large all triangles are together, for a line of this width in the units of the points.
+priv fn size(corners: Vec<f32>, width: f64) -> f64 {
+    let sum = 0.0
+    let at: u64 = 0
+    while at < corners.len() {
+        let p = [(0.0f64, 0.0f64), (0.0, 0.0), (0.0, 0.0)]
+        for i in 0..3 {
+            let c = at + i * NUMBERS
+            p[i] = (corners[c].to_f64() * 100.0 + corners[c + 2].to_f64() * width / 2.0,
+                corners[c + 1].to_f64() * 100.0 + corners[c + 3].to_f64() * width / 2.0)
+        }
+        sum += ((p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0)).abs() / 2.0
+        at += 3 * NUMBERS
+    }
+    sum
+}
+
+/// How far beside a line anything goes, in halves of the width.
+priv fn furthest(corners: Vec<f32>) -> f64 {
+    let most = 0.0
+    let at: u64 = 0
+    while at < corners.len() {
+        let (x, y) = (corners[at + 2].to_f64(), corners[at + 3].to_f64())
+        most = std.num.max(most, (x * x + y * y).sqrt())
+        at += NUMBERS
+    }
+    most
+}
+
+priv fn near(a: f64, b: f64) -> bool { (a - b).abs() < 0.01 }
+
+test "ends are flat, or go on for half the width" {
+    assert near(size(drawn(plain(.Butt, .Miter), [(0, 0), (50, 0)], false), 4.0), 200.0)
+    assert near(size(drawn(plain(.Square, .Miter), [(0, 0), (50, 0)], false), 4.0), 216.0)
+    assert near(size(drawn(plain(.Round, .Miter), [(0, 0), (50, 0)], false), 4.0), 216.0)
+}
+
+test "turns to either side cover the outside once" {
+    for y in [50i64, -50] {
+        let way: Vec<(i64, i64)> = [(0, 0), (50, 0), (50, y)]
+        // Two pieces, less the inside of the turn that both have, and more for the outside.
+        assert near(size(drawn(plain(.Butt, .Miter), way, false), 4.0), 400.0)
+        assert near(size(drawn(plain(.Butt, .Bevel), way, false), 4.0), 398.0)
+        let round = size(drawn(plain(.Butt, .Round), way, false), 4.0)
+        assert round > 399.0 && round < 396.0 + std.f64.PI + 0.01
+    }
+}
+
+test "a closed line has no ends" {
+    let way: Vec<(i64, i64)> = [(0, 0), (50, 0), (50, 50), (0, 50)]
+    assert near(size(drawn(plain(.Square, .Miter), way, true), 4.0), 800.0)
+    assert near(size(drawn(plain(.Square, .Bevel), way, true), 4.0), 792.0)
+}
+
+test "a point that would be too long is cut off" {
+    let sharp: Vec<(i64, i64)> = [(0, 0), (50, 0), (0, 5)]
+    assert furthest(drawn(plain(.Butt, .Miter), sharp, false)) < 1.01
+    assert furthest(drawn(Kind { miter_limit: 100.0, ..plain(.Butt, .Miter) }, sharp, false)) > 10.0
+}
+
+test "lines without a length are left out, and a line that goes back is not a problem" {
+    assert drawn(plain(.Round, .Round), [(5, 5)], false).len() == 0
+    assert drawn(plain(.Round, .Round), [(5, 5), (5, 5)], false).len() == 0
+    assert drawn(plain(.Round, .Round), [(5, 5), (9, 5)], true).len() == 0
+    for join in [Join.Bevel, .Round, .Miter] {
+        for n in drawn(plain(.Round, join), [(0, 0), (50, 0), (0, 0)], false) { assert n.abs() < 10.0 }
+    }
+}

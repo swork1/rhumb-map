@@ -149,7 +149,7 @@ export class Map extends Evented {
     const { clientWidth, clientHeight } = this.#container;
     const { steps, complete } = this.#engine.draw(clientWidth, clientHeight);
     const { downloads, shapes, problems } = this.#engine.news();
-    for (const { number, points } of shapes) this.#canvas.addShape(number, points);
+    for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
     this.#canvas.draw(steps);
     this.#complete = complete;
     for (const { number, url, start, end } of downloads) this.#bring(number, url, start, end);

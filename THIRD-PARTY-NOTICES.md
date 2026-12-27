@@ -9,6 +9,6 @@ Nothing in this repository was made by others. Its tests download these, and com
 
 The `streets` sample map that the tests download from [Rhumb Tile](https://github.com/swork1/rhumb-tile) is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License](https://opendatacommons.org/licenses/odbl/).
 
-How `web/drawing.js` softens the edges of areas follows what MapLibre GL JS does, so that the pictures match. No code was copied.
+How `web/drawing.js` softens edges, and where `pkg/line/line.blood` changes from one kind of turn to another, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
 The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors).

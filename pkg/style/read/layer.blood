@@ -52,6 +52,10 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
             if filtered { missing.push("filter") }
             look = read_fill(paint, layout, from, known, at, mut missing, mut style)?
         }
+        "line" => {
+            if filtered { missing.push("filter") }
+            look = read_line(paint, layout, from, known, at, mut missing, mut style)?
+        }
         _ => { missing.push("type \"$drawn_as\"") }
     }
     if hidden { return }

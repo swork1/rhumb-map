@@ -32,7 +32,7 @@ test "what cannot be drawn yet is left out, and named" {
         {"id": "a", "type": "background", "paint": {"background-color": ["get", "x"]}},
         {"id": "b", "type": "background", "paint": {"background-opacity": {"stops": []}, "background-pattern": "p"}},
         {"id": "c", "type": "circle", "source": "s"},
-        {"id": "d", "type": "line", "source": "s", "layout": {"visibility": "none"}},
+        {"id": "d", "type": "line", "source": "s", "source-layer": "x", "layout": {"visibility": "none"}},
         {"id": "e", "ref": "c"},
         {"id": "f", "type": "background", "layout": {"visibility": ["get", "x"]}}]}"#)?
     assert s.layers.len() == 0
