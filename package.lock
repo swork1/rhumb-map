@@ -9,5 +9,15 @@ Lock {
       hash: "blake3:05028f555fdc00e44479effbcfc61e024ed8486cbdc6c833682498e2de590400"
       path: "reader"
     }
+    LockedDep {
+      name: "rhumb_tile_writer"
+      url: "https://github.com/swork1/rhumb-tile"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "4e040b56f689d5e78972b39eb9a33620425b8c9c"
+      hash: "blake3:c5cafe889a870dee11887815d4635b9fda3e77555f3e68c833531ac3dfe7b17d"
+      path: "writer"
+      deps: ["rhumb_tile"]
+    }
   ]
 }

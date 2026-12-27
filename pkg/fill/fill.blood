@@ -16,15 +16,15 @@ pub fn Fill.new(grouped: bool) -> Fill { Fill { grouped, triangles: [], edges: [
 /// How many numbers there are for each point.
 pub fn Fill.each(fill: Fill) -> u64 { if fill.grouped { 3 } else { 2 } }
 
-/// Adds the areas of a layer. `groups` says for each feature which group it is in, or `.None` to leave it out. Points and
-/// lines are not areas, so they are left out.
+/// Adds the areas of a layer. `groups` says for each feature which group it is in, or `.None` to leave it out. Points are
+/// left out, and lines that have no triangles.
 pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
     let shapes = layer.shapes
     let extent = layer.extent.to_f64()
     for number in 0..shapes.features.len() {
         let feature = shapes.features[number]
         let .Some(of) = groups[number] else { continue }
-        if feature.kind != rhumb_tile.AREA { continue }
+        if feature.kind != rhumb_tile.AREA && feature.triangles.len() == 0 { continue }
         let group = if fill.grouped { Option<f32>.Some(of.to_f32()) } else { Option<f32>.None }
         for i in feature.triangles.start..feature.triangles.end {
             let t = shapes.triangles[i]

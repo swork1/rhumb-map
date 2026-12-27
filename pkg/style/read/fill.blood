@@ -12,7 +12,6 @@ priv fn read_fill(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    if is_geojson(from, known) { missing.push("areas of a GeoJSON source") }
     let shade = Setting.black()
     let outline = Setting.black()
     let lined = false

@@ -110,6 +110,7 @@ pub fn MapFile.load(
         for m in old.made { if m.of.changes(filters) { news.gone.push(m.held.number) } else { tile.add(m) } }
     }
     if found is .Tile { number } {
+        if wanted.any({ w => w.of.kind == .Areas }) { file.source.fold_areas() }
         for w in wanted {
             if tile.made.any({ m => m.of == w.of }) { continue }
             counter += 1

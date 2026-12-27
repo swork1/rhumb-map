@@ -79,6 +79,7 @@ const pointsOfStreets = [back("#f8f4ec"), spots("poi", { "circle-color": "purple
 const own = (type, paint, more) => ({ id: type + JSON.stringify(paint), type, source: "sample", paint, ...more });
 const drawn = [back("white"), own("line", { "line-color": ["match", ["geometry-type"], "Polygon", "green", "navy"], "line-width": ["get", "level"] }, { filter: ["!=", ["geometry-type"], "Point"], layout: { "line-join": "round", "line-cap": "round" } }),
   own("circle", { "circle-color": ["case", ["==", ["id"], 7], "red", "orange"], "circle-radius": ["*", 2, ["get", "level"]] }, { filter: ["==", ["geometry-type"], "Point"] })];
+const filled = [back("white"), own("fill", { "fill-color": ["match", ["get", "level"], 1, "#a0d8a0", "#e0b070"], "fill-opacity": 0.7, "fill-outline-color": "navy" }, { filter: ["==", ["geometry-type"], "Polygon"] })];
 const dotted = [back("white"), own("circle", { "circle-color": "purple", "circle-radius": 1 })];
 // Everything here changes with the zoom, in the new way and the old.
 const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
@@ -136,6 +137,10 @@ const cases = [
   { name: "GeoJSON, over the edge of the world", map: "own", zoom: 2.3, center: [180, 0], layers: drawn },
   { name: "GeoJSON, close", map: "own", zoom: 7.4, center: [38.5, 10], layers: drawn },
   { name: "GeoJSON, closer than its last zoom", map: "shallow", zoom: 6.5, center: [38.5, 10], layers: drawn },
+  { name: "GeoJSON, areas, whole world", map: "own", zoom: 0, layers: filled },
+  { name: "GeoJSON, areas, over the edge of the world", map: "own", zoom: 2.3, center: [180, 0], layers: filled },
+  { name: "GeoJSON, areas, between zooms", map: "own", zoom: 3.4, center: [20, 10], layers: filled },
+  { name: "GeoJSON, areas, closer than the last zoom", map: "shallow", zoom: 6.5, center: [38.5, 10], layers: filled },
   { name: "GeoJSON, which points are left", map: "own", zoom: 3, center: [20, 20], layers: dotted },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },

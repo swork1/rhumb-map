@@ -1,0 +1,46 @@
+/// Cuts the areas of a tile into triangles. A map file has them already.
+namespace geojson
+
+/// Fills in the triangles, once. Lines get them too, as if they were closed: maps are often drawn with outlines that are lines.
+pub fn Piece.fold_areas(mut piece: Piece) {
+    let shapes = std.mem.replace(mut piece.layer.shapes, rhumb_tile.Shapes.new())
+    if shapes.triangles.len() == 0 {
+        for i in 0..shapes.features.len() {
+            if shapes.features[i].kind == rhumb_tile.POINT { continue }
+            let parts = shapes.features[i].parts
+            let start = shapes.triangles.len()
+            let from = parts.start
+            while from < parts.end {
+                // An outline, then its holes.
+                let end = from + 1
+                while end < parts.end && shapes.parts[end].role == .Hole { end += 1 }
+                add_triangles(mut shapes, from, end)
+                from = end
+            }
+            shapes.features[i].triangles = rhumb_tile.Run { start, end: shapes.triangles.len() }
+        }
+    }
+    piece.layer.shapes = shapes
+}
+
+priv fn add_triangles(mut shapes: rhumb_tile.Shapes, from: u64, end: u64) {
+    if shapes.parts[from].points.len() < 3 { return }
+    let points: Vec<rhumb_tile.Point> = []
+    let rings: Vec<rhumb_tile.Run> = []
+    for i in from..end {
+        let start = points.len()
+        for p in shapes.points_of(shapes.parts[i]) { points.push(p) }
+        rings.push(rhumb_tile.Run { start, end: points.len() })
+    }
+    let cutter = rhumb_tile_writer.Cutter.cut(points, rings)
+    for i in 0..cutter.drawn.len() {
+        if !cutter.drawn[i] { continue }
+        let stops = cutter.triangle(i)
+        // Each has three corners. A mistake there leaves out a triangle, and does not stop the map.
+        let count = cutter.stops.len()
+        if stops[0] >= count || stops[1] >= count || stops[2] >= count { continue }
+        shapes.triangles.push(rhumb_tile.Triangle {
+            a: points[cutter.stops[stops[0]].corner], b: points[cutter.stops[stops[1]].corner], c: points[cutter.stops[stops[2]].corner],
+        })
+    }
+}

@@ -103,3 +103,38 @@ test "a line that is made to be slow to simplify keeps its points" {
     weigh(mut spots, 0.0)
     assert spots.all({ s => s.weight > 0.0 })
 }
+
+/// Twice the size of all triangles.
+priv fn filled(piece: Piece) -> i64 {
+    let sum: i64 = 0
+    for t in piece.layer.shapes.triangles { sum += rhumb_tile.turn(t.a, t.b, t.c).abs() }
+    sum
+}
+
+test "areas are filled, and their holes are not" {
+    let piece = read(shape("MultiPolygon", "[[[[-90, 0], [90, 0], [90, 60], [-90, 60], [-90, 0]], [[-45, 10], [-45, 20], [45, 20], [45, 10], [-45, 10]]], [[[0, -10], [9, -20], [0, -20]]]]"))?.piece(WORLD)
+    piece.fold_areas()
+    let shapes = piece.layer.shapes
+    let size: i64 = 0
+    for part in shapes.parts {
+        let at = shapes.points_of(part)
+        let twice: i64 = 0
+        for i in 0..at.len() { twice += at[i].x * at[(i + 1) % at.len()].y - at[(i + 1) % at.len()].x * at[i].y }
+        size += if part.role == .Hole { -twice.abs() } else { twice.abs() }
+    }
+    assert filled(piece) == size
+    assert shapes.features[0].triangles == rhumb_tile.Run { start: 0, end: shapes.triangles.len() }
+    // Once is enough.
+    piece.fold_areas()
+    assert filled(piece) == size
+}
+
+test "areas that cross themselves or lie flat do not stop the map" {
+    for at in [
+        "[[[0, 0], [40, 40], [40, 0], [0, 40], [0, 0]]]", "[[[0, 0], [40, 0], [20, 0], [0, 0]]]",
+        "[[[0, 0], [40, 0], [40, 40], [0, 0]], [[90, 0], [99, 0], [99, 9], [90, 0]], [[0, 0], [40, 0], [40, 40], [0, 0]]]",
+    ] {
+        let piece = read(shape("Polygon", at))?.piece(WORLD)
+        piece.fold_areas()
+    }
+}
