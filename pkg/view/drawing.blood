@@ -15,13 +15,18 @@ priv const NO_TILES: f32 = 4.0
 priv const TRIANGLES: f32 = 5.0
 priv const EDGES: f32 = 6.0
 /// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
-/// in the middle goes, and the blur, all in pixels of the page.
+/// in the middle goes, the blur, and the width that dashes count in, all in pixels of the page.
 priv const LINES: f32 = 7.0
 /// 8 is in `tables.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
 /// they have the number of the layer.
 priv const TRIANGLES_BY: f32 = 9.0
 priv const EDGES_BY: f32 = 10.0
 priv const LINES_BY: f32 = 11.0
+/// The dashes of the next lines: how long their pattern is, 1 for round ends or 0, how many dashes, and for each where it starts
+/// and ends, in widths of the line.
+priv const DASHES: f32 = 12.0
+/// The next step has these dashes: how many pixels of the page a tile has where they are measured.
+priv const DASHED: f32 = 13.0
 
 /// WebGL keeps marks from 1 to 255.
 priv const MARK_MOST: u64 = 255
@@ -99,23 +104,24 @@ priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Making> {
     let shows = false
     if view.style is .Some(s) {
         for layer in s.layers {
-            let (from, wanted, looks) = match layer.look {
+            let (from, wanted, looks, measured) = match layer.look {
                 .Background { .. } => { continue }
-                .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone()),
-                .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone()),
+                .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false),
+                .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_)),
             }
             if from != source { continue }
             if layer.shows(zoom) { shows = true }
-            add_making(mut all, Making { of: wanted, looks })
+            add_making(mut all, Making { of: wanted, looks, measured })
         }
     }
     if shows { all } else { [] }
 }
 
-/// Layers that share a shape also share its groups.
+/// Layers that share a shape also share its groups, and what its corners say.
 priv fn add_making(mut all: Vec<Making>, new: Making) {
     for i in 0..all.len() {
         if all[i].of != new.of { continue }
+        all[i].measured = all[i].measured || new.measured
         let .Some(needs) = new.looks.clone() else { return }
         if all[i].looks is .Some(old) { needs.join(old) }
         all[i].looks = .Some(needs)
@@ -141,6 +147,8 @@ priv struct Marks {
 /// A shape in a tile, ready to draw.
 priv struct Ready {
     held: Held,
+    /// The zoom of the tile.
+    z: u64,
     mark: u64,
     matrix: [f32; 16],
 }
@@ -157,7 +165,7 @@ priv fn ready(
         marks.of = .Some((source, group))
         for i in from..to {
             let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
-            use(mut steps, Ready { held, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
+            use(mut steps, Ready { held, z: shown[i].from.z, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
         }
     }
 }
@@ -182,8 +190,15 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
 
 priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, eye: camera.Camera) {
     let zoom = eye.zoom()
+    let dashes = dashes_at(l, zoom)
+    if dashes is .Some(d) {
+        for n in [DASHES, d.length.to_f32(), if l.kind.cap == .Round { 1.0f32 } else { 0.0 }, d.ends.len().to_f32()] { steps.push(n) }
+        for (start, end) in d.ends { steps.push(start.to_f32()); steps.push(end.to_f32()) }
+    }
+    let dashed = dashes is .Some(_)
     if l.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
+            if dashed { add_dashed(mut list, r, zoom) }
             add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
         }
         return
@@ -192,8 +207,20 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     if shade.a <= 0.0 { return }
     let sizes = sizes_of(l, zoom, .None)
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
+        if dashed { add_dashed(mut list, r, zoom) }
         add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
     }
+}
+
+/// Dashes are measured at the whole zoom. Up to the next one they grow with the map, so that they do not move along the line.
+priv fn add_dashed(mut steps: Vec<f32>, r: Ready, zoom: f64) {
+    steps.push(DASHED)
+    steps.push((512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32())
+}
+
+priv fn dashes_at(l: style.Line, zoom: f64) -> Option<line.Dashes> {
+    let .Some(setting) = l.dashes else { return .None }
+    line.Dashes.of(setting.numbers_at(zoom.floor()), l.kind.cap == .Round)
 }
 
 /// A line without a width is clear.
@@ -201,13 +228,14 @@ priv fn color_of_line(l: style.Line, zoom: f64, feature: Option<view expression.
     if l.width.number_at(zoom, feature) > 0.0 { l.color_at(zoom, feature) } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
 }
 
-/// How far a line goes to each side, how far the gap in the middle goes, and the blur.
-priv fn sizes_of(l: style.Line, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 3] {
+/// How far a line goes to each side, how far the gap in the middle goes, the blur, and
+/// the width that dashes count in.
+priv fn sizes_of(l: style.Line, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 4] {
     let width = l.width.number_at(zoom, feature)
     let gap = l.gap.number_at(zoom, feature)
     let inner = gap / 2.0
     let outer = if gap > 0.0 { inner + width } else { width / 2.0 }
-    [outer.to_f32(), inner.to_f32(), l.blur.number_at(zoom, feature).to_f32()]
+    [outer.to_f32(), inner.to_f32(), l.blur.number_at(zoom, feature).to_f32(), l.width.number_at(zoom.floor(), feature).to_f32()]
 }
 
 priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], eye: camera.Camera) {

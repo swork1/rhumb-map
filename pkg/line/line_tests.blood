@@ -7,7 +7,7 @@ priv fn drawn(kind: Kind, points: Vec<(i64, i64)>, closed: bool) -> Vec<f32> {
     shapes.parts = [rhumb_tile.Part { points: whole, closed, role: .Outline }]
     let none = rhumb_tile.Run { start: 0, end: 0 }
     shapes.features = [rhumb_tile.Feature { kind: LINE, parts: rhumb_tile.Run { start: 0, end: 1 }, triangles: none, parent: .None }]
-    let lines = Lines.new(kind, false)
+    let lines = Lines.new(kind, .Nothing)
     lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
     lines.corners
 }
