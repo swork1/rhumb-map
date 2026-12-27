@@ -7,8 +7,10 @@ const browser = await openBrowser({});
 after(() => browser.close());
 
 /** Runs in the page: a map of 400 by 300 pixels, and `act` is the code of a test. It has a clock of its own, so it never has to wait. */
-async function use(rhumb, { act, options }) {
-  const { requestAnimationFrame, cancelAnimationFrame } = window;
+async function use(rhumb, { act, options, calm }) {
+  const { requestAnimationFrame, cancelAnimationFrame, matchMedia } = window;
+  // Some computers ask for less motion, also those of GitHub.
+  window.matchMedia = () => ({ matches: calm });
   const frames = new Map();
   let count = 0;
   window.requestAnimationFrame = (frame) => { frames.set(++count, frame); return count; };
@@ -33,10 +35,10 @@ async function use(rhumb, { act, options }) {
     return await (0, eval)(`(${act})`)({ ...rhumb, map, heard, where, wait });
   } finally {
     map.remove();
-    Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
+    Object.assign(window, { requestAnimationFrame, cancelAnimationFrame, matchMedia });
   }
 }
-const run = (act, options) => browser.run(use, { act: act.toString(), options });
+const run = (act, options, calm = false) => browser.run(use, { act: act.toString(), options, calm });
 
 test("a map goes smoothly to a place, and says so", async () => {
   const seen = await run(({ map, heard, where, wait }) => {
@@ -76,6 +78,16 @@ test("a flight zooms out on its way, and takes longer when it is slower", async 
   assert.deepEqual([seen.there, seen.last], [[40, 30, 6], [10, 20, 4]]);
   assert.ok(seen.low < 4, `${seen.low}`);
   assert.ok(Math.abs(seen.slow / seen.fast - 2) < 0.05 && Math.abs(seen.screens - seen.fast) <= 10, JSON.stringify(seen));
+});
+
+test("for people who want less motion, only what is essential moves smoothly", async () => {
+  const seen = await run(({ map, where }) => {
+    map.flyTo({ center: [40, 30], zoom: 6 });
+    const there = [...where(), map.isMoving()];
+    map.easeTo({ zoom: 7, essential: true });
+    return [...there, map.isMoving()];
+  }, {}, true);
+  assert.deepEqual(seen, [40, 30, 6, false, true]);
 });
 
 test("what stops a movement ends it before the next one starts", async () => {
