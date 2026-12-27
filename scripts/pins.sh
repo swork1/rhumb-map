@@ -1,0 +1,4 @@
+# The exact versions this project builds with and is checked against. Other scripts source this file.
+BLOOD_VERSION=v0.0.24
+BLOOD_SHA256_LINUX=e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94
+BLOOD_SHA256_WINDOWS=4ccd1918b849cb54553112a2b00e8241a4e9b2b5f195dd6adef20937a86e1ab2

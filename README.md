@@ -14,6 +14,23 @@ Draw vector maps on your website, with a map server you can run yourself.
   </tr>
 </table>
 
+## Working on it
+
+This runs every check. The first time, it downloads the compiler:
+
+```sh
+scripts/check.sh
+```
+
+It works on Linux and on Windows, on an x86-64 computer:
+
+| System | What it needs | Where to run it |
+| --- | --- | --- |
+| Linux | Git, glibc 2.27 or newer, `gcc` or `libc6-dev`, and Clang 16 or newer with lld. On Debian and Ubuntu, the script gets Clang and lld by itself. | Any terminal |
+| Windows | [Git](https://git-scm.com/downloads/win), [LLVM](https://github.com/llvm/llvm-project/releases)'s Clang 16 or newer with lld, and the [Visual Studio C++ tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with a Windows SDK. | Git Bash, which comes with Git |
+
+The [Blood](https://blood-lang.org/) compiler calls its Windows version experimental.
+
 ## Contributing
 
 Bug reports and ideas are welcome in [issues](https://github.com/swork1/rhumb-map/issues). Pull requests are limited to the maintainer. For a security problem, see [SECURITY.md](SECURITY.md).
