@@ -68,6 +68,8 @@ expect "script runs Python" 1 "FAIL a.sh:2: runs Python" 'printf "x\npyth""on3 -
 expect "script without an ending runs Python" 1 "FAIL tool:2: runs Python" 'printf "#!/bin/sh\nx | /usr/bin/pyth""on3.12\n" >tool'
 expect "workflow runs Python" 1 "FAIL .github/workflows/a.yml:1: runs Python" 'mkdir -p .github/workflows; echo "run: pyth""on a" >.github/workflows/a.yml'
 expect "words about Python" 0 "guardrails: ok" 'echo "pyth""on3 x" >x.md; echo "# pyth""on3 x" >a.sh; echo "pyth""onic" >>a.sh'
+expect "script that Linux cannot run" 1 "FAIL a.sh: Linux cannot run it" 'echo "#!/bin/sh" >a.sh; git add a.sh; git update-index --chmod=-x a.sh'
+expect "script that Linux can run" 0 "guardrails: ok" 'echo "#!/bin/sh" >a.sh; git add a.sh; git update-index --chmod=+x a.sh'
 # Private samples are joined at run time so this file does not trip the scan itself.
 expect "token" 1 "FAIL x.md:1: looks like a secret" 'echo "ghp""_abcdefghijklmnopqrstuvwx" >x.md'
 expect "Mapbox key" 1 "FAIL x.md:1: looks like a secret" 'echo "pk"".eyJabcdefghijklmnopqrstuvwx" >x.md'
