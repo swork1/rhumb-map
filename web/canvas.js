@@ -42,6 +42,7 @@ export class Canvas {
     this.element.style.height = `${height}px`;
   }
 
+  get ratio() { return this.#ratio; }
   addShape(number, each, points) { this.#drawing.add(number, each, points); }
   dropShape(number) { this.#drawing.drop(number); }
   forgetShapes() { this.#drawing.forget(); }

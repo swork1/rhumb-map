@@ -20,6 +20,7 @@ pub struct Style {
     pub zoom: Option<f64>,
     /// In degrees: how far east, then how far north.
     pub center: Option<(f64, f64)>,
+    pub sprites: Vec<Sprite>,
     /// What the style asks for that cannot be drawn yet, in words for people.
     pub unsupported: Vec<str>,
 }

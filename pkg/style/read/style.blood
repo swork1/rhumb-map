@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], zoom: .None, center: .None, unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], zoom: .None, center: .None, sprites: [], unsupported: [] }
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
@@ -28,12 +28,13 @@ priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Ba
             }
             "zoom" => { style.zoom = .Some(number(value, "zoom", -1000.0, 1000.0)?) }
             "projection" => { if !is_mercator(value)? { style.unsupported.push("projection") } }
+            "sprite" => { style.sprites = read_sprites(value)? }
             "terrain" => { if value.kind()? != .Null { style.unsupported.push("terrain") } }
             // The rest say something about the map without drawing anything, or only matter to layers that say so themselves.
             "center" => { style.center = .Some(read_center(value, "center")?) }
             "bearing" | "pitch" | "roll" => { if number(value, key, -1000.0, 1000.0)? != 0.0 { turned.push(key.clone()) } }
             "name" | "metadata" | "centerAltitude" | "state" | "light" => {}
-            "sprite" | "glyphs" | "font-faces" | "transition" => {}
+            "glyphs" | "font-faces" | "transition" => {}
             _ => { style.unsupported.push(key.clone()) }
         }
     }

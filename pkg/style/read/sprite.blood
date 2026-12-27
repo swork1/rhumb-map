@@ -1,0 +1,31 @@
+/// Where the icons of a style are.
+namespace style
+
+/// A sheet of icons.
+@derive(Eq, Show)
+pub struct Sprite {
+    /// What comes before the names of its icons, or nothing.
+    pub prefix: str,
+    /// The address, without what the names of its files end with.
+    pub url: str,
+}
+
+/// One address, or a list of sheets that each have an id. The names of the icons in the one called "default" stay as they are.
+priv fn read_sprites(value: std.json.Cursor) -> Vec<Sprite> fails { BadStyle, std.json.Bad } {
+    if value.kind()? == .Null { return [] }
+    if value.kind()? == .Str { return [Sprite { prefix: "", url: value.as_str()? }] }
+    need_kind(value, .Array, "sprite", "an address or a list")?
+    let all: Vec<Sprite> = []
+    let list = value
+    while list.next_elem()? is .Some(one) {
+        let at = "sprite[${all.len()}]"
+        need_kind(one, .Object, at, "an object")?
+        let .Some(id) = one.get_field("id")? else { fail BadStyle { at, why: "has no id" } }
+        let .Some(url) = one.get_field("url")? else { fail BadStyle { at, why: "has no url" } }
+        let name = words(id, "$at.id")?
+        let prefix = if name == "default" { "" } else { "$name:" }
+        if all.any({ s => s.prefix == prefix }) { fail BadStyle { at: "$at.id", why: "is \"$name\", like an earlier one" } }
+        all.push(Sprite { prefix, url: words(url, "$at.url")? })
+    }
+    all
+}
