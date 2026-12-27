@@ -13,7 +13,6 @@ filter/pitch-with-global-state
 format
 global-state
 heatmap-density
-image
 interpolate-hcl/linear-color-array
 interpolate-hcl/uninterpolable-output/null
 interpolate-hcl/uninterpolable-output/number-array
@@ -30,12 +29,10 @@ interpolate/linear-number-array
 interpolate/projection
 interpolate/uninterpolable-output/null
 is-supported-script
-legacy/categorical/tokens
 legacy/identity/color_array
 legacy/identity/enum-default
 legacy/identity/number_array
 legacy/identity/padding
-legacy/interval/tokens-zoom
 number-format
 pitch
 resolved-locale

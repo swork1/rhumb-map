@@ -96,6 +96,10 @@ priv fn fit(move node: Node, want: Type, how: Fit, at: str) -> Node fails { Wron
             if how == .Loose { return node }
             return Node { type: .Color, op: .ToColor, args: [node] }
         }
+        .Image if open || node.type == .Text => {
+            if how == .Loose { return node }
+            return Node { type: .Image, op: .ToImage, args: [node] }
+        }
         _ => {}
     }
     if !want.accepts(node.type) { fail Wrong { at: at.clone(), why: "must be ${want.name()}, not ${node.type.name()}" } }

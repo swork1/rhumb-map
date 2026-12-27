@@ -70,6 +70,7 @@ priv fn signature(name: str, count: u64) -> Option<Signature> {
         "to-rgba" => takes(.ToRgba, [.Color], .List { of: Box.new(Type.Number), length: .Some(4) }),
         "rgb" => takes(.Rgba, [.Number, .Number, .Number], .Color),
         "rgba" => takes(.Rgba, [.Number, .Number, .Number, .Number], .Color),
+        "image" => takes(.ToImage, [.Text], .Image),
         "error" => takes(.Error, [.Text], .Never),
         _ => .None,
     }
@@ -94,7 +95,7 @@ priv fn plain(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
 priv fn is_known(name: str) -> bool {
     match name {
         "accumulated" | "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" | "feature-state" => true,
-        "format" | "global-state" | "heatmap-density" | "image" => true,
+        "format" | "global-state" | "heatmap-density" => true,
         "is-supported-script" | "line-progress" | "number-format" => true,
         "pitch" | "resolved-locale" | "within" => true,
         _ => false,

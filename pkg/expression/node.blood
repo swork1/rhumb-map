@@ -69,6 +69,7 @@ pub enum Op {
     ToNumber
     ToFlag
     ToColor
+    ToImage
     ToRgba
     Rgba
     Error

@@ -9,6 +9,8 @@ pub enum Type {
     Flag
     Color
     Object
+    /// The name of an image.
+    Image
     /// It shows only when it is worked out, as for a property of a feature.
     Any
     /// Nothing ever comes out.
@@ -39,6 +41,7 @@ pub fn Type.name(type: Type) -> str {
         .Flag => "boolean",
         .Color => "color",
         .Object => "object",
+        .Image => "resolvedImage",
         .Any => "value",
         .Never => "error",
         .List { of, length } => {
