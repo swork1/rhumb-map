@@ -35,6 +35,7 @@ pkg/*   one job each: all the real work
 | Turning areas into triangles and edges for the graphics card | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
 | Turning points into squares for circles | `pkg/circle/` |
+| Letters: the files of a style, those drawn with the fonts of the device, and which of the two it is | `pkg/letters/` |
 | Where the icons of a feature go, and turning them into squares | `pkg/symbol/` |
 | The images for icons and patterns: their names, sizes and sheets, and where each lies in the one picture that the graphics card has. The page keeps the pixels, in `web/pictures.js` | `pkg/images/` |
 | How far a feature is from a point or a box | `pkg/hit/` |

@@ -1,0 +1,83 @@
+/// Letters that the page draws with the fonts of the device.
+namespace letters
+
+/// So many times as large as in the files. Letters with many small parts need it.
+pub const DRAWN_RATIO: u64 = 2
+/// Larger pictures of a letter than this are a mistake.
+priv const DRAWN_MOST: u64 = 256
+priv const FAR: f64 = 1.0e20
+
+/// What the page measured about a letter that it drew, in its pixels, as in [[Letter]] but without a border.
+@derive(Copy)
+pub struct Measure {
+    pub width: u64,
+    pub height: u64,
+    pub left: f64,
+    pub top: f64,
+    pub advance: f64,
+}
+
+/// Makes a letter out of how much of each pixel it fills, from 0 to 255. `.None` when the sizes make no sense.
+pub fn from_drawing(m: Measure, filled: [u8]) -> Option<Letter> {
+    let ratio = DRAWN_RATIO.to_f64()
+    if m.width > DRAWN_MOST || m.height > DRAWN_MOST || filled.len() != m.width * m.height { return .None }
+    for n in [m.left, m.top, m.advance] { if !(n.abs() <= 4.0 * DRAWN_MOST.to_f64()) { return .None } }
+    let letter = Letter { width: 0, height: 0, pixels: [], ratio, left: m.left / ratio, top: m.top / ratio, advance: m.advance / ratio }
+    if !filled.any({ p => p > 0 }) { return .Some(letter) }
+    let border = BORDER * DRAWN_RATIO
+    letter.width = m.width + 2 * border
+    letter.height = m.height + 2 * border
+    letter.pixels = distances(filled, m.width, letter.width, letter.height, border)
+    .Some(letter)
+}
+
+/// How far each pixel is from the edge of the letter. Where a pixel is partly filled, the edge goes through it.
+priv fn distances(filled: [u8], width: u64, wide: u64, high: u64, border: u64) -> Vec<u8> {
+    // The squares of how far it is to the letter, and to what is around it.
+    let outside = std.Vec.filled(wide * high, FAR)
+    let inside = std.Vec.filled(wide * high, 0.0f64)
+    for i in 0..filled.len() {
+        let at = (i / width + border) * wide + i % width + border
+        let part = filled[i].to_f64() / 255.0
+        if part == 0.0 { continue }
+        let out = std.num.max(0.5 - part, 0.0)
+        let into = std.num.max(part - 0.5, 0.0)
+        outside[at] = out * out
+        inside[at] = if part == 1.0 { FAR } else { into * into }
+    }
+    spread(mut outside, wide, high)
+    spread(mut inside, wide, high)
+    let one = 255.0 / (8.0 * DRAWN_RATIO.to_f64())
+    [std.num.clamp((191.25 - (outside[i].sqrt() - inside[i].sqrt()) * one).round(), 0.0, 255.0).to_u8() for i in 0..wide * high]
+}
+
+/// Gives each pixel the least of what any pixel has plus the square of how far that is. First along the columns, then the rows.
+priv fn spread(mut all: Vec<f64>, wide: u64, high: u64) {
+    for x in 0..wide { spread_line(mut all, x, wide, high) }
+    for y in 0..high { spread_line(mut all, y * wide, 1, wide) }
+}
+
+/// The same for one line of pixels. Seen from the side, each pixel has a bowl that stands as high as its number. Only the lowest
+/// bowl at each place counts, so this first finds those from left to right, and where each takes over from the one before.
+priv fn spread_line(mut all: Vec<f64>, first: u64, step: u64, count: u64) {
+    let heights = [all[first + i * step] for i in 0..count]
+    let bowls: Vec<(u64, f64)> = []
+    for i in 0..count {
+        let from = -std.f64.INFINITY
+        while bowls.len() > 0 {
+            let (last, start) = bowls[bowls.len() - 1]
+            let (a, b) = (last.to_f64(), i.to_f64())
+            from = (heights[i] - heights[last] + b * b - a * a) / (2.0 * (b - a))
+            if from > start { break }
+            let _ = bowls.try_pop()
+            from = -std.f64.INFINITY
+        }
+        bowls.push((i, from))
+    }
+    let now: u64 = 0
+    for i in 0..count {
+        while now + 1 < bowls.len() && bowls[now + 1].1 <= i.to_f64() { now += 1 }
+        let away = i.to_f64() - bowls[now].0.to_f64()
+        all[first + i * step] = heights[bowls[now].0] + away * away
+    }
+}
