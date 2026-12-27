@@ -13,7 +13,7 @@
 <div id="map"></div>
 <div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <span id="says"></span></div>
 <script type="module">
-  import { Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
+  import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
   const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
   const fill = (name, color, line) => ({ id: name, type: "fill", source: "map", "source-layer": name,
     paint: { "fill-color": color, ...(line && { "fill-outline-color": line }) } });
@@ -27,7 +27,8 @@
   };
   const says = document.getElementById("says");
   const map = new Map({ container: "map", center: places.streets.center, zoom: places.streets.zoom });
-  map.addControl(new NavigationControl()).addControl(new ScaleControl());
+  map.addControl(new NavigationControl()).addControl(new FullscreenControl())
+    .addControl(new GeolocateControl({ trackUserLocation: true })).addControl(new ScaleControl());
   function show(name) {
     const { attribution = "", center, zoom, layers } = places[name];
     map.jumpTo({ center, zoom });

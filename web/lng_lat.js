@@ -1,5 +1,7 @@
 // A place on the earth, in degrees: how far east, and how far north.
 
+import { LngLatBounds } from "./lng_lat_bounds.js";
+
 const EARTH = 6371008.8; // its average radius, in meters
 const radians = (degrees) => (degrees * Math.PI) / 180;
 
@@ -22,6 +24,13 @@ export class LngLat {
     const along = Math.sin(radians(other.lat - this.lat) / 2);
     const part = along ** 2 + Math.cos(radians(this.lat)) * Math.cos(radians(other.lat)) * across ** 2;
     return 2 * EARTH * Math.asin(Math.min(1, Math.sqrt(part)));
+  }
+
+  /** The area with everything that is so many meters away, or less. */
+  toBounds(meters = 0) {
+    const up = (meters / EARTH) * (180 / Math.PI);
+    const across = Math.min(180, up / Math.max(Math.cos(radians(this.lat)), 1e-9));
+    return new LngLatBounds([this.lng - across, Math.max(-90, this.lat - up)], [this.lng + across, Math.min(90, this.lat + up)]);
   }
 
   toArray() { return [this.lng, this.lat]; }
