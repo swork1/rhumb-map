@@ -1,8 +1,10 @@
-/// `rgb()`, `rgba()`, `hsl()` and `hsla()`, in the old way with commas and the new way with spaces.
+/// `rgb()`, `rgba()`, `hsl()` and `hsla()`, in the old way with commas and the new way with spaces. `oklab()`, `oklch()` and
+/// `color()` have only the new way.
 namespace color
 
 /// What is between the brackets, after the opening one.
 priv fn function(mut s: Scan, name: [u8]) -> Color fails { NotAColor } {
+    if name == b"oklab" || name == b"oklch" || name == b"color" { return newer(mut s, name)? }
     let hsl = name == b"hsl" || name == b"hsla"
     if !hsl && name != b"rgb" && name != b"rgba" { fail NotAColor { at: s.at } }
     let parts: [Amount; 4] = [.None, .None, .None, .Number { n: 1.0 }]
@@ -37,6 +39,38 @@ priv fn function(mut s: Scan, name: [u8]) -> Color fails { NotAColor } {
         b: part(value(parts[2], 255.0, s.at)? / 255.0),
         a: part(a),
     }
+}
+
+priv fn newer(mut s: Scan, name: [u8]) -> Color fails { NotAColor } {
+    s.spaces()
+    if name == b"color" {
+        for c in b"display-p3" { if !s.eat(c) { fail NotAColor { at: s.at } } }
+        if s.peek() != ' ' && s.peek() != 9 && s.peek() != 10 && s.peek() != 13 { fail NotAColor { at: s.at } }
+        s.spaces()
+    }
+    let parts: [Amount; 4] = [.None, .None, .None, .Number { n: 1.0 }]
+    for i in 0..3 {
+        parts[i] = s.amount()?
+        s.spaces()
+    }
+    if s.eat('/') {
+        s.spaces()
+        parts[3] = s.amount()?
+        s.spaces()
+    }
+    if !s.eat(')') || s.huge { fail NotAColor { at: s.at } }
+    let alpha = value(parts[3], 1.0, s.at)?
+    let first = value(parts[0], 1.0, s.at)?
+    if name == b"color" { return from_p3(Triple { a: first, b: value(parts[1], 1.0, s.at)?, c: value(parts[2], 1.0, s.at)? }, alpha) }
+    let lightness = limit(first, 0.0, 1.0)
+    let second = value(parts[1], 0.4, s.at)?
+    if name == b"oklab" { return from_oklab(Triple { a: lightness, b: second, c: value(parts[2], 0.4, s.at)? }, alpha) }
+    let hue = match parts[2] {
+        .None => 0.0,
+        .Number { n } | .Degrees { n } => n,
+        .Percent { .. } => fail NotAColor { at: s.at },
+    }
+    from_oklab(from_round(Triple { a: lightness, b: if second > 0.0 { second } else { 0.0 }, c: hue }), alpha)
 }
 
 /// The old way has no `none`, does not mix numbers with percentages in `rgb()`, and needs percentages in `hsl()`.

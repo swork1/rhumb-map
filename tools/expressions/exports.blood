@@ -80,6 +80,7 @@ priv fn type_of(value: expression.Value) -> expression.Type {
 
 /// JSON, with a color as the four numbers that go to the graphics card.
 priv fn written(value: expression.Value) -> str {
-    let .Color { color: c } = value else { return value.to_json() }
+    let .Color { color: exact } = value else { return value.to_json() }
+    let c = exact.shown()
     "[${c.r * c.a},${c.g * c.a},${c.b * c.a},${c.a}]"
 }

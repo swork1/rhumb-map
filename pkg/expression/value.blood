@@ -64,7 +64,8 @@ pub fn Value.to_text(value: Value) -> str {
     match value {
         .Null => "",
         .Text { text } => text.clone(),
-        .Color { color: c } => {
+        .Color { color: exact } => {
+            let c = exact.shown()
             let bytes = [number_text(Math.Round.of(part.to_f64() * 255.0)) for part in [c.r, c.g, c.b]]
             "rgba(${std.text.join(bytes, ",")},${number_text(Math.Round.of(c.a.to_f64() * 1000.0) / 1000.0)})"
         }

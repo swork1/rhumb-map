@@ -50,6 +50,10 @@ const classes = [back("#f8f4ec"), fill("landuse", { "fill-color": kind("resident
 const differing = [back("white"), fill("land", { "fill-color": { property: "kind", type: "categorical", stops: [["island", "#efe9dc"]], default: "#c0a0e0" } }),
   line("trails", { "line-color": ["interpolate", ["linear"], ["get", "level"], 1, "green", 4, "red"], "line-width": ["get", "level"],
     "line-gap-width": ["case", ["get", "bikes"], 4, 0], "line-blur": ["case", ["get", "bikes"], 0, 2] }, { "line-cap": "round", "line-join": "round" })];
+// Colors in the newer ways of CSS, and going from one to another through them.
+const newer = [back("oklch(0.97 0.02 90)"), fill("landuse", { "fill-color": ["interpolate-oklab", ["linear"], ["zoom"], 12, "color(display-p3 0.9 0.8 0.5)", 15, "oklab(0.6 -0.1 0.1)"] }),
+  fill("building", { "fill-color": ["interpolate-hcl", ["linear"], ["zoom"], 12, "red", 15, "blue"], "fill-opacity": 0.6 }),
+  line("transportation", { "line-color": { colorSpace: "lab", stops: [[12, "navy"], [15, "orange"]] }, "line-width": 3 })];
 // Everything here changes with the zoom, in the new way and the old.
 const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
   fill("landuse", { "fill-color": { stops: [[12, "#e0d8c0"], [15, "#806020"]] }, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.3] }),
@@ -86,6 +90,7 @@ const cases = [
   { name: "roads by their class, far", map: "streets", zoom: 12.6, layers: classes },
   { name: "roads by their class, between zooms", map: "streets", zoom: 13.7, layers: classes },
   { name: "roads by their class, close", map: "streets", zoom: 16.5, layers: classes },
+  { name: "newer colors", map: "streets", zoom: 13.4, layers: newer },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },

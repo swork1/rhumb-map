@@ -61,3 +61,44 @@ test "what is not a color is refused" {
         std.test.assert_eq(text, (try Color.from_css(text)).is_err(), true)
     }
 }
+
+/// Within one step of 1000.
+priv fn is_about(c: Color, r: f64, g: f64, b: f64, a: f64) -> bool {
+    let s = c.shown()
+    let off = [s.r.to_f64() - r, s.g.to_f64() - g, s.b.to_f64() - b, s.a.to_f64() - a]
+    off.all({ x => x.abs() < 0.001 })
+}
+
+test "the newer spaces" {
+    assert is_about(Color.from_css("oklab(0.628 0.2249 0.1258)")?, 1.0, 0.0, 0.0, 1.0)
+    assert is_about(Color.from_css("oklch(62.8% 0.2577 29.23deg / 50%)")?, 1.0, 0.0, 0.0, 0.5)
+    assert is_about(Color.from_css("OKLCH(100% none none)")?, 1.0, 1.0, 1.0, 1.0)
+    assert is_about(Color.from_css("color(display-p3 0.5 50% 0.5)")?, 0.5, 0.5, 0.5, 1.0)
+    // This green is more than a screen with the usual colors can show.
+    assert is_about(Color.from_css("color(display-p3 0 1 0)")?, 0.0, 1.0, 0.0, 1.0)
+    for text in ["oklab(1, 0, 0)", "oklab(1 0)", "oklab(1 0 1e999)", "oklab(1 0 1deg)", "oklch(1 0 5%)", "color(srgb 1 0 0)", "color(display-p31 0 0)", "color(display-p3 1 0 0"] {
+        std.test.assert_eq(text, (try Color.from_css(text)).is_err(), true)
+    }
+}
+
+test "what lies between two colors depends on the space" {
+    let red = Color.from_css("red")?
+    let blue = Color.from_css("blue")?
+    assert red.mix(blue, .Rgb, 0.5) == Color { r: 0.5, g: 0.0, b: 0.5, a: 1.0 }
+    for space in [Space.Rgb, .Lab, .Hcl, .Oklab, .Oklch] {
+        assert red.mix(blue, space, 0.0) == red && red.mix(blue, space, 1.0) == blue
+        // A gray end has no hue of its own, so nothing between it and red is blue or green.
+        let pale = Color.from_css("white")?.mix(red, space, 0.5)
+        assert pale.r > 0.8 && pale.g < 0.8 && pale.b < 0.8
+        // From gray to gray, all is gray.
+        let gray = Color.from_css("black")?.mix(Color.from_css("white")?, space, 0.5)
+        assert (gray.r - gray.g).abs() < 0.001 && (gray.g - gray.b).abs() < 0.001 && gray.r > 0.3 && gray.r < 0.6
+    }
+}
+
+test "a clear end only gives its color where the space says so" {
+    let clear = Color.from_css("transparent")?
+    let red = Color.from_css("red")?
+    assert is_about(clear.mix(red, .Rgb, 0.5), 0.5, 0.0, 0.0, 0.5)
+    assert is_about(clear.mix(red, .Oklab, 0.5), 1.0, 0.0, 0.0, 0.5)
+}

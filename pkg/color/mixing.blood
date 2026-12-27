@@ -1,0 +1,58 @@
+/// Going from one color to another. What lies between them depends on the space that the way goes through.
+namespace color
+
+@derive(Copy, Eq, Show)
+pub enum Space { Rgb, Lab, Hcl, Oklab, Oklch }
+
+pub fn Space.named(name: str) -> Option<Space> {
+    match name {
+        "rgb" => .Some(.Rgb),
+        "lab" => .Some(.Lab),
+        "hcl" => .Some(.Hcl),
+        "oklab" => .Some(.Oklab),
+        "oklch" => .Some(.Oklch),
+        _ => .None,
+    }
+}
+
+/// `part` is how far it is: 0 at `from`, and 1 at `to`. Both ends stay exactly what they are.
+pub fn Color.mix(from: Color, to: Color, space: Space, part: f64) -> Color {
+    if part == 0.0 { return from }
+    if part == 1.0 { return to }
+    let alpha = along(from.a.to_f64(), to.a.to_f64(), part)
+    match space {
+        .Rgb => Color {
+            r: along(from.r.to_f64(), to.r.to_f64(), part).to_f32(),
+            g: along(from.g.to_f64(), to.g.to_f64(), part).to_f32(),
+            b: along(from.b.to_f64(), to.b.to_f64(), part).to_f32(),
+            a: alpha.to_f32(),
+        },
+        .Lab => from_lab(mix_straight(to_lab(from), to_lab(to), part), alpha),
+        .Hcl => from_lab(from_round(mix_round(to_round(to_lab(from)), to_round(to_lab(to)), 0.01, part, part)), alpha),
+        // In the newer spaces a color counts for less when it is clear.
+        .Oklab => from_oklab(mix_straight(to_oklab(from), to_oklab(to), weighted(from, to, part)), alpha),
+        .Oklch => from_oklab(from_round(mix_round(to_round(to_oklab(from)), to_round(to_oklab(to)), 0.0001, weighted(from, to, part), part)), alpha),
+    }
+}
+
+priv fn along(a: f64, b: f64, part: f64) -> f64 { a + (b - a) * part }
+
+/// How far the color is, when each end counts as much as it can be seen.
+priv fn weighted(from: Color, to: Color, part: f64) -> f64 {
+    let first = from.a.to_f64() * (1.0 - part)
+    let second = to.a.to_f64() * part
+    if first + second > 0.0 { second / (first + second) } else { part }
+}
+
+priv fn mix_straight(a: Triple, b: Triple, part: f64) -> Triple {
+    Triple { a: along(a.a, b.a, part), b: along(a.b, b.b, part), c: along(a.c, b.c, part) }
+}
+
+/// The hue goes the shorter way around, and `turn` says how far. Something with less chroma than `gray` has no hue, so it takes that of the other.
+priv fn mix_round(a: Triple, b: Triple, gray: f64, part: f64, turn: f64) -> Triple {
+    let hue = if a.b < gray { b.c } else if b.b < gray { a.c } else {
+        let way = b.c - a.c
+        a.c + (if way > 180.0 { way - 360.0 } else if way < -180.0 { way + 360.0 } else { way }) * turn
+    }
+    Triple { a: along(a.a, b.a, part), b: along(a.b, b.b, part), c: hue }
+}

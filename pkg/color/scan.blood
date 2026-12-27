@@ -5,6 +5,8 @@ namespace color
 pub struct Scan {
     text: [u8],
     at: u64,
+    /// It had a number that is too large to calculate with.
+    huge: bool,
 }
 
 @derive(Copy, Eq, Show)
@@ -74,6 +76,7 @@ pub fn Scan.number(mut s: Scan) -> f64 fails { NotAColor } {
     digits.push_bytes(s.text[start..s.at])
     let text = digits.to_str() catch { _ => fail NotAColor { at: start } }
     let n = std.num.parse_f64(text) catch { _ => fail NotAColor { at: start } }
+    if n == std.f64.INFINITY { s.huge = true }
     // Far outside every range here, but still a number that can be calculated with.
     let near = limit(n, 0.0, 1000000000.0)
     if minus { -near } else { near }
