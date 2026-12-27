@@ -1,0 +1,47 @@
+/// The looks of features that differ. Each point of a shape says which group its feature is in, and for each layer the
+/// graphics card has a table with the looks of all groups. So the shape stays when only the looks change.
+namespace view
+
+/// The looks of each group: first a color, then for areas the color of the edges, and for lines the three sizes and a 0.
+/// It starts with the shape, the layer, and how many groups there are.
+priv const TABLE: f32 = 8.0
+
+/// How many numbers there are for each group.
+priv const LOOKS: u64 = 8
+
+/// Brings the tables of a layer up to date in all tiles that are shown.
+/// `looks` gives them for one feature.
+pub fn MapFile.fill_tables(
+    mut file: MapFile, mut steps: Vec<f32>, shown: Vec<Shown>, wanted: Wanted, layer: u64, needs: expression.Needs, zoom: f64,
+    looks: |expression.Feature| -> [f32; 8],
+) {
+    for s in shown {
+        let key = place_of(s.from).key()
+        let .Some(old) = file.tiles.get_view(key) else { continue }
+        let .Some(at) = place_in(old.made, wanted) else { continue }
+        if old.made[at].tables.get_cloned(layer) is .Some(before) && (before == zoom || !needs.zoom) { continue }
+        let groups = old.made[at].groups
+        for n in [TABLE, old.made[at].held.number.to_f32(), layer.to_f32(), groups.len().to_f32()] { steps.push(n) }
+        for g in groups.view_of() { for n in looks(g) { steps.push(n) } }
+        let .Some(tile) = file.tiles.remove(key) else { continue }
+        tile.made[at].tables.insert(layer, zoom)
+        file.tiles.insert(key, tile)
+    }
+}
+
+priv fn place_in(made: Vec<Made>, wanted: Wanted) -> Option<u64> {
+    for i in 0..made.len() { if made[i].of == wanted { return .Some(i) } }
+    .None
+}
+
+priv fn looks_of_areas(f: style.Fill, zoom: f64, feature: expression.Feature) -> [f32; 8] {
+    let inside = times_alpha(f.color_at(zoom, .Some(feature)))
+    let edges = if f.edges_at(zoom, .Some(feature)) is .Some(c) { times_alpha(c) } else { times_alpha(color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }) }
+    [inside[0], inside[1], inside[2], inside[3], edges[0], edges[1], edges[2], edges[3]]
+}
+
+priv fn looks_of_lines(l: style.Line, zoom: f64, feature: expression.Feature) -> [f32; 8] {
+    let c = times_alpha(color_of_line(l, zoom, .Some(feature)))
+    let sizes = sizes_of(l, zoom, .Some(feature))
+    [c[0], c[1], c[2], c[3], sizes[0], sizes[1], sizes[2], 0.0]
+}

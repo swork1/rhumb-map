@@ -29,7 +29,6 @@ test "a background is black unless the style says so" {
 test "what cannot be drawn yet is left out, and named" {
     let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}}, "zoom": 3,
         "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {}, "layers": [
-        {"id": "a", "type": "background", "paint": {"background-color": ["get", "x"]}},
         {"id": "b", "type": "background", "paint": {"background-opacity": ["pitch"], "background-pattern": "p"}},
         {"id": "c", "type": "circle", "source": "s"},
         {"id": "d", "type": "line", "source": "s", "source-layer": "x", "layout": {"visibility": "none"}},
@@ -40,12 +39,15 @@ test "what cannot be drawn yet is left out, and named" {
     let said = std.text.join(s.unsupported, "\n")
     std.test.assert_eq("said", said, std.text.join([
         "projection", "terrain", "fog",
-        "layer \"a\": a value that differs by feature for background-color",
         "layer \"b\": the expression \"pitch\" for background-opacity", "layer \"b\": background-pattern",
         "layer \"c\": type \"circle\"",
         "layer \"e\", which has no type",
         "layer \"f\": an expression for visibility",
     ], "\n"))
+}
+
+test "a background is the same everywhere" {
+    assert error(with_layers(r#"{"id": "a", "type": "background", "paint": {"background-color": ["get", "x"]}}"#)) == "layers[0].paint.background-color cannot differ by feature"
 }
 
 test "a hidden layer is not drawn" {

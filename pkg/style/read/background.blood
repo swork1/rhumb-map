@@ -3,7 +3,7 @@ namespace style
 
 /// `missing` says what it needs that cannot be drawn yet.
 priv fn background(paint: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> Option<Look> fails { BadStyle, std.json.Bad } {
-    let b = Background { color: Setting.black(), opacity: Setting.number(1.0, 0.0, 1.0) }
+    let b = Background { color: Setting.black().for_all(), opacity: Setting.number(1.0, 0.0, 1.0).for_all() }
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object

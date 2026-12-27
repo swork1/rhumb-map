@@ -60,6 +60,8 @@ pub struct Fill {
     /// Whether there are edges, and their color if it is not the same.
     soft: Setting,
     outline: Option<Setting>,
+    /// What its colors need, if they differ by feature.
+    pub by_feature: Option<expression.Needs>,
 }
 
 /// Lines, and the outlines of areas. Lengths are in pixels of the page.
@@ -75,22 +77,28 @@ pub struct Line {
     pub gap: Setting,
     /// Over how much more than usual the edges fade out.
     pub blur: Setting,
+    /// What its color and sizes need, if any of them differs by feature.
+    pub by_feature: Option<expression.Needs>,
 }
 
-pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom) }
-pub fn Fill.color_at(f: Fill, zoom: f64) -> color.Color { faint(f.color, f.opacity, zoom) }
-pub fn Line.color_at(l: Line, zoom: f64) -> color.Color { faint(l.color, l.opacity, zoom) }
+pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom, .None) }
+pub fn Fill.color_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
+    faint(f.color, f.opacity, zoom, feature)
+}
+pub fn Line.color_at(l: Line, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
+    faint(l.color, l.opacity, zoom, feature)
+}
 
 /// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when
 /// they are not drawn.
-pub fn Fill.edges_at(f: Fill, zoom: f64) -> Option<color.Color> {
+pub fn Fill.edges_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> Option<color.Color> {
     if !f.soft.flag_at(zoom) { return .None }
-    .Some(if f.outline is .Some(o) { faint(o, f.opacity, zoom) } else { f.color_at(zoom) })
+    .Some(if f.outline is .Some(o) { faint(o, f.opacity, zoom, feature) } else { f.color_at(zoom, feature) })
 }
 
-priv fn faint(shade: Setting, opacity: Setting, zoom: f64) -> color.Color {
-    let c = shade.color_at(zoom)
-    color.Color { a: (c.a.to_f64() * opacity.number_at(zoom)).to_f32(), ..c }
+priv fn faint(shade: Setting, opacity: Setting, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
+    let c = shade.color_at(zoom, feature)
+    color.Color { a: (c.a.to_f64() * opacity.number_at(zoom, feature)).to_f32(), ..c }
 }
 
 /// The style breaks a rule of the spec. `at` says where, such as `layers[2].paint`.

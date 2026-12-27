@@ -1,41 +1,49 @@
 /// Turns the areas of a layer into what a graphics card fills.
 namespace fill
 
-/// Points as x and y, one after another, where the tile goes from 0 to 1.
+/// Points as x and y, one after another, where the tile goes from 0 to 1. With `grouped`, the number of the feature's group
+/// comes after each.
 pub struct Fill {
+    grouped: bool,
     /// Three points for each triangle.
     pub triangles: Vec<f32>,
     /// Two points for each line of the outlines and holes.
     pub edges: Vec<f32>,
 }
 
-pub fn Fill.new() -> Fill { Fill { triangles: [], edges: [] } }
+pub fn Fill.new(grouped: bool) -> Fill { Fill { grouped, triangles: [], edges: [] } }
 
-/// Adds the areas of a layer. `taken` says for each feature whether to take it. Points and lines are not areas, so they are
-/// left out.
-pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer, taken: [bool]) {
+/// How many numbers there are for each point.
+pub fn Fill.each(fill: Fill) -> u64 { if fill.grouped { 3 } else { 2 } }
+
+/// Adds the areas of a layer. `groups` says for each feature which group it is in, or `.None` to leave it out. Points and
+/// lines are not areas, so they are left out.
+pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
     let shapes = layer.shapes
     let extent = layer.extent.to_f64()
     for number in 0..shapes.features.len() {
         let feature = shapes.features[number]
-        if !taken[number] || feature.kind != rhumb_tile.AREA { continue }
+        let .Some(of) = groups[number] else { continue }
+        if feature.kind != rhumb_tile.AREA { continue }
+        let group = if fill.grouped { Option<f32>.Some(of.to_f32()) } else { Option<f32>.None }
         for i in feature.triangles.start..feature.triangles.end {
             let t = shapes.triangles[i]
-            for p in [t.a, t.b, t.c] { push(mut fill.triangles, p, extent) }
+            for p in [t.a, t.b, t.c] { push(mut fill.triangles, p, extent, group) }
         }
         for i in feature.parts.start..feature.parts.end {
             let part = shapes.parts[i]
             if part.role == .LeftOut { continue }
             let points = shapes.points_of(part)
             for j in 0..points.len() {
-                push(mut fill.edges, points[j], extent)
-                push(mut fill.edges, points[(j + 1) % points.len()], extent)
+                push(mut fill.edges, points[j], extent, group)
+                push(mut fill.edges, points[(j + 1) % points.len()], extent, group)
             }
         }
     }
 }
 
-priv fn push(mut list: Vec<f32>, p: rhumb_tile.Point, extent: f64) {
+priv fn push(mut list: Vec<f32>, p: rhumb_tile.Point, extent: f64, group: Option<f32>) {
     list.push((p.x.to_f64() / extent).to_f32())
     list.push((p.y.to_f64() / extent).to_f32())
+    if group is .Some(n) { list.push(n) }
 }

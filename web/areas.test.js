@@ -16,12 +16,12 @@ const browser = await openBrowser({ files });
 after(() => browser.close());
 
 /** Runs in the page: draws land in red on white, and tells what happened. */
-async function draw({ Map }, { url, lose, twice }) {
+async function draw({ Map }, { url, lose, twice, color = "red" }) {
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 256px; height: 256px";
   const layers = [
     { id: "back", type: "background", paint: { "background-color": "white" } },
-    { id: "land", type: "fill", source: "map", "source-layer": "land", paint: { "fill-color": "red" } },
+    { id: "land", type: "fill", source: "map", "source-layer": "land", paint: { "fill-color": color } },
   ];
   const style = { version: 8, sources: { map: { type: "vector", url } }, layers };
   const asked = [];
@@ -76,6 +76,14 @@ test("a server that only sends whole files is fine, and so is another style or a
     assert.deepEqual(seen.errors, [], JSON.stringify(given));
     assert.equal(seen.red, red, JSON.stringify(given));
   }
+});
+
+test("colors that differ by feature also come back with a lost graphics card", async () => {
+  const color = ["match", ["get", "kind"], "island", "red", "blue"];
+  const { red, errors } = await browser.run(draw, { url: "/island.rhumb", color });
+  assert.deepEqual(errors, []);
+  assert.ok(red > 0.2 && red < 0.95, `${red} is an island`);
+  assert.equal((await browser.run(draw, { url: "/island.rhumb", color, lose: true })).red, red);
 });
 
 test("a file that is missing or broken is an error, and the rest of the map still draws", async () => {

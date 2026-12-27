@@ -17,6 +17,11 @@ priv const EDGES: f32 = 6.0
 /// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
 /// in the middle goes, and the blur, all in pixels of the page.
 priv const LINES: f32 = 7.0
+/// 8 is in `tables.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
+/// they have the number of the layer.
+priv const TRIANGLES_BY: f32 = 9.0
+priv const EDGES_BY: f32 = 10.0
+priv const LINES_BY: f32 = 11.0
 
 /// WebGL keeps marks from 1 to 255.
 priv const MARK_MOST: u64 = 255
@@ -54,11 +59,17 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             }
             .Fill { fill: f } => {
                 clear = false
-                add_fill(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, eye)
+                if f.by_feature is .Some(needs) {
+                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), i, needs, eye.zoom()) { one => looks_of_areas(f, eye.zoom(), one) }
+                }
+                add_fill(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, i, eye)
             }
             .Line { line: l } => {
                 clear = false
-                add_line(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, eye)
+                if l.by_feature is .Some(needs) {
+                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), i, needs, eye.zoom()) { one => looks_of_lines(l, eye.zoom(), one) }
+                }
+                add_line(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, i, eye)
             }
         }
     }
@@ -83,22 +94,34 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
 }
 
 /// All that the style makes of the tiles of a source. Nothing, when none of it shows at this zoom.
-priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Wanted> {
-    let all: Vec<Wanted> = []
+priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Making> {
+    let all: Vec<Making> = []
     let shows = false
     if view.style is .Some(s) {
         for layer in s.layers {
-            let (from, wanted) = match layer.look {
+            let (from, wanted, looks) = match layer.look {
                 .Background { .. } => { continue }
-                .Fill { fill: f } => (f.source, wanted_areas(f)),
-                .Line { line: l } => (l.source, wanted_lines(l)),
+                .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone()),
+                .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone()),
             }
             if from != source { continue }
             if layer.shows(zoom) { shows = true }
-            if !all.contains(wanted) { all.push(wanted) }
+            add_making(mut all, Making { of: wanted, looks })
         }
     }
     if shows { all } else { [] }
+}
+
+/// Layers that share a shape also share its groups.
+priv fn add_making(mut all: Vec<Making>, new: Making) {
+    for i in 0..all.len() {
+        if all[i].of != new.of { continue }
+        let .Some(needs) = new.looks.clone() else { return }
+        if all[i].looks is .Some(old) { needs.join(old) }
+        all[i].looks = .Some(needs)
+        return
+    }
+    all.push(new.clone())
 }
 
 priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter } }
@@ -139,11 +162,17 @@ priv fn ready(
     }
 }
 
-priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, eye: camera.Camera) {
-    let inside = f.color_at(eye.zoom())
-    let outline = f.edges_at(eye.zoom())
+priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, layer: u64, eye: camera.Camera) {
+    let inside = f.color_at(eye.zoom(), .None)
+    let outline = f.edges_at(eye.zoom(), .None)
+    let differs = f.by_feature is .Some(_)
     ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), eye) { mut list, r =>
         let held = r.held
+        if differs {
+            if held.triangles > 0 { add_points_by(mut list, TRIANGLES_BY, r, 0, held.triangles, layer) }
+            if outline is .Some(_) && held.edges > 0 { add_points_by(mut list, EDGES_BY, r, held.triangles, held.edges, layer) }
+            return
+        }
         if inside.a > 0.0 && held.triangles > 0 { add_points(mut list, TRIANGLES, r, 0, held.triangles, inside, []) }
         if outline is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
             add_points(mut list, EDGES, r, held.triangles, held.edges, edges, [])
@@ -151,18 +180,34 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     }
 }
 
-priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, eye: camera.Camera) {
+priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, eye: camera.Camera) {
     let zoom = eye.zoom()
-    let shade = l.color_at(zoom)
-    let width = l.width.number_at(zoom)
-    let gap = l.gap.number_at(zoom)
-    if width <= 0.0 || shade.a <= 0.0 { return }
-    let inner = gap / 2.0
-    let outer = if gap > 0.0 { inner + width } else { width / 2.0 }
-    let sizes = [outer.to_f32(), inner.to_f32(), l.blur.number_at(zoom).to_f32()]
+    if l.by_feature is .Some(_) {
+        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
+            add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
+        }
+        return
+    }
+    let shade = color_of_line(l, zoom, .None)
+    if shade.a <= 0.0 { return }
+    let sizes = sizes_of(l, zoom, .None)
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
         add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
     }
+}
+
+/// A line without a width is clear.
+priv fn color_of_line(l: style.Line, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
+    if l.width.number_at(zoom, feature) > 0.0 { l.color_at(zoom, feature) } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+}
+
+/// How far a line goes to each side, how far the gap in the middle goes, and the blur.
+priv fn sizes_of(l: style.Line, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 3] {
+    let width = l.width.number_at(zoom, feature)
+    let gap = l.gap.number_at(zoom, feature)
+    let inner = gap / 2.0
+    let outer = if gap > 0.0 { inner + width } else { width / 2.0 }
+    [outer.to_f32(), inner.to_f32(), l.blur.number_at(zoom, feature).to_f32()]
 }
 
 priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], eye: camera.Camera) {
@@ -183,6 +228,11 @@ priv fn add_points(mut steps: Vec<f32>, what: f32, r: Ready, first: u64, count: 
     for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32()] { steps.push(n) }
     for n in times_alpha(shade) { steps.push(n) }
     for n in sizes { steps.push(n) }
+    for n in r.matrix { steps.push(n) }
+}
+
+priv fn add_points_by(mut steps: Vec<f32>, what: f32, r: Ready, first: u64, count: u64, layer: u64) {
+    for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32(), layer.to_f32()] { steps.push(n) }
     for n in r.matrix { steps.push(n) }
 }
 

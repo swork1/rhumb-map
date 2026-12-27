@@ -22,24 +22,33 @@ pub struct Kind {
     pub round_limit: f64,
 }
 
-/// How many numbers there are for each corner.
+/// How many numbers there are for each corner, without the number of its group.
 pub const NUMBERS: u64 = 6
 
 pub struct Lines {
     kind: Kind,
+    grouped: bool,
+    /// The group of the feature that is drawn now.
+    group: u64,
     /// Three corners for each triangle. A corner is where it is, with the tile from 0 to 1, then how far beside that it goes,
     /// then how far it is from the line: along it, past an end, and across it. Both are 1 at the edge.
+    /// With `grouped`, the number of the feature's group comes last.
     pub corners: Vec<f32>,
 }
 
-pub fn Lines.new(kind: Kind) -> Lines { Lines { kind, corners: [] } }
+pub fn Lines.new(kind: Kind, grouped: bool) -> Lines { Lines { kind, grouped, group: 0, corners: [] } }
 
-/// Adds the lines of a layer, and the outlines of its areas. `taken` says for each feature whether to take it. Dots are left
-/// out.
-pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer, taken: [bool]) {
+/// How many numbers there are for each corner.
+pub fn Lines.each(lines: Lines) -> u64 { if lines.grouped { NUMBERS + 1 } else { NUMBERS } }
+
+/// Adds the lines of a layer, and the outlines of its areas. `groups` says for each feature which group it
+/// is in, or `.None` to leave it out. Dots are left out.
+pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
     for number in 0..layer.shapes.features.len() {
         let feature = layer.shapes.features[number]
-        if !taken[number] || feature.kind != LINE && feature.kind != rhumb_tile.AREA { continue }
+        let .Some(group) = groups[number] else { continue }
+        if feature.kind != LINE && feature.kind != rhumb_tile.AREA { continue }
+        lines.group = group
         for i in feature.parts.start..feature.parts.end {
             let part = layer.shapes.parts[i]
             let way: Vec<Way> = []
@@ -238,5 +247,6 @@ priv fn Lines.triangle(mut lines: Lines, a: Placed, b: Placed, c: Placed, extent
         for n in [p.at.x / extent, p.at.y / extent, corner.beside.x, corner.beside.y, corner.along, corner.across] {
             lines.corners.push(n.to_f32())
         }
+        if lines.grouped { lines.corners.push(lines.group.to_f32()) }
     }
 }

@@ -35,8 +35,8 @@ pub struct Order {
     pub end: u64,
 }
 
-/// Triangles and edges, as numbers for the graphics card. Each point of an area has 2, and each corner of a line has
-/// [[line.NUMBERS]].
+/// Triangles and edges, as numbers for the graphics card. `pkg/fill` and `pkg/line` say what they
+/// are, and `each` how many there are for a point.
 pub struct Shape {
     pub number: u64,
     pub each: u64,

@@ -20,14 +20,21 @@ priv fn layer() -> rhumb_tile.Layer {
 }
 
 test "an area gives its triangles and closed edges, and a line gives nothing" {
-    let f = Fill.new()
-    f.add(layer(), [true, true])
+    let f = Fill.new(false)
+    f.add(layer(), [.Some(0), .Some(0)])
     assert f.triangles == [0.0, 0.0, 1.0, 0.0, 0.0, 0.5]
     assert f.edges == [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.5, 0.0, 0.0]
 }
 
 test "a feature that is not taken gives nothing" {
-    let f = Fill.new()
-    f.add(layer(), [false, true])
+    let f = Fill.new(false)
+    f.add(layer(), [.None, .Some(0)])
     assert f.triangles.len() == 0 && f.edges.len() == 0
+}
+
+test "with groups, each point says which one it is in" {
+    let f = Fill.new(true)
+    f.add(layer(), [.Some(4), .Some(0)])
+    assert f.triangles == [0.0, 0.0, 4.0, 1.0, 0.0, 4.0, 0.0, 0.5, 4.0]
+    assert f.edges.len() == 6 * f.each()
 }
