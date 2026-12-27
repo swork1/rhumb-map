@@ -4,9 +4,10 @@ import { AttributionControl } from "./attribution_control.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
 import { Map } from "./map.js";
+import { Marker } from "./marker.js";
 import { NavigationControl } from "./navigation_control.js";
 import { Popup } from "./popup.js";
 import { ScaleControl } from "./scale_control.js";
 
-export { AttributionControl, LngLat, LngLatBounds, Map, NavigationControl, Popup, ScaleControl };
-export default { AttributionControl, LngLat, LngLatBounds, Map, NavigationControl, Popup, ScaleControl };
+export { AttributionControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl };
+export default { AttributionControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl };
