@@ -42,7 +42,7 @@ priv fn read_line(
     }
     if missing.len() > 0 { return .None }
     .Some(.Line { line: Line {
-        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "",
+        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", filter: from.filter,
         kind, color: shade, opacity, width, gap, blur,
     } })
 }

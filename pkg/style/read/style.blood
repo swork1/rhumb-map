@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], sources: [], zoom: .None, center: .None, unsupported: [] }
+    let style = Style { layers: [], sources: [], filters: [], zoom: .None, center: .None, unsupported: [] }
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None

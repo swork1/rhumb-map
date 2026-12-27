@@ -1,0 +1,99 @@
+/// Filters: which features a layer shows. Besides expressions there is an older way to write them, where a comparison starts
+/// with the name of a property. https://maplibre.org/maplibre-style-spec/deprecations/#other-filter
+namespace expression
+
+/// Reads a filter. [[Expression.passes]] says which features it lets through.
+pub fn Expression.read_filter(json: Value) -> Expression fails { Wrong, NotYet } {
+    let scope = Scope { names: [], types: [] }
+    let node = if is_new(json) { read_node(json, .Flag, .Check, mut scope, "")? } else { read_old(json, "")? }
+    Expression { needs: needs_of(node), node }
+}
+
+pub fn Expression.passes(filter: Expression, zoom: f64, feature: Feature) -> bool {
+    let answer = filter.value(zoom, .Some(feature)) catch { NoValue { .. } => { return false } }
+    answer == Value.Flag { on: true }
+}
+
+/// Whether the filter is an expression. Both ways share some names, so the arguments decide.
+priv fn is_new(filter: Value) -> bool {
+    let items = match filter {
+        .Flag { .. } => { return true }
+        .List { items } if items.len() > 0 => items,
+        _ => { return false }
+    }
+    let count = items.len()
+    match items[0].to_text() {
+        "has" => count >= 2 && !is_old_name(items[1]),
+        "in" => count >= 3 && (!(items[1] is .Text { .. }) || items[2] is .List { .. }),
+        "!in" | "!has" | "none" => false,
+        "==" | "!=" | "<" | "<=" | ">" | ">=" => count != 3 || items[1] is .List { .. } || items[2] is .List { .. },
+        "any" | "all" => {
+            for i in 1..count { if !is_new(items[i]) { return false } }
+            true
+        }
+        _ => true,
+    }
+}
+
+priv fn is_old_name(name: Value) -> bool { name.to_text() == "$$id" || name.to_text() == "$$type" }
+
+priv fn read_old(filter: Value, at: str) -> Node fails { Wrong, NotYet } {
+    if filter is .Null { return Node.constant(.Flag { on: true }) }
+    let .List { items } = filter else { fail Wrong { at: at.clone(), why: "must be a list" } }
+    if items.len() == 0 { fail Wrong { at: at.clone(), why: "is an empty list" } }
+    let count = items.len() - 1
+    let name = items[0].to_text()
+    if name == "all" || name == "any" || name == "none" {
+        let args: Vec<Node> = []
+        for i in 1..=count {
+            let scope = Scope { names: [], types: [] }
+            let inside = "$at[$i]"
+            args.push(if is_new(items[i]) { read_node(items[i], .Flag, .Check, mut scope, inside)? } else { read_old(items[i], inside)? })
+        }
+        let node = flag_of(if name == "all" { .All } else { .Any }, args)
+        return if name == "none" { flag_of(.Not, [node]) } else { node }
+    }
+    if count == 0 || !(items[1] is .Text { .. }) { fail Wrong { at: "$at[1]", why: "must be the name of a property" } }
+    let property = match items[1].to_text() {
+        "$$type" => Node { type: .Any, op: .Shape, args: [] },
+        "$$id" => Node { type: .Any, op: .Id, args: [] },
+        _ => Node { type: .Any, op: .Get, args: [Node.constant(items[1])] },
+    }
+    for i in 2..=count {
+        if items[i] is .List { .. } | .Object { .. } { fail Wrong { at: "$at[$i]", why: "must be a single value" } }
+    }
+    if name == "in" || name == "!in" {
+        let list = Node.constant(.List { items: items.slice(2, items.len()) })
+        let node = flag_of(.In, [property, list])
+        return if name == "in" { node } else { flag_of(.Not, [node]) }
+    }
+    if name == "has" || name == "!has" {
+        if count != 1 { fail Wrong { at: at.clone(), why: "needs only the name of a property" } }
+        // Every feature has a type. An id may be missing.
+        let node = match items[1].to_text() {
+            "$$type" => Node.constant(.Flag { on: true }),
+            "$$id" => flag_of(.Unequal, [property, Node.constant(.Null)]),
+            _ => flag_of(.Has, [Node.constant(items[1])]),
+        }
+        return if name == "has" { node } else { flag_of(.Not, [node]) }
+    }
+    let op = comparison(name) ?? fail Wrong { at: "$at[0]", why: "is \"$name\", which is not the name of a filter" }
+    if count != 2 { fail Wrong { at: at.clone(), why: "needs the name of a property and a value" } }
+    let node = flag_of(op, [property, Node.constant(items[2])])
+    // What cannot be compared does not pass.
+    if op is .Compare { .. } { flag_of(.Or, [node, Node.constant(.Flag { on: false })]) } else { node }
+}
+
+priv fn flag_of(op: Op, args: Vec<Node>) -> Node { Node { type: .Flag, op: op.clone(), args: args.clone() } }
+
+priv fn comparison(name: str) -> Option<Op> {
+    match name {
+        "==" => .Some(.Equal),
+        "!=" => .Some(.Unequal),
+        "<" => .Some(.Compare { order: .Less }),
+        "<=" => .Some(.Compare { order: .LessOrEqual }),
+        ">" => .Some(.Compare { order: .More }),
+        ">=" => .Some(.Compare { order: .MoreOrEqual }),
+        _ => .None,
+    }
+}

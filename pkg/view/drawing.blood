@@ -68,11 +68,13 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
 /// Reads the tiles that can be seen, as far as they are here. Returns whether they all are.
 priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     let complete = true
+    let .Some(s) = view.style else { return true }
+    let filters = s.filters.view_of()
     for i in 0..view.files.len() {
         let wanted = view.wanted(i, eye.zoom())
         if wanted.len() == 0 { continue }
         for spot in view.files[i].spots(eye) {
-            if !view.files[i].load(place_of(spot), wanted, mut view.news, mut view.counter) { complete = false }
+            if !view.files[i].load(place_of(spot), wanted, filters, eye.zoom(), mut view.news, mut view.counter) { complete = false }
         }
         view.files[i].order(mut view.news, mut view.counter)
         if view.files[i].is_waiting() { complete = false }
@@ -99,8 +101,8 @@ priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Wanted> {
     if shows { all } else { [] }
 }
 
-priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas } }
-priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind } } }
+priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter } }
+priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind }, filter: l.filter } }
 
 priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y } }
 

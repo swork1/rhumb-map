@@ -47,7 +47,8 @@ priv fn read_fill(
     }
     if missing.len() > 0 { return .None }
     .Some(.Fill { fill: Fill {
-        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", color: shade, opacity, soft,
+        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", filter: from.filter,
+        color: shade, opacity, soft,
         outline: if lined { .Some(outline) } else { .None },
     } })
 }

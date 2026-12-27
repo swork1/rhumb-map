@@ -11,12 +11,14 @@ pub struct Fill {
 
 pub fn Fill.new() -> Fill { Fill { triangles: [], edges: [] } }
 
-/// Adds all areas of a layer. Its points and lines are not areas, so they are left out.
-pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer) {
+/// Adds the areas of a layer. `taken` says for each feature whether to take it. Points and lines are not areas, so they are
+/// left out.
+pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer, taken: [bool]) {
     let shapes = layer.shapes
     let extent = layer.extent.to_f64()
-    for feature in shapes.features {
-        if feature.kind != rhumb_tile.AREA { continue }
+    for number in 0..shapes.features.len() {
+        let feature = shapes.features[number]
+        if !taken[number] || feature.kind != rhumb_tile.AREA { continue }
         for i in feature.triangles.start..feature.triangles.end {
             let t = shapes.triangles[i]
             for p in [t.a, t.b, t.c] { push(mut fill.triangles, p, extent) }

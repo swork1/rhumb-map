@@ -62,3 +62,32 @@ test "names that double a value each time do not fill the memory" {
         assert at_ten("[\"let\", \"a\", [\"get\", \"name\"], $text]", .Number)? == "is too large"
     }
 }
+
+/// Whether the trail passes a filter at zoom 10.
+priv fn passes(text: str) -> bool fails { Wrong, NotYet, std.json.Bad } {
+    Expression.read_filter(Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?))?.passes(10.0, trail())
+}
+
+test "filters let the right features through, in the new way and the old" {
+    let good = [
+        "null", "true", r#"["==", "level", 3]"#, r#"["!=", "level", "3"]"#, r#"[">", "level", 2]"#, r#"["<=", "name", "S"]"#,
+        r#"["in", "level", 1, 2, 3]"#, r#"["!in", "level", 1, 2]"#, r#"["!in", "colour", "red"]"#, r#"["has", "name"]"#, r#"["!has", "colour"]"#,
+        r#"["==", "$type", "LineString"]"#, r#"["==", "$id", 7]"#, r#"["has", "$id"]"#, r#"["in", "$type", "Point", "LineString"]"#,
+        r#"["all", ["has", "level"], ["==", "level", 3]]"#, r#"["any", ["==", "level", 1], ["==", "level", 3]]"#, r#"["none", ["==", "level", 1]]"#,
+        r#"["all"]"#, r#"["==", ["get", "level"], 3]"#, r#"[">=", ["zoom"], 10]"#, r#"["in", ["get", "level"], ["literal", [2, 3]]]"#,
+        r#"["all", ["==", "level", 3], [">", ["zoom"], 9]]"#,
+    ]
+    for text in good { if !passes(text)? { std.test.assert_eq(text, "stopped", "passes") } }
+    let bad = [
+        "false", r#"["==", "level", "3"]"#, r#"[">", "level", "2"]"#, r#"["<", "colour", 5]"#, r#"["in", "level"]"#, r#"["any"]"#, r#"["none", ["has", "level"]]"#,
+        r#"["==", "$type", "Polygon"]"#, r#"["<", ["get", "name"], 5]"#, r#"["!", ["has", "level"]]"#, r#"["all", ["has", "level"], ["has", "colour"]]"#,
+    ]
+    for text in bad { if passes(text)? { std.test.assert_eq(text, "passes", "stopped") } }
+}
+
+test "a wrong filter says where" {
+    for (text, want) in [("7", ""), ("[]", ""), (r#"["=", "a", 1]"#, "[0]"), (r#"["any", ["==", "a"]]"#, "[1]"), (r#"["in", "a", 1, [2]]"#, "[3]")] {
+        let at = try { let _ = passes(text)?; "fine" } catch { Wrong { at, .. } => at.clone(), e => fail e }
+        std.test.assert_eq(text, at, want)
+    }
+}

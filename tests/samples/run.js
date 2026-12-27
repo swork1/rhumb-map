@@ -30,6 +30,16 @@ const roads = [back("#f8f4ec"), line("transportation", { "line-color": "#806040"
   line("transportation", { "line-color": "white", "line-width": 5 }, { "line-cap": "round", "line-join": "round" }),
   line("building", { "line-color": "gray", "line-width": 1 }), line("landuse", { "line-color": "green", "line-width": 6, "line-blur": 4 })];
 const thin = [back("white"), line("transportation", { "line-color": "black", "line-width": 0.5 }), line("landuse", { "line-color": "red", "line-width": 2, "line-opacity": 0.4 })];
+// Layers that show only some of the features: by properties, ids and shapes, in the new way and the old, and by the zoom.
+const only = (id, name, filter, color, width = 3) => ({ id, type: "line", source: "sample", "source-layer": name, filter, paint: { "line-color": color, "line-width": width } });
+const chosen = [back("white"), fill("land", { "fill-color": "#efe9dc" }, { filter: ["==", ["get", "kind"], "island"] }),
+  fill("parks", { "fill-color": "#a8d0a0" }, { filter: ["==", "open", true] }),
+  only("hard", "trails", [">=", "level", 3], "black"), only("easy", "trails", ["all", ["<", ["get", "level"], 3], ["!", ["get", "bikes"]]], "red"),
+  only("spanish", "land", ["==", ["get", "name:es"], "Isla del Rumbo"], "purple"),
+  only("first", "water", ["any", ["==", "$id", 1], ["in", "$type", "LineString"]], "blue"),
+  only("long", "trails", ["case", [">=", ["zoom"], 6], [">", ["get", "km"], 380], ["<", ["get", "km"], 360]], "orange", 6)];
+const kinds = [back("#f8f4ec"), only("small", "transportation", ["!in", "class", "primary", "secondary", "motorway"], "gray", 1),
+  only("large", "transportation", ["match", ["get", "class"], ["primary", "secondary", "motorway"], true, false], "#c04000", 4)];
 // Everything here changes with the zoom, in the new way and the old.
 const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
   fill("landuse", { "fill-color": { stops: [[12, "#e0d8c0"], [15, "#806020"]] }, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.3] }),
@@ -58,6 +68,9 @@ const cases = [
   { name: "roads, thin", map: "streets", zoom: 14, layers: thin },
   { name: "changing with the zoom, far", map: "streets", zoom: 12.6, layers: zoomed },
   { name: "changing with the zoom, close", map: "streets", zoom: 15.3, layers: zoomed },
+  { name: "chosen by a filter", map: "island", zoom: 2.4, layers: chosen },
+  { name: "chosen by a filter, closer than the last zoom", map: "island", zoom: 6.3, layers: chosen, center: [-65, 30] },
+  { name: "roads chosen by their class", map: "streets", zoom: 13.4, layers: kinds },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },

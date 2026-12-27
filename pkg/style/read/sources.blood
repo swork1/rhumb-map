@@ -14,6 +14,8 @@ priv struct KnownSource {
 priv struct From {
     source: Option<str>,
     layer: Option<str>,
+    /// Which of the style's filters it goes through.
+    filter: Option<u64>,
 }
 
 priv fn read_sources(sources: std.json.Cursor) -> Vec<KnownSource> fails { BadStyle, std.json.Bad } {

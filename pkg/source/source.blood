@@ -50,10 +50,10 @@ pub fn Source.take_wanted(mut s: Source) -> Vec<rhumb_tile.Range> {
     now
 }
 
-/// Looks for a tile, and asks for what is missing. A failure is about this tile only.
-pub fn Source.find(mut s: Source, place: rhumb_tile.Place) -> Found fails { rhumb_tile.Bad } {
+/// Looks for a tile with all that the questions need, and asks for what is missing. A failure is about this tile only.
+pub fn Source.find(mut s: Source, place: rhumb_tile.Place, questions: Vec<Question>) -> Found fails { rhumb_tile.Bad } {
     let .Some(map) = std.mem.take(mut s.map) else { return if s.failed { .Nothing } else { .NotYet } }
-    let looked = try look(mut map, place)
+    let looked = try look(mut map, place, questions)
     s.map = .Some(map)
     let (needs, tile) = looked?
     for at in needs { if s.lost.any({ l => l.start < at.end && at.start < l.end }) { return .Nothing } }
@@ -62,30 +62,38 @@ pub fn Source.find(mut s: Source, place: rhumb_tile.Place) -> Found fails { rhum
     if tile is .Some(number) { .Tile { number } } else { .Nothing }
 }
 
-priv fn look(mut map: rhumb_tile.Map, place: rhumb_tile.Place) -> (Vec<rhumb_tile.Range>, Option<u64>) fails { rhumb_tile.Bad } {
+priv fn look(mut map: rhumb_tile.Map, place: rhumb_tile.Place, questions: Vec<Question>) -> (Vec<rhumb_tile.Range>, Option<u64>) fails { rhumb_tile.Bad } {
+    map.wanted = rhumb_tile.Wanted.drawing()
     let needs = map.needs(place, .Landing)?
     if needs.len() > 0 { return (needs, .None) }
+    let tile = map.tile(place, .Landing)?
+    let .Some(number) = tile else { return ([], .None) }
+    let parts = parts_for(questions, map, number, place)
+    if parts.only_drawing() { return ([], tile) }
+    map.wanted = parts
+    let more = map.needs(place, .Landing)?
+    if more.len() > 0 { return (more, .None) }
     ([], map.tile(place, .Landing)?)
 }
 
 /// The areas in the layers with this name, in a tile that was found.
-pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str) -> fill.Fill {
+pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice) -> fill.Fill {
     let areas = fill.Fill.new()
     let .Some(map) = s.map else { return areas }
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
-        for layer in tile.layers { if map.words.text(layer.name) == name { areas.add(layer) } }
+        for layer in tile.layers { if map.words.text(layer.name) == name { areas.add(layer, choose(choice, map.words, layer)) } }
     }
     areas
 }
 
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
-pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind) -> line.Lines {
+pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice) -> line.Lines {
     let lines = line.Lines.new(kind)
     let .Some(map) = s.map else { return lines }
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
-        for layer in tile.layers { if map.words.text(layer.name) == name { lines.add(layer) } }
+        for layer in tile.layers { if map.words.text(layer.name) == name { lines.add(layer, choose(choice, map.words, layer)) } }
     }
     lines
 }
@@ -148,6 +156,5 @@ priv fn open_start(move bytes: Vec<u8>) -> Start fails { rhumb_tile.Bad } {
     let size = rhumb_tile.FileHead.read(bytes)?.tables.end
     if size > bytes.len() { return .More { size } }
     let map = rhumb_tile.Map.open_start(move bytes)?
-    map.wanted = rhumb_tile.Wanted.drawing()
     .Map { map }
 }
