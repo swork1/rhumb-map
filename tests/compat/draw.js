@@ -2,7 +2,7 @@
 // The settings are in `metadata.test` of its style.
 
 import pixelmatch from "/pixelmatch/index.js";
-import { readPicture, showPixels } from "./picture.js";
+import { readMap, readPicture, showPixels } from "./picture.js";
 
 const LIMIT = 15_000; // milliseconds for one test
 // Settings of a test that go to the map as they are.
@@ -110,25 +110,6 @@ async function addImage(map, name, address, options = {}) {
   image.src = `/assets/${address.replace(/^\.?\//, "")}`;
   await image.decode();
   map.addImage(name, image, options);
-}
-
-/** The pixels on the canvas, from the top down, with colors that are not multiplied by alpha. */
-function readMap(map, test) {
-  const gl = map.getCanvas().getContext("webgl2");
-  const [, , fullWidth, fullHeight] = gl.getParameter(gl.VIEWPORT);
-  const width = test.reportWidth ?? fullWidth;
-  const height = test.reportHeight ?? fullHeight;
-  const upward = new Uint8Array(4 * width * height);
-  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, upward);
-  const data = new Uint8Array(upward.length);
-  for (let y = 0; y < height; y++) {
-    data.set(upward.subarray(4 * width * (height - 1 - y), 4 * width * (height - y)), 4 * width * y);
-  }
-  for (let i = 0; i < data.length; i += 4) {
-    const alpha = data[i + 3] / 255;
-    if (alpha > 0) for (let part = i; part < i + 3; part++) data[part] = Math.min(255, data[part] / alpha);
-  }
-  return { width, height, data };
 }
 
 /** Close enough to one of the pictures is enough: some have several, for different computers. */

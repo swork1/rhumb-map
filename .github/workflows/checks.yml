@@ -44,6 +44,8 @@ jobs:
         run: git clone -q "$REPO_URL" . && git fetch -q origin "$HEAD_SHA" && git checkout -q --detach "$HEAD_SHA"
       - name: Draw MapLibre's render tests, and fail if a listed one breaks
         run: scripts/compat.sh --report
+      - name: Draw sample maps, and fail if they do not look like MapLibre's
+        run: scripts/samples.sh
 
   windows:
     runs-on: windows-2025

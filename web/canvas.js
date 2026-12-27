@@ -1,7 +1,10 @@
 // The canvas of a map, and drawing on it with WebGL.
 
+import { Drawing } from "./drawing.js";
+
 export class Canvas {
   #gl;
+  #drawing;
   #ratio;
   element = document.createElement("canvas");
 
@@ -13,11 +16,17 @@ export class Canvas {
     this.element.setAttribute("role", "region");
     this.element.style.cssText = "position: absolute; left: 0; top: 0";
     holder.append(this.element);
-    this.#gl = this.element.getContext("webgl2", { antialias, preserveDrawingBuffer });
+    this.#gl = this.element.getContext("webgl2", { antialias, preserveDrawingBuffer, depth: false, stencil: true });
     if (!this.#gl) {
       this.element.remove();
       throw new Error("this browser cannot draw maps: it has no WebGL 2");
     }
+    this.restore();
+  }
+
+  /** Starts over with drawing, without any shapes. */
+  restore() {
+    this.#drawing = new Drawing(this.#gl);
   }
 
   /** Width and height are in pixels of the page. The canvas itself has as many as the screen can show. */
@@ -29,12 +38,9 @@ export class Canvas {
     this.element.style.height = `${height}px`;
   }
 
-  draw(background) {
-    const gl = this.#gl;
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.clearColor(...background);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  }
+  addShape(number, points) { this.#drawing.add(number, points); }
+  forgetShapes() { this.#drawing.forget(); }
+  draw(steps) { if (!this.#gl.isContextLost()) this.#drawing.follow(steps); }
 
   remove() {
     this.element.remove();

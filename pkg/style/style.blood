@@ -3,10 +3,20 @@ namespace style
 
 pub struct Style {
     pub layers: Vec<Layer>,
+    /// The map files that the layers use.
+    pub sources: Vec<Source>,
     /// Where the map starts, unless the page says so.
     pub zoom: Option<f64>,
+    /// In degrees: how far east, then how far north.
+    pub center: Option<(f64, f64)>,
     /// What the style asks for that cannot be drawn yet, in words for people.
     pub unsupported: Vec<str>,
+}
+
+pub struct Source {
+    pub id: str,
+    /// Where the map file is, as the style says it.
+    pub url: str,
 }
 
 pub struct Layer {
@@ -17,9 +27,20 @@ pub struct Layer {
 }
 
 /// How a layer is drawn. A layer that cannot be drawn right is left out, and `Style.unsupported` says so.
-@derive(Copy)
 pub enum Look {
     Background { color: color.Color }
+    Fill { fill: Fill }
+}
+
+/// Areas, filled with a color.
+pub struct Fill {
+    /// Which of the style's sources the areas are in, and in which layer of its tiles.
+    pub source: u64,
+    pub source_layer: str,
+    pub color: color.Color,
+    /// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when
+    /// they are not drawn.
+    pub edges: Option<color.Color>,
 }
 
 /// The style breaks a rule of the spec. `at` says where, such as `layers[2].paint`.

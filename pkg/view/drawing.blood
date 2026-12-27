@@ -1,0 +1,138 @@
+/// What to draw, as a list of steps for WebGL. Each step is a number that says what it is, then its own numbers.
+/// `web/drawing.js` follows them.
+namespace view
+
+/// Red, green, blue and alpha of the whole screen, over nothing. Always the first step.
+priv const CLEAR: f32 = 1.0
+/// The same, over what is there.
+priv const COVER: f32 = 2.0
+/// Marks where a tile is: its mark, then its matrix. What is drawn with this mark stays inside.
+priv const TILE: f32 = 3.0
+/// Forgets all marks.
+priv const NO_TILES: f32 = 4.0
+/// Triangles of a shape, or its edges as lines: the shape, the first point, how many points, the mark, red,
+/// green, blue and alpha, then the matrix.
+priv const TRIANGLES: f32 = 5.0
+priv const EDGES: f32 = 6.0
+
+/// WebGL keeps marks from 1 to 255.
+priv const MARK_MOST: u64 = 255
+
+pub struct Drawing {
+    pub steps: Vec<f32>,
+    /// Everything that can be seen is in it, or cannot be had.
+    pub complete: bool,
+}
+
+/// Works out what to draw on a screen of this size, and asks for what is missing.
+pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
+    let eye = view.camera(width, height)
+    let complete = view.load(eye)
+    let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
+    let .Some(s) = view.style else { return d }
+    let marks = Marks { of: .None, first: 1, next: 1 }
+    let clear = true
+    for i in 0..s.layers.len() {
+        if !s.layers[i].shows(eye.zoom()) { continue }
+        match s.layers[i].look {
+            .Background { color: c } => {
+                let premultiplied = times_alpha(c)
+                // Backgrounds under everything else go in the first step.
+                if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
+                else if c.a > 0.0 { d.steps.push(COVER); for part in premultiplied { d.steps.push(part) } }
+            }
+            .Fill { fill: f } => {
+                clear = false
+                add_fill(mut d.steps, mut marks, view.files[f.source], f, eye)
+            }
+        }
+    }
+    d
+}
+
+/// Reads the tiles that can be seen, as far as they are here. Returns whether they all are.
+priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
+    let complete = true
+    for i in 0..view.files.len() {
+        let layers = view.source_layers(i, eye.zoom())
+        if layers.len() == 0 { continue }
+        for spot in view.files[i].spots(eye) {
+            if !view.files[i].load(place_of(spot), layers, mut view.news, mut view.counter) { complete = false }
+        }
+        view.files[i].order(mut view.news, mut view.counter)
+        if view.files[i].is_waiting() { complete = false }
+    }
+    complete
+}
+
+/// The layers of a source that the style draws areas of. None, when nothing of the source shows at this zoom.
+priv fn View.source_layers(view: View, source: u64, zoom: f64) -> Vec<str> {
+    let names: Vec<str> = []
+    let shows = false
+    if view.style is .Some(s) {
+        for layer in s.layers {
+            if layer.look is .Fill { fill: f } && f.source == source {
+                if layer.shows(zoom) { shows = true }
+                if !names.contains(f.source_layer) { names.push(f.source_layer.clone()) }
+            }
+        }
+    }
+    if shows { names } else { [] }
+}
+
+priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y } }
+
+/// Which tiles have marks now.
+@derive(Copy)
+priv struct Marks {
+    /// The source, and which of its groups of tiles. There is more than one group only on huge screens.
+    of: Option<(u64, u64)>,
+    first: u64,
+    next: u64,
+}
+
+priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, f: style.Fill, eye: camera.Camera) {
+    let spots = file.spots(eye)
+    for group in 0..(spots.len() + MARK_MOST - 1) / MARK_MOST {
+        let from = group * MARK_MOST
+        let to = std.num.min(from + MARK_MOST, spots.len())
+        if marks.of != .Some((f.source, group)) { mark_tiles(mut steps, mut marks, spots[from..to], eye) }
+        marks.of = .Some((f.source, group))
+        for i in from..to {
+            let .Some(held) = file.areas(place_of(spots[i]), f.source_layer) else { continue }
+            let mark = marks.first + i - from
+            let matrix = eye.matrix(spots[i])
+            if f.color.a > 0.0 && held.triangles > 0 {
+                add_points(mut steps, TRIANGLES, held.number, 0, held.triangles, mark, f.color, matrix)
+            }
+            if f.edges is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
+                add_points(mut steps, EDGES, held.number, held.triangles, held.edges, mark, edges, matrix)
+            }
+        }
+    }
+}
+
+priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, spots: [camera.Spot], eye: camera.Camera) {
+    if marks.next + spots.len() > MARK_MOST + 1 {
+        steps.push(NO_TILES)
+        marks.next = 1
+    }
+    marks.first = marks.next
+    for spot in spots {
+        steps.push(TILE)
+        steps.push(marks.next.to_f32())
+        for n in eye.matrix(spot) { steps.push(n) }
+        marks.next += 1
+    }
+}
+
+priv fn add_points(
+    mut steps: Vec<f32>, what: f32, shape: u64, first: u64, count: u64, mark: u64, shade: color.Color, matrix: [f32; 16],
+) {
+    for n in [what, shape.to_f32(), first.to_f32(), count.to_f32(), mark.to_f32()] { steps.push(n) }
+    for n in times_alpha(shade) { steps.push(n) }
+    for n in matrix { steps.push(n) }
+}
+
+/// Red, green and blue are multiplied by alpha, as WebGL and the page want them.
+priv fn times_alpha(c: color.Color) -> [f32; 4] { [c.r * c.a, c.g * c.a, c.b * c.a, c.a] }

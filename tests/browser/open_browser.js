@@ -29,6 +29,17 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>Test</title><style>bod
   }
 </script>`;
 
+/** Sends a file, or the part of it that was asked for. An address that ends in `?whole` always gets the whole file. */
+function send(request, response, content) {
+  const bytes = Buffer.from(content);
+  const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range) ?? [];
+  if (from === undefined || request.url.endsWith("?whole")) return response.end(bytes);
+  if (Number(from) >= bytes.length) return response.writeHead(416).end();
+  const part = bytes.subarray(Number(from), Number(to) + 1);
+  const range = `bytes ${from}-${Number(from) + part.length - 1}/${bytes.length}`;
+  response.writeHead(206, { "content-range": range }).end(part);
+}
+
 function findBrowser() {
   const { BROWSER_PATH, PATH = "" } = process.env;
   if (BROWSER_PATH) return BROWSER_PATH;
@@ -63,13 +74,13 @@ export async function openBrowser({ files = {}, folders = {}, edit = (text) => t
       response.end();
       return answer(JSON.parse(text));
     }
-    if (Object.hasOwn(files, pathname)) return response.end(files[pathname]);
+    if (Object.hasOwn(files, pathname)) return send(request, response, files[pathname]);
     const [start, folder] = roots.find(([start]) => pathname.startsWith(start)) ?? [];
     const path = folder && resolve(folder, pathname.slice(start.length));
     if (path?.startsWith(resolve(folder) + sep)) {
       let bytes = await readFile(path).catch(() => undefined);
       if (bytes && path.endsWith(".json")) bytes = edit(bytes.toString(), `http://${request.headers.host}`);
-      if (bytes) return response.setHeader("content-type", TYPES[extname(path)] ?? "application/octet-stream").end(bytes);
+      if (bytes) return send(request, response.setHeader("content-type", TYPES[extname(path)] ?? "application/octet-stream"), bytes);
     }
     // MapLibre's tests use addresses like this for tiles that are empty.
     response.writeHead(pathname.includes("/sparse204/1-") ? 204 : 404).end();

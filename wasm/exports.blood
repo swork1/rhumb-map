@@ -2,10 +2,13 @@
 /// All maps on a page share the WebAssembly. A `map` that is not there any more stops the call with an error.
 namespace rhumb_map
 
-/// A map, and the last answer that was too long to return at once.
+/// A map, and the last answers that were too long to return at once.
 priv struct Held {
     view: view.View,
     answer: str,
+    steps: Vec<f32>,
+    /// The page has not taken these shapes yet.
+    shapes: Vec<view.Shape>,
 }
 
 /// What came of reading a style. `error` is empty when it went well.
@@ -15,15 +18,46 @@ priv struct StyleAnswer {
     unsupported: Vec<str>,
 }
 
-/// Makes a map, and returns the number that stands for it below. A `zoom` that is not a number leaves it to the style.
-@export("map_new")
-pub fn map_new(zoom: f64) -> u64 {
-    std.hot.box_new<Held>(Held { view: view.View.new(if zoom == zoom { .Some(zoom) } else { .None }), answer: "" })
+/// What the page has to do after drawing.
+@derive(std.Json)
+priv struct News {
+    downloads: Vec<Download>,
+    /// For each new shape its number, and how many numbers `map_shape` gives for it. They come before the next drawing.
+    shapes: Vec<NewShape>,
+    problems: Vec<str>,
 }
+
+/// Bytes `start` up to but not including `end`.
+@derive(std.Json)
+priv struct Download {
+    number: u64,
+    url: str,
+    start: u64,
+    end: u64,
+}
+
+@derive(Copy, std.Json)
+priv struct NewShape {
+    number: u64,
+    length: u64,
+}
+
+/// Makes a map, and returns the number that stands for it below.
+@export("map_new")
+pub fn map_new() -> u64 { std.hot.box_new<Held>(Held { view: view.View.new(), answer: "", steps: [], shapes: [] }) }
 
 /// Forgets a map.
 @export("map_remove")
 pub fn map_remove(map: u64) { std.hot.box_drop<Held>(map) }
+
+/// Goes to a place, in degrees. What is not a number stays as it is, or as the style says.
+@export("map_jump")
+pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held =>
+        let center = if lon == lon && lat == lat { Option<camera.Center>.Some(camera.Center { lon, lat }) } else { Option<camera.Center>.None }
+        held.view.jump(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None })
+    }
+}
 
 /// Reads a style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.
 @export("map_set_style")
@@ -46,9 +80,75 @@ pub fn map_answer(map: u64, mut out: [u8]) {
     let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(answer))
 }
 
-/// Writes the color behind everything else: red, green, blue and alpha.
-@export("map_background")
-pub fn map_background(map: u64, mut parts: [f32]) {
-    let color = std.hot.with_box<Held, [f32; 4]>(map) { held => held.view.background() }
-    for i in 0..4 { parts[i] = color[i] }
+/// Works out what to draw on a screen of this size, in pixels of the page. Returns how many numbers `map_steps` gives. They
+/// are below 0 when something is still on its way.
+@export("map_draw")
+pub fn map_draw(map: u64, width: f64, height: f64) -> i32 {
+    std.hot.with_box_mut<Held, i32>(map) { mut held =>
+        let drawing = held.view.draw(width, height)
+        let count = drawing.steps.len().to_i32()
+        held.steps = drawing.steps
+        if drawing.complete { count } else { -count }
+    }
+}
+
+/// The steps that `pkg/view/drawing.blood` explains.
+@export("map_steps")
+pub fn map_steps(map: u64, mut out: [f32]) {
+    let steps = std.hot.with_box_mut<Held, Vec<f32>>(map) { mut held => std.mem.take(mut held.steps) }
+    copy(mut out, steps)
+}
+
+/// Returns the length of the news, a `News` in JSON, which `map_answer` gives. 0 when there is none.
+@export("map_news")
+pub fn map_news(map: u64) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held =>
+        let news = held.view.take_news()
+        if news.orders.len() == 0 && news.shapes.len() == 0 && news.problems.len() == 0 { return 0 }
+        held.answer = std.json.encode(News {
+            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end } for o in news.orders],
+            shapes: [NewShape { number: s.number, length: s.points.triangles.len() + s.points.edges.len() } for s in news.shapes],
+            problems: news.problems.clone(),
+        })
+        held.shapes = news.shapes
+        held.answer.len().to_u32()
+    }
+}
+
+/// The points of a shape in the last news, as x and y from 0 to 1 across its tile.
+@export("map_shape")
+pub fn map_shape(map: u64, shape: u64, mut out: [f32]) {
+    let points = std.hot.with_box_mut<Held, Vec<f32>>(map) { mut held =>
+        for i in 0..held.shapes.len() {
+            if held.shapes[i].number != shape { continue }
+            let .Some(s) = held.shapes.try_remove(i) else { break }
+            let points = s.points.triangles
+            for n in s.points.edges { points.push(n) }
+            return points
+        }
+        []
+    }
+    copy(mut out, points)
+}
+
+/// Makes all shapes again in the next drawing, for a graphics card that lost them.
+@export("map_renew_shapes")
+pub fn map_renew_shapes(map: u64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.renew_shapes() }
+}
+
+priv fn copy(mut out: [f32], from: [f32]) { for i in 0..std.num.min(out.len(), from.len()) { out[i] = from[i] } }
+
+/// Brings a download. `whole` is 1 when the server sent the whole file instead of the part.
+@export("map_give")
+pub fn map_give(map: u64, download: u64, whole: u32, bytes: [u8]) {
+    let own = std.slice.to_vec(bytes)
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give(download, whole != 0, move own) }
+}
+
+/// Says why a download did not come.
+@export("map_refuse")
+pub fn map_refuse(map: u64, download: u64, why: [u8]) {
+    let words = std.text.from_utf8_slice(why) catch { std.Malformed { .. } => "the download failed" }
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.refuse(download, words) }
 }

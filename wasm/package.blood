@@ -4,9 +4,13 @@ Package {
     name: "rhumb_map"
     caps: []
     deps: [
+        Dep { name: "camera", caps: [] }
         Dep { name: "style", caps: [] }
         Dep { name: "view", caps: [] }
     ]
     // A name that is missing here fails only when building, not in `blood check`.
-    ffi: Ffi { symbols: ["map_new", "map_remove", "map_set_style", "map_answer", "map_background"] }
+    ffi: Ffi { symbols: [
+        "map_new", "map_remove", "map_jump", "map_set_style", "map_answer", "map_draw", "map_steps", "map_news", "map_shape", "map_give",
+        "map_refuse", "map_renew_shapes",
+    ] }
 }
