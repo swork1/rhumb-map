@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 . scripts/pins.sh
 
+ready() { "$cache/bin/blood" --version && "$cache/bin/blood" pkg fetch; } # The packages of package.lock come from git.
 die() { echo "setup-blood: $*" >&2; exit 1; }
 case "$(uname -sm)" in
   "Linux x86_64") os=linux file=linux-x86_64.tar.gz sha=$BLOOD_SHA256_LINUX exe=blood ;;
@@ -38,8 +39,8 @@ fi
 # On Windows, Blood finds Clang, lld-link and the Windows SDK by itself.
 if [ $os = windows ]; then
   printf '#!/bin/sh\n# Written by scripts/setup-blood.sh\nexec "%s" "$@"\n' "$home/$exe" >"$cache/bin/blood"
-  "$cache/bin/blood" --version
-  exit 0
+  ready
+  exit
 fi
 
 # --- Clang -------------------------------------------------------------------
@@ -92,4 +93,4 @@ fi
 printf '#!/bin/sh\n# Written by scripts/setup-blood.sh\nexport BLOOD_CC="${BLOOD_CC:-%s}" BLOOD_WASM_LD="${BLOOD_WASM_LD:-%s}"\nexec "%s" "$@"\n' \
   "$cache/bin/cc" "$cache/bin/wasm-ld" "$home/blood" >"$cache/bin/blood"
 chmod +x "$cache/bin/blood"
-"$cache/bin/blood" --version
+ready
