@@ -38,16 +38,3 @@ priv fn is_plain(value: std.json.Cursor, key: str, mut missing: Vec<str>) -> boo
         _ => true,
     }
 }
-
-priv fn read_color(value: std.json.Cursor, at: str) -> color.Color fails { BadStyle, std.json.Bad } {
-    let text = words(value, at)?
-    color.Color.from_css(text) catch { _ => fail BadStyle { at: at.clone(), why: "is \"$text\", which is not a color" } }
-}
-
-priv fn yes_or_no(value: std.json.Cursor, at: str) -> bool fails { BadStyle, std.json.Bad } {
-    need_kind(value, .Bool, at, "true or false")?
-    value.as_bool()?
-}
-
-/// The color with its alpha times `opacity`.
-priv fn fainter(c: color.Color, opacity: f64) -> color.Color { color.Color { a: (c.a.to_f64() * opacity).to_f32(), ..c } }

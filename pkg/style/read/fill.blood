@@ -12,22 +12,25 @@ priv fn read_fill(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     let url = find_map_file(from, known, at, mut missing)?
-    let shade = color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
-    let outline: Option<color.Color> = .None
-    let opacity = 1.0
-    let soft = true
+    let shade = Setting.black()
+    let outline = Setting.black()
+    let lined = false
+    let opacity = Setting.number(1.0, 0.0, 1.0)
+    let soft = Setting.flag(true)
+    let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
         while settings.next_field()? is .Some(field) {
             let value = field.value
             let key = field.key_str()?
             match key {
-                "fill-color" => { if is_plain(value, key, mut missing)? { shade = read_color(value, "$at.paint.$key")? } }
+                "fill-color" => shade.read(value, place, key, mut missing)?,
                 "fill-outline-color" => {
-                    if is_plain(value, key, mut missing)? { outline = .Some(read_color(value, "$at.paint.$key")?) }
+                    lined = value.kind()? != .Null
+                    outline.read(value, place, key, mut missing)?
                 }
-                "fill-opacity" => { if is_plain(value, key, mut missing)? { opacity = number(value, "$at.paint.$key", 0.0, 1.0)? } }
-                "fill-antialias" => { if is_plain(value, key, mut missing)? { soft = yes_or_no(value, "$at.paint.$key")? } }
+                "fill-opacity" => opacity.read(value, place, key, mut missing)?,
+                "fill-antialias" => soft.read(value, place, key, mut missing)?,
                 // It only says from where `fill-translate` counts.
                 "fill-translate-anchor" => {}
                 // How fast a later change shows. A new style shows at once.
@@ -43,8 +46,8 @@ priv fn read_fill(
         }
     }
     if missing.len() > 0 { return .None }
-    let edges = if soft { Option<color.Color>.Some(fainter(outline ?? shade, opacity)) } else { Option<color.Color>.None }
     .Some(.Fill { fill: Fill {
-        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", color: fainter(shade, opacity), edges,
+        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", color: shade, opacity, soft,
+        outline: if lined { .Some(outline) } else { .None },
     } })
 }

@@ -105,12 +105,7 @@ priv fn between(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
         args.push(o.read(c, 2 * i + 2, mut scope)?)
     }
     let type = o.type ?? .Any
-    let mixes = match type {
-        .Number | .Color => true,
-        .List { of, length: .Some(_) } => of.get() == Type.Number,
-        _ => false,
-    }
-    if !mixes { fail wrong(c, "cannot go from one ${type.name()} to another") }
+    if !can_mix(type) { fail wrong(c, "cannot go from one ${type.name()} to another") }
     Node { type, op: .Between { curve, stops }, args }
 }
 

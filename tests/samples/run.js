@@ -30,6 +30,11 @@ const roads = [back("#f8f4ec"), line("transportation", { "line-color": "#806040"
   line("transportation", { "line-color": "white", "line-width": 5 }, { "line-cap": "round", "line-join": "round" }),
   line("building", { "line-color": "gray", "line-width": 1 }), line("landuse", { "line-color": "green", "line-width": 6, "line-blur": 4 })];
 const thin = [back("white"), line("transportation", { "line-color": "black", "line-width": 0.5 }), line("landuse", { "line-color": "red", "line-width": 2, "line-opacity": 0.4 })];
+// Everything here changes with the zoom, in the new way and the old.
+const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
+  fill("landuse", { "fill-color": { stops: [[12, "#e0d8c0"], [15, "#806020"]] }, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.3] }),
+  line("transportation", { "line-color": ["step", ["zoom"], "navy", 13, "maroon"], "line-width": { base: 1.5, stops: [[12, 1], [17, 20]] },
+    "line-gap-width": ["interpolate", ["exponential", 2], ["zoom"], 12, 0, 16, 8] })];
 const streets = [back("#f8f4ec"), fill("landuse", { "fill-color": "#e0d8c0" }), fill("park", { "fill-color": "#b9dca8" }),
   fill("building", { "fill-color": "#c0b0a0", "fill-outline-color": "#705040" })];
 
@@ -51,6 +56,8 @@ const cases = [
   { name: "roads, between zooms", map: "streets", zoom: 13.4, layers: roads },
   { name: "roads, close", map: "streets", zoom: 16.5, layers: roads },
   { name: "roads, thin", map: "streets", zoom: 14, layers: thin },
+  { name: "changing with the zoom, far", map: "streets", zoom: 12.6, layers: zoomed },
+  { name: "changing with the zoom, close", map: "streets", zoom: 15.3, layers: zoomed },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },

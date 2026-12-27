@@ -1,0 +1,136 @@
+/// Functions: how styles said what expressions say now. They are read into the same steps.
+/// https://maplibre.org/maplibre-style-spec/deprecations/#function
+namespace expression
+
+@derive(Copy, Eq)
+priv enum Way { Identity, Categorical, Interval, Exponential }
+
+/// One stop: the zoom and the value of the property where it is, and what comes out there.
+priv struct Stop {
+    zoom: Value,
+    value: Value,
+    output: Node,
+}
+
+priv fn read_function(names: Vec<str>, values: Vec<Value>, want: Type) -> Node fails { Wrong, NotYet } {
+    let property = setting(names, values, "property")
+    let way = match setting(names, values, "type").to_text() {
+        "identity" => Way.Identity,
+        "categorical" => Way.Categorical,
+        "interval" => Way.Interval,
+        "exponential" => Way.Exponential,
+        "" => if can_mix(want) { Way.Exponential } else { Way.Interval },
+        _ => fail Wrong { at: ".type", why: "is not a type of function" },
+    }
+    if setting(names, values, "colorSpace") is .Text { text } {
+        if text != "rgb" { fail NotYet { what: "mixing colors in \"$text\"" } }
+    }
+    let base = match setting(names, values, "base") {
+        .Null => 1.0,
+        .Number { n } => n,
+        _ => fail Wrong { at: ".base", why: "must be a number" },
+    }
+    let input = Node.constant(property)
+    if property is .Null { if way == .Identity || way == .Categorical { fail Wrong { at: ".property", why: "is missing" } } }
+    else {
+        if !(property is .Text { .. }) { fail Wrong { at: ".property", why: "must be text" } }
+        input = Node { type: .Any, op: .Get, args: [input] }
+    }
+    let node = if way == .Identity {
+        // Only text may become a color here, and nothing becomes text.
+        fit(input, want, .Check, "")?
+    } else {
+        let stops = read_stops(setting(names, values, "stops"), want)?
+        if property is .Null { by_zoom(way, base, stops)? } else { by_property(way, base, input, stops)? }
+    }
+    let otherwise = setting(names, values, "default")
+    if otherwise is .Null { return node }
+    Node { type: node.type.clone(), op: .Or, args: [node, output(otherwise, want, ".default")?] }
+}
+
+priv fn setting(names: Vec<str>, values: Vec<Value>, name: str) -> Value {
+    if find(names, values, name) is .Some(v) { v.to_owned() } else { .Null }
+}
+
+priv fn can_mix(type: Type) -> bool {
+    match type {
+        .Number | .Color => true,
+        .List { of, length: .Some(_) } => of.get() == Type.Number,
+        _ => false,
+    }
+}
+
+priv fn output(value: Value, want: Type, at: str) -> Node fails { Wrong } { fold(fit(Node.constant(value), want, .Check, at)?, at)? }
+
+priv fn read_stops(given: Value, want: Type) -> Vec<Stop> fails { Wrong } {
+    let .List { items } = given else { fail Wrong { at: ".stops", why: "must be a list" } }
+    if items.len() == 0 { fail Wrong { at: ".stops", why: "needs at least one stop" } }
+    let stops: Vec<Stop> = []
+    for i in 0..items.len() {
+        let at = ".stops[$i]"
+        let .List { items: pair } = items[i] else { fail Wrong { at, why: "must be a list" } }
+        if pair.len() != 2 { fail Wrong { at, why: "must have two parts" } }
+        let node = output(pair[1], want, "$at[1]")?
+        if pair[0] is .Object { names, values } {
+            stops.push(Stop { zoom: setting(names, values, "zoom"), value: setting(names, values, "value"), output: node })
+        } else { stops.push(Stop { zoom: .Null, value: pair[0].clone(), output: node }) }
+    }
+    stops
+}
+
+/// The number at each stop, going up. Of two stops at one place, the first counts.
+priv fn add_up(numbers: Vec<Value>) -> (Vec<f64>, Vec<u64>) fails { Wrong } {
+    let places: Vec<f64> = []
+    let kept: Vec<u64> = []
+    for i in 0..numbers.len() {
+        let .Number { n } = numbers[i] else { fail Wrong { at: ".stops[$i][0]", why: "must be a number" } }
+        if places.len() > 0 {
+            let last = places[places.len() - 1]
+            if n < last { fail Wrong { at: ".stops[$i][0]", why: "must not be less than the stop before" } }
+            if n == last { continue }
+        }
+        places.push(n)
+        kept.push(i)
+    }
+    (places, kept)
+}
+
+/// Goes through outputs by a number: from one to the next, or with a jump at each.
+priv fn along_stops(way: Way, base: f64, move input: Node, move places: Vec<f64>, move outputs: Vec<Node>) -> Node {
+    let type = outputs[0].type.clone()
+    let args: Vec<Node> = [input]
+    for o in move outputs { args.push(o) }
+    if way == .Exponential { return Node { type, op: .Between { curve: .Exponential { base }, stops: places }, args } }
+    // Before the first stop its output counts too.
+    Node { type, op: .Step { stops: places[1..].to_vec() }, args }
+}
+
+priv fn by_zoom(way: Way, base: f64, stops: Vec<Stop>) -> Node fails { Wrong } {
+    let (places, kept) = add_up([s.value.clone() for s in stops])?
+    along_stops(way, base, Node { type: .Number, op: .Zoom, args: [] }, places, [stops[i].output.clone() for i in kept])
+}
+
+priv fn by_property(way: Way, base: f64, input: Node, stops: Vec<Stop>) -> Node fails { Wrong } {
+    if stops.all({ s => s.zoom is .Null }) { return at_one_zoom(way, base, input, stops)? }
+    // The stops of each zoom are a function of their own.
+    let (zooms, first) = add_up([s.zoom.clone() for s in stops])?
+    let outputs: Vec<Node> = []
+    for i in 0..first.len() {
+        let end = if i + 1 < first.len() { first[i + 1] } else { stops.len() }
+        outputs.push(at_one_zoom(way, base, input, stops.slice(first[i], end))?)
+    }
+    along_stops(way, 1.0, Node { type: .Number, op: .Zoom, args: [] }, zooms, outputs)
+}
+
+priv fn at_one_zoom(way: Way, base: f64, input: Node, stops: Vec<Stop>) -> Node fails { Wrong } {
+    let type = stops[0].output.type.clone()
+    if way == .Categorical {
+        let args: Vec<Node> = [input.clone()]
+        for s in stops { args.push(s.output.clone()) }
+        args.push(Node { type: .Never, op: .Error, args: [Node.constant(.Text { text: "has no stop for this value" })] })
+        return Node { type, op: .Match { labels: [Vec.filled(1, s.value.clone()) for s in stops] }, args }
+    }
+    let (places, kept) = add_up([s.value.clone() for s in stops])?
+    let number = Node { type: .Number, op: .Is, args: [input.clone()] }
+    along_stops(way, base, number, places, [stops[i].output.clone() for i in kept])
+}

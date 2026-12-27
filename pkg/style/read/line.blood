@@ -16,22 +16,23 @@ priv fn read_line(
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     let url = find_map_file(from, known, at, mut missing)?
     let kind = line_kind(layout, at, mut missing)?
-    let shade = color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
-    let opacity = 1.0
-    let width = 1.0
-    let gap = 0.0
-    let blur = 0.0
+    let shade = Setting.black()
+    let opacity = Setting.number(1.0, 0.0, 1.0)
+    let width = Setting.number(1.0, 0.0, WIDTH_MOST)
+    let gap = Setting.number(0.0, 0.0, WIDTH_MOST)
+    let blur = Setting.number(0.0, 0.0, WIDTH_MOST)
+    let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
         while settings.next_field()? is .Some(field) {
             let value = field.value
             let key = field.key_str()?
             match key {
-                "line-color" => { if is_plain(value, key, mut missing)? { shade = read_color(value, "$at.paint.$key")? } }
-                "line-opacity" => { if is_plain(value, key, mut missing)? { opacity = number(value, "$at.paint.$key", 0.0, 1.0)? } }
-                "line-width" => { if is_plain(value, key, mut missing)? { width = number(value, "$at.paint.$key", 0.0, WIDTH_MOST)? } }
-                "line-gap-width" => { if is_plain(value, key, mut missing)? { gap = number(value, "$at.paint.$key", 0.0, WIDTH_MOST)? } }
-                "line-blur" => { if is_plain(value, key, mut missing)? { blur = number(value, "$at.paint.$key", 0.0, WIDTH_MOST)? } }
+                "line-color" => shade.read(value, place, key, mut missing)?,
+                "line-opacity" => opacity.read(value, place, key, mut missing)?,
+                "line-width" => width.read(value, place, key, mut missing)?,
+                "line-gap-width" => gap.read(value, place, key, mut missing)?,
+                "line-blur" => blur.read(value, place, key, mut missing)?,
                 // It only says from where `line-translate` counts.
                 "line-translate-anchor" => {}
                 // How fast a later change shows. A new style shows at once.
@@ -42,7 +43,7 @@ priv fn read_line(
     if missing.len() > 0 { return .None }
     .Some(.Line { line: Line {
         source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "",
-        kind, color: fainter(shade, opacity), width, gap, blur,
+        kind, color: shade, opacity, width, gap, blur,
     } })
 }
 

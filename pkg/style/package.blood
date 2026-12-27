@@ -2,5 +2,5 @@
 Package {
     name: "style"
     caps: []
-    deps: [Dep { name: "color", caps: [] }, Dep { name: "line", caps: [] }]
+    deps: [Dep { name: "color", caps: [] }, Dep { name: "expression", caps: [] }, Dep { name: "line", caps: [] }]
 }

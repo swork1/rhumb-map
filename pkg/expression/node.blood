@@ -15,6 +15,8 @@ pub enum Op {
     Let
     /// The first argument that has the type of this node.
     Is
+    /// The first argument, or the second when that has no value.
+    Or
 
     Zoom
     Get

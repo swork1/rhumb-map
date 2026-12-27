@@ -32,6 +32,9 @@ function typeOf(spec) {
   return { enum: "string", filter: "boolean" }[spec.type] ?? PLAIN.find((name) => name === spec.type);
 }
 
+/** A list, written so that it is not taken for an expression. */
+const ordinary = (value) => (Array.isArray(value) ? ["literal", value] : value);
+
 /** The expected answers have six digits. */
 function same(a, b) {
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= 1.1e-5 * Math.max(Math.abs(a), Math.abs(b), 0.1);
@@ -45,7 +48,7 @@ function trouble({ expression, propertySpec, inputs = [], expected }) {
   const type = typeOf(propertySpec);
   if (type === undefined) return { notYet: `settings of type ${propertySpec.type}` };
   const moments = inputs.map(([{ zoom }, { properties, id, geometry }]) => ({ zoom, feature: { properties, id, shape: geometry?.type } }));
-  const answer = ask({ expression, type, filter: propertySpec?.type === "filter", moments });
+  const answer = ask({ expression, type, filter: propertySpec?.type === "filter", otherwise: ordinary(propertySpec?.default ?? null), moments });
   if (answer.result === "not yet") return { notYet: answer.why };
   const { result, isFeatureConstant, isZoomConstant } = expected.compiled;
   if (answer.result !== result) return { wrong: `${answer.result} ${answer.why ?? ""}, not ${result}` };

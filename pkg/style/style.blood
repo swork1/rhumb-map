@@ -28,9 +28,15 @@ pub struct Layer {
 
 /// How a layer is drawn. A layer that cannot be drawn right is left out, and `Style.unsupported` says so.
 pub enum Look {
-    Background { color: color.Color }
+    Background { background: Background }
     Fill { fill: Fill }
     Line { line: Line }
+}
+
+/// One color over the whole map.
+pub struct Background {
+    color: Setting,
+    opacity: Setting,
 }
 
 /// Areas, filled with a color.
@@ -38,10 +44,11 @@ pub struct Fill {
     /// Which of the style's sources the areas are in, and in which layer of its tiles.
     pub source: u64,
     pub source_layer: str,
-    pub color: color.Color,
-    /// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when
-    /// they are not drawn.
-    pub edges: Option<color.Color>,
+    color: Setting,
+    opacity: Setting,
+    /// Whether there are edges, and their color if it is not the same.
+    soft: Setting,
+    outline: Option<Setting>,
 }
 
 /// Lines, and the outlines of areas. Lengths are in pixels of the page.
@@ -49,12 +56,29 @@ pub struct Line {
     pub source: u64,
     pub source_layer: str,
     pub kind: line.Kind,
-    pub color: color.Color,
-    pub width: f64,
+    color: Setting,
+    opacity: Setting,
+    pub width: Setting,
     /// With more than 0 there are two lines, each `width` wide, with this much between them.
-    pub gap: f64,
+    pub gap: Setting,
     /// Over how much more than usual the edges fade out.
-    pub blur: f64,
+    pub blur: Setting,
+}
+
+pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom) }
+pub fn Fill.color_at(f: Fill, zoom: f64) -> color.Color { faint(f.color, f.opacity, zoom) }
+pub fn Line.color_at(l: Line, zoom: f64) -> color.Color { faint(l.color, l.opacity, zoom) }
+
+/// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when
+/// they are not drawn.
+pub fn Fill.edges_at(f: Fill, zoom: f64) -> Option<color.Color> {
+    if !f.soft.flag_at(zoom) { return .None }
+    .Some(if f.outline is .Some(o) { faint(o, f.opacity, zoom) } else { f.color_at(zoom) })
+}
+
+priv fn faint(shade: Setting, opacity: Setting, zoom: f64) -> color.Color {
+    let c = shade.color_at(zoom)
+    color.Color { a: (c.a.to_f64() * opacity.number_at(zoom)).to_f32(), ..c }
 }
 
 /// The style breaks a rule of the spec. `at` says where, such as `layers[2].paint`.
