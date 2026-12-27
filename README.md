@@ -22,7 +22,7 @@ This runs every check. The first time, it downloads the compiler:
 scripts/check.sh
 ```
 
-It works on Linux and on Windows, on an x86-64 computer:
+It works on Linux and on Windows, on an x86-64 computer with [Node.js](https://nodejs.org/) 20 or newer:
 
 | System | What it needs | Where to run it |
 | --- | --- | --- |

@@ -1,0 +1,63 @@
+namespace color
+
+priv fn reads(text: str, r: u32, g: u32, b: u32, a: f64) -> bool fails { NotAColor } {
+    let got = Color.from_css(text)?
+    let want = Color { a: part(a), ..from_bytes(r, g, b, 255) }
+    near(got.r, want.r) && near(got.g, want.g) && near(got.b, want.b) && near(got.a, want.a)
+}
+
+/// Within a small part of one step of 255.
+priv fn near(a: f32, b: f32) -> bool { a - b < 0.00001 && b - a < 0.00001 }
+
+test "names, in any case, with spaces around them" {
+    assert reads("red", 255, 0, 0, 1.0)?
+    assert reads("  RebeccaPurple\n", 102, 51, 153, 1.0)?
+    assert reads("aliceblue", 240, 248, 255, 1.0)?
+    assert reads("yellowgreen", 154, 205, 50, 1.0)?
+    assert reads("transparent", 0, 0, 0, 0.0)?
+}
+
+test "hex, with one or two digits for each part" {
+    assert reads("#f80", 255, 136, 0, 1.0)?
+    assert reads("#F800", 255, 136, 0, 0.0)?
+    assert reads("#1a2B3c", 26, 43, 60, 1.0)?
+    assert reads("#1a2b3c33", 26, 43, 60, 0.2)?
+}
+
+test "rgb, the old way and the new way" {
+    assert reads("rgb(1, 2, 3)", 1, 2, 3, 1.0)?
+    assert reads("RGBA( 1 ,2,3 , .5 )", 1, 2, 3, 0.5)?
+    assert reads("rgb(100%, 0%, 20%)", 255, 0, 51, 1.0)?
+    assert reads("rgb(1 2 3)", 1, 2, 3, 1.0)?
+    assert reads("rgb(1 20% none / 50%)", 1, 51, 0, 0.5)?
+    assert reads("rgb(+1e1, 2.0e0, 30E-1)", 10, 2, 3, 1.0)?
+}
+
+test "hsl, the old way and the new way" {
+    assert reads("hsl(0, 100%, 50%)", 255, 0, 0, 1.0)?
+    assert reads("hsl(120, 100%, 50%)", 0, 255, 0, 1.0)?
+    assert reads("hsla(240, 100%, 50%, 0.25)", 0, 0, 255, 0.25)?
+    assert reads("hsl(-120, 100%, 50%)", 0, 0, 255, 1.0)?
+    assert reads("hsl(0.5turn 100% 50%)", 0, 255, 255, 1.0)?
+    assert reads("hsl(200grad 100 50 / none)", 0, 255, 255, 0.0)?
+    assert reads("hsl(30, 0%, 20%)", 51, 51, 51, 1.0)?
+    assert reads("hsl(60, 100%, 20%)", 102, 102, 0, 1.0)?
+}
+
+test "numbers outside their range stop at its end" {
+    assert reads("rgb(300, -5, 1e999)", 255, 0, 255, 1.0)?
+    assert reads("rgba(0, 0, 0, 7)", 0, 0, 0, 1.0)?
+    assert reads("hsl(1e999, 400%, 120%)", 255, 255, 255, 1.0)?
+}
+
+test "what is not a color is refused" {
+    let wrong = [
+        "", " ", "#", "#12", "#12345", "#1234567", "#123456789", "#ggg", "redd", "re d", "red;", "rouge",
+        "rgb", "rgb(", "rgb()", "rgb(1,2)", "rgb(1,2,3", "rgb(1,2,3)x", "rgb(1,2,3,4,5)", "rgb(1 2,3)", "rgb(1,2 3)",
+        "rgb(1,2,3/4)", "rgb(1 2 3,4)", "rgb(1,2%,3)", "rgb(none,2,3)", "rgb(1deg 2 3)", "rgb(1.,2,3)", "rgb(--1,2,3)",
+        "rgb(.,2,3)", "rgb(1px,2,3)", "hsl(1,2,3)", "hsl(1%,2%,3%)", "hsl(1,2%,3deg)", "lab(1 2 3)", "#\u{e9}", "r\u{e9}d",
+    ]
+    for text in wrong {
+        std.test.assert_eq(text, (try Color.from_css(text)).is_err(), true)
+    }
+}

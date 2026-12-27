@@ -1,14 +1,16 @@
 # Rhumb Map
 
-Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). There is no code yet. Agree on a plan with the maintainer before adding an app or a package.
+Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: there is no map to draw yet. Agree on a plan with the maintainer before adding an app or a package.
 
 ## Route
 
 Read only what the task needs.
 
+- **Where code goes:** [ARCHITECTURE.md](ARCHITECTURE.md).
 - **The map file:** [SPEC.md in Rhumb Tile](https://github.com/swork1/rhumb-tile/blob/main/SPEC.md). Section 13 says what a server answers.
 - **Writing Blood:** the [Blood skill](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/SKILL.md), [style guide](https://github.com/anomalyco/blood/blob/v0.0.24/docs/style.md), and [compiler errors and fixes](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/references/traps.md). Offline: `blood guide`.
-- **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`. `scripts/check.sh` runs every check.
+- **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`. `scripts/check.sh` runs every check. `scripts/build-wasm.sh` builds the WebAssembly.
+- **Finding code:** `blood map` and `blood show`. Do not write file or function lists into docs.
 - **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).
 
 ## Pins
@@ -17,6 +19,7 @@ Read only what the task needs.
 
 - **Compiler:** Blood 0.0.24, on Linux or Windows, x86-64. Blood calls its Windows version experimental.
   - **Linux:** glibc 2.27+. If there is no Clang 16+ with lld, the setup script unpacks one with apt.
+  - **Both:** Node.js 20+, for the tests in `web/`.
   - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
 
 ## Size and shape
@@ -27,6 +30,7 @@ Read only what the task needs.
 | --- | --- | --- |
 | Source file | 500 lines | 800 lines |
 | Test file | 1,000 lines | 1,500 lines |
+| All JavaScript together, without tests | 2,000 lines | 3,000 lines |
 | Non-test `.blood` files in one folder | 15 | 25 |
 | `AGENTS.md` | | 8 KiB |
 | Any file | | 256 KiB |
@@ -35,11 +39,12 @@ Read only what the task needs.
 - Three files that share a prefix (`clip_*.blood`) move into a folder (`clip/`).
 - Before adding to a file that already warns, split out the part you are changing, in its own pull request.
 - Split functions longer than about 60 lines.
-- Tests go beside the code, in `<name>_tests.blood`.
+- Tests go beside the code, in `<name>_tests.blood` or `<name>.test.js`.
 - When a folder has traps of its own, give it a short `AGENTS.md`.
 
 ## Rules
 
+- **JavaScript stays a thin layer.** If Blood can do it, it goes in Blood. [ARCHITECTURE.md](ARCHITECTURE.md) lists what is left for JavaScript.
 - **The format lives in Rhumb Tile.** Do not change it here, and do not write a second reader for it here.
 - **Never trust a map file, a request, or a server's answer.** Check every length and offset before using it. Bad input returns an error; it never crashes, hangs, or reads past the end.
 - **No speed claim without a measurement** that anyone can repeat.
@@ -51,9 +56,15 @@ Read only what the task needs.
 - Ask before adding dependencies, vendored code, fonts, icons, or test data.
 - Keep downloads, toolchains, and map data in `.cache/`, which git ignores.
 
+## Blood notes
+
+- On Linux, linking needs LLVM's `lld`. GNU `ld` fails with "TLS definition mismatches non-TLS reference". The setup script handles this.
+- `blood check` does not notice an `@export` whose name is missing from `wasm/package.blood`. Only the build does.
+- A method on a `priv` struct cannot be called from another file, even in the same package.
+
 ## Before you finish
 
-1. Run `scripts/check.sh`.
+1. Run `scripts/check.sh`: the guardrails, then `blood check`, `blood lint` and `blood test`, then the WebAssembly from JavaScript.
 2. If you changed the guardrails, also run `scripts/guardrails_test.sh`.
 
 In a new clone, run `git config core.hooksPath .githooks` once so the guardrails run before every push.

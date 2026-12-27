@@ -1,0 +1,60 @@
+/// A color, and reading it from the ways CSS writes one: https://www.w3.org/TR/css-color-4/
+/// Styles use names, hex, `rgb()` and `hsl()`, so other ways, such as `lab()`, are refused.
+namespace color
+
+/// Red, green, blue and alpha, each from 0 to 1. The first three are not multiplied by alpha.
+@derive(Copy, Eq, Show)
+pub struct Color {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+/// The text is not a color that a style may use.
+@derive(Copy, Eq, Show)
+pub struct NotAColor { at: u64 }
+
+pub fn Color.from_css(text: str) -> Color fails { NotAColor } {
+    let lower = [small(c) for c in std.bytes.of_str(text)]
+    let s = Scan { text: lower, at: 0 }
+    s.spaces()
+    let color = if s.eat(35) { hex(mut s)? } else {
+        let word = s.word()
+        if s.eat(40) { function(mut s, word)? } else { named(word) ?? (fail NotAColor { at: s.at }) }
+    }
+    s.spaces()
+    if s.at < s.text.len() { fail NotAColor { at: s.at } }
+    color
+}
+
+priv fn small(c: u8) -> u8 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+
+/// The digits after `#`: one or two for each part.
+priv fn hex(mut s: Scan) -> Color fails { NotAColor } {
+    let digits: Vec<u32> = []
+    loop {
+        let digit = hex_digit(s.peek())
+        if digit is .Some(d) { digits.push(d); s.at += 1 } else { break }
+    }
+    let n = digits.len()
+    let wide: u64 = if n == 6 || n == 8 { 2 } else { 1 }
+    if n != 3 && n != 4 && n != 6 && n != 8 { fail NotAColor { at: s.at } }
+    let parts = [255u32, 255, 255, 255]
+    for i in 0..n / wide {
+        parts[i] = if wide == 2 { digits[2 * i] * 16 + digits[2 * i + 1] } else { digits[i] * 17 }
+    }
+    from_bytes(parts[0], parts[1], parts[2], parts[3])
+}
+
+priv fn hex_digit(c: u8) -> Option<u32> {
+    if c >= 48 && c <= 57 { return .Some((c - 48).to_u32()) }
+    if c >= 97 && c <= 102 { return .Some((c - 87).to_u32()) }
+    .None
+}
+
+pub fn from_bytes(r: u32, g: u32, b: u32, a: u32) -> Color {
+    Color { r: part(r.to_f64() / 255.0), g: part(g.to_f64() / 255.0), b: part(b.to_f64() / 255.0), a: part(a.to_f64() / 255.0) }
+}
+
+priv fn part(x: f64) -> f32 { limit(x, 0.0, 1.0).to_f32() }

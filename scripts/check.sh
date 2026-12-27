@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
-# Everything to run before finishing a change. For now that is the guardrails and installing the compiler.
+# Everything to run before finishing a change: guardrails, Blood's checks, lints and tests, and the WebAssembly from JavaScript.
+# These parts run at the same time. Their output comes in order.
 # Usage: scripts/check.sh
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-scripts/guardrails.sh
+command -v node >/dev/null || { echo "check: Node.js is missing. It runs the tests in web/." >&2; exit 1; }
 scripts/setup-blood.sh # Quick when the pinned compiler is there already.
-if [ -z "$(git ls-files -co --exclude-standard '*package.blood')" ]; then
-  echo "No code yet, so there is nothing else to check."
-  exit 0
-fi
-echo "There is code now, but this script does not check it yet. Add its checks here." >&2
-exit 1
+
+blood() { for step in check lint test; do echo "blood $step" && .cache/bin/blood "$step" || return 1; done; }
+webassembly() { echo "WebAssembly" && scripts/build-wasm.sh && node --test web/*.test.js; }
+
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+parts=(scripts/guardrails.sh blood webassembly)
+pids=()
+for i in "${!parts[@]}"; do
+  "${parts[$i]}" >"$out/$i" 2>&1 &
+  pids+=($!)
+done
+failed=0
+for i in "${!parts[@]}"; do
+  wait "${pids[$i]}" || failed=1
+  cat "$out/$i"
+done
+if [ $failed = 1 ]; then echo "check: failed" >&2; exit 1; fi
+echo "check: ok"

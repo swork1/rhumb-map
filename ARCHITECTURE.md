@@ -1,0 +1,34 @@
+# Architecture
+
+How the code is laid out, and where new code goes. If you move a boundary, update this file in the same pull request.
+
+## Shape
+
+```text
+web/    JavaScript: passes messages between the page and the WebAssembly
+  |
+wasm/   the functions that JavaScript can call
+  |
+pkg/*   one job each: all the real work
+```
+
+- **If Blood can do it, it goes in Blood.** That is reading files and styles, the camera, what is visible, which files to get, triangles, labels, and what is under a finger.
+- **JavaScript does only what a browser cannot do without it:** start the WebAssembly, listen to touch and mouse, download what Blood asks for, hand finished shapes to WebGL, offer the public functions, and make the page elements of buttons and popups. The guardrails limit its size. Shaders are the only other language.
+- A package may use others in `pkg/`, but never in a circle, and never `wasm/`.
+- Packages declare `caps: []`, so the compiler stops them from touching files or the network. Work out what is needed, and let `web/` get it.
+- `wasm/` turns bytes and numbers into calls to the packages. It makes no decisions.
+
+## Where does it go?
+
+| Adding... | Put it in |
+| --- | --- |
+| Colors, and how CSS writes them | `pkg/color/` |
+| A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
+| Something only a browser can do | `web/`, with its test beside it as `<name>.test.js` |
+| A repository check | `scripts/guardrails.sh`, with a case in `scripts/guardrails_test.sh` |
+
+## Adding a package
+
+1. Give it one job you can state in a sentence. If the sentence needs "and", make two packages.
+2. Create `package.blood` with `caps: []`, one file for its public functions, and a test file. A package inside another also needs its own entry in `workspace.blood`: `pkg/*` misses it, and `blood check` then skips it without a warning.
+3. Add a row above.

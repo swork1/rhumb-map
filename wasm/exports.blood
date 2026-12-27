@@ -1,0 +1,17 @@
+/// The functions that JavaScript calls. `web/engine.js` has the other side of each.
+namespace rhumb_map
+
+/// Writes red, green, blue and alpha, or returns false when the text is not a color.
+@export("color_from_css")
+pub fn color_from_css(text: [u8], mut parts: [f32]) -> bool {
+    try {
+        let c = color.Color.from_css(std.text.from_utf8_slice(text)?)?
+        parts[0] = c.r
+        parts[1] = c.g
+        parts[2] = c.b
+        parts[3] = c.a
+        true
+    } catch {
+        std.Malformed { .. } | color.NotAColor { .. } => false,
+    }
+}
