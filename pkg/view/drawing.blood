@@ -45,7 +45,8 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         match s.layers[i].look {
-            .Background { color: c } => {
+            .Background { background: b } => {
+                let c = b.color_at(eye.zoom())
                 let premultiplied = times_alpha(c)
                 // Backgrounds under everything else go in the first step.
                 if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
@@ -137,22 +138,28 @@ priv fn ready(
 }
 
 priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, eye: camera.Camera) {
+    let inside = f.color_at(eye.zoom())
+    let outline = f.edges_at(eye.zoom())
     ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), eye) { mut list, r =>
         let held = r.held
-        if f.color.a > 0.0 && held.triangles > 0 { add_points(mut list, TRIANGLES, r, 0, held.triangles, f.color, []) }
-        if f.edges is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
+        if inside.a > 0.0 && held.triangles > 0 { add_points(mut list, TRIANGLES, r, 0, held.triangles, inside, []) }
+        if outline is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
             add_points(mut list, EDGES, r, held.triangles, held.edges, edges, [])
         }
     }
 }
 
 priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, eye: camera.Camera) {
-    if l.width <= 0.0 || l.color.a <= 0.0 { return }
-    let inner = l.gap / 2.0
-    let outer = if l.gap > 0.0 { inner + l.width } else { l.width / 2.0 }
-    let sizes = [outer.to_f32(), inner.to_f32(), l.blur.to_f32()]
+    let zoom = eye.zoom()
+    let shade = l.color_at(zoom)
+    let width = l.width.number_at(zoom)
+    let gap = l.gap.number_at(zoom)
+    if width <= 0.0 || shade.a <= 0.0 { return }
+    let inner = gap / 2.0
+    let outer = if gap > 0.0 { inner + width } else { width / 2.0 }
+    let sizes = [outer.to_f32(), inner.to_f32(), l.blur.number_at(zoom).to_f32()]
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
-        add_points(mut list, LINES, r, 0, r.held.triangles, l.color, sizes)
+        add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
     }
 }
 

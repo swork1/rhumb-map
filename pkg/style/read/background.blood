@@ -3,23 +3,21 @@ namespace style
 
 /// `missing` says what it needs that cannot be drawn yet.
 priv fn background(paint: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> Option<Look> fails { BadStyle, std.json.Bad } {
-    let shade = color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
-    let opacity = 1.0
+    let b = Background { color: Setting.black(), opacity: Setting.number(1.0, 0.0, 1.0) }
+    let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
         while settings.next_field()? is .Some(field) {
             let value = field.value
             let key = field.key_str()?
             match key {
-                "background-color" => { if is_plain(value, key, mut missing)? { shade = read_color(value, "$at.paint.$key")? } }
-                "background-opacity" => {
-                    if is_plain(value, key, mut missing)? { opacity = number(value, "$at.paint.$key", 0.0, 1.0)? }
-                }
+                "background-color" => b.color.read(value, place, key, mut missing)?,
+                "background-opacity" => b.opacity.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
                 "background-color-transition" | "background-opacity-transition" | "background-pattern-transition" => {}
                 _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
             }
         }
     }
-    .Some(.Background { color: fainter(shade, opacity) })
+    .Some(.Background { background: b })
 }

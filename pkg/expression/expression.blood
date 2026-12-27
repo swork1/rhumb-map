@@ -45,9 +45,12 @@ pub struct Feature {
     pub values: Vec<Value>,
 }
 
-/// Reads an expression that has to give a value of type `want`.
+/// Reads an expression, a function or a plain value that has to give a value of type `want`.
 pub fn Expression.read(json: Value, want: Type) -> Expression fails { Wrong, NotYet } {
-    if json is .Object { .. } { fail NotYet { what: "a function" } }
+    if json is .Object { names, values } {
+        let node = read_function(names, values, want)?
+        return Expression { needs: needs_of(node), node }
+    }
     let scope = Scope { names: [], types: [] }
     // Everything can be turned into text, so a style may leave that out here, but not deeper inside.
     let node = read_node(json, want, if want == .Text { Fit.Convert } else { Fit.Check }, mut scope, "")?
@@ -89,7 +92,7 @@ priv fn leads_with_zoom(node: Node) -> bool {
     match node.op {
         .Step { .. } | .Between { .. } => node.args[0].op is .Zoom,
         .Let => leads_with_zoom(node.args[node.args.len() - 1]),
-        .Coalesce | .Is | .ToText | .ToColor => node.args.any({ arg => leads_with_zoom(arg) }),
+        .Coalesce | .Is | .Or | .ToText | .ToColor => node.args.any({ arg => leads_with_zoom(arg) }),
         _ => false,
     }
 }

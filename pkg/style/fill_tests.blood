@@ -18,17 +18,17 @@ test "areas have a source, a color and edges" {
     assert s.sources[0].url == "https://example.com/a.rhumb?b=c"
     let f = first_fill(s)?
     let red = color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
-    assert f.source == 0 && f.source_layer == "land" && f.color == red
-    let .Some(edges) = f.edges else { fail std.Malformed { at: 0 } }
+    assert f.source == 0 && f.source_layer == "land" && f.color_at(3.0) == red
+    let .Some(edges) = f.edges_at(3.0) else { fail std.Malformed { at: 0 } }
     assert edges == red
 }
 
 test "edges can have their own color, or be left out" {
     let lined = first_fill(Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-outline-color": "blue"}"#))?)?
-    let .Some(edges) = lined.edges else { fail std.Malformed { at: 0 } }
+    let .Some(edges) = lined.edges_at(3.0) else { fail std.Malformed { at: 0 } }
     assert edges == color.Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 }
     let hard = first_fill(Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-antialias": false}"#))?)?
-    assert hard.edges is .None
+    assert hard.edges_at(3.0) is .None
 }
 
 test "areas that cannot be drawn yet are left out, and their source is not used" {

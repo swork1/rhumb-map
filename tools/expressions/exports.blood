@@ -3,7 +3,7 @@ namespace expression_answers
 
 priv struct Answer { text: str }
 
-/// Takes a question in JSON: the `expression`, the `type` it has to give, whether it is a `filter`, and for each of `moments`
+/// Takes a question in JSON: the `expression`, the `type` it has to give, what counts `otherwise` when there is no value, whether it is a `filter`, and for each of `moments`
 /// the zoom, and the feature with its shape, id and properties. Returns the number of an answer.
 @export("answer")
 pub fn answer(question: [u8]) -> u64 {
@@ -31,6 +31,7 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
     let e = expression.Expression.read(part(question, "expression"), type_of(part(question, "type")))?
     if !filter { e.check_zoom()? }
     let .List { items } = part(question, "moments") else { return "{}" }
+    let otherwise = part(question, "otherwise")
     let outputs: Vec<str> = []
     for moment in items {
         let given = part(moment, "feature")
@@ -46,7 +47,11 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
         let feature = expression.Feature { shape, id: part(given, "id"), names, values }
         let zoom = if part(moment, "zoom") is .Number { n } { n } else { 0.0 }
         outputs.push(try { "{\"value\":${written(e.value(zoom, .Some(feature))?)}}" } catch {
-            expression.NoValue { why } => "{\"error\":${std.json.encode(why)}}",
+            expression.NoValue { why } if otherwise is .Null => "{\"error\":${std.json.encode(why)}}",
+            expression.NoValue { .. } => {
+                let plain = expression.Expression.read(otherwise, type_of(part(question, "type")))?
+                "{\"value\":${if plain.always() is .Some(v) { written(v) } else { "null" }}}"
+            }
         })
     }
     "{\"result\":\"success\",\"feature\":${e.needs.feature},\"zoom\":${e.needs.zoom},\"outputs\":[${std.text.join(outputs, ",")}]}"

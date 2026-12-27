@@ -1,0 +1,61 @@
+/// A setting of a layer. Its value can change with the zoom.
+namespace style
+
+pub struct Setting {
+    expression: expression.Expression,
+    /// The value when the expression has none.
+    otherwise: expression.Value,
+    /// Numbers are kept between these.
+    low: f64,
+    high: f64,
+}
+
+pub fn Setting.number(n: f64, low: f64, high: f64) -> Setting { Setting.of(.Number { n }, low, high) }
+pub fn Setting.black() -> Setting { Setting.of(.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 } }, 0.0, 0.0) }
+pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0) }
+
+priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
+    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high }
+}
+
+priv fn Setting.value(s: Setting, zoom: f64) -> expression.Value {
+    s.expression.value(zoom, .None) catch { expression.NoValue { .. } => s.otherwise.clone() }
+}
+
+pub fn Setting.number_at(s: Setting, zoom: f64) -> f64 {
+    let n = if s.value(zoom) is .Number { n } { n } else { s.low }
+    // This is also right for what is not a number.
+    if n >= s.high { s.high } else if n > s.low { n } else { s.low }
+}
+
+pub fn Setting.color_at(s: Setting, zoom: f64) -> color.Color {
+    if s.value(zoom) is .Color { color: c } { c } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+}
+
+pub fn Setting.flag_at(s: Setting, zoom: f64) -> bool { s.value(zoom) == expression.Value.Flag { on: true } }
+
+/// Takes what a style says, where `null` is the same as nothing. `missing` says what it needs that is not there yet.
+pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
+    let given = expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?)
+    if given is .Null { return }
+    let at = "$place.$key"
+    let read = try {
+        let e = expression.Expression.read(given, s.otherwise.type_of())?
+        if given is .List { .. } { e.check_zoom()? }
+        e
+    } catch {
+        expression.Wrong { at: inside, why } => fail BadStyle { at: "$at$inside", why },
+        expression.NotYet { what } => {
+            missing.push("$what for $key")
+            return
+        }
+    }
+    if read.needs.feature {
+        missing.push("a value that differs by feature for $key")
+        return
+    }
+    if given is .Number { n } && (n < s.low || n > s.high) {
+        fail BadStyle { at, why: if s.high == std.f64.INFINITY { "must be at least ${s.low.to_i64()}" } else { "must be from ${s.low.to_i64()} to ${s.high.to_i64()}" } }
+    }
+    s.expression = read
+}
