@@ -3,17 +3,12 @@
 import { element } from "./element.js";
 import { Evented } from "./events.js";
 import { LngLat } from "./lng_lat.js";
+import { ANCHORS, classes, locate, moveTo } from "./placing.js";
+import { pointOf } from "./point.js";
 
-const OPTIONS = { closeButton: true, closeOnClick: true, closeOnMove: false, focusAfterOpen: true, anchor: undefined, offset: 0, className: "",
+const OPTIONS = { closeButton: true, closeOnClick: true, closeOnMove: false, focusAfterOpen: true, anchor: undefined, offset: undefined, className: "",
   maxWidth: "240px" };
-/** How far the box is moved from where it points, in parts of its width and height. */
-const ANCHORS = {
-  center: [-50, -50], top: [-50, 0], bottom: [-50, -100], left: [0, -50], right: [-100, -50],
-  "top-left": [0, 0], "top-right": [-100, 0], "bottom-left": [0, -100], "bottom-right": [-100, -100],
-};
 const CAN_FOCUS = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
-
-const classes = (names) => (names ?? "").split(/\s+/).filter(Boolean);
 
 export class Popup extends Evented {
   #options;
@@ -92,6 +87,8 @@ export class Popup extends Evented {
     return this.#put();
   }
 
+  getOffset() { return this.#options.offset; }
+
   /** A number of pixels away from the place, a point, or a point for each anchor. */
   setOffset(offset) {
     this.#options.offset = offset;
@@ -129,18 +126,11 @@ export class Popup extends Evented {
     this.#box.hidden = !this.#place;
     if (!this.#map || !this.#place) return this;
     const { clientWidth: width, clientHeight: height } = this.#map.getContainer();
-    let point = this.#map.project(this.#place);
-    if (point.x < 0 || point.x > width) {
-      // The world repeats itself. Stay in this copy while it can be seen, and else go to the nearest.
-      const { lng, lat } = this.#place;
-      this.#place = new LngLat(lng + 360 * Math.round((this.#map.getCenter().lng - lng) / 360), lat);
-      point = this.#map.project(this.#place);
-    }
+    const { place, point } = locate(this.#map, this.#place);
+    this.#place = place;
     const anchor = this.#options.anchor ?? this.#choose(point, width, height);
-    for (const name of Object.keys(ANCHORS)) this.#box.classList.toggle(`mapboxgl-popup-anchor-${name}`, name === anchor);
     const [right, down] = this.#offset(anchor);
-    const [across, along] = ANCHORS[anchor];
-    this.#box.style.transform = `translate(${across}%, ${along}%) translate(${Math.round(point.x + right)}px, ${Math.round(point.y + down)}px)`;
+    moveTo(this.#box, "mapboxgl-popup", anchor, point.x + right, point.y + down);
     return this;
   }
 
@@ -162,6 +152,6 @@ export class Popup extends Evented {
       return [across * far, along * far];
     }
     const own = Array.isArray(offset) || offset?.x !== undefined ? offset : offset?.[anchor] ?? [0, 0];
-    return Array.isArray(own) ? own : [own.x, own.y];
+    return pointOf(own);
   }
 }
