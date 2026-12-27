@@ -1,0 +1,74 @@
+/// `rgb()`, `rgba()`, `hsl()` and `hsla()`, in the old way with commas and the new way with spaces.
+namespace color
+
+/// What is between the brackets, after the opening one.
+priv fn function(mut s: Scan, name: [u8]) -> Color fails { NotAColor } {
+    let hsl = name == b"hsl" || name == b"hsla"
+    if !hsl && name != b"rgb" && name != b"rgba" { fail NotAColor { at: s.at } }
+    let parts: [Amount; 4] = [.None, .None, .None, .Number { n: 1.0 }]
+    s.spaces()
+    parts[0] = s.amount()?
+    s.spaces()
+    let commas = s.eat(44)
+    for i in 1..3 {
+        if commas && i == 2 && !s.eat(44) { fail NotAColor { at: s.at } }
+        s.spaces()
+        parts[i] = s.amount()?
+        s.spaces()
+    }
+    if s.eat(if commas { 44 } else { 47 }) {
+        s.spaces()
+        parts[3] = s.amount()?
+        s.spaces()
+    }
+    if !s.eat(41) || (commas && !fits_commas(parts, hsl)) { fail NotAColor { at: s.at } }
+    let a = value(parts[3], 1.0, s.at)?
+    if hsl {
+        let hue = match parts[0] {
+            .None => 0.0,
+            .Number { n } | .Degrees { n } => n,
+            .Percent { .. } => fail NotAColor { at: s.at },
+        }
+        return from_hsl(hue, value(parts[1], 100.0, s.at)? / 100.0, value(parts[2], 100.0, s.at)? / 100.0, a)
+    }
+    Color {
+        r: part(value(parts[0], 255.0, s.at)? / 255.0),
+        g: part(value(parts[1], 255.0, s.at)? / 255.0),
+        b: part(value(parts[2], 255.0, s.at)? / 255.0),
+        a: part(a),
+    }
+}
+
+/// The old way has no `none`, does not mix numbers with percentages in `rgb()`, and needs percentages in `hsl()`.
+priv fn fits_commas(parts: [Amount], hsl: bool) -> bool {
+    for p in parts { if p is .None { return false } }
+    let first = parts[0] is .Percent { .. }
+    let second = parts[1] is .Percent { .. }
+    let third = parts[2] is .Percent { .. }
+    second == third && (if hsl { second } else { first == second })
+}
+
+/// A number as it is, or a percentage of `whole`.
+priv fn value(amount: Amount, whole: f64, at: u64) -> f64 fails { NotAColor } {
+    match amount {
+        .None => 0.0,
+        .Number { n } => n,
+        .Percent { n } => n / 100.0 * whole,
+        .Degrees { .. } => fail NotAColor { at },
+    }
+}
+
+/// The formula of section 7.1. Saturation and lightness go from 0 to 1.
+priv fn from_hsl(hue: f64, saturation: f64, lightness: f64, a: f64) -> Color {
+    let turns = hue / 360.0
+    let twelfths = (turns - turns.floor()) * 12.0
+    let l = limit(lightness, 0.0, 1.0)
+    let reach = limit(saturation, 0.0, 1.0) * (if l < 0.5 { l } else { 1.0 - l })
+    Color { r: hsl_part(0.0, twelfths, l, reach), g: hsl_part(8.0, twelfths, l, reach), b: hsl_part(4.0, twelfths, l, reach), a: part(a) }
+}
+
+priv fn hsl_part(start: f64, twelfths: f64, l: f64, reach: f64) -> f32 {
+    let k = if start + twelfths >= 12.0 { start + twelfths - 12.0 } else { start + twelfths }
+    let slope = if k - 3.0 < 9.0 - k { k - 3.0 } else { 9.0 - k }
+    part(l - reach * limit(slope, -1.0, 1.0))
+}

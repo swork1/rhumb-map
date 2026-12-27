@@ -1,0 +1,9 @@
+/// Everything that JavaScript can call. It turns the bytes and numbers it gets into calls to the packages, and does no
+/// work of its own.
+Package {
+    name: "rhumb_map"
+    caps: []
+    deps: [Dep { name: "color", caps: [] }]
+    // A name that is missing here fails only when building, not in `blood check`.
+    ffi: Ffi { symbols: ["color_from_css"] }
+}

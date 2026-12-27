@@ -1,0 +1,5 @@
+/// Colors, and how a style writes them.
+Package {
+    name: "color"
+    caps: []
+}

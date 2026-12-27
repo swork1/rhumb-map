@@ -8,6 +8,7 @@ cd "$(git rev-parse --show-toplevel)"
 SRC_WARN=500 SRC_MAX=800     # lines in a source file
 TEST_WARN=1000 TEST_MAX=1500 # lines in a test file
 DIR_WARN=15 DIR_MAX=25       # non-test .blood files in one folder
+JS_WARN=2000 JS_MAX=3000    # lines of JavaScript in the whole repository, without tests
 DOC_MAX=8192                 # bytes in an AGENTS.md
 FILE_MAX=262144              # bytes in any file
 
@@ -36,6 +37,14 @@ printf '%s\n' "$all" | tr '\n' '\0' | xargs -0 -r wc -c | awk -v max=$FILE_MAX -
     f == "total" { next }
     f ~ /(^|\/)AGENTS\.md$/ && n > doc { print "FAIL " f ": " n " bytes, limit " doc ". Move detail into a linked doc."; next }
     n > max { print "FAIL " f ": " n " bytes, limit " max ". Keep large data out of git." }' >>"$out"
+
+# JavaScript only passes messages, so all of it together stays small. Type declarations hold no code.
+printf '%s\n' "$all" | { grep -E '\.(js|mjs|cjs|jsx|ts|mts|tsx)$' | grep -vE '([-_.]test\.[a-z]+|\.d\.ts)$' || true; } | tr '\n' '\0' |
+  xargs -0 -r cat | awk -v warn=$JS_WARN -v max=$JS_MAX '
+    END {
+      if (NR > max) print "FAIL JavaScript: " NR " lines in all, limit " max ". Move work into Blood."
+      else if (NR > warn) print "warn JavaScript: " NR " lines in all. Move work into Blood before it reaches " max "."
+    }' >>"$out"
 
 # --- Folder shape ------------------------------------------------------------
 printf '%s\n' "$all" | awk -v warn=$DIR_WARN -v max=$DIR_MAX '

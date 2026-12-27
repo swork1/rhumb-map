@@ -1,0 +1,82 @@
+/// The pieces of a CSS color: words, numbers with their units, and signs. The text is in small letters already.
+namespace color
+
+@derive(Copy)
+pub struct Scan {
+    text: [u8],
+    at: u64,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Amount {
+    None
+    Number { n: f64 }
+    Percent { n: f64 }
+    Degrees { n: f64 }
+}
+
+/// The next byte, or 0 at the end.
+pub fn Scan.peek(s: Scan) -> u8 { if s.at < s.text.len() { s.text[s.at] } else { 0 } }
+
+pub fn Scan.eat(mut s: Scan, sign: u8) -> bool {
+    if s.peek() != sign { return false }
+    s.at += 1
+    true
+}
+
+pub fn Scan.spaces(mut s: Scan) {
+    while s.peek() == 32 || (s.peek() >= 9 && s.peek() <= 13 && s.peek() != 11) { s.at += 1 }
+}
+
+pub fn Scan.word(mut s: Scan) -> [u8] {
+    let start = s.at
+    while s.peek() >= 97 && s.peek() <= 122 { s.at += 1 }
+    s.text[start..s.at]
+}
+
+pub fn Scan.digits(mut s: Scan) -> u64 {
+    let start = s.at
+    while s.peek() >= 48 && s.peek() <= 57 { s.at += 1 }
+    s.at - start
+}
+
+/// `none`, or a number with an optional unit.
+pub fn Scan.amount(mut s: Scan) -> Amount fails { NotAColor } {
+    let start = s.at
+    if s.word() == b"none" { return .None }
+    s.at = start
+    let n = s.number()?
+    if s.eat(37) { return .Percent { n } }
+    let unit = s.word()
+    if unit == b"" { return .Number { n } }
+    if unit == b"deg" { return .Degrees { n } }
+    if unit == b"grad" { return .Degrees { n: n * 0.9 } }
+    if unit == b"rad" { return .Degrees { n: n * 180.0 / 3.141592653589793 } }
+    if unit == b"turn" { return .Degrees { n: n * 360.0 } }
+    fail NotAColor { at: s.at }
+}
+
+pub fn Scan.number(mut s: Scan) -> f64 fails { NotAColor } {
+    let minus = s.eat(45)
+    if !minus { let _ = s.eat(43) }
+    let start = s.at
+    let whole = s.digits()
+    let point = s.at
+    if s.eat(46) && s.digits() == 0 { s.at = point }
+    if whole == 0 && s.at == point { fail NotAColor { at: s.at } }
+    let mantissa = s.at
+    if s.eat(101) {
+        if !s.eat(45) { let _ = s.eat(43) }
+        if s.digits() == 0 { s.at = mantissa }
+    }
+    let digits = std.bytes.Bytes.new()
+    digits.push_str("0") // A number may start with its point.
+    digits.push_bytes(s.text[start..s.at])
+    let text = digits.to_str() catch { _ => fail NotAColor { at: start } }
+    let n = std.num.parse_f64(text) catch { _ => fail NotAColor { at: start } }
+    // Far outside every range here, but still a number that can be calculated with.
+    let near = limit(n, 0.0, 1000000000.0)
+    if minus { -near } else { near }
+}
+
+priv fn limit(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if x > high { high } else { x } }
