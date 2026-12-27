@@ -24,6 +24,8 @@ priv struct News {
     downloads: Vec<Download>,
     /// For each new shape its number, how many numbers a point has, and how many numbers `map_shape` gives for it. They come before the next drawing.
     shapes: Vec<NewShape>,
+    /// The numbers of shapes that are not needed any more.
+    gone: Vec<u64>,
     problems: Vec<str>,
 }
 
@@ -152,10 +154,11 @@ pub fn map_steps(map: u64, mut out: [f32]) {
 pub fn map_news(map: u64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let news = held.view.take_news()
-        if news.orders.len() == 0 && news.shapes.len() == 0 && news.problems.len() == 0 { return 0 }
+        if news.orders.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
             downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end } for o in news.orders],
             shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len() } for s in news.shapes],
+            gone: news.gone.clone(),
             problems: news.problems.clone(),
         })
         held.shapes = news.shapes

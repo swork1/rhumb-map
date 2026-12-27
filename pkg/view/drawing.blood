@@ -32,6 +32,13 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     let eye = view.camera(width, height)
     let complete = view.load(eye)
     let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
+    view.drawings += 1
+    let shown: Vec<Vec<Shown>> = []
+    for i in 0..view.files.len() {
+        let now = view.files[i].shown(eye)
+        view.files[i].let_go(now, view.drawings, KEEP, mut view.news)
+        shown.push(now)
+    }
     let .Some(s) = view.style else { return d }
     let marks = Marks { of: .None, first: 1, next: 1 }
     let clear = true
@@ -46,11 +53,11 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             }
             .Fill { fill: f } => {
                 clear = false
-                add_fill(mut d.steps, mut marks, view.files[f.source], f, eye)
+                add_fill(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, eye)
             }
             .Line { line: l } => {
                 clear = false
-                add_line(mut d.steps, mut marks, view.files[l.source], l, eye)
+                add_line(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, eye)
             }
         }
     }
@@ -113,22 +120,24 @@ priv struct Ready {
 }
 
 /// The shapes to draw in all tiles that can be seen, with the marks of those tiles.
-priv fn ready(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, source: u64, wanted: Wanted, eye: camera.Camera, use: |mut Vec<f32>, Ready|) {
-    let spots = file.spots(eye)
-    for group in 0..(spots.len() + MARK_MOST - 1) / MARK_MOST {
+priv fn ready(
+    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, source: u64, wanted: Wanted, eye: camera.Camera,
+    use: |mut Vec<f32>, Ready|,
+) {
+    for group in 0..(shown.len() + MARK_MOST - 1) / MARK_MOST {
         let from = group * MARK_MOST
-        let to = std.num.min(from + MARK_MOST, spots.len())
-        if marks.of != .Some((source, group)) { mark_tiles(mut steps, mut marks, spots[from..to], eye) }
+        let to = std.num.min(from + MARK_MOST, shown.len())
+        if marks.of != .Some((source, group)) { mark_tiles(mut steps, mut marks, shown[from..to], eye) }
         marks.of = .Some((source, group))
         for i in from..to {
-            let .Some(held) = file.held(place_of(spots[i]), wanted) else { continue }
-            use(mut steps, Ready { held, mark: marks.first + i - from, matrix: eye.matrix(spots[i]) })
+            let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
+            use(mut steps, Ready { held, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
         }
     }
 }
 
-priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, f: style.Fill, eye: camera.Camera) {
-    ready(mut steps, mut marks, file, f.source, wanted_areas(f), eye) { mut list, r =>
+priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, eye: camera.Camera) {
+    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), eye) { mut list, r =>
         let held = r.held
         if f.color.a > 0.0 && held.triangles > 0 { add_points(mut list, TRIANGLES, r, 0, held.triangles, f.color, []) }
         if f.edges is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
@@ -137,26 +146,26 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, f: style.
     }
 }
 
-priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, l: style.Line, eye: camera.Camera) {
+priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, eye: camera.Camera) {
     if l.width <= 0.0 || l.color.a <= 0.0 { return }
     let inner = l.gap / 2.0
     let outer = if l.gap > 0.0 { inner + l.width } else { l.width / 2.0 }
     let sizes = [outer.to_f32(), inner.to_f32(), l.blur.to_f32()]
-    ready(mut steps, mut marks, file, l.source, wanted_lines(l), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
         add_points(mut list, LINES, r, 0, r.held.triangles, l.color, sizes)
     }
 }
 
-priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, spots: [camera.Spot], eye: camera.Camera) {
-    if marks.next + spots.len() > MARK_MOST + 1 {
+priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], eye: camera.Camera) {
+    if marks.next + shown.len() > MARK_MOST + 1 {
         steps.push(NO_TILES)
         marks.next = 1
     }
     marks.first = marks.next
-    for spot in spots {
+    for s in shown {
         steps.push(TILE)
         steps.push(marks.next.to_f32())
-        for n in eye.matrix(spot) { steps.push(n) }
+        for n in eye.matrix(s.area) { steps.push(n) }
         marks.next += 1
     }
 }
