@@ -1,0 +1,33 @@
+/// Finds where to look so that an area fills the screen.
+namespace camera
+
+/// The edges of an area, in degrees.
+@derive(Copy)
+pub struct Bounds {
+    pub west: f64,
+    pub south: f64,
+    pub east: f64,
+    pub north: f64,
+}
+
+/// Room to leave free at the edges of the screen, in pixels.
+@derive(Copy)
+pub struct Padding {
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub left: f64,
+}
+
+/// The closest camera that shows all of an area, with its middle moved by `offset`. `.None` when the padding leaves no room.
+pub fn Camera.fit(area: Bounds, padding: Padding, offset: (f64, f64), zoom_most: f64, width: f64, height: f64) -> Option<Camera> {
+    let (across, down) = (width - padding.left - padding.right, height - padding.top - padding.bottom)
+    if !(across > 0.0 && down > 0.0) { return .None }
+    let (top, bottom) = (north_to_south(area.north), north_to_south(area.south))
+    let wide = (area.east - area.west) / 360.0
+    // It goes over the line where the days begin.
+    if wide < 0.0 { wide += 1.0 }
+    let larger = std.num.min(across / (std.num.max(wide, 0.0) * TILE), down / ((bottom - top).abs() * TILE))
+    let c = Camera { x: area.west / 360.0 + 0.5 + wide / 2.0, y: (top + bottom) / 2.0, zoom: within(larger.log2(), 0.0, std.num.min(zoom_most, ZOOM_MOST)), width, height }
+    .Some(c.moved((padding.left - padding.right) / 2.0 + offset.0, (padding.top - padding.bottom) / 2.0 + offset.1))
+}

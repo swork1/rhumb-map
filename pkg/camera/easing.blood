@@ -1,0 +1,29 @@
+/// How a movement gets faster and slower on its way.
+namespace camera
+
+/// How far a movement is after a part of its time, both from 0 to 1. `own` has the page's answers at equal steps of the time, or is
+/// empty for the usual one: a soft start and a softer end.
+pub fn eased(part: f64, own: Vec<f64>) -> f64 {
+    if own.len() < 2 { return curve(part) }
+    let at = part * (own.len() - 1).to_f64()
+    let i = std.num.min(at.floor().to_u64(), own.len() - 2)
+    own[i] + (own[i + 1] - own[i]) * (at - i.to_f64())
+}
+
+/// The `ease` of CSS, a Bezier curve with the points 0.25, 0.1 and 0.25, 1.
+/// https://drafts.csswg.org/css-easing/#cubic-bezier-easing-functions
+priv fn curve(part: f64) -> f64 {
+    let (low, high) = (0.0f64, 1.0f64)
+    // The time only grows along the curve, so half of what is left goes in every step.
+    for _ in 0..30 {
+        let middle = (low + high) / 2.0
+        if bezier(middle, 0.25, 0.25) < part { low = middle } else { high = middle }
+    }
+    bezier((low + high) / 2.0, 0.1, 1.0)
+}
+
+/// From 0 to 1, with these two values on the way.
+priv fn bezier(t: f64, first: f64, second: f64) -> f64 {
+    let left = 1.0 - t
+    3.0 * left * left * t * first + 3.0 * left * t * t * second + t * t * t
+}

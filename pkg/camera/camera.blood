@@ -40,7 +40,7 @@ pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera 
     c
 }
 
-priv fn Camera.stay_in_world(mut c: Camera) {
+pub fn Camera.stay_in_world(mut c: Camera) {
     if c.world() < c.height { c.zoom = (c.height / TILE).log2() }
     let half = c.height / 2.0 / c.world()
     c.y = within(c.y, half, 1.0 - half)
@@ -104,7 +104,7 @@ priv fn north_to_south(lat: f64) -> f64 {
 pub fn Camera.zoom(c: Camera) -> f64 { c.zoom }
 
 /// How wide the world is, in pixels of the page.
-priv fn Camera.world(c: Camera) -> f64 { TILE * (2.0f64).pow(c.zoom) }
+pub fn Camera.world(c: Camera) -> f64 { TILE * (2.0f64).pow(c.zoom) }
 
 /// The tiles that can be seen, nearest to the middle first. Closer than zoom `max` these are the tiles of `max`, drawn
 /// larger. Further away than `min` there are none.

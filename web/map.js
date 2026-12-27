@@ -9,16 +9,16 @@ import { Evented } from "./events.js";
 import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
+import { LngLatBounds } from "./lng_lat_bounds.js";
+import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
+import { readFit, readTrip } from "./trip.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance",
-  "attributionControl", "customAttribution"];
+  "attributionControl", "customAttribution", "bounds", "fitBoundsOptions"];
 
 const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
-
-/** From `[x, y]` or `{ x, y }`. */
-const pointOf = (point) => Array.isArray(point) ? point : [point.x, point.y];
 
 export class Map extends Evented {
   #engine;
@@ -33,6 +33,7 @@ export class Map extends Evented {
   #complete = false; // the last drawing had everything
   #loaded = false;
   #moving = false;
+  #zooming = false;
   #input;
   #pointing = new AbortController();
   #controls;
@@ -46,7 +47,7 @@ export class Map extends Evented {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution } = options;
+      interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution, bounds, fitBoundsOptions } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
@@ -66,6 +67,7 @@ export class Map extends Evented {
       this.triggerRepaint();
     });
     this.#fit();
+    if (bounds) this.jumpTo(this.cameraForBounds(bounds, fitBoundsOptions) ?? {});
     if (trackResize) {
       this.#sizes = new ResizeObserver(() => {
         const { clientWidth, clientHeight } = this.#container;
@@ -126,9 +128,51 @@ export class Map extends Evented {
   setMinZoom(zoom) { return this.#limitZoom(zoom ?? 0, undefined); }
   setMaxZoom(zoom) { return this.#limitZoom(undefined, zoom ?? 22); }
 
-  /** Zooms smoothly by one, around the middle. */
-  zoomIn() { return this.#zoomBy(1); }
-  zoomOut() { return this.#zoomBy(-1); }
+  isZooming() { return this.#zooming; }
+  // The map lies flat with north on top for now.
+  getBearing() { return 0; }
+  getPitch() { return 0; }
+
+  /** Moves smoothly. `web/trip.js` lists the options. */
+  easeTo(options) { return this.#go(false, options); }
+  /** Zooms out, goes there, and zooms in again. */
+  flyTo(options) { return this.#go(true, options); }
+  panTo(center, options) { return this.easeTo({ ...options, center }); }
+  zoomTo(zoom, options) { return this.easeTo({ ...options, zoom }); }
+  /** Another call before the map is there goes on from where it was going. */
+  zoomIn(options) { return this.zoomTo(this.#engine.where(this.#size())[5] + 1, options); }
+  zoomOut(options) { return this.zoomTo(this.#engine.where(this.#size())[5] - 1, options); }
+
+  /** Shows what is so many pixels to the right and down. */
+  panBy(by, options) {
+    const [right, down] = pointOf(by);
+    return this.panTo(this.getCenter(), { ...options, offset: [-right, -down] });
+  }
+
+  /** Goes to where all of an area can be seen. */
+  fitBounds(area, { linear = false, padding, offset, maxZoom, ...rest } = {}) {
+    const camera = this.cameraForBounds(area, { padding, offset, maxZoom });
+    return camera ? this.#go(!linear, { ...rest, ...camera }) : this;
+  }
+
+  /** The `{ center, zoom }` to see all of an area, or `undefined` when the padding leaves no room for it. */
+  cameraForBounds(area, options) {
+    const found = this.#engine.fit(readFit(area, options), this.#size());
+    if (found) return { center: new LngLat(found[0], found[1]), zoom: found[2] };
+    console.warn("Rhumb Map: the padding leaves no room for the area");
+  }
+
+  /** The area that can be seen. */
+  getBounds() {
+    const { width, height } = this.#size();
+    return new LngLatBounds(this.unproject([0, height]), this.unproject([width, 0]));
+  }
+
+  /** The map stays where it is now. */
+  stop() {
+    if (!this.#removed) this.#tell(this.#engine.stop());
+    return this;
+  }
 
   /** Puts a control in a corner of the map, such as "top-right". */
   addControl(control, corner) { this.#controls.add(control, corner); return this; }
@@ -157,11 +201,14 @@ export class Map extends Evented {
     return now === before ? this : this.setZoom(now);
   }
 
-  #zoomBy(levels) {
-    const { width, height } = this.#size();
-    // As much as a wheel that turns 300 pixels.
-    this.#engine.wheel(width / 2, height / 2, -300 * levels, 0, false);
+  #go(fly, options) {
+    const trip = readTrip(fly, options, warn);
+    // The page hears the end of one movement before the start of the next.
+    this.stop();
+    if (this.#removed) return this;
+    const events = this.#engine.go(trip, this.#size());
     this.triggerRepaint();
+    this.#tell(events);
     return this;
   }
 
@@ -324,6 +371,8 @@ export class Map extends Evented {
       if (this.#removed) return;
       if (type === "movestart") this.#moving = true;
       if (type === "moveend") this.#moving = false;
+      if (type === "zoomstart") this.#zooming = true;
+      if (type === "zoomend") this.#zooming = false;
       this.fire(type);
     }
   }

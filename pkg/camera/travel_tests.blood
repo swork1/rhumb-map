@@ -1,0 +1,88 @@
+namespace camera
+
+priv fn look(lon: f64, lat: f64, zoom: f64) -> Camera { Camera.new(Center { lon, lat }, zoom, 800.0, 600.0) }
+
+test "a straight way starts and ends right, and keeps one place where it is" {
+    let (from, to) = (look(10.0, 20.0, 4.0), look(12.0, 21.0, 7.0))
+    let t = Travel.straight(from, to)
+    assert near(t.at(0.0).center().lon, 10.0) && near(t.at(0.0).zoom(), 4.0)
+    assert t.at(1.0).center() == to.center() && t.at(1.0).zoom() == 7.0
+    assert near(t.at(0.5).zoom(), 5.5)
+    // Zooming around a point is such a way.
+    let around = from.zoomed(6.0, 100.0, 500.0)
+    let place = from.place_at(100.0, 500.0)
+    for part in [0.2f64, 0.5, 0.9] {
+        let (x, y) = Travel.straight(from, around).at(part).point_of(place)
+        assert near(x, 100.0) && near(y, 500.0)
+    }
+}
+
+test "without another zoom, a straight way has the same speed everywhere" {
+    let t = Travel.straight(look(0.0, 0.0, 5.0), look(8.0, 0.0, 5.0))
+    assert near(t.at(0.25).center().lon, 2.0) && near(t.at(0.5).center().lon, 4.0)
+    assert !t.zooms()
+}
+
+test "a way takes the short side of the world" {
+    for t in [Travel.straight(look(170.0, 0.0, 5.0), look(-170.0, 0.0, 5.0)), Travel.flight(look(170.0, 0.0, 5.0), look(-170.0, 0.0, 5.0), 1.42, .None)] {
+        assert near(t.at(0.5).center().lon.abs(), 180.0)
+    }
+}
+
+test "a flight goes up, across and down" {
+    let (from, to) = (look(0.0, 10.0, 8.0), look(40.0, 30.0, 10.0))
+    let t = Travel.flight(from, to, 1.42, .None)
+    assert near(t.at(0.0).zoom(), 8.0) && near(t.at(0.0).center().lon, 0.0)
+    // Right before the end it is nearly there.
+    assert (t.at(0.999999).zoom() - 10.0).abs() < 0.001 && (t.at(0.999999).center().lon - 40.0).abs() < 0.001
+    assert (t.at(0.999999).center().lat - 30.0).abs() < 0.001
+    assert t.at(0.5).zoom() < 6.0
+    // A lower curve stays lower, but the way to a far place is longer then.
+    let low = Travel.flight(from, to, 0.8, .None)
+    assert low.at(0.5).zoom() > t.at(0.5).zoom()
+    let last = -1.0f64
+    for i in 0..21 { let lon = t.at(i.to_f64() / 20.0).center().lon; assert lon > last; last = lon }
+}
+
+test "a flight reaches the zoom that it should, and not above" {
+    let t = Travel.flight(look(0.0, 0.0, 9.0), look(30.0, 0.0, 9.0), 1.42, .Some(5.0))
+    let least = 99.0f64
+    for i in 0..201 { least = std.num.min(least, t.at(i.to_f64() / 200.0).zoom()) }
+    assert (least - 5.0).abs() < 0.01
+}
+
+test "a flight to the same place only zooms, and one that goes nowhere has no length" {
+    let t = Travel.flight(look(5.0, 5.0, 3.0), look(5.0, 5.0, 9.0), 1.42, .None)
+    assert near(t.at(0.5).zoom(), 6.0) && near(t.at(0.5).center().lon, 5.0)
+    assert near(Travel.flight(look(5.0, 5.0, 9.0), look(5.0, 5.0, 3.0), 1.42, .None).at(0.5).zoom(), 6.0)
+    assert Travel.flight(look(5.0, 5.0, 9.0), look(5.0, 5.0, 9.0), 1.42, .None).length() == 0.0
+}
+
+test "the usual easing is soft at both ends, and a page can have its own" {
+    assert near(eased(0.0, []), 0.0) && near(eased(1.0, []), 1.0)
+    assert eased(0.05, []) < 0.1 && eased(0.5, []) > 0.75 && eased(0.95, []) > 0.99
+    let own = [0.0f64, 2.0, 1.0]
+    assert eased(0.25, own.to_vec()) == 1.0 && eased(0.5, own.to_vec()) == 2.0 && eased(1.0, own.to_vec()) == 1.0
+}
+
+priv const NO_PADDING: Padding = Padding { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
+
+test "an area fills the screen, beside its padding" {
+    let area = Bounds { west: 10.0, south: 40.0, east: 20.0, north: 44.0 }
+    let .Some(c) = Camera.fit(area, NO_PADDING, (0.0, 0.0), 22.0, 800.0, 600.0) else { fail std.NotFound {} }
+    let (left, top) = c.point_of(Center { lon: 10.0, lat: 44.0 })
+    let (right, bottom) = c.point_of(Center { lon: 20.0, lat: 40.0 })
+    assert near(left, 0.0) && near(right, 800.0) && near(top + bottom, 600.0) && top > 0.0
+    let .Some(p) = Camera.fit(area, Padding { left: 300.0, right: 100.0, top: 50.0, bottom: 0.0 }, (0.0, 0.0), 22.0, 800.0, 600.0) else { fail std.NotFound {} }
+    assert near(p.point_of(Center { lon: 10.0, lat: 44.0 }).0, 300.0) && near(p.point_of(Center { lon: 20.0, lat: 44.0 }).0, 700.0)
+    assert near(p.point_of(Center { lon: 10.0, lat: 44.0 }).1 + p.point_of(Center { lon: 10.0, lat: 40.0 }).1, 650.0)
+}
+
+test "a point goes as close as it may, an area can cross the line of the days, and padding can take all room" {
+    let point = Bounds { west: 5.0, south: 5.0, east: 5.0, north: 5.0 }
+    let .Some(c) = Camera.fit(point, NO_PADDING, (0.0, 0.0), 14.0, 800.0, 600.0) else { fail std.NotFound {} }
+    assert c.zoom() == 14.0 && near(c.center().lon, 5.0)
+    let .Some(d) = Camera.fit(Bounds { west: 170.0, south: 0.0, east: -170.0, north: 5.0 }, NO_PADDING, (0.0, 0.0), 22.0, 800.0, 600.0) else { fail std.NotFound {} }
+    assert near(d.center().lon.abs(), 180.0) && d.zoom() > 4.0
+    assert Camera.fit(point, Padding { left: 400.0, right: 400.0, top: 0.0, bottom: 0.0 }, (0.0, 0.0), 14.0, 800.0, 600.0) is .None
+}

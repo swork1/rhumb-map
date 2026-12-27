@@ -64,6 +64,45 @@ pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64) -> u32 {
     }
 }
 
+/// Starts a movement: a `Trip` of `pkg/view/trip.blood` in JSON. Returns what happened, as in `pkg/view/motion.blood`.
+@export("map_go")
+pub fn map_go(map: u64, trip: [u8], width: f64, height: f64) -> u32 {
+    let read = try { std.json.decode<view.Trip>(std.text.from_utf8_slice(trip)?)? } catch {
+        // `web/trip.js` writes only what can be read.
+        std.Malformed { .. } | std.json.Bad { .. } => { return 0 }
+    }
+    std.hot.with_box_mut<Held, u32>(map) { mut held =>
+        held.view.go(read, width, height)
+        held.view.tell()
+    }
+}
+
+/// Stops all movements. Returns what happened, as in `pkg/view/motion.blood`.
+@export("map_stop")
+pub fn map_stop(map: u64) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held =>
+        held.view.stop()
+        held.view.tell()
+    }
+}
+
+/// Finds where an area fills the screen. `given` has its west, south, east and north in degrees, then the room to leave free at the
+/// top, right, bottom and left, how far to move it right and down, and the closest zoom. Writes degrees east, degrees north and the
+/// zoom. Returns 0 when there is no room.
+@export("map_fit")
+pub fn map_fit(map: u64, given: [f64], width: f64, height: f64, mut out: [f64]) -> u32 {
+    if given.len() < 11 || out.len() < 3 { return 0 }
+    let area = camera.Bounds { west: given[0], south: given[1], east: given[2], north: given[3] }
+    let padding = camera.Padding { top: given[4], right: given[5], bottom: given[6], left: given[7] }
+    let most = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
+    let .Some(eye) = camera.Camera.fit(area, padding, (given[8], given[9]), std.num.min(given[10], most.1), width, height) else { return 0 }
+    let center = eye.center()
+    out[0] = center.lon
+    out[1] = center.lat
+    out[2] = eye.zoom()
+    1
+}
+
 /// How far and how close the map can be zoomed. What is not a number stays as it is.
 @export("map_limit_zoom")
 pub fn map_limit_zoom(map: u64, least: f64, most: f64) {
@@ -100,14 +139,15 @@ pub fn map_go_on(map: u64, time: f64, width: f64, height: f64) -> u32 {
     }
 }
 
-/// Writes where the map looks: degrees east, degrees north, and the zoom.
+/// Writes where the map looks: degrees east, degrees north, the zoom, its two limits, and the zoom that it is on its way to.
 @export("map_where")
 pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
     let center = eye.center()
     let (least, most) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most]
-    for i in 0..std.num.min(out.len(), 5) { out[i] = parts[i] }
+    let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead]
+    for i in 0..std.num.min(out.len(), 6) { out[i] = parts[i] }
 }
 
 /// Reads a style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { openBrowser } from "../tests/browser/open_browser.js";
+import { LngLatBounds } from "./lng_lat_bounds.js";
+
+const browser = await openBrowser({});
+after(() => browser.close());
+
+/** Runs in the page: a map of 400 by 300 pixels, and `act` is the code of a test. It has a clock of its own, so it never has to wait. */
+async function use(rhumb, { act, options }) {
+  const { requestAnimationFrame, cancelAnimationFrame } = window;
+  const frames = new Map();
+  let count = 0;
+  window.requestAnimationFrame = (frame) => { frames.set(++count, frame); return count; };
+  window.cancelAnimationFrame = (number) => frames.delete(number);
+  let clock = 1000;
+  /** Lets so many milliseconds go by, with a drawing in every tenth. */
+  const wait = (long) => {
+    for (const end = clock + long; clock < end;) {
+      clock += 10;
+      const now = [...frames.values()];
+      frames.clear();
+      for (const frame of now) frame(clock);
+    }
+  };
+  const container = document.body.appendChild(document.createElement("div"));
+  container.style.cssText = "width: 400px; height: 300px";
+  const map = new rhumb.Map({ container, center: [10, 20], zoom: 4, ...options });
+  const heard = [];
+  for (const type of ["movestart", "zoomstart", "move", "zoom", "zoomend", "moveend"]) map.on(type, () => { if (heard.at(-1) !== type) heard.push(type); });
+  const where = () => [...map.getCenter().toArray(), map.getZoom()].map((n) => Math.round(n * 1e6) / 1e6);
+  try {
+    return await (0, eval)(`(${act})`)({ ...rhumb, map, heard, where, wait });
+  } finally {
+    map.remove();
+    Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
+  }
+}
+const run = (act, options) => browser.run(use, { act: act.toString(), options });
+
+test("a map goes smoothly to a place, and says so", async () => {
+  const seen = await run(({ map, heard, where, wait }) => {
+    map.easeTo({ center: [12, 21], zoom: 5, duration: 100 });
+    const soon = [map.isMoving(), map.isZooming(), ...where()];
+    wait(50);
+    const middle = map.getZoom();
+    wait(100);
+    const there = [...where(), map.isMoving(), map.isZooming()];
+    const first = heard.splice(0);
+    map.panTo([13, 21]);
+    wait(480);
+    const late = map.isMoving();
+    wait(50);
+    return { soon, middle, there, first, late, last: where(), second: heard, moving: map.isMoving() };
+  });
+  assert.deepEqual(seen.soon, [true, true, 10, 20, 4]);
+  assert.ok(seen.middle > 4 && seen.middle < 5, `${seen.middle}`);
+  assert.deepEqual(seen.there, [12, 21, 5, false, false]);
+  assert.deepEqual([seen.first.slice(0, 2), seen.first.slice(-2)], [["movestart", "zoomstart"], ["zoomend", "moveend"]]);
+  assert.deepEqual([seen.late, seen.last], [true, [13, 21, 5]]);
+  assert.deepEqual(seen.second, ["movestart", "move", "moveend"]);
+  assert.equal(seen.moving, false);
+});
+
+test("a flight zooms out on its way, and takes longer when it is slower", async () => {
+  const seen = await run(({ map, where, wait }) => {
+    let least = 99;
+    map.on("zoom", () => { least = Math.min(least, map.getZoom()); });
+    const time = (options) => { map.flyTo(options); let long = 0; for (; map.isMoving(); long += 10) wait(10); return long; };
+    const fast = time({ center: [40, 30], zoom: 6 });
+    const seen = { there: where(), low: least, fast, slow: time({ center: [10, 20], zoom: 4, speed: 0.6 }), screens: time({ center: [40, 30], zoom: 6, screenSpeed: 1.2 * 1.42 }) };
+    // One that would take too long is there at once.
+    map.flyTo({ center: [10, 20], zoom: 4, maxDuration: 100 });
+    return { ...seen, last: where() };
+  });
+  assert.deepEqual([seen.there, seen.last], [[40, 30, 6], [10, 20, 4]]);
+  assert.ok(seen.low < 4, `${seen.low}`);
+  assert.ok(Math.abs(seen.slow / seen.fast - 2) < 0.05 && Math.abs(seen.screens - seen.fast) <= 10, JSON.stringify(seen));
+});
+
+test("what stops a movement ends it before the next one starts", async () => {
+  const seen = await run(({ map, heard, where, wait }) => {
+    map.easeTo({ center: [40, 20] });
+    wait(200);
+    map.flyTo({ center: [10, 20], duration: 50 });
+    const both = [...heard];
+    wait(100);
+    map.easeTo({ center: [40, 20] });
+    wait(200);
+    map.stop();
+    const [at] = where();
+    wait(100);
+    const stays = at === where()[0] && !map.isMoving();
+    map.easeTo({ zoom: 7 }).jumpTo({ zoom: 3 });
+    wait(100);
+    return { both, at, stays, zoom: map.getZoom(), moving: map.isMoving() };
+  });
+  assert.deepEqual(seen.both, ["movestart", "move", "moveend", "movestart", "zoomstart"]);
+  assert.ok(seen.at > 10 && seen.at < 40, `${seen.at}`);
+  assert.deepEqual([seen.stays, seen.zoom, seen.moving], [true, 3, false]);
+});
+
+test("the other ways to move, and their options", async () => {
+  const seen = await run(({ map, where, wait }) => {
+    const seen = [];
+    const point = () => { const { x, y } = map.project([10, 20]); return [Math.round(x), Math.round(y)]; };
+    for (const go of [() => map.panBy([50, 30]), () => map.easeTo({ center: [10, 20], offset: [-100, 20] }), () => map.easeTo({ zoom: 6, around: [10, 20] })]) {
+      go();
+      wait(600);
+      seen.push(point());
+    }
+    map.zoomIn();
+    wait(100);
+    map.zoomIn();
+    wait(600);
+    seen.push(map.getZoom());
+    map.zoomOut({ animate: false });
+    seen.push(map.getZoom());
+    // An own easing, that is there at once.
+    map.jumpTo({ center: [0, 0], zoom: 4 }).panTo([10, 0], { easing: () => 1 });
+    wait(20);
+    seen.push(where()[0], map.isMoving());
+    return seen;
+  });
+  assert.deepEqual(seen, [[150, 120], [100, 170], [100, 170], 8, 7, 10, true]);
+});
+
+test("a map shows all of an area", async () => {
+  const area = [[5, 15], [20, 25]];
+  const seen = await run(({ map, wait, LngLatBounds }) => {
+    const area = [[5, 15], [20, 25]];
+    const inside = () => { const b = map.getBounds(); return b.contains(area[0]) && b.contains(area[1]); };
+    const start = map.getBounds().toArray().flat().map(Math.round);
+    map.fitBounds(area, { padding: 20 });
+    wait(5000);
+    const seen = [inside(), Math.round(map.project([5, 25]).x)];
+    map.fitBounds(new LngLatBounds([5, 15, 20, 25]), { linear: true, maxZoom: 2, padding: { left: 100 } });
+    wait(600);
+    return { start, seen: [...seen, inside(), Math.round(map.getZoom()), map.cameraForBounds(area, { padding: 500 }) === undefined] };
+  });
+  assert.deepEqual(seen.start, [1, 14, 19, 26]);
+  assert.deepEqual(seen.seen, [true, 20, true, 2, true]);
+  const first = await run(({ where }) => where(), { center: undefined, zoom: undefined, bounds: area, fitBoundsOptions: { maxZoom: 3 } });
+  assert.deepEqual([first[0], first[2]], [12.5, 3]);
+});
+
+test("an area grows, and knows its edges", () => {
+  const area = new LngLatBounds();
+  assert.ok(area.isEmpty());
+  area.extend([3, 4]).extend({ lng: -1, lat: 9 }).extend([[0, 0], [1, 1]]).extend([-5, 2, 0, 3]);
+  assert.deepEqual(area.toArray(), [[-5, 0], [3, 9]]);
+  assert.deepEqual(area.getCenter().toArray(), [-1, 4.5]);
+  assert.ok(area.contains([0, 5]) && !area.contains([4, 5]) && !area.isEmpty());
+  assert.ok(new LngLatBounds([170, 0], [-170, 5]).contains([179, 1]));
+});
