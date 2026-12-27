@@ -24,7 +24,7 @@ Read only what the task needs.
   - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
 
 - **Sample maps of Rhumb Tile:** `scripts/setup-samples.sh` downloads them into `.cache/samples`. Never commit them: some are OpenStreetMap data.
-- **MapLibre's render tests and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`. They are only for comparing: never commit or publish them, or copy their code.
+- **MapLibre's render tests, the expression tests of its style spec, and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`. They are only for comparing: never commit or publish them, or copy their code.
 
 ## Size and shape
 
