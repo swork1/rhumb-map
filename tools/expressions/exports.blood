@@ -1,0 +1,80 @@
+/// One question at a time: what an expression gives for some features.
+namespace expression_answers
+
+priv struct Answer { text: str }
+
+/// Takes a question in JSON: the `expression`, the `type` it has to give, whether it is a `filter`, and for each of `moments`
+/// the zoom, and the feature with its shape, id and properties. Returns the number of an answer.
+@export("answer")
+pub fn answer(question: [u8]) -> u64 {
+    let answer = try { ask(expression.Value.from_json(std.json.Value.parse_bytes(question)?))? } catch {
+        expression.Wrong { at, why } => "{\"result\":\"error\",\"why\":${std.json.encode("$at $why")}}",
+        expression.NotYet { what } => "{\"result\":\"not yet\",\"why\":${std.json.encode(what)}}",
+        std.json.Bad { .. } => "{\"result\":\"not JSON\"}",
+    }
+    std.hot.box_new<Answer>(Answer { text: answer })
+}
+
+/// Writes the answer. Without enough room it only says how long it is. With it, the number stands for nothing any more.
+@export("take_answer")
+pub fn take_answer(number: u64, mut out: [u8]) -> u32 {
+    let text = std.hot.with_box<Answer, str>(number) { held => held.text.clone() }
+    if out.len() >= text.len() {
+        let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(text))
+        std.hot.box_drop<Answer>(number)
+    }
+    text.len().to_u32()
+}
+
+priv fn ask(question: expression.Value) -> str fails { expression.Wrong, expression.NotYet } {
+    let filter = part(question, "filter") == expression.Value.Flag { on: true }
+    let e = expression.Expression.read(part(question, "expression"), type_of(part(question, "type")))?
+    if !filter { e.check_zoom()? }
+    let .List { items } = part(question, "moments") else { return "{}" }
+    let outputs: Vec<str> = []
+    for moment in items {
+        let given = part(moment, "feature")
+        let (names, values): (Vec<str>, Vec<expression.Value>) = if part(given, "properties") is .Object { names, values } {
+            (names.clone(), values.clone())
+        } else { ([], []) }
+        let shape = match part(given, "shape").to_text() {
+            "Point" => expression.Shape.Point,
+            "LineString" => expression.Shape.Line,
+            "Polygon" => expression.Shape.Area,
+            _ => expression.Shape.Unknown,
+        }
+        let feature = expression.Feature { shape, id: part(given, "id"), names, values }
+        let zoom = if part(moment, "zoom") is .Number { n } { n } else { 0.0 }
+        outputs.push(try { "{\"value\":${written(e.value(zoom, .Some(feature))?)}}" } catch {
+            expression.NoValue { why } => "{\"error\":${std.json.encode(why)}}",
+        })
+    }
+    "{\"result\":\"success\",\"feature\":${e.needs.feature},\"zoom\":${e.needs.zoom},\"outputs\":[${std.text.join(outputs, ",")}]}"
+}
+
+priv fn part(value: expression.Value, name: str) -> expression.Value {
+    let .Object { names, values } = value else { return .Null }
+    let .Some(found) = expression.find(names, values, name) else { return .Null }
+    found.to_owned()
+}
+
+/// A type as the spec writes it: its name, or `{"value": name, "length": number}` for a list.
+priv fn type_of(value: expression.Value) -> expression.Type {
+    if value is .Object { .. } {
+        let length: Option<u64> = if part(value, "length") is .Number { n } { .Some(n.to_u64()) } else { .None }
+        return .List { of: Box.new(type_of(part(value, "value"))), length }
+    }
+    match value.to_text() {
+        "number" => .Number,
+        "string" => .Text,
+        "boolean" => .Flag,
+        "color" => .Color,
+        _ => .Any,
+    }
+}
+
+/// JSON, with a color as the four numbers that go to the graphics card.
+priv fn written(value: expression.Value) -> str {
+    let .Color { color: c } = value else { return value.to_json() }
+    "[${c.r * c.a},${c.g * c.a},${c.b * c.a},${c.a}]"
+}

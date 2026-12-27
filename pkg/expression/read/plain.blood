@@ -1,0 +1,102 @@
+/// Expressions that only take arguments of certain types and give a value.
+namespace expression
+
+/// What an expression takes and gives. After `takes` come any number of `more`.
+priv struct Signature {
+    op: Op,
+    takes: Vec<Type>,
+    more: Option<Type>,
+    gives: Type,
+}
+
+priv fn takes(op: Op, takes: Vec<Type>, gives: Type) -> Option<Signature> {
+    .Some(Signature { op: op.clone(), takes: takes.clone(), more: .None, gives: gives.clone() })
+}
+
+priv fn takes_many(op: Op, more: Type, gives: Type) -> Option<Signature> {
+    .Some(Signature { op: op.clone(), takes: [], more: .Some(more.clone()), gives: gives.clone() })
+}
+
+priv fn math(by: Math) -> Option<Signature> { takes(.Math { by }, [.Number], .Number) }
+
+priv fn number(n: f64) -> Option<Signature> { takes(.Constant { value: .Number { n } }, [], .Number) }
+
+priv fn signature(name: str, count: u64) -> Option<Signature> {
+    match name {
+        "zoom" => takes(.Zoom, [], .Number),
+        "get" => takes(.Get, if count == 2 { [.Text, .Object] } else { [.Text] }, .Any),
+        "has" => takes(.Has, if count == 2 { [.Text, .Object] } else { [.Text] }, .Flag),
+        "id" => takes(.Id, [], .Any),
+        "properties" => takes(.Properties, [], .Object),
+        "geometry-type" => takes(.Shape, [], .Text),
+        "all" => takes_many(.All, .Flag, .Flag),
+        "any" => takes_many(.Any, .Flag, .Flag),
+        "!" => takes(.Not, [.Flag], .Flag),
+        "+" => takes_many(.Add, .Number, .Number),
+        "*" => takes_many(.Times, .Number, .Number),
+        "-" => takes(.Minus, if count == 1 { [.Number] } else { [.Number, .Number] }, .Number),
+        "/" => takes(.Divide, [.Number, .Number], .Number),
+        "%" => takes(.Rest, [.Number, .Number], .Number),
+        "^" => takes(.Power, [.Number, .Number], .Number),
+        "min" => takes_many(.Least, .Number, .Number),
+        "max" => takes_many(.Most, .Number, .Number),
+        "abs" => math(.Abs),
+        "ceil" => math(.Ceil),
+        "floor" => math(.Floor),
+        "round" => math(.Round),
+        "sqrt" => math(.Sqrt),
+        "ln" => math(.Ln),
+        "log2" => math(.Log2),
+        "log10" => math(.Log10),
+        "sin" => math(.Sin),
+        "cos" => math(.Cos),
+        "tan" => math(.Tan),
+        "asin" => math(.Asin),
+        "acos" => math(.Acos),
+        "atan" => math(.Atan),
+        "pi" => number(std.f64.PI),
+        "e" => number(std.f64.E),
+        "ln2" => number(0.6931471805599453),
+        "split" => takes(.Split, [.Text, .Text], Type.list(.Text)),
+        "join" => takes(.Join, [Type.list(.Text), .Text], .Text),
+        "concat" => takes_many(.Concat, .Any, .Text),
+        "upcase" => takes(.Upper, [.Text], .Text),
+        "downcase" => takes(.Lower, [.Text], .Text),
+        "typeof" => takes(.TypeOf, [.Any], .Text),
+        "to-string" => takes(.ToText, [.Any], .Text),
+        "to-boolean" => takes(.ToFlag, [.Any], .Flag),
+        "to-number" => .Some(Signature { op: .ToNumber, takes: [.Any], more: .Some(.Any), gives: .Number }),
+        "to-color" => .Some(Signature { op: .ToColor, takes: [.Any], more: .Some(.Any), gives: .Color }),
+        "to-rgba" => takes(.ToRgba, [.Color], .List { of: Box.new(Type.Number), length: .Some(4) }),
+        "rgb" => takes(.Rgba, [.Number, .Number, .Number], .Color),
+        "rgba" => takes(.Rgba, [.Number, .Number, .Number, .Number], .Color),
+        "error" => takes(.Error, [.Text], .Never),
+        _ => .None,
+    }
+}
+
+priv fn plain(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    let .Some(s) = signature(c.name, count(c)) else {
+        if is_known(c.name) { fail NotYet { what: "the expression \"${c.name}\"" } }
+        fail wrong_at(c, 0, "is \"${c.name}\", which is not the name of an expression")
+    }
+    let least = s.takes.len()
+    need_count(c, least, if s.more is .Some(_) { std.u64.MAX } else { least })?
+    let args: Vec<Node> = []
+    let more = s.more.clone() ?? .Any
+    for i in 0..count(c) {
+        args.push(arg(c, i + 1, if i < least { s.takes[i] } else { more }, .Check, mut scope)?)
+    }
+    Node { type: s.gives, op: s.op, args }
+}
+
+/// The expressions of the spec that are not here yet.
+priv fn is_known(name: str) -> bool {
+    match name {
+        "accumulated" | "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" | "feature-state" => true,
+        "format" | "global-state" | "heatmap-density" | "image" | "interpolate-hcl" | "interpolate-lab" => true,
+        "interpolate-oklab" | "interpolate-oklch" | "is-supported-script" | "line-progress" | "number-format" => true,
+        "pitch" | "resolved-locale" | "within" => true,
+        _ => false,
+    }
+}

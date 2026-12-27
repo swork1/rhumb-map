@@ -1,0 +1,77 @@
+/// Looking into lists and texts. The places in a text are its characters, not its bytes.
+namespace expression
+
+priv fn look(op: Op, v: Vec<Value>) -> Value fails { NoValue } {
+    match op {
+        .Length => .Number { n: length(v[0])?.to_f64() },
+        .At => {
+            let .List { items } = v[1] else { fail unfit(Type.list(.Any), v[1]) }
+            let i = number_in(v[0])?
+            if !(i >= 0.0 && i < items.len().to_f64()) { fail NoValue { why: "has no place ${v[0].to_text()} in a list of ${items.len()}" } }
+            if i != i.trunc() { fail NoValue { why: "needs a whole number as the place, not ${v[0].to_text()}" } }
+            items[i.to_u64()].clone()
+        }
+        .In => .Flag { on: v[1] != Value.Null && length(v[1])? > 0 && place_of(v[0], v[1], 0)? is .Some(_) },
+        .IndexOf => {
+            let from: u64 = 0
+            // Below 0 this counts from the end in a list, but not in a text.
+            if v.len() == 3 && (v[1] is .List { .. } || number_in(v[2])? > 0.0) { from = place(v[2], length(v[1])?)? }
+            if place_of(v[0], v[1], from)? is .Some(i) { .Number { n: i.to_f64() } } else { .Number { n: -1.0 } }
+        }
+        _ => {
+            let count = length(v[0])?
+            let from = place(v[1], count)?
+            let to = std.num.max(from, if v.len() == 3 { place(v[2], count)? } else { count })
+            if v[0] is .List { items } { return .List { items: items.slice(from, to) } }
+            let t = text(v[0])?
+            .Text { text: t[byte_at(t, from)..byte_at(t, to)].clone() }
+        }
+    }
+}
+
+priv fn length(value: Value) -> u64 fails { NoValue } {
+    match value {
+        .Text { text } => std.text.char_count(text),
+        .List { items } => items.len(),
+        _ => fail NoValue { why: "is ${value.type_of().name()}, not text or a list" },
+    }
+}
+
+/// A place from 0 to `count`. Below 0 it counts from the end.
+priv fn place(value: Value, count: u64) -> u64 fails { NoValue } {
+    let n = number_in(value)?.trunc()
+    let size = count.to_f64()
+    let at = if n < 0.0 { n + size } else { n }
+    if at > size { count } else if at > 0.0 { at.to_u64() } else { 0 }
+}
+
+priv fn byte_at(t: str, character: u64) -> u64 {
+    let at: u64 = 0
+    for _ in 0..character { if at < t.len() { at += std.text.decode_char(t, at).len } }
+    at
+}
+
+/// Where `what` first is, from place `from` on.
+priv fn place_of(what: Value, inside: Value, from: u64) -> Option<u64> fails { NoValue } {
+    if !is_simple(what.type_of()) { fail NoValue { why: "cannot look for ${what.type_of().name()}" } }
+    if inside is .List { items } {
+        for i in from..items.len() { if items[i] == what { return .Some(i) } }
+        return .None
+    }
+    let t = text(inside)?
+    let needle = if what is .Null { "null" } else { what.to_text() }
+    let found = t.find_from(needle, byte_at(t, from)) catch { NotFound { .. } => { return .None } }
+    .Some(std.text.char_count(t[0..found]))
+}
+
+priv fn split(t: str, by: str) -> Vec<str> {
+    if by.len() > 0 { return t.split(by) }
+    let parts: Vec<str> = []
+    let at: u64 = 0
+    while at < t.len() {
+        let next = at + std.text.decode_char(t, at).len
+        parts.push(t[at..next].clone())
+        at = next
+    }
+    parts
+}

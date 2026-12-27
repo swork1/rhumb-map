@@ -1,0 +1,80 @@
+/// Calculating with numbers, and going from one value to another.
+namespace expression
+
+priv fn arithmetic(op: Op, n: Vec<f64>) -> f64 {
+    match op {
+        .Add => n.fold(0.0, { a, b => a + b }),
+        .Times => n.fold(1.0, { a, b => a * b }),
+        .Minus => if n.len() == 1 { -n[0] } else { n[0] - n[1] },
+        .Divide => n[0] / n[1],
+        .Rest => n[0] - n[1] * (n[0] / n[1]).trunc(),
+        .Power => std.f64.pow(n[0], n[1]),
+        .Least => n.fold(std.f64.INFINITY, { a, b => if b < a { b } else { a } }),
+        _ => n.fold(std.f64.NEG_INFINITY, { a, b => if b > a { b } else { a } }),
+    }
+}
+
+pub fn Math.of(by: Math, x: f64) -> f64 {
+    match by {
+        .Abs => x.abs(),
+        .Ceil => x.ceil(),
+        .Floor => x.floor(),
+        // Halves go away from 0.
+        .Round => if x < 0.0 { -((-x + 0.5).floor()) } else { (x + 0.5).floor() },
+        .Sqrt => x.sqrt(),
+        .Ln => x.ln(),
+        .Log2 => x.log2(),
+        .Log10 => x.log10(),
+        .Sin => x.sin(),
+        .Cos => x.cos(),
+        .Tan => x.tan(),
+        .Asin => x.asin(),
+        .Acos => x.acos(),
+        .Atan => x.atan(),
+    }
+}
+
+/// How far the output is on its way at `n`, from 0 at stop `from` to 1 at stop `to`.
+pub fn Curve.part(curve: Curve, n: f64, from: f64, to: f64) -> f64 {
+    let way = (n - from) / (to - from)
+    match curve {
+        .Exponential { base } => {
+            if base == 1.0 { return way }
+            (std.f64.pow(base, n - from) - 1.0) / (std.f64.pow(base, to - from) - 1.0)
+        }
+        .Bezier { x1, y1, x2, y2 } => {
+            // The curve gives both the way and the output for a number from 0 to 1. Halving finds the one for this way.
+            let low = 0.0
+            let high = 1.0
+            for _ in 0..40 {
+                let middle = (low + high) / 2.0
+                if bezier(x1, x2, middle) < way { low = middle } else { high = middle }
+            }
+            bezier(y1, y2, low)
+        }
+    }
+}
+
+/// A cubic curve from 0 to 1, with two points that pull at it.
+priv fn bezier(a: f64, b: f64, t: f64) -> f64 {
+    let u = 1.0 - t
+    3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+}
+
+/// Something between two values: `a` for 0, and `b` for 1.
+priv fn mix(a: Value, b: Value, part: f64) -> Value fails { NoValue } {
+    match (a, b) {
+        (.Number { n: x }, .Number { n: y }) => .Number { n: x + (y - x) * part },
+        (.Color { color: x }, .Color { color: y }) => {
+            .Color { color: color.Color {
+                r: along(x.r, y.r, part), g: along(x.g, y.g, part), b: along(x.b, y.b, part), a: along(x.a, y.a, part),
+            } }
+        }
+        (.List { items: x }, .List { items: y }) if x.len() == y.len() => {
+            .List { items: [mix(x[i], y[i], part)? for i in 0..x.len()] }
+        }
+        _ => fail NoValue { why: "cannot go from ${a.type_of().name()} to ${b.type_of().name()}" },
+    }
+}
+
+priv fn along(a: f32, b: f32, part: f64) -> f32 { (a.to_f64() + (b.to_f64() - a.to_f64()) * part).to_f32() }

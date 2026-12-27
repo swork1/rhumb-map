@@ -27,6 +27,7 @@ pkg/*   one job each: all the real work
 | --- | --- |
 | Colors, and how CSS writes them | `pkg/color/` |
 | Reading a style, and saying what it needs that cannot be drawn yet | `pkg/style/` |
+| Reading expressions, and working them out for a zoom and a feature | `pkg/expression/` |
 | Where a map looks, and which tiles that shows | `pkg/camera/` |
 | What fingers, the mouse and the wheel mean: drags, throws, zooms and taps | `pkg/gesture/` |
 | Getting tiles out of a map file, and which parts of it to download. The reader itself is in Rhumb Tile | `pkg/source/` |
@@ -38,6 +39,7 @@ pkg/*   one job each: all the real work
 | A new way to draw | A step in `pkg/view/drawing.blood`, and what WebGL does for it in `web/drawing.js` |
 | A picture of one of our sample maps, compared with MapLibre's | `tests/samples/run.js` |
 | A render test from MapLibre | Nothing: `scripts/compat.sh` runs them all. One that we differ from on purpose goes in `tests/compat/different.txt`, with the reason |
+| The answers of the expression tests in MapLibre's style spec | Nothing: `scripts/expressions.sh` checks them all. What we do not get right yet is in `tools/expressions/waiting.txt` |
 | A repository check | `scripts/guardrails.sh`, with a case in `scripts/guardrails_test.sh` |
 
 ## Adding a package

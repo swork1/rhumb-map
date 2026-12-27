@@ -1,0 +1,49 @@
+/// The types of values. Most mistakes in an expression are found with them before anything is worked out.
+namespace expression
+
+@derive(Eq)
+pub enum Type {
+    Null
+    Number
+    Text
+    Flag
+    Color
+    Object
+    /// It shows only when it is worked out, as for a property of a feature.
+    Any
+    /// Nothing ever comes out.
+    Never
+    List { of: Box<Type>, length: Option<u64> }
+}
+
+pub fn Type.list(of: Type) -> Type { .List { of: Box.new(of.clone()), length: .None } }
+
+/// Whether something of type `got` is fine where `want` is needed.
+pub fn Type.accepts(want: Type, got: Type) -> bool {
+    if got == .Never || want == .Any { return true }
+    match (want, got) {
+        (.List { of: a, length: n }, .List { of: b, length: m }) => {
+            let empty = m == .Some(0) && b.get() == Type.Any
+            (empty || a.get().accepts(b.get())) && (n is .None || n == m)
+        }
+        _ => want == got,
+    }
+}
+
+/// As the spec calls it.
+pub fn Type.name(type: Type) -> str {
+    match type {
+        .Null => "null",
+        .Number => "number",
+        .Text => "string",
+        .Flag => "boolean",
+        .Color => "color",
+        .Object => "object",
+        .Any => "value",
+        .Never => "error",
+        .List { of, length } => {
+            let inner = of.get().name()
+            if length is .Some(n) { "array<$inner, $n>" } else if inner == "value" { "array" } else { "array<$inner>" }
+        }
+    }
+}

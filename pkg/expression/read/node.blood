@@ -1,0 +1,114 @@
+/// Reads an expression from JSON, and checks that the types fit together.
+namespace expression
+
+/// What happens to a value that only shows its type when it is worked out.
+@derive(Copy, Eq)
+priv enum Fit {
+    /// It must have the right type then.
+    Check
+    /// It is turned into the right type then.
+    Convert
+    /// Whoever asked looks after it.
+    Loose
+}
+
+/// The names that `let` gave, from the outside in.
+priv struct Scope {
+    names: Vec<str>,
+    types: Vec<Type>,
+}
+
+priv fn read_node(json: Value, want: Type, how: Fit, mut scope: Scope, at: str) -> Node fails { Wrong, NotYet } {
+    let node = fold(fit(read_any(json, want, mut scope, at)?, want, how, at)?, at)?
+    node
+}
+
+/// `want` only helps to find the type. The value may still have another one.
+priv fn read_any(json: Value, want: Type, mut scope: Scope, at: str) -> Node fails { Wrong, NotYet } {
+    let items = match json {
+        .List { items } => items,
+        .Object { .. } => fail Wrong { at: at.clone(), why: "is an object, which needs [\"literal\", {...}] around it" },
+        _ => { return Node.constant(json) }
+    }
+    if items.len() == 0 { fail Wrong { at: at.clone(), why: "is an empty list, which needs [\"literal\", []]" } }
+    let .Text { text: name } = items[0] else {
+        fail Wrong { at: "$at[0]", why: "must be the name of an expression. A list of values needs [\"literal\", [...]]" }
+    }
+    let c = Call { name, items, want, at }
+    match name {
+        "literal" => literal(c)?,
+        "semiliteral" => list(c, mut scope)?,
+        "let" => names(c, mut scope)?,
+        "var" => var(c, scope)?,
+        "string" | "number" | "boolean" | "object" | "array" => is(c, mut scope)?,
+        "case" => cases(c, mut scope)?,
+        "match" => matches(c, mut scope)?,
+        "coalesce" => coalesce(c, mut scope)?,
+        "step" => step(c, mut scope)?,
+        "interpolate" => between(c, mut scope)?,
+        "==" | "!=" | "<" | "<=" | ">" | ">=" => compare(c, mut scope)?,
+        "in" | "index-of" | "length" | "slice" | "at" => look_inside(c, mut scope)?,
+        _ => plain(c, mut scope)?,
+    }
+}
+
+/// A list in an expression, with the name of what it does in front.
+@derive(Copy)
+priv struct Call {
+    name: view str,
+    items: [Value],
+    want: view Type,
+    at: view str,
+}
+
+/// How many arguments there are.
+priv fn count(c: Call) -> u64 { c.items.len() - 1 }
+
+/// Fails unless there are so many arguments.
+priv fn need_count(c: Call, least: u64, most: u64) fails { Wrong } {
+    if count(c) >= least && count(c) <= most { return }
+    let want = if least == most { "$least" } else if most == std.u64.MAX { "at least $least" } else { "$least to $most" }
+    fail wrong(c, "needs $want arguments for \"${c.name}\", not ${count(c)}")
+}
+
+priv fn wrong(c: Call, why: str) -> Wrong { Wrong { at: c.at.to_owned(), why: why.clone() } }
+priv fn wrong_at(c: Call, i: u64, why: str) -> Wrong { Wrong { at: "${c.at}[$i]", why: why.clone() } }
+
+/// Argument `i`, counted from 1.
+priv fn arg(c: Call, i: u64, want: Type, how: Fit, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    read_node(c.items[i], want, how, mut scope, "${c.at}[$i]")?
+}
+
+/// Makes `node` give what is wanted, or fails.
+priv fn fit(move node: Node, want: Type, how: Fit, at: str) -> Node fails { Wrong } {
+    let open = node.type == .Any
+    match want {
+        .Number | .Text | .Flag | .Object | .List { .. } if open => {
+            if how == .Loose { return node }
+            let op = if how == .Convert && want == .Text { Op.ToText } else { Op.Is }
+            return Node { type: want.clone(), op, args: [node] }
+        }
+        .Color if open || node.type == .Text => {
+            if how == .Loose { return node }
+            return Node { type: .Color, op: .ToColor, args: [node] }
+        }
+        _ => {}
+    }
+    if !want.accepts(node.type) { fail Wrong { at: at.clone(), why: "must be ${want.name()}, not ${node.type.name()}" } }
+    node
+}
+
+/// Works out what is always the same, so that mistakes in it show at once.
+priv fn fold(move node: Node, at: str) -> Node fails { Wrong } {
+    match node.op {
+        .Constant { .. } | .Var { .. } | .Let | .Zoom | .Id | .Properties | .Shape | .Error => { return node }
+        .Get | .Has if node.args.len() == 1 => { return node }
+        _ => {}
+    }
+    for a in node.args { if !(a.op is .Constant { .. }) { return node } }
+    let known: Vec<Result<Value, NoValue>> = []
+    let value = work_out(node, Moment { zoom: 0.0, feature: .None }, mut known) catch {
+        NoValue { why } => fail Wrong { at: at.clone(), why },
+    }
+    Node { type: node.type.clone(), op: .Constant { value }, args: [] }
+}

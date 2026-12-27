@@ -1,0 +1,102 @@
+/// Expressions about a value itself: as it is written, with a name, or with a type.
+namespace expression
+
+/// A value that only looks like an expression.
+priv fn literal(c: Call) -> Node fails { Wrong } {
+    need_count(c, 1, 1)?
+    let node = Node.constant(c.items[1].clone())
+    // An empty list fits a list of anything.
+    if c.want is .List { length, .. } && node.type is .List { length: .Some(0), .. } {
+        if length is .None || length == .Some(0) { node.type = c.want.to_owned() }
+    }
+    node
+}
+
+/// A list of expressions, or a single value as it is.
+priv fn list(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    need_count(c, 1, 1)?
+    let .List { items } = c.items[1] else { return literal(c)? }
+    let of = if c.want is .List { of, .. } { of.get().clone() } else { Type.Any }
+    let args = [read_node(items[i], of, .Check, mut scope, "${c.at}[1][$i]")? for i in 0..items.len()]
+    if of == .Any && args.len() > 0 && args.all({ a => a.type == args[0].type }) { of = args[0].type.clone() }
+    Node { type: .List { of: Box.new(of), length: .Some(items.len()) }, op: .List, args }
+}
+
+/// Names for some values, and then what is worked out with them.
+priv fn names(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    if count(c) < 3 || count(c) % 2 == 0 { fail wrong(c, "needs names with their values, and then what to work out") }
+    let last = count(c)
+    let args: Vec<Node> = []
+    let new: Vec<str> = []
+    for i in 0..last / 2 {
+        let at = 2 * i + 1
+        let .Text { text: name } = c.items[at] else { fail wrong_at(c, at, "must be a name") }
+        for b in std.bytes.of_str(name) {
+            let fine = b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_'
+            if !fine { fail wrong_at(c, at, "must be a name of only letters, digits and _") }
+        }
+        args.push(arg(c, at + 1, .Any, .Loose, mut scope)?)
+        new.push(name.clone())
+    }
+    let before = scope.names.len()
+    for i in 0..new.len() {
+        scope.names.push(new[i].clone())
+        scope.types.push(args[i].type.clone())
+    }
+    let body = arg(c, last, c.want, .Loose, mut scope)?
+    scope.names.truncate(before)
+    scope.types.truncate(before)
+    let type = body.type.clone()
+    args.push(body)
+    Node { type, op: .Let, args }
+}
+
+priv fn var(c: Call, scope: Scope) -> Node fails { Wrong } {
+    need_count(c, 1, 1)?
+    let .Text { text: name } = c.items[1] else { fail wrong_at(c, 1, "must be a name") }
+    let i = scope.names.len()
+    while i > 0 {
+        i -= 1
+        if scope.names[i] == name { return Node { type: scope.types[i].clone(), op: .Var { number: i }, args: [] } }
+    }
+    fail wrong_at(c, 1, "is \"$name\", which no \"let\" around it has")
+}
+
+/// The first of some values that has the type.
+priv fn is(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    need_count(c, 1, std.u64.MAX)?
+    let first: u64 = 1
+    let type = match c.name {
+        "string" => Type.Text,
+        "number" => Type.Number,
+        "boolean" => Type.Flag,
+        "object" => Type.Object,
+        _ => {
+            let of = Type.Any
+            let length: Option<u64> = .None
+            if count(c) > 1 {
+                let .Text { text: item } = c.items[1] else { fail wrong_at(c, 1, "must be \"string\", \"number\" or \"boolean\"") }
+                of = match item {
+                    "string" => Type.Text,
+                    "number" => Type.Number,
+                    "boolean" => Type.Flag,
+                    _ => fail wrong_at(c, 1, "must be \"string\", \"number\" or \"boolean\""),
+                }
+                first = 2
+            }
+            if count(c) > 2 {
+                if !(c.items[2] is .Null) { length = .Some(whole(c.items[2]) ?? fail wrong_at(c, 2, "must be a length")) }
+                first = 3
+            }
+            Type.List { of: Box.new(of), length }
+        }
+    }
+    let args: Vec<Node> = [arg(c, i, .Any, .Loose, mut scope)? for i in first..=count(c)]
+    Node { type, op: .Is, args }
+}
+
+/// A whole number from 0 on.
+priv fn whole(json: Value) -> Option<u64> {
+    let .Number { n } = json else { return .None }
+    if n >= 0.0 && n < 4000000000.0 && n == n.trunc() { .Some(n.to_u64()) } else { .None }
+}

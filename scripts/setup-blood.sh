@@ -24,7 +24,7 @@ home=$cache/blood-$BLOOD_VERSION-$os # apart, for a clone that both Windows and 
 if [ ! -x "$home/$exe" ]; then
   file=blood-${BLOOD_VERSION#v}-$file
   echo "Downloading $file"
-  curl -fsSL --retry 3 -o "$tmp/$file" "https://github.com/anomalyco/blood/releases/download/$BLOOD_VERSION/$file"
+  curl -fsSL --retry 6 -o "$tmp/$file" "https://github.com/anomalyco/blood/releases/download/$BLOOD_VERSION/$file"
   echo "$sha  $tmp/$file" | sha256sum -c --quiet || die "$file does not match the pinned SHA-256."
   mkdir "$tmp/blood"
   case $file in

@@ -1,0 +1,6 @@
+/// Reads and works out expressions: https://maplibre.org/maplibre-style-spec/expressions/
+Package {
+    name: "expression"
+    caps: []
+    deps: [Dep { name: "color", caps: [] }]
+}
