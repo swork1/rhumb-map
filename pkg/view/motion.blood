@@ -14,6 +14,8 @@ priv const MOVE_END: u32 = 256
 
 pub struct Motion {
     gesture: gesture.Gesture,
+    /// What the page asked for.
+    going: Option<Going>,
     zoom_least: f64,
     zoom_most: f64,
     /// Since the page last heard.
@@ -27,7 +29,7 @@ pub struct Motion {
 
 pub fn Motion.new() -> Motion {
     Motion {
-        gesture: gesture.Gesture.new(), zoom_least: 0.0, zoom_most: camera.ZOOM_MOST,
+        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST,
         moved: false, zoomed: false, moving: false, zooming: false, dragging: false,
     }
 }
@@ -44,7 +46,7 @@ pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, vie
 
 /// Goes to a place at once. What is `.None` stays as it is.
 pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>) {
-    view.motion.gesture.stop()
+    view.stop()
     view.motion.moved = true
     if center is .Some(c) { view.center = .Some(c) }
     if zoom is .Some(z) {
@@ -53,7 +55,10 @@ pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64
     }
 }
 
-pub fn View.finger_down(mut view: View, id: i64, x: f64, y: f64, time: f64) { view.motion.gesture.down(id, x, y, time) }
+pub fn View.finger_down(mut view: View, id: i64, x: f64, y: f64, time: f64) {
+    view.motion.going = .None
+    view.motion.gesture.down(id, x, y, time)
+}
 
 pub fn View.finger_moved(mut view: View, id: i64, x: f64, y: f64, time: f64, width: f64, height: f64) {
     view.follow(view.motion.gesture.moved(id, x, y, time), width, height)
@@ -61,10 +66,14 @@ pub fn View.finger_moved(mut view: View, id: i64, x: f64, y: f64, time: f64, wid
 
 pub fn View.finger_up(mut view: View, id: i64, time: f64, lost: bool) { view.motion.gesture.up(id, time, lost) }
 
-pub fn View.wheel(mut view: View, x: f64, y: f64, turn: f64, fine: bool) { view.motion.gesture.wheel(x, y, turn, fine) }
+pub fn View.wheel(mut view: View, x: f64, y: f64, turn: f64, fine: bool) {
+    view.motion.going = .None
+    view.motion.gesture.wheel(x, y, turn, fine)
+}
 
 /// The next step of a map that moves on by itself.
 pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
+    view.go_further(time)
     if view.motion.gesture.is_going_on() { view.follow(view.motion.gesture.step(time), width, height) }
 }
 
@@ -84,8 +93,9 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
 /// What happened since the last time. Every start gets its end, also when both are in the same answer.
 pub fn View.tell(mut view: View) -> u32 {
     let dragging = view.motion.gesture.is_dragging()
-    let zooming = view.motion.gesture.is_zooming()
-    let moving = dragging || zooming || view.motion.gesture.is_going_on()
+    let (going, closer) = if view.motion.going is .Some(g) { (true, g.travel.zooms()) } else { (false, false) }
+    let zooming = view.motion.gesture.is_zooming() || closer
+    let moving = dragging || zooming || going || view.motion.gesture.is_going_on()
     let (moved, zoomed) = (view.motion.moved, view.motion.zoomed)
     let all: u32 = 0
     if !view.motion.moving && (moving || moved) { all = all | MOVE_START; view.motion.moving = true }

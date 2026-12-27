@@ -1,0 +1,91 @@
+/// Movements that a page asks for.
+namespace view
+
+priv const EASE_TIME: f64 = 500.0 // milliseconds
+
+/// What the page wants. What is `.None` stays as it is, or is as usual.
+@derive(std.Json)
+pub struct Trip {
+    pub fly: bool,
+    pub lng: Option<f64>,
+    pub lat: Option<f64>,
+    pub zoom: Option<f64>,
+    /// Where the place comes, in pixels from the middle of the screen.
+    pub right: f64,
+    pub down: f64,
+    /// A place that stays where it is on the screen, instead of going to one.
+    pub around_lng: Option<f64>,
+    pub around_lat: Option<f64>,
+    /// In milliseconds. Without one, a flight takes as long as it needs at `speed`.
+    pub duration: Option<f64>,
+    pub duration_most: Option<f64>,
+    pub speed: f64,
+    /// How far a flight goes up, or to which zoom.
+    pub curve: f64,
+    pub peak: Option<f64>,
+    /// How far it is at equal steps of the time, or empty.
+    pub easing: Vec<f64>,
+}
+
+/// A movement on its way.
+priv struct Going {
+    travel: camera.Travel,
+    duration: f64,
+    easing: Vec<f64>,
+    /// When its first step was.
+    start: Option<f64>,
+}
+
+/// Starts a movement, in place of what moves the map now.
+pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
+    view.stop()
+    let from = view.camera(width, height)
+    let zoom = view.motion.within_limits(trip.zoom ?? from.zoom())
+    let to = if trip.around_lng is .Some(lon) && trip.around_lat is .Some(lat) {
+        let (x, y) = from.point_of(camera.Center { lon, lat })
+        from.zoomed(zoom, x, y)
+    } else {
+        let here = from.center()
+        camera.Camera.new(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height).moved(trip.right, trip.down)
+    }
+    let travel = if trip.fly { camera.Travel.flight(from, to, trip.curve, trip.peak) } else { camera.Travel.straight(from, to) }
+    let duration = trip.duration ?? if trip.fly { 1000.0 * travel.length() / trip.speed } else { EASE_TIME }
+    if trip.duration_most is .Some(most) && duration > most { duration = 0.0 }
+    if !(duration > 0.0) {
+        view.look(to)
+        return
+    }
+    view.motion.going = .Some(Going { travel, duration, easing: trip.easing.clone(), start: .None })
+}
+
+/// The map stays where it is now.
+pub fn View.stop(mut view: View) {
+    view.motion.gesture.stop()
+    view.motion.going = .None
+}
+
+/// The zoom that the map is on its way to.
+pub fn View.zoom_ahead(view: View, width: f64, height: f64) -> f64 {
+    if view.motion.going is .Some(g) { g.travel.goal().zoom() } else { view.camera(width, height).zoom() }
+}
+
+/// The next step of what the page asked for.
+pub fn View.go_further(mut view: View, time: f64) {
+    let .Some(going) = view.motion.going else { return }
+    let start = going.start ?? time
+    let part = (time - start) / going.duration
+    if part >= 1.0 {
+        view.look(going.travel.goal())
+        view.motion.going = .None
+        return
+    }
+    if part > 0.0 { view.look(going.travel.at(camera.eased(part, going.easing))) }
+    if going.start is .None { view.motion.going = .Some(Going { travel: going.travel.clone(), duration: going.duration, easing: going.easing.clone(), start: .Some(start) }) }
+}
+
+priv fn View.look(mut view: View, eye: camera.Camera) {
+    view.motion.moved = true
+    if view.zoom != .Some(eye.zoom()) { view.motion.zoomed = true }
+    view.center = .Some(eye.center())
+    view.zoom = .Some(eye.zoom())
+}

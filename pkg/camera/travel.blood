@@ -1,0 +1,93 @@
+/// A way from one place and zoom to another.
+namespace camera
+
+pub struct Travel {
+    from: Camera,
+    to: Camera,
+    flight: Option<Flight>,
+}
+
+/// The way that looks smoothest: it goes up, across and down again. From "Smooth and efficient zooming and panning" by Jarke J.
+/// van Wijk and Wim A.A. Nuij, 2003. The names are those of the paper.
+@derive(Copy)
+priv struct Flight {
+    /// How far it goes up.
+    rho: f64,
+    /// How much of the world the screen shows at the start, and how far it is to go.
+    w0: f64,
+    u1: f64,
+    r0: f64,
+    /// How long the way is. Without a `u1` it only zooms, and this is below 0 to zoom out.
+    length: f64,
+}
+
+/// Distances this small are none, in parts of the screen.
+priv const NEAR: f64 = 0.000001
+
+/// Goes there without a detour. If the zoom changes, one place stays where it is on the screen.
+pub fn Travel.straight(from: Camera, to: Camera) -> Travel { Travel { from, to: to.near(from), flight: .None } }
+
+/// Flies there. `curve` is how far it goes up, unless `peak` says to which zoom.
+pub fn Travel.flight(from: Camera, to: Camera, curve: f64, peak: Option<f64>) -> Travel {
+    let goal = to.near(from)
+    let rho = curve
+    let size = std.num.max(from.width, from.height)
+    let (w0, w1) = (size / from.world(), size / goal.world())
+    let (dx, dy) = (goal.x - from.x, goal.y - from.y)
+    let u1 = (dx * dx + dy * dy).sqrt()
+    if u1 < NEAR * w0 { return Travel { from, to: goal, flight: .Some(Flight { rho, w0, u1: 0.0, r0: 0.0, length: (w0 / w1).ln() / rho }) } }
+    if peak is .Some(zoom) {
+        let highest = std.num.max(size / (TILE * (2.0f64).pow(zoom)), std.num.max(w0, w1))
+        rho = (highest / u1 * 2.0).sqrt()
+    }
+    let square = rho * rho
+    let far = square * square * u1 * u1
+    let b0 = (w1 * w1 - w0 * w0 + far) / (2.0 * w0 * square * u1)
+    let b1 = (w1 * w1 - w0 * w0 - far) / (2.0 * w1 * square * u1)
+    let (r0, r1) = (-asinh(b0), -asinh(b1))
+    Travel { from, to: goal, flight: .Some(Flight { rho, w0, u1, r0, length: (r1 - r0) / rho }) }
+}
+
+/// How long the way of a flight is. A way of 1 crosses about `rho` screens.
+pub fn Travel.length(t: Travel) -> f64 { if t.flight is .Some(f) { f.length.abs() } else { 0.0 } }
+
+/// Whether the zoom changes on the way.
+pub fn Travel.zooms(t: Travel) -> bool { t.from.zoom != t.to.zoom || t.flight is .Some(_) }
+
+pub fn Travel.goal(t: Travel) -> Camera { t.to }
+
+/// Where it is after a part of the way, from 0 to 1. An own easing of the page can go beyond both.
+pub fn Travel.at(t: Travel, part: f64) -> Camera {
+    if part == 1.0 { return t.to }
+    let new = t.from
+    if t.flight is .Some(f) {
+        let s = part * f.length
+        let (across, larger) = if f.u1 == 0.0 { (part, (-f.rho * s).exp()) } else {
+            let r = f.rho * s + f.r0
+            (f.w0 * (f.r0.cosh() * r.tanh() - f.r0.sinh()) / (f.rho * f.rho) / f.u1, f.r0.cosh() / r.cosh())
+        }
+        new.zoom = within(t.from.zoom - larger.log2(), 0.0, ZOOM_MOST)
+        new.x += (t.to.x - t.from.x) * across
+        new.y += (t.to.y - t.from.y) * across
+    } else {
+        new.zoom = within(t.from.zoom + (t.to.zoom - t.from.zoom) * part, 0.0, ZOOM_MOST)
+        let all = 1.0 / t.from.world() - 1.0 / t.to.world()
+        let across = if (t.to.zoom - t.from.zoom).abs() < NEAR { part } else { (1.0 / t.from.world() - 1.0 / new.world()) / all }
+        new.x += (t.to.x - t.from.x) * across
+        new.y += (t.to.y - t.from.y) * across
+    }
+    new.stay_in_world()
+    new
+}
+
+priv fn asinh(x: f64) -> f64 {
+    let size = (x.abs() + (x * x + 1.0).sqrt()).ln()
+    if x < 0.0 { -size } else { size }
+}
+
+/// The same place, in the copy of the world that is nearest to another camera.
+priv fn Camera.near(c: Camera, other: Camera) -> Camera {
+    let new = c
+    new.x -= (c.x - other.x).round()
+    new
+}

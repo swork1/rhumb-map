@@ -28,7 +28,7 @@ pkg/*   one job each: all the real work
 | Colors, and how CSS writes them | `pkg/color/` |
 | Reading a style, changing it while the map runs, and saying what it needs that cannot be drawn yet | `pkg/style/` |
 | Reading expressions, and working them out for a zoom and a feature | `pkg/expression/` |
-| Where a map looks, and which tiles that shows | `pkg/camera/` |
+| Where a map looks, how it goes from one place to another, and which tiles that shows | `pkg/camera/` |
 | What fingers, the mouse and the wheel mean: drags, throws, zooms and taps | `pkg/gesture/` |
 | Getting tiles out of a map file or GeoJSON, and which parts of the file to download. The reader itself is in Rhumb Tile | `pkg/source/` |
 | Reading GeoJSON, and cutting it into tiles. What cuts areas into triangles is in Rhumb Tile | `pkg/geojson/` |

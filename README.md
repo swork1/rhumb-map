@@ -4,7 +4,7 @@
 
 Draw vector maps on your website, with a map server you can run yourself.
 
-> **Just started.** It draws the background, areas, lines and circles of a style, from map files in the [Rhumb Tile](https://github.com/swork1/rhumb-tile) format. You can drag it, throw it, and zoom with the wheel, two fingers or a double tap. Filters choose which features a layer shows. Colors, widths and opacities can change with the zoom, and differ from feature to feature. Lines can have dashes. All of these can also come from GeoJSON. A page can add, change and remove layers and sources while the map runs, ask which features are at a point, and listen to clicks, the mouse and fingers, also on single layers. It can show popups, buttons to zoom, a scale, and the credits of the map. It draws no labels yet.
+> **Just started.** It draws the background, areas, lines and circles of a style, from map files in the [Rhumb Tile](https://github.com/swork1/rhumb-tile) format. You can drag it, throw it, and zoom with the wheel, two fingers or a double tap. Filters choose which features a layer shows. Colors, widths and opacities can change with the zoom, and differ from feature to feature. Lines can have dashes. All of these can also come from GeoJSON. A page can add, change and remove layers and sources while the map runs, ask which features are at a point, and listen to clicks, the mouse and fingers, also on single layers. It can show popups, buttons to zoom, a scale, and the credits of the map. It can fly to a place, or show all of an area. It draws no labels yet.
 
 <table>
   <tr>

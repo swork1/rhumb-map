@@ -32,6 +32,24 @@ export class Engine {
     wasm.map_limit_zoom(this.#map, least, most);
   }
 
+  /** Starts a movement: what `readTrip` gives. Returns the events. */
+  go(trip, { width, height }) {
+    return events(this.#withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));
+  }
+
+  /** Stops all movements. Returns the events. */
+  stop() { return events(wasm.map_stop(this.#map)); }
+
+  /** `[longitude, latitude, zoom]` to see an area: what `readFit` gives. `undefined` when there is no room for it. */
+  fit(given, { width, height }) {
+    return this.#withMemory(8 * (given.length + 3), (at) => {
+      new Float64Array(wasm.memory.buffer, at, given.length).set(given);
+      const out = at + 8 * given.length;
+      if (wasm.map_fit(this.#map, at, given.length, width, height, out, 3) === 0) return undefined;
+      return [...new Float64Array(wasm.memory.buffer, out, 3)];
+    });
+  }
+
   /** `what` is "down", "move", "up" or "lost". */
   finger(what, id, x, y, time, { width, height }) {
     wasm.map_finger(this.#map, ["down", "move", "up", "lost"].indexOf(what), id, x, y, time, width, height);
@@ -46,11 +64,11 @@ export class Engine {
     return events(wasm.map_go_on(this.#map, time, width, height));
   }
 
-  /** `[longitude, latitude, zoom, least zoom, most zoom]` */
+  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to]` */
   where({ width, height }) {
-    return this.#withMemory(40, (at) => {
-      wasm.map_where(this.#map, width, height, at, 5);
-      return [...new Float64Array(wasm.memory.buffer, at, 5)];
+    return this.#withMemory(48, (at) => {
+      wasm.map_where(this.#map, width, height, at, 6);
+      return [...new Float64Array(wasm.memory.buffer, at, 6)];
     });
   }
 
