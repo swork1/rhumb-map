@@ -1,5 +1,7 @@
 import { element } from "./element.js";
 
+const NEAR = 1e-6; // a zoom is made of many small steps, so it can end a tiny bit beside the limit
+
 /** Two buttons that zoom. There is no compass, because the map cannot turn yet. */
 export class NavigationControl {
   #map;
@@ -19,8 +21,8 @@ export class NavigationControl {
       const wider = this.#button("mapboxgl-ctrl-zoom-out", "Zoom out", () => map.zoomOut());
       this.#update = () => {
         const zoom = map.getZoom();
-        closer.disabled = zoom >= map.getMaxZoom();
-        wider.disabled = zoom <= map.getMinZoom();
+        closer.disabled = zoom > map.getMaxZoom() - NEAR;
+        wider.disabled = zoom < map.getMinZoom() + NEAR;
       };
       map.on("zoom", this.#update);
       this.#update();
