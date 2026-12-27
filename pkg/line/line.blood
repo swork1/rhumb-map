@@ -34,10 +34,12 @@ pub struct Lines {
 
 pub fn Lines.new(kind: Kind) -> Lines { Lines { kind, corners: [] } }
 
-/// Adds the lines of a layer, and the outlines of its areas. Its dots are left out.
-pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer) {
-    for feature in layer.shapes.features {
-        if feature.kind != LINE && feature.kind != rhumb_tile.AREA { continue }
+/// Adds the lines of a layer, and the outlines of its areas. `taken` says for each feature whether to take it. Dots are left
+/// out.
+pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer, taken: [bool]) {
+    for number in 0..layer.shapes.features.len() {
+        let feature = layer.shapes.features[number]
+        if !taken[number] || feature.kind != LINE && feature.kind != rhumb_tile.AREA { continue }
         for i in feature.parts.start..feature.parts.end {
             let part = layer.shapes.parts[i]
             let way: Vec<Way> = []

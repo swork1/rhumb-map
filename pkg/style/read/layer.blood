@@ -10,8 +10,7 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
     let hidden = false
     let paint: Option<std.json.Cursor> = .None
     let layout: Option<std.json.Cursor> = .None
-    let from = From { source: .None, layer: .None }
-    let filtered = false
+    let from = From { source: .None, layer: .None, filter: .None }
     let missing: Vec<str> = []
     let fields = layer
     while fields.next_field()? is .Some(field) {
@@ -33,7 +32,7 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
             }
             "source" => { from.source = .Some(words(value, "$at.source")?) }
             "source-layer" => { from.layer = .Some(words(value, "$at.source-layer")?) }
-            "filter" => { filtered = true }
+            "filter" => { from.filter = style.read_filter(value, "$at.filter", mut missing)? }
             "metadata" => {}
             _ => { missing.push(key.clone()) }
         }
@@ -49,11 +48,9 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
     match drawn_as {
         "background" => { look = background(paint, at, mut missing)? }
         "fill" => {
-            if filtered { missing.push("filter") }
             look = read_fill(paint, layout, from, known, at, mut missing, mut style)?
         }
         "line" => {
-            if filtered { missing.push("filter") }
             look = read_line(paint, layout, from, known, at, mut missing, mut style)?
         }
         _ => { missing.push("type \"$drawn_as\"") }
@@ -82,4 +79,22 @@ priv fn is_hidden(layout: std.json.Cursor, at: str, mut missing: Vec<str>) -> bo
     let shown = words(visibility, "$at.layout.visibility")?
     if shown != "visible" && shown != "none" { fail BadStyle { at: "$at.layout.visibility", why: "must be \"visible\" or \"none\"" } }
     shown == "none"
+}
+
+/// The number of a filter in the style. Layers with the same one share it.
+pub fn Style.read_filter(mut style: Style, value: std.json.Cursor, at: str, mut missing: Vec<str>) -> Option<u64> fails { BadStyle, std.json.Bad } {
+    if value.kind()? == .Null { return .None }
+    let raw = value.raw()?
+    let text = std.text.from_utf8_slice(raw) catch { std.Malformed { .. } => fail BadStyle { at: at.clone(), why: "is not UTF-8" } }
+    for i in 0..style.filters.len() { if style.filters[i].text == text { return .Some(i) } }
+    let given = expression.Value.from_json(std.json.Value.parse_bytes(raw)?)
+    let read = try { expression.Expression.read_filter(given)? } catch {
+        expression.Wrong { at: inside, why } => fail BadStyle { at: "$at$inside", why },
+        expression.NotYet { what } => {
+            missing.push("$what for filter")
+            return .None
+        }
+    }
+    style.filters.push(Filter { text, expression: read })
+    .Some(style.filters.len() - 1)
 }

@@ -5,6 +5,8 @@ pub struct Style {
     pub layers: Vec<Layer>,
     /// The map files that the layers use.
     pub sources: Vec<Source>,
+    /// The filters that the layers use, each once.
+    pub filters: Vec<Filter>,
     /// Where the map starts, unless the page says so.
     pub zoom: Option<f64>,
     /// In degrees: how far east, then how far north.
@@ -17,6 +19,13 @@ pub struct Source {
     pub id: str,
     /// Where the map file is, as the style says it.
     pub url: str,
+}
+
+/// Which features a layer shows.
+pub struct Filter {
+    /// As the style writes it.
+    text: str,
+    pub expression: expression.Expression,
 }
 
 pub struct Layer {
@@ -44,6 +53,8 @@ pub struct Fill {
     /// Which of the style's sources the areas are in, and in which layer of its tiles.
     pub source: u64,
     pub source_layer: str,
+    /// Which of the style's filters it has.
+    pub filter: Option<u64>,
     color: Setting,
     opacity: Setting,
     /// Whether there are edges, and their color if it is not the same.
@@ -55,6 +66,7 @@ pub struct Fill {
 pub struct Line {
     pub source: u64,
     pub source_layer: str,
+    pub filter: Option<u64>,
     pub kind: line.Kind,
     color: Setting,
     opacity: Setting,

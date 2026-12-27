@@ -22,6 +22,8 @@ priv struct Tile {
     made: Vec<Made>,
     /// How many bytes its shapes have on the graphics card.
     size: u64,
+    /// The whole zoom that they are for.
+    zoom: f64,
 }
 
 /// What the page has as shape `number`: so many points of triangles, then so many of edges.
@@ -43,61 +45,87 @@ pub enum Kind {
 pub struct Wanted {
     pub source_layer: str,
     pub kind: Kind,
+    /// Which of the style's filters the features go through.
+    pub filter: Option<u64>,
 }
 
 priv struct Made {
     of: Wanted,
     held: Held,
+    size: u64,
 }
 
 pub fn MapFile.new(url: str) -> MapFile {
     MapFile { url: url.clone(), source: source.Source.new(), orders: [], tiles: std.Map.new(), used: std.Map.new() }
 }
 
-/// Reads the tile at a place if it is not read yet. Returns false while parts of the file have to come first.
-/// `wanted` is all that the style makes of a tile.
-pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Wanted>, mut news: News, mut counter: u64) -> bool {
+/// Reads the tile at a place, unless its shapes are ready. Returns false while parts of the file have to come first.
+/// `wanted` is all that the style makes of a tile, with its `filters`.
+pub fn MapFile.load(
+    mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Wanted>, filters: [style.Filter], zoom: f64, mut news: News, mut counter: u64,
+) -> bool {
     let key = place.key()
-    if file.tiles.contains(key) { return true }
-    let tile = Tile { made: [], size: 0 }
-    let found = try { file.source.find(place)? } catch {
+    let whole_zoom = file.zoom_in(place, zoom)
+    if file.tiles.get_view(key) is .Some(old) {
+        if old.zoom == whole_zoom || !wanted.any({ w => w.changes(filters) }) { return true }
+    }
+    let questions = [source.Question { layer: w.source_layer, needs: filters[n].expression.needs } for w in wanted if w.filter is .Some(n)]
+    let found = try { file.source.find(place, questions)? } catch {
         // The other tiles may be fine. This one stays empty, so that it is said only once.
         rhumb_tile.Bad { why } => {
             news.problems.push("tile ${place.z}/${place.x}/${place.y} of ${file.url}: $why")
             source.Found.Nothing
         }
     }
-    match found {
-        .NotYet => { return false }
-        .Nothing => {}
-        .Tile { number } => {
-            for w in wanted {
-                counter += 1
-                let (shape, triangles) = file.shape_of(counter, number, place, w)
-                let all = shape.numbers.len() / shape.each
-                if all == 0 { continue }
-                tile.made.push(Made { of: w.clone(), held: Held { number: counter, triangles, edges: all - triangles } })
-                tile.size += 4 * shape.numbers.len()
-                news.shapes.push(shape)
-            }
+    if found == .NotYet { return false }
+    let tile = Tile { made: [], size: 0, zoom: whole_zoom }
+    // Shapes that are the same at every zoom stay.
+    if file.tiles.remove(key) is .Some(old) {
+        for m in old.made { if m.of.changes(filters) { news.gone.push(m.held.number) } else { tile.add(m) } }
+    }
+    if found is .Tile { number } {
+        for w in wanted {
+            if tile.made.any({ m => m.of == w }) { continue }
+            counter += 1
+            let choice = source.Choice { filter: if w.filter is .Some(n) { .Some(filters[n].expression) } else { .None }, zoom: whole_zoom }
+            let (shape, triangles) = file.shape_of(counter, number, place, w, choice)
+            let all = shape.numbers.len() / shape.each
+            if all == 0 { continue }
+            tile.add(Made { of: w.clone(), held: Held { number: counter, triangles, edges: all - triangles }, size: 4 * shape.numbers.len() })
+            news.shapes.push(shape)
         }
     }
     file.tiles.insert(key, tile)
     true
 }
 
+pub fn Tile.add(mut tile: Tile, made: Made) {
+    tile.size += made.size
+    tile.made.push(made.clone())
+}
+
+/// The whole zoom that a tile is for. Only the closest tiles are also used for closer zooms.
+pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64 {
+    let own = place.z.to_f64()
+    let .Some((_, most)) = file.source.zooms() else { return own }
+    if place.z == most && zoom > own { zoom.floor() } else { own }
+}
+
+/// Whether its shapes are different at another zoom.
+pub fn Wanted.changes(w: Wanted, filters: [style.Filter]) -> bool { if w.filter is .Some(n) { filters[n].expression.needs.zoom } else { false } }
+
 /// Makes a shape, and counts the points that belong to triangles.
-pub fn MapFile.shape_of(file: MapFile, number: u64, tile: u64, place: rhumb_tile.Place, w: Wanted) -> (Shape, u64) {
+pub fn MapFile.shape_of(file: MapFile, number: u64, tile: u64, place: rhumb_tile.Place, w: Wanted, choice: source.Choice) -> (Shape, u64) {
     match w.kind {
         .Areas => {
-            let areas = file.source.areas(tile, place, w.source_layer)
+            let areas = file.source.areas(tile, place, w.source_layer, choice)
             let triangles = areas.triangles.len() / 2
             let numbers = areas.triangles
             for n in areas.edges { numbers.push(n) }
             (Shape { number, each: 2, numbers }, triangles)
         }
         .Lines { kind: k } => {
-            let lines = file.source.lines(tile, place, w.source_layer, k)
+            let lines = file.source.lines(tile, place, w.source_layer, k, choice)
             let corners = lines.corners.len() / line.NUMBERS
             (Shape { number, each: line.NUMBERS, numbers: lines.corners }, corners)
         }

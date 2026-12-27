@@ -1,0 +1,99 @@
+/// What expressions can know about the features of a layer.
+namespace source
+
+/// Which features of a layer to take, and the zoom to ask that for.
+@derive(Copy)
+pub struct Choice {
+    pub filter: Option<view expression.Expression>,
+    pub zoom: f64,
+}
+
+/// For each feature of the layer, whether it is taken.
+priv fn choose(choice: Choice, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Vec<bool> {
+    let .Some(filter) = choice.filter else { return Vec.filled(layer.shapes.features.len(), true) }
+    let columns = columns_for(filter.needs, words, layer)
+    [filter.passes(choice.zoom, feature(words, layer, columns, i)) for i in 0..layer.shapes.features.len()]
+}
+
+/// A column that an expression may look at: where it is in the layer, and its name.
+priv struct Known {
+    from: u64,
+    at: u64,
+    name: str,
+}
+
+priv fn columns_for(needs: expression.Needs, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Vec<Known> {
+    let found: Vec<Known> = []
+    for from in 0..layer.columns.len() {
+        for at in 0..layer.columns[from].list.len() {
+            let name = words.text(layer.columns[from].list[at].name)
+            if needs.all || needs.names.contains(name) { found.push(Known { from, at, name: name.to_owned() }) }
+        }
+    }
+    found
+}
+
+priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Vec<Known>, i: u64) -> expression.Feature {
+    let names: Vec<str> = []
+    let values: Vec<expression.Value> = []
+    for c in columns {
+        let value = match layer.columns[c.from].list[c.at].cells[i] {
+            .Nothing => { continue }
+            .Text { word } => expression.Value.Text { text: words.text(word).to_owned() },
+            .Number { value } => expression.Value.Number { n: value },
+            .Flag { value } => expression.Value.Flag { on: value },
+        }
+        names.push(c.name.clone())
+        values.push(value)
+    }
+    let shape = match layer.shapes.features[i].kind {
+        1 => expression.Shape.Point,
+        2 => expression.Shape.Line,
+        3 => expression.Shape.Area,
+        _ => expression.Shape.Unknown,
+    }
+    let id = expression.Value.Null
+    if i < layer.ids.len() { if layer.ids[i] is .Some(n) { id = .Number { n: n.to_f64() } } }
+    expression.Feature { shape, id, names, values }
+}
+
+/// What someone wants to know about the features of a layer.
+@derive(Copy)
+pub struct Question {
+    pub layer: view str,
+    pub needs: view expression.Needs,
+}
+
+/// The parts of a tile to read for these questions. Its drawing half is here already.
+priv fn parts_for(questions: Vec<Question>, map: rhumb_tile.Map, number: u64, place: rhumb_tile.Place) -> rhumb_tile.Wanted {
+    let wanted = rhumb_tile.Wanted.drawing()
+    for lane in map.lanes(number) {
+        let .Some(tile) = lane.tile(place) else { continue }
+        for layer in tile.layers {
+            for q in questions {
+                if map.words.text(layer.name) != q.layer { continue }
+                if q.needs.id || q.needs.all { wanted.other = true }
+                for name in q.needs.names {
+                    if has_drawn(layer, map.words, name) { continue }
+                    // It is in the other half, or in the part of a language, or no feature here has it.
+                    wanted.other = true
+                    for i in 0..map.file.about.languages.len() {
+                        if is_in_language(name, map.file.about.languages[i]) && !wanted.languages.contains(i) { wanted.languages.push(i) }
+                    }
+                }
+            }
+        }
+    }
+    wanted
+}
+
+priv fn has_drawn(layer: rhumb_tile.Layer, words: rhumb_tile.Words, name: str) -> bool {
+    let .Some(columns) = layer.columns_from(.Drawing) else { return false }
+    for column in columns.view_of() { if words.text(column.name) == name { return true } }
+    false
+}
+
+/// Whether a property is for one language, as in `name:es` or `name_es`.
+priv fn is_in_language(name: str, language: str) -> bool {
+    name.ends_with(":$language") || name.ends_with("_$language")
+}
