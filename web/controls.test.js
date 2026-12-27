@@ -120,3 +120,24 @@ test("a map without credits shows no box for them", async () => {
   const seen = await run(({ container }) => container.querySelector(".mapboxgl-ctrl-attrib").offsetWidth);
   assert.equal(seen, 0);
 });
+
+test("a map can fill the screen", async () => {
+  const seen = await run(({ map, FullscreenControl, container }) => {
+    let large = null;
+    const [real, enabled] = ["fullscreenElement", "fullscreenEnabled"].map((name) => Object.getOwnPropertyDescriptor(Document.prototype, name));
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => large });
+    Object.defineProperty(document, "fullscreenEnabled", { configurable: true, get: () => true });
+    const change = (to) => async () => { large = to; document.dispatchEvent(new Event("fullscreenchange")); };
+    container.requestFullscreen = change(container);
+    document.exitFullscreen = change(null);
+    const control = new FullscreenControl();
+    map.addControl(control, "top-left");
+    const button = container.querySelector(".mapboxgl-ctrl-top-left button");
+    const seen = [button.className];
+    for (let i = 0; i < 2; i++) { button.click(); seen.push(button.className); }
+    map.removeControl(control);
+    for (const name of ["fullscreenElement", "fullscreenEnabled", "exitFullscreen"]) delete document[name];
+    return [...seen, Boolean(real && enabled)];
+  });
+  assert.deepEqual(seen, ["mapboxgl-ctrl-fullscreen", "mapboxgl-ctrl-shrink", "mapboxgl-ctrl-fullscreen", true]);
+});

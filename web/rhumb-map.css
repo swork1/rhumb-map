@@ -38,6 +38,7 @@
 .mapboxgl-ctrl-top-left, .mapboxgl-ctrl-bottom-left { left: 0; align-items: flex-start; }
 .mapboxgl-ctrl-top-right, .mapboxgl-ctrl-bottom-right { right: 0; align-items: flex-end; }
 .mapboxgl-ctrl { margin: 10px; pointer-events: auto; }
+.mapboxgl-ctrl + .mapboxgl-ctrl { margin-top: 0; }
 .mapboxgl-ctrl[hidden] { display: none; }
 
 .mapboxgl-ctrl-group { border-radius: 4px; background: #fff; box-shadow: 0 0 0 2px #0002; overflow: hidden; }
@@ -49,6 +50,23 @@
 .mapboxgl-ctrl-zoom-in .mapboxgl-ctrl-icon, .mapboxgl-ctrl-zoom-out .mapboxgl-ctrl-icon {
   background: linear-gradient(currentcolor, currentcolor) center / 12px 2px no-repeat, linear-gradient(currentcolor, currentcolor) center / 0 no-repeat; }
 .mapboxgl-ctrl-zoom-in .mapboxgl-ctrl-icon { background-size: 12px 2px, 2px 12px; }
+
+/* These are shapes to look through. */
+.mapboxgl-ctrl-fullscreen, .mapboxgl-ctrl-shrink, .mapboxgl-ctrl-geolocate {
+  .mapboxgl-ctrl-icon { background: currentcolor; mask: var(--shape) center / 18px no-repeat; }
+}
+.mapboxgl-ctrl-fullscreen { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='red' stroke-width='2'%3E%3Cpath d='M2 7V2h5M11 2h5v5M16 11v5h-5M7 16H2v-5'/%3E%3C/svg%3E"); }
+.mapboxgl-ctrl-shrink { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='red' stroke-width='2'%3E%3Cpath d='M7 2v5H2M16 7h-5V2M11 16v-5h5M2 11h5v5'/%3E%3C/svg%3E"); }
+.mapboxgl-ctrl-geolocate { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='red' stroke-width='2'%3E%3Ccircle cx='9' cy='9' r='5'/%3E%3Cpath d='M9 0v4M9 14v4M0 9h4M14 9h4'/%3E%3Ccircle cx='9' cy='9' r='1'/%3E%3C/svg%3E"); }
+.mapboxgl-ctrl-group .mapboxgl-ctrl-geolocate-active, .mapboxgl-ctrl-group .mapboxgl-ctrl-geolocate-background { color: #1a73e8; }
+.mapboxgl-ctrl-geolocate-background { opacity: 0.7; }
+.mapboxgl-ctrl-group .mapboxgl-ctrl-geolocate-active-error, .mapboxgl-ctrl-group .mapboxgl-ctrl-geolocate-background-error { color: #c62828; }
+.mapboxgl-ctrl-geolocate-waiting .mapboxgl-ctrl-icon { animation: mapboxgl-wait 2s linear infinite; }
+@keyframes mapboxgl-wait { to { transform: rotate(1turn); } }
+
+.mapboxgl-user-location-dot { box-sizing: border-box; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #1a73e8; box-shadow: 0 0 3px #0008;
+  pointer-events: none; }
+.mapboxgl-user-location-accuracy-circle { border-radius: 50%; background: #1a73e833; pointer-events: none; }
 
 .mapboxgl-ctrl-scale { box-sizing: border-box; padding: 0 5px; border: 2px solid #333; border-top: 0; background: #ffffffc0; color: #333; font-size: 10px;
   line-height: 16px; white-space: nowrap; }
