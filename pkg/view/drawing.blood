@@ -17,7 +17,7 @@ priv const EDGES: f32 = 6.0
 /// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
 /// in the middle goes, the blur, and the width that dashes count in, all in pixels of the page.
 priv const LINES: f32 = 7.0
-/// 8 is in `tables.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
+/// 8 is in `tables.blood`, and from 14 on in `circles.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
 /// they have the number of the layer.
 priv const TRIANGLES_BY: f32 = 9.0
 priv const EDGES_BY: f32 = 10.0
@@ -65,16 +65,29 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             .Fill { fill: f } => {
                 clear = false
                 if f.by_feature is .Some(needs) {
-                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), i, needs, eye.zoom()) { one => looks_of_areas(f, eye.zoom(), one) }
+                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), i, needs, eye.zoom()) { mut list, one =>
+                        for n in looks_of_areas(f, eye.zoom(), one) { list.push(n) }
+                    }
                 }
                 add_fill(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, i, eye)
             }
             .Line { line: l } => {
                 clear = false
                 if l.by_feature is .Some(needs) {
-                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), i, needs, eye.zoom()) { one => looks_of_lines(l, eye.zoom(), one) }
+                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), i, needs, eye.zoom()) { mut list, one =>
+                        for n in looks_of_lines(l, eye.zoom(), one) { list.push(n) }
+                    }
                 }
                 add_line(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, i, eye)
+            }
+            .Circle { circle: c } => {
+                clear = false
+                if c.by_feature is .Some(needs) {
+                    view.files[c.source].fill_tables(mut d.steps, shown[c.source], wanted_circles(c), i, needs, eye.zoom()) { mut list, one =>
+                        for n in looks_of_circles(c, eye.zoom(), .Some(one)) { list.push(n) }
+                    }
+                }
+                add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, i, eye)
             }
         }
     }
@@ -108,6 +121,7 @@ priv fn View.wanted(view: View, source: u64, zoom: f64) -> Vec<Making> {
                 .Background { .. } => { continue }
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_)),
+                .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false),
             }
             if from != source { continue }
             if layer.shows(zoom) { shows = true }
@@ -149,6 +163,8 @@ priv struct Ready {
     held: Held,
     /// The zoom of the tile.
     z: u64,
+    /// It is drawn in its own place, and does not stand in for another tile.
+    whole: bool,
     mark: u64,
     matrix: [f32; 16],
 }
@@ -165,7 +181,7 @@ priv fn ready(
         marks.of = .Some((source, group))
         for i in from..to {
             let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
-            use(mut steps, Ready { held, z: shown[i].from.z, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
+            use(mut steps, Ready { held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
         }
     }
 }

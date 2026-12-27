@@ -33,6 +33,7 @@ pkg/*   one job each: all the real work
 | Getting tiles out of a map file, and which parts of it to download. The reader itself is in Rhumb Tile | `pkg/source/` |
 | Turning areas into triangles and edges for the graphics card | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
+| Turning points into squares for circles | `pkg/circle/` |
 | What a map remembers, how it moves, and what to draw next | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |

@@ -50,6 +50,9 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
         "fill" => {
             look = read_fill(paint, layout, from, known, at, mut missing, mut style)?
         }
+        "circle" => {
+            look = read_circle(paint, layout, from, known, at, mut missing, mut style)?
+        }
         "line" => {
             look = read_line(paint, layout, from, known, at, mut missing, mut style)?
         }

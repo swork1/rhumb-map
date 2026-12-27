@@ -166,7 +166,7 @@ pub fn map_news(map: u64) -> u32 {
     }
 }
 
-/// The numbers of a shape in the last news. `pkg/fill` and `pkg/line` say what they are.
+/// The numbers of a shape in the last news. `pkg/fill`, `pkg/line` and `pkg/circle` say what they are.
 @export("map_shape")
 pub fn map_shape(map: u64, shape: u64, mut out: [f32]) {
     let points = std.hot.with_box_mut<Held, Vec<f32>>(map) { mut held =>

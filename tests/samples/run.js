@@ -61,6 +61,15 @@ const flat = dashes({ "line-color": "navy", "line-width": 4, "line-dasharray": [
 const dots = dashes({ "line-color": "#c03000", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 3, 15, 9], "line-dasharray": [0, 2] }, { "line-cap": "round", "line-join": "round" });
 const odd = dashes({ "line-color": "teal", "line-width": 3, "line-gap-width": 3, "line-dasharray": ["step", ["zoom"], ["literal", [3, 1, 1]], 13, ["literal", [1, 1]]] }, { "line-cap": "square" });
 const dashedKinds = dashes({ "line-color": kind("primary", "red", "secondary", "orange", "gray"), "line-width": wide(6, 40), "line-dasharray": [2, 1] }, { "line-cap": "round" });
+// Circles: plain, clear with an edge, soft, and with looks that differ. Those of lines are at each of their points.
+const spots = (name, paint, id = `${name} circles`) => ({ id, type: "circle", source: "sample", "source-layer": name, paint });
+const circles = [back("white"), fill("land", { "fill-color": "#efe9dc" }), spots("places", { "circle-color": "red", "circle-radius": 9 }),
+  spots("trails", { "circle-color": "navy", "circle-radius": 2.5, "circle-opacity": 0.6 })];
+const rings = [back("white"), spots("places", { "circle-color": "yellow", "circle-opacity": 0.4, "circle-radius": ["interpolate", ["linear"], ["zoom"], 0, 6, 4, 30], "circle-stroke-width": 4, "circle-stroke-color": "teal", "circle-stroke-opacity": 0.7 }),
+  spots("places", { "circle-radius": 14, "circle-blur": 1 }, "soft")];
+const kindsOfPlaces = [back("white"), spots("places", { "circle-color": ["match", ["get", "kind"], "town", "red", "blue"], "circle-stroke-color": "black", "circle-stroke-width": ["case", ["==", ["get", "kind"], "town"], 3, 0],
+  "circle-radius": ["interpolate", ["linear"], ["zoom"], 0, 4, 4, ["interpolate", ["linear"], ["get", "people"], 0, 4, 1000, 40]], "circle-opacity": 0.5 })];
+const pointsOfStreets = [back("#f8f4ec"), spots("poi", { "circle-color": "purple" }), spots("housenumber", { "circle-radius": 2 }), spots("transportation", { "circle-color": "green", "circle-radius": 1.5 })];
 // Everything here changes with the zoom, in the new way and the old.
 const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
   fill("landuse", { "fill-color": { stops: [[12, "#e0d8c0"], [15, "#806020"]] }, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.3] }),
@@ -105,6 +114,13 @@ const cases = [
   { name: "dashes, an odd count and a gap", map: "streets", zoom: 12.5, layers: odd },
   { name: "dashes, others from the next zoom on", map: "streets", zoom: 13.2, layers: odd },
   { name: "dashes that differ", map: "streets", zoom: 13.4, layers: dashedKinds },
+  { name: "circles", map: "island", zoom: 2.3, layers: circles },
+  { name: "circles, whole world", map: "island", zoom: 0, layers: circles },
+  { name: "circles with an edge", map: "island", zoom: 2.3, layers: rings },
+  { name: "circles with an edge, sharp screen", map: "island", zoom: 1.5, pixelRatio: 2, layers: rings },
+  { name: "circles that differ", map: "island", zoom: 2.6, layers: kindsOfPlaces },
+  { name: "circles in streets", map: "streets", zoom: 14, layers: pointsOfStreets },
+  { name: "circles in streets, close", map: "streets", zoom: 16.4, layers: pointsOfStreets },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },

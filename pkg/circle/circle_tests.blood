@@ -1,0 +1,33 @@
+namespace circle
+
+priv fn at(x: i64, y: i64) -> rhumb_tile.Point { rhumb_tile.Point { x, y } }
+priv fn run(start: u64, end: u64) -> rhumb_tile.Run { rhumb_tile.Run { start, end } }
+
+/// A feature with two points, one of them on the far edge of the tile, and a line with two points.
+priv fn layer() -> rhumb_tile.Layer {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [at(50, 25), at(100, 0), at(0, 0), at(-1, 5)]
+    shapes.parts = [
+        rhumb_tile.Part { points: run(0, 1), closed: false, role: .Outline }, rhumb_tile.Part { points: run(1, 2), closed: false, role: .Outline },
+        rhumb_tile.Part { points: run(2, 4), closed: false, role: .Outline },
+    ]
+    shapes.features = [
+        rhumb_tile.Feature { kind: 1, parts: run(0, 2), triangles: run(0, 0), parent: .None },
+        rhumb_tile.Feature { kind: 2, parts: run(2, 3), triangles: run(0, 0), parent: .None },
+    ]
+    rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }
+}
+
+test "each point in the tile gives a square" {
+    let c = Circles.new(false)
+    c.add(layer(), [.Some(0), .None])
+    assert c.corners.len() == 6 * c.each()
+    assert c.corners[0..8].to_vec() == [0.5, 0.25, -1.0, -1.0, 0.5, 0.25, 1.0, -1.0]
+}
+
+test "points of lines count too, and each corner says its group" {
+    let c = Circles.new(true)
+    c.add(layer(), [.Some(3), .Some(7)])
+    assert c.corners.len() == 2 * 6 * c.each()
+    assert c.corners[4] == 3.0 && c.corners[6 * c.each() + 4] == 7.0
+}

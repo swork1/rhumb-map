@@ -29,7 +29,7 @@ pub enum Found {
     NotYet
     /// The map is empty here.
     Nothing
-    /// The number is for [[Source.areas]] and [[Source.lines]].
+    /// The number is for [[Source.areas]], [[Source.lines]] and [[Source.circles]].
     Tile { number: u64 }
 }
 
@@ -96,6 +96,17 @@ pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, 
         for layer in tile.layers { if map.words.text(layer.name) == name { lines.add(layer, choose(choice, map.words, layer, mut groups)) } }
     }
     lines
+}
+
+/// A circle for each point in the layers with this name, in a tile that was found.
+pub fn Source.circles(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> circle.Circles {
+    let circles = circle.Circles.new(choice.looks is .Some(_))
+    let .Some(map) = s.map else { return circles }
+    for lane in map.lanes(number) {
+        let .Some(tile) = lane.tile(place) else { continue }
+        for layer in tile.layers { if map.words.text(layer.name) == name { circles.add(layer, choose(choice, map.words, layer, mut groups)) } }
+    }
+    circles
 }
 
 /// Takes a part that was asked for. Some servers send the whole file instead, which is fine too.

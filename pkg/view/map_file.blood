@@ -39,6 +39,7 @@ pub struct Held {
 pub enum Kind {
     Areas
     Lines { kind: line.Kind }
+    Circles
 }
 
 @derive(Eq)
@@ -160,6 +161,12 @@ pub fn MapFile.shape_of(
             let each = lines.each()
             let corners = lines.corners.len() / each
             (Shape { number, each, numbers: lines.corners }, corners)
+        }
+        .Circles => {
+            let circles = file.source.circles(tile, place, w.source_layer, choice, mut groups)
+            let each = circles.each()
+            let corners = circles.corners.len() / each
+            (Shape { number, each, numbers: circles.corners }, corners)
         }
     }
 }
