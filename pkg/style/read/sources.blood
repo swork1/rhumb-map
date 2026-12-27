@@ -82,8 +82,3 @@ pub fn Style.use_source(mut style: Style, from: From, known: Vec<KnownSource>) -
     for one in known { if one.source.id == id { style.sources.push(one.source.clone()); break } }
     style.sources.len() - 1
 }
-
-priv fn is_geojson(from: From, known: Vec<KnownSource>) -> bool {
-    let id = from.source ?? ""
-    known.any({ one => one.source.id == id && one.source.geojson is .Some(_) })
-}

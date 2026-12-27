@@ -2,10 +2,13 @@
 
 import { Drawing } from "./drawing.js";
 
+const MOST = 8192; // pixels on a side. Browsers draw larger canvases with fewer pixels, without a word.
+
 export class Canvas {
   #gl;
   #drawing;
   #fixedRatio;
+  #ratio = 1; // how many pixels of the canvas there are for one of the page
   element = document.createElement("canvas");
 
   constructor(holder, { antialias, preserveDrawingBuffer, pixelRatio }) {
@@ -31,20 +34,18 @@ export class Canvas {
 
   /** Width and height are in pixels of the page. The canvas itself has as many as the screen can show. */
   resize(width, height) {
-    const ratio = this.#ratio();
+    const most = Math.min(MOST, this.#gl.getParameter(this.#gl.MAX_RENDERBUFFER_SIZE) || MOST);
+    const ratio = this.#ratio = Math.min(this.#fixedRatio ?? (window.devicePixelRatio || 1), most / Math.max(width, height, 1));
     this.element.width = Math.floor(width * ratio);
     this.element.height = Math.floor(height * ratio);
     this.element.style.width = `${width}px`;
     this.element.style.height = `${height}px`;
   }
 
-  /** How many pixels of the canvas there are for one of the page. */
-  #ratio() { return this.#fixedRatio ?? (window.devicePixelRatio || 1); }
-
   addShape(number, each, points) { this.#drawing.add(number, each, points); }
   dropShape(number) { this.#drawing.drop(number); }
   forgetShapes() { this.#drawing.forget(); }
-  draw(steps) { if (!this.#gl.isContextLost()) this.#drawing.follow(steps, this.#ratio()); }
+  draw(steps) { if (!this.#gl.isContextLost()) this.#drawing.follow(steps, this.#ratio); }
 
   remove() {
     this.element.remove();

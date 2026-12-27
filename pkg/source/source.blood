@@ -111,6 +111,13 @@ priv fn look(mut map: rhumb_tile.Map, place: rhumb_tile.Place, questions: Vec<Qu
     ([], map.tile(place, .Landing)?)
 }
 
+/// Gets the areas of the tile that was found ready for [[Source.areas]]. Those of a map file are ready already.
+pub fn Source.fold_areas(mut s: Source) {
+    let .Some(piece) = std.mem.take(mut s.piece) else { return }
+    piece.fold_areas()
+    s.piece = .Some(piece)
+}
+
 /// The areas in the layers with this name, in a tile that was found.
 pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Fill {
     let areas = fill.Fill.new(choice.looks is .Some(_))

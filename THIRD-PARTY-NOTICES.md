@@ -1,6 +1,20 @@
 # Third-party notices
 
-Nothing in this repository was made by others. Its tests download these, and compare our pictures with theirs:
+## In the library
+
+The WebAssembly has the code of [Rhumb Tile](https://github.com/swork1/rhumb-tile) that cuts areas into triangles. It follows [Earcut](https://github.com/mapbox/earcut) closely:
+
+> ISC License
+>
+> Copyright (c) 2026, Mapbox
+>
+> Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+## Only for tests
+
+The tests download these, and compare our pictures with theirs:
 
 | What | License | Used for |
 | --- | --- | --- |
@@ -8,6 +22,8 @@ Nothing in this repository was made by others. Its tests download these, and com
 | [pixelmatch](https://github.com/mapbox/pixelmatch) | [ISC](https://github.com/mapbox/pixelmatch/blob/main/LICENSE) | Comparing two pictures |
 
 The `streets` sample map that the tests download from [Rhumb Tile](https://github.com/swork1/rhumb-tile) is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License](https://opendatacommons.org/licenses/odbl/).
+
+## Followed, not copied
 
 How `web/drawing.js` softens edges and circles, and where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
