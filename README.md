@@ -4,7 +4,7 @@
 
 Draw vector maps on your website, with a map server you can run yourself.
 
-> **Just started.** It draws the background and the filled areas of a style, from map files in the [Rhumb Tile](https://github.com/swork1/rhumb-tile) format. It draws no lines or labels yet, and the map does not move.
+> **Just started.** It draws the background, areas and lines of a style, from map files in the [Rhumb Tile](https://github.com/swork1/rhumb-tile) format. It draws no labels yet, and the map does not move.
 
 <table>
   <tr>

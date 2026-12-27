@@ -30,10 +30,12 @@ pub struct Order {
     pub end: u64,
 }
 
-/// The points of areas: first the triangles, then the edges.
+/// Triangles and edges, as numbers for the graphics card. Each point of an area has 2, and each corner of a line has
+/// [[line.NUMBERS]].
 pub struct Shape {
     pub number: u64,
-    pub points: fill.Fill,
+    pub each: u64,
+    pub numbers: Vec<f32>,
 }
 
 pub fn View.new() -> View {

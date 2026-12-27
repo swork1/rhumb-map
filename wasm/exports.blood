@@ -22,7 +22,7 @@ priv struct StyleAnswer {
 @derive(std.Json)
 priv struct News {
     downloads: Vec<Download>,
-    /// For each new shape its number, and how many numbers `map_shape` gives for it. They come before the next drawing.
+    /// For each new shape its number, how many numbers a point has, and how many numbers `map_shape` gives for it. They come before the next drawing.
     shapes: Vec<NewShape>,
     problems: Vec<str>,
 }
@@ -39,6 +39,7 @@ priv struct Download {
 @derive(Copy, std.Json)
 priv struct NewShape {
     number: u64,
+    each: u64,
     length: u64,
 }
 
@@ -107,7 +108,7 @@ pub fn map_news(map: u64) -> u32 {
         if news.orders.len() == 0 && news.shapes.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
             downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end } for o in news.orders],
-            shapes: [NewShape { number: s.number, length: s.points.triangles.len() + s.points.edges.len() } for s in news.shapes],
+            shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len() } for s in news.shapes],
             problems: news.problems.clone(),
         })
         held.shapes = news.shapes
@@ -115,16 +116,14 @@ pub fn map_news(map: u64) -> u32 {
     }
 }
 
-/// The points of a shape in the last news, as x and y from 0 to 1 across its tile.
+/// The numbers of a shape in the last news. `pkg/fill` and `pkg/line` say what they are.
 @export("map_shape")
 pub fn map_shape(map: u64, shape: u64, mut out: [f32]) {
     let points = std.hot.with_box_mut<Held, Vec<f32>>(map) { mut held =>
         for i in 0..held.shapes.len() {
             if held.shapes[i].number != shape { continue }
             let .Some(s) = held.shapes.try_remove(i) else { break }
-            let points = s.points.triangles
-            for n in s.points.edges { points.push(n) }
-            return points
+            return s.numbers
         }
         []
     }

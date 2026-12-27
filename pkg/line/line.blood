@@ -1,0 +1,240 @@
+/// Turns lines into triangles that a graphics card can draw at any width.
+///
+/// The width is on the screen, so it is not known here. Each corner says where it is on the line, and how far beside the
+/// line it goes, counted in halves of the width. The graphics card puts the two together.
+namespace line
+
+/// What the ends of a line look like.
+@derive(Copy, Eq, Show)
+pub enum Cap { Butt, Round, Square }
+
+/// What the turns of a line look like.
+@derive(Copy, Eq, Show)
+pub enum Join { Bevel, Round, Miter }
+
+@derive(Copy, Eq, Show)
+pub struct Kind {
+    pub cap: Cap,
+    pub join: Join,
+    /// Turns with a point longer than this, in halves of the width, have no point.
+    pub miter_limit: f64,
+    /// Round turns that would have a shorter point than this get that point.
+    pub round_limit: f64,
+}
+
+/// How many numbers there are for each corner.
+pub const NUMBERS: u64 = 6
+
+pub struct Lines {
+    kind: Kind,
+    /// Three corners for each triangle. A corner is where it is, with the tile from 0 to 1, then how far beside that it goes,
+    /// then how far it is from the line: along it, past an end, and across it. Both are 1 at the edge.
+    pub corners: Vec<f32>,
+}
+
+pub fn Lines.new(kind: Kind) -> Lines { Lines { kind, corners: [] } }
+
+/// Adds the lines of a layer, and the outlines of its areas. Its dots are left out.
+pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer) {
+    for feature in layer.shapes.features {
+        if feature.kind != LINE && feature.kind != rhumb_tile.AREA { continue }
+        for i in feature.parts.start..feature.parts.end {
+            let part = layer.shapes.parts[i]
+            let way: Vec<Way> = []
+            for p in layer.shapes.points_of(part) {
+                let at = Way { x: p.x.to_f64(), y: p.y.to_f64() }
+                if way.len() == 0 || way[way.len() - 1] != at { way.push(at) }
+            }
+            lines.draw(way, part.closed, layer.extent.to_f64())
+        }
+    }
+}
+
+/// The kind of feature that is a line, as in a vector tile.
+priv const LINE: u64 = 2
+
+/// A place, or a way from one place to another.
+@derive(Copy, Eq, Show)
+priv struct Way {
+    x: f64,
+    y: f64,
+}
+
+priv fn Way.plus(a: Way, b: Way) -> Way { Way { x: a.x + b.x, y: a.y + b.y } }
+priv fn Way.times(a: Way, n: f64) -> Way { Way { x: a.x * n, y: a.y * n } }
+/// Turned by a quarter.
+priv fn Way.side(a: Way) -> Way { Way { x: -a.y, y: a.x } }
+
+/// The way from `a` to `b`, with length 1. They are never the same.
+priv fn heading(a: Way, b: Way) -> Way {
+    let d = b.plus(a.times(-1.0))
+    d.times(1.0 / (d.x * d.x + d.y * d.y).sqrt())
+}
+
+/// A corner beside the point that is drawn now.
+@derive(Copy)
+priv struct Corner {
+    beside: Way,
+    along: f64,
+    across: f64,
+}
+
+@derive(Copy)
+priv struct Placed {
+    at: Way,
+    corner: Corner,
+}
+
+/// One end of a piece of line: a corner on each side.
+priv struct Edge {
+    left: Placed,
+    right: Placed,
+}
+
+/// Draws a line through points that are never twice the same in a row.
+priv fn Lines.draw(mut lines: Lines, way: Vec<Way>, closed: bool, extent: f64) {
+    let repeats = closed && way.len() > 1 && way[0] == way[way.len() - 1]
+    let count = if repeats { way.len() - 1 } else { way.len() }
+    if count < 2 || closed && count < 3 { return }
+    let pen = Pen { extent, at: way[0], edge: .None }
+    let first = heading(way[0], way[1])
+    if closed { lines.turn(mut pen, heading(way[count - 1], way[0]), first, false) }
+    else { lines.end(mut pen, first, -1.0, lines.kind.cap) }
+    let before = first
+    for i in 1..count {
+        pen.at = way[i]
+        if i + 1 == count && !closed { break }
+        let next = heading(way[i], way[(i + 1) % count])
+        lines.turn(mut pen, before, next, false)
+        before = next
+    }
+    if closed {
+        pen.at = way[0]
+        lines.turn(mut pen, before, first, true)
+    } else { lines.end(mut pen, before, 1.0, lines.kind.cap) }
+}
+
+/// Where the drawing is.
+priv struct Pen {
+    extent: f64,
+    at: Way,
+    /// The piece of line that comes next goes on from here.
+    edge: Option<Edge>,
+}
+
+/// Draws a piece of line up to two corners, and goes on from there.
+priv fn Lines.reach(mut lines: Lines, mut pen: Pen, left: Corner, right: Corner) {
+    let now = Edge { left: Placed { at: pen.at, corner: left }, right: Placed { at: pen.at, corner: right } }
+    if pen.edge is .Some(old) {
+        lines.triangle(old.left, old.right, now.left, pen.extent)
+        lines.triangle(old.right, now.left, now.right, pen.extent)
+    }
+    pen.edge = .Some(now)
+}
+
+/// The start of a line, where `past` is -1, or its end, where it is 1.
+priv fn Lines.end(mut lines: Lines, mut pen: Pen, way: Way, past: f64, cap: Cap) {
+    let left = way.side()
+    let right = left.times(-1.0)
+    let beyond = way.times(past)
+    let flat = (Corner { beside: left, along: 0.0, across: 1.0 }, Corner { beside: right, along: 0.0, across: -1.0 })
+    match cap {
+        .Butt => lines.reach(mut pen, flat.0, flat.1),
+        .Square => lines.reach(mut pen, Corner { beside: left.plus(beyond), ..flat.0 }, Corner { beside: right.plus(beyond), ..flat.1 }),
+        .Round => {
+            let far = (
+                Corner { beside: left.plus(beyond), along: past, across: 1.0 },
+                Corner { beside: right.plus(beyond), along: past, across: -1.0 },
+            )
+            if past < 0.0 { lines.reach(mut pen, far.0, far.1) }
+            lines.reach(mut pen, flat.0, flat.1)
+            if past > 0.0 { lines.reach(mut pen, far.0, far.1) }
+        }
+    }
+}
+
+/// A turn with a longer point than this folds back so far that its two pieces lie over each other. MapLibre has the same limit.
+priv const FOLDS: f64 = 2.0
+/// How far a round turn goes with one triangle, in radians.
+priv const STEP: f64 = 0.3
+
+/// A turn from one way to another. `closes` says that the line ends in this turn, where it also started.
+priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: bool) {
+    let cos = from.x * to.x + from.y * to.y
+    let length = (2.0 / std.num.max(1.0 + cos, 0.000001)).sqrt()
+    let point = from.side().plus(to.side()).times(1.0 / std.num.max(1.0 + cos, 0.000001))
+    let pointed = match lines.kind.join {
+        .Miter => length <= lines.kind.miter_limit,
+        .Round => length <= lines.kind.round_limit,
+        .Bevel => false,
+    }
+    if pointed || length < 1.0001 {
+        lines.reach(mut pen, Corner { beside: point, along: 0.0, across: 1.0 }, Corner { beside: point.times(-1.0), along: 0.0, across: -1.0 })
+        return
+    }
+    if length > FOLDS {
+        lines.fold(mut pen, from, to, closes)
+        return
+    }
+    // Which side is the outside of the turn: 1 is the left.
+    let outside = if from.x * to.y - from.y * to.x > 0.0 { -1.0 } else { 1.0 }
+    let inside = Corner { beside: point.times(-outside), along: 0.0, across: -outside }
+    let old = Corner { beside: from.side().times(outside), along: 0.0, across: outside }
+    let new = Corner { beside: to.side().times(outside), along: 0.0, across: outside }
+    lines.reach_turn(mut pen, old, inside)
+    if closes { return }
+    let middle = Corner { beside: Way { x: 0.0, y: 0.0 }, along: 0.0, across: 0.0 }
+    lines.beside(pen, inside, old, middle)
+    lines.beside(pen, inside, middle, new)
+    let angle = std.num.max(-1.0, std.num.min(1.0, cos)).acos()
+    let steps = if lines.kind.join == .Round { (angle / STEP).ceil().to_u64() } else { 1 }
+    let last = old
+    for i in 1..=steps {
+        let part = -outside * angle * i.to_f64() / steps.to_f64()
+        let turned = old.beside.times(part.cos()).plus(old.beside.side().times(part.sin()))
+        let next = if i == steps { new } else { Corner { beside: turned, ..old } }
+        lines.beside(pen, middle, last, next)
+        last = next
+    }
+    pen.edge = .None
+    lines.reach_turn(mut pen, new, inside)
+}
+
+/// A turn that almost goes back. Both pieces end in it by themselves: round, or cut off straight through the point.
+priv fn Lines.fold(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: bool) {
+    if lines.kind.join == .Round {
+        lines.end(mut pen, from, 1.0, .Round)
+        if closes { return }
+        pen.edge = .None
+        lines.end(mut pen, to, -1.0, .Round)
+        return
+    }
+    // The cut goes across the way that the point of the turn points to, up to the sides of both pieces.
+    let across = from.plus(to.times(-1.0)).side()
+    let cut = across.times(1.0 / (across.x * from.side().x + across.y * from.side().y))
+    let left = Corner { beside: cut, along: 0.0, across: 1.0 }
+    let right = Corner { beside: cut.times(-1.0), along: 0.0, across: -1.0 }
+    lines.reach(mut pen, left, right)
+    if closes { return }
+    pen.edge = .None
+    lines.reach(mut pen, Corner { across: 1.0, ..right }, Corner { across: -1.0, ..left })
+}
+
+/// Like [[Lines.reach]], for a corner on the outside of a turn and the one across from it.
+priv fn Lines.reach_turn(mut lines: Lines, mut pen: Pen, outer: Corner, inner: Corner) {
+    if outer.across > 0.0 { lines.reach(mut pen, outer, inner) } else { lines.reach(mut pen, inner, outer) }
+}
+
+/// A triangle with all corners beside the point that is drawn now.
+priv fn Lines.beside(mut lines: Lines, pen: Pen, a: Corner, b: Corner, c: Corner) {
+    lines.triangle(Placed { at: pen.at, corner: a }, Placed { at: pen.at, corner: b }, Placed { at: pen.at, corner: c }, pen.extent)
+}
+
+priv fn Lines.triangle(mut lines: Lines, a: Placed, b: Placed, c: Placed, extent: f64) {
+    for p in [a, b, c] {
+        let corner = p.corner
+        for n in [p.at.x / extent, p.at.y / extent, corner.beside.x, corner.beside.y, corner.along, corner.across] {
+            lines.corners.push(n.to_f32())
+        }
+    }
+}

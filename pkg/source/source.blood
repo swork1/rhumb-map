@@ -23,7 +23,7 @@ pub enum Found {
     NotYet
     /// The map is empty here.
     Nothing
-    /// The number is for [[Source.areas]].
+    /// The number is for [[Source.areas]] and [[Source.lines]].
     Tile { number: u64 }
 }
 
@@ -71,6 +71,17 @@ pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str) 
         for layer in tile.layers { if map.words.text(layer.name) == name { areas.add(layer) } }
     }
     areas
+}
+
+/// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
+pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind) -> line.Lines {
+    let lines = line.Lines.new(kind)
+    let .Some(map) = s.map else { return lines }
+    for lane in map.lanes(number) {
+        let .Some(tile) = lane.tile(place) else { continue }
+        for layer in tile.layers { if map.words.text(layer.name) == name { lines.add(layer) } }
+    }
+    lines
 }
 
 /// Takes a part that was asked for. Some servers send the whole file instead, which is fine too.

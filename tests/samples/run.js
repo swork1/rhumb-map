@@ -21,6 +21,15 @@ const island = [back("#a5c9e8"), fill("land", { "fill-color": "#efe9dc" }), fill
 const lined = [back("white"), fill("land", { "fill-color": "#efe9dc", "fill-outline-color": "#803010" }),
   fill("parks", { "fill-color": "green", "fill-antialias": false })];
 const covered = [...island, { id: "over", type: "background", paint: { "background-color": "black", "background-opacity": 0.3 } }];
+const line = (name, paint, layout, id = `${name} line`) => ({ id, type: "line", source: "sample", "source-layer": name, paint, layout });
+const trails = [back("white"), line("trails", { "line-color": "#c03000", "line-width": 4 })];
+const round = [back("white"), line("trails", { "line-color": "#c03000", "line-width": 14, "line-opacity": 0.5 }, { "line-cap": "round", "line-join": "round" })];
+const bevel = [back("white"), line("trails", { "line-color": "#c03000", "line-width": 9 }, { "line-cap": "square", "line-join": "bevel" }),
+  line("land", { "line-color": "navy", "line-width": 3, "line-gap-width": 4 })];
+const roads = [back("#f8f4ec"), line("transportation", { "line-color": "#806040", "line-width": 7 }, { "line-cap": "round", "line-join": "round" }, "sides"),
+  line("transportation", { "line-color": "white", "line-width": 5 }, { "line-cap": "round", "line-join": "round" }),
+  line("building", { "line-color": "gray", "line-width": 1 }), line("landuse", { "line-color": "green", "line-width": 6, "line-blur": 4 })];
+const thin = [back("white"), line("transportation", { "line-color": "black", "line-width": 0.5 }), line("landuse", { "line-color": "red", "line-width": 2, "line-opacity": 0.4 })];
 const streets = [back("#f8f4ec"), fill("landuse", { "fill-color": "#e0d8c0" }), fill("park", { "fill-color": "#b9dca8" }),
   fill("building", { "fill-color": "#c0b0a0", "fill-outline-color": "#705040" })];
 
@@ -33,6 +42,15 @@ const cases = [
   { name: "island, sharp screen", map: "island", zoom: 3, pixelRatio: 2, layers: island },
   { name: "island, outlines", map: "island", zoom: 3.2, layers: lined },
   { name: "island, a background on top", map: "island", zoom: 2, layers: covered },
+  { name: "trails, whole world", map: "island", zoom: 0, layers: trails },
+  { name: "trails, between zooms", map: "island", zoom: 2.6, layers: trails },
+  { name: "trails, wide and round", map: "island", zoom: 3.3, layers: round },
+  { name: "trails, square ends and a gap", map: "island", zoom: 2, layers: bevel },
+  { name: "trails, sharp screen", map: "island", zoom: 2, pixelRatio: 2, layers: round },
+  { name: "roads, first zoom", map: "streets", zoom: 12, layers: roads },
+  { name: "roads, between zooms", map: "streets", zoom: 13.4, layers: roads },
+  { name: "roads, close", map: "streets", zoom: 16.5, layers: roads },
+  { name: "roads, thin", map: "streets", zoom: 14, layers: thin },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },
