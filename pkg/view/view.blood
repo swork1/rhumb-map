@@ -7,7 +7,7 @@ pub struct View {
     center: Option<camera.Center>,
     zoom: Option<f64>,
     motion: Motion,
-    /// The map files of the style, in the same order.
+    /// The map files and GeoJSON of the style, in the same order.
     files: Vec<MapFile>,
     news: News,
     /// Counts the shapes and orders, so that no two ever have the same number.
@@ -27,7 +27,7 @@ pub struct News {
     pub problems: Vec<str>,
 }
 
-/// A part of a file to download. The answer goes to [[View.give]] or [[View.refuse]] with the same number.
+/// A part of a file to download, or all of it when `end` is 0. The answer goes to [[View.give]] or [[View.refuse]] with the same number.
 pub struct Order {
     pub number: u64,
     pub url: str,
@@ -56,8 +56,8 @@ pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadSt
     let unsupported = new.unsupported.clone()
     if view.zoom is .None { view.zoom = new.zoom }
     if view.center is .None && new.center is .Some((lon, lat)) { view.center = .Some(camera.Center { lon, lat }) }
-    view.files = [MapFile.new(s.url) for s in new.sources]
     view.news = News.new()
+    view.files = [MapFile.new(s, mut view.news) for s in new.sources]
     view.style = .Some(new)
     unsupported
 }

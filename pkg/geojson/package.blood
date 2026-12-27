@@ -1,0 +1,9 @@
+/// Reads GeoJSON, and cuts it into the tiles of a map.
+Package {
+    name: "geojson"
+    caps: []
+    deps: [
+        Dep { name: "expression", caps: [] }
+        Dep { name: "rhumb_tile", source: .Git { url: "https://github.com/swork1/rhumb-tile", tag: "v0.1.0", path: "reader" }, caps: [] }
+    ]
+}

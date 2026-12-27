@@ -117,3 +117,16 @@ test "a wheel zooms within the limits, and the map says when it is done" {
     v.jump(.None, .Some(0.0))
     assert v.camera(512.0, 512.0).zoom() == 2.0
 }
+
+test "GeoJSON that is in the style is drawn at once, and when it is broken that is said once" {
+    let dot = r#"{"version": 8, "sources": {"d": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}}, "layers": [
+        {"id": "a", "type": "circle", "source": "d"}]}"#
+    let v = View.new()
+    assert v.set_style(dot)?.len() == 0
+    assert v.draw(512.0, 512.0).complete
+    let news = v.take_news()
+    assert news.orders.len() == 0 && news.shapes.len() == 1 && news.problems.len() == 0
+    let _ = v.set_style(dot.replace("Point", "Dot"))?
+    assert v.draw(512.0, 512.0).complete
+    assert v.take_news().problems == [r#"the data of source "d" has a shape of type "Dot""#]
+}

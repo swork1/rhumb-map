@@ -14,7 +14,7 @@ priv fn read_line(
     mut missing: Vec<str>,
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
-    let url = find_map_file(from, known, at, mut missing)?
+    check_source(from, known, at, mut missing)?
     let kind = line_kind(layout, at, mut missing)?
     let shade = Setting.black()
     let opacity = Setting.number(1.0, 0.0, 1.0)
@@ -51,7 +51,7 @@ priv fn read_line(
     if missing.len() > 0 { return .None }
     let by_feature = needs_of([shade, opacity, width, gap, blur])
     .Some(.Line { line: Line {
-        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", filter: from.filter,
+        source: style.use_source(from, known), source_layer: from.layer.clone() ?? "", filter: from.filter,
         kind, color: shade, opacity, width, gap, blur, by_feature, dashes: if dashed { .Some(dashes) } else { .None },
     } })
 }

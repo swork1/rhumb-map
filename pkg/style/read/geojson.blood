@@ -1,0 +1,44 @@
+/// Sources of type `geojson`.
+namespace style
+
+priv fn read_geojson(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let url = ""
+    let text: Option<str> = .None
+    let options = geojson.Options.usual()
+    let missing: Vec<str> = []
+    let fields = source
+    while fields.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        match key {
+            "data" => match value.kind()? {
+                .Str => { url = value.as_str()?; text = .Some("") }
+                .Object => {
+                    let raw = value.raw()?
+                    text = .Some(std.text.from_utf8_slice(raw) catch { std.Malformed { .. } => fail BadStyle { at: "$at.data", why: "is not UTF-8" } })
+                }
+                _ => fail BadStyle { at: "$at.data", why: "must be GeoJSON, or the address of it" },
+            },
+            "maxzoom" => { options.most_zoom = number(value, "$at.maxzoom", 0.0, 24.0)?.to_u64() }
+            "buffer" => { options.buffer = number(value, "$at.buffer", 0.0, 512.0)? }
+            "tolerance" => { options.tolerance = number(value, "$at.tolerance", 0.0, 512.0)? }
+            "generateId" => { options.numbered = is_on(value, "$at.generateId")? }
+            "promoteId" => { options.id_from = words(value, "$at.promoteId")? }
+            "cluster" => { if is_on(value, "$at.cluster")? { missing.push("cluster of a source") } }
+            "type" | "attribution" | "lineMetrics" => {}
+            // Without `cluster` these say nothing.
+            "clusterRadius" | "clusterMaxZoom" | "clusterMinPoints" | "clusterProperties" => {}
+            _ => { missing.push("$key of a source") }
+        }
+    }
+    let .Some(data) = text else { fail BadStyle { at: at.clone(), why: "has no data" } }
+    KnownSource {
+        source: Source { id: "", url, geojson: .Some(GeoJson { text: data, options }) },
+        missing: if missing.len() > 0 { missing[0].clone() } else { "" },
+    }
+}
+
+priv fn is_on(value: std.json.Cursor, at: str) -> bool fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Bool, at, "true or false")?
+    value.as_bool()?
+}

@@ -11,7 +11,8 @@ priv fn read_fill(
     mut missing: Vec<str>,
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
-    let url = find_map_file(from, known, at, mut missing)?
+    check_source(from, known, at, mut missing)?
+    if is_geojson(from, known) { missing.push("areas of a GeoJSON source") }
     let shade = Setting.black()
     let outline = Setting.black()
     let lined = false
@@ -48,7 +49,7 @@ priv fn read_fill(
     if missing.len() > 0 { return .None }
     let by_feature = needs_of(if lined { [shade, opacity, outline] } else { [shade, opacity] })
     .Some(.Fill { fill: Fill {
-        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", filter: from.filter,
+        source: style.use_source(from, known), source_layer: from.layer.clone() ?? "", filter: from.filter,
         color: shade, opacity, soft,
         outline: if lined { .Some(outline) } else { .None },
         by_feature,

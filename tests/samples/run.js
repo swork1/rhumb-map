@@ -1,13 +1,15 @@
 // Compares sample maps with MapLibre's drawing of the same tiles. `scripts/samples.sh` starts it.
-// Usage: node run.js SAMPLES PIXELMATCH MAPLIBRE REPORT
+// Usage: node run.js SAMPLES PIXELMATCH MAPLIBRE REPORT [TEXT]
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openBrowser } from "../browser/open_browser.js";
 import { encode } from "./mvt.js";
+import { ownData } from "./own_data.js";
 
-const [samples, pixelmatch, maplibre, report] = process.argv.slice(2);
+const [samples, pixelmatch, maplibre, report, text = ""] = process.argv.slice(2);
 const ALLOWED = 0.00025; // of the pixels. MapLibre allows its own tests as much.
 
 const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
@@ -15,6 +17,8 @@ const fill = (name, paint, more) => ({ id: name, type: "fill", source: "sample",
 const maps = {
   island: { ours: "/samples/island.rhumb", tiles: "/island/{z}-{x}-{y}.mvt", minzoom: 0, maxzoom: 5 },
   streets: { ours: "/samples/streets.rhumb", tiles: "/samples/streets/{z}-{x}-{y}.mvt", minzoom: 12, maxzoom: 14 },
+  own: { ours: "/own.geojson" },
+  shallow: { ours: "/own.geojson", more: { maxzoom: 4, tolerance: 2, buffer: 64 } },
 };
 const island = [back("#a5c9e8"), fill("land", { "fill-color": "#efe9dc" }), fill("water", { "fill-color": "#7fb0d8" }),
   fill("parks", { "fill-color": "#3a8f3a", "fill-opacity": 0.5 })];
@@ -70,6 +74,12 @@ const rings = [back("white"), spots("places", { "circle-color": "yellow", "circl
 const kindsOfPlaces = [back("white"), spots("places", { "circle-color": ["match", ["get", "kind"], "town", "red", "blue"], "circle-stroke-color": "black", "circle-stroke-width": ["case", ["==", ["get", "kind"], "town"], 3, 0],
   "circle-radius": ["interpolate", ["linear"], ["zoom"], 0, 4, 4, ["interpolate", ["linear"], ["get", "people"], 0, 4, 1000, 40]], "circle-opacity": 0.5 })];
 const pointsOfStreets = [back("#f8f4ec"), spots("poi", { "circle-color": "purple" }), spots("housenumber", { "circle-radius": 2 }), spots("transportation", { "circle-color": "green", "circle-radius": 1.5 })];
+// GeoJSON: lines, the outlines of areas, and points, chosen and drawn by their properties. MapLibre also draws a line through a
+// list of points, and we do not.
+const own = (type, paint, more) => ({ id: type + JSON.stringify(paint), type, source: "sample", paint, ...more });
+const drawn = [back("white"), own("line", { "line-color": ["match", ["geometry-type"], "Polygon", "green", "navy"], "line-width": ["get", "level"] }, { filter: ["!=", ["geometry-type"], "Point"], layout: { "line-join": "round", "line-cap": "round" } }),
+  own("circle", { "circle-color": ["case", ["==", ["id"], 7], "red", "orange"], "circle-radius": ["*", 2, ["get", "level"]] }, { filter: ["==", ["geometry-type"], "Point"] })];
+const dotted = [back("white"), own("circle", { "circle-color": "purple", "circle-radius": 1 })];
 // Everything here changes with the zoom, in the new way and the old.
 const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
   fill("landuse", { "fill-color": { stops: [[12, "#e0d8c0"], [15, "#806020"]] }, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.3] }),
@@ -121,6 +131,12 @@ const cases = [
   { name: "circles that differ", map: "island", zoom: 2.6, layers: kindsOfPlaces },
   { name: "circles in streets", map: "streets", zoom: 14, layers: pointsOfStreets },
   { name: "circles in streets, close", map: "streets", zoom: 16.4, layers: pointsOfStreets },
+  { name: "GeoJSON, whole world", map: "own", zoom: 0, layers: drawn },
+  { name: "GeoJSON, between zooms", map: "own", zoom: 2.6, center: [10, 20], layers: drawn },
+  { name: "GeoJSON, over the edge of the world", map: "own", zoom: 2.3, center: [180, 0], layers: drawn },
+  { name: "GeoJSON, close", map: "own", zoom: 7.4, center: [38.5, 10], layers: drawn },
+  { name: "GeoJSON, closer than its last zoom", map: "shallow", zoom: 6.5, center: [38.5, 10], layers: drawn },
+  { name: "GeoJSON, which points are left", map: "own", zoom: 3, center: [20, 20], layers: dotted },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },
@@ -136,7 +152,7 @@ function center(file) {
 }
 
 const tiles = JSON.parse(readFileSync(join(samples, "island.json"), "utf8"));
-const files = Object.fromEntries(Object.entries(tiles).map(([place, layers]) => [`/island/${place}.mvt`, encode(layers)]));
+const files = { "/own.geojson": ownData, ...Object.fromEntries(Object.entries(tiles).map(([place, layers]) => [`/island/${place}.mvt`, encode(layers)])) };
 const folders = {
   "/compat/": fileURLToPath(new URL("../compat/", import.meta.url)),
   "/draw/": fileURLToPath(new URL(".", import.meta.url)),
@@ -145,28 +161,44 @@ const folders = {
   "/library/": resolve(maplibre),
 };
 
-const browser = await openBrowser({ files, folders });
-const rows = [];
-let failed = 0;
-for (const { name, map, ...test } of cases) {
-  const { ours, tiles, minzoom, maxzoom } = maps[map];
-  let result;
+const asked = cases.filter(({ name }) => name.includes(text));
+const results = [];
+
+async function compare({ name, map, ...test }, browser) {
+  const { ours, tiles, minzoom, maxzoom, more } = maps[map];
+  const geojson = !tiles && { type: "geojson", data: ours, ...more };
   try {
-    result = await browser.run(async (_, given) => (await import("/draw/draw.js")).draw(given), {
-      width: 512, height: 512, center: center(join(samples, `${map}.rhumb`)), ...test,
-      ours: { type: "vector", url: ours }, theirs: { type: "vector", tiles: [tiles], minzoom, maxzoom },
+    return await browser.run(async (_, given) => (await import("/draw/draw.js")).draw(given), {
+      width: 512, height: 512, center: geojson ? [0, 0] : center(join(samples, `${map}.rhumb`)), ...test,
+      ours: geojson || { type: "vector", url: ours }, theirs: geojson || { type: "vector", tiles: [tiles], minzoom, maxzoom },
     });
   } catch (error) {
-    result = { part: 1, trouble: error.message, pictures: [] };
+    return { part: 1, trouble: error.message, pictures: [] };
   }
+}
+
+async function work() {
+  const browser = await openBrowser({ files, folders });
+  while (results.length < asked.length) {
+    const i = results.push(undefined) - 1;
+    results[i] = await compare(asked[i], browser);
+  }
+  await browser.close();
+}
+
+// Each browser draws with several threads, so a few of them already keep a computer busy.
+await Promise.all(Array.from({ length: Math.min(4, Math.ceil(availableParallelism() / 4)) }, work));
+
+let failed = asked.length === 0;
+const rows = asked.map(({ name }, i) => {
+  const result = results[i];
   // A picture of only the background would mean that the test looks at the wrong place.
   const good = result.part <= ALLOWED && result.colors > 2;
-  if (!good) failed++;
+  if (!good) failed = true;
   const said = result.trouble ?? `${(100 * result.part).toFixed(3)}% of the pixels look different, ${result.colors} colors, at most ${result.most} of 255 apart`;
   console.log(`${good ? "ok  " : "FAIL"} ${name}: ${said}`);
-  rows.push(`<h2>${name}</h2><p>${said.replaceAll("<", "&lt;")}</p>${result.pictures.map((src) => `<img src="${src}" alt="">`).join("")}`);
-}
-await browser.close();
+  return `<h2>${name}</h2><p>${said.replaceAll("<", "&lt;")}</p>${result.pictures.map((src) => `<img src="${src}" alt="">`).join("")}`;
+});
 writeFileSync(report, `<!doctype html><meta charset="utf-8"><title>Sample maps</title>
 <style>body { font: 16px sans-serif } img { border: 1px solid #999; margin-right: 8px }</style>
 <p>For each map: MapLibre's picture, ours, and where they differ.</p>

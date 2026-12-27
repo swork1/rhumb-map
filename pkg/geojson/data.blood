@@ -1,0 +1,81 @@
+/// The features of a GeoJSON text, ready to be cut into tiles.
+namespace geojson
+
+/// How a style wants its data cut. Lengths are in pixels of the page, for a tile that is 512 wide.
+@derive(Eq, Show)
+pub struct Options {
+    /// The closest zoom that tiles are made for. Closer than that, they are drawn larger.
+    pub most_zoom: u64,
+    /// How much around a tile is also in it.
+    pub buffer: f64,
+    /// How far off a line may be, so that it needs fewer points.
+    pub tolerance: f64,
+    /// Features get their place in the list as their id.
+    pub numbered: bool,
+    /// The property that is their id instead, or empty.
+    pub id_from: str,
+}
+
+pub fn Options.usual() -> Options { Options { most_zoom: 18, buffer: 128.0, tolerance: 0.375, numbered: false, id_from: "" } }
+
+pub struct Data {
+    /// What expressions can know about each feature. A feature with several shapes is here once for each.
+    pub features: Vec<expression.Feature>,
+    /// Of the same features, in the same order.
+    shapes: Vec<Shape>,
+    options: Options,
+}
+
+pub fn Data.most_zoom(data: Data) -> u64 { data.options.most_zoom }
+
+/// A place in the world, which goes from 0 to 1 to the east and to the south.
+@derive(Copy, Eq, Show)
+pub struct Spot {
+    x: f64,
+    y: f64,
+    /// How far off the line would be without this point, squared.
+    weight: f64,
+}
+
+/// A point has one spot in each part. In an area, the first part of each polygon is its outline and the others are holes.
+pub struct Shape {
+    parts: Vec<Part>,
+    bounds: Bounds,
+}
+
+pub struct Part {
+    spots: Vec<Spot>,
+    hole: bool,
+    /// The length of a line, or the size of an area.
+    size: f64,
+}
+
+@derive(Copy, Eq, Show)
+pub struct Bounds {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+pub fn Bounds.around(parts: Vec<Part>) -> Bounds {
+    let b = Bounds { left: 1e300, top: 1e300, right: -1e300, bottom: -1e300 }
+    for part in parts {
+        for s in part.spots {
+            b.left = std.num.min(b.left, s.x)
+            b.right = std.num.max(b.right, s.x)
+            b.top = std.num.min(b.top, s.y)
+            b.bottom = std.num.max(b.bottom, s.y)
+        }
+    }
+    b
+}
+
+/// The map ends at 85 degrees north and south.
+pub fn Spot.of(lon: f64, lat: f64) -> Spot {
+    let sin = (lat * PI / 180.0).sin()
+    let y = 0.5 - 0.25 * ((1.0 + sin) / (1.0 - sin)).ln() / PI
+    Spot { x: lon / 360.0 + 0.5, y: if !(y > 0.0) { 0.0 } else if y > 1.0 { 1.0 } else { y }, weight: 0.0 }
+}
+
+priv const PI: f64 = 3.141592653589793

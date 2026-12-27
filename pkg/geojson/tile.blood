@@ -1,0 +1,94 @@
+/// Makes tiles of the data, like those that a map file has.
+namespace geojson
+
+/// How many units a tile is wide.
+priv const EXTENT: u64 = 8192
+
+/// A tile. Its features have no properties and ids: those are in [[Data.features]], at the numbers in `of`.
+pub struct Piece {
+    pub layer: rhumb_tile.Layer,
+    pub of: Vec<u64>,
+}
+
+/// What is in a tile. The world comes around, so what is just over its edge is also at the other side.
+pub fn Data.piece(data: Data, place: rhumb_tile.Place) -> Piece {
+    let side = 1.0 / (1u64 << place.z).to_f64()
+    let around = data.options.buffer / TILE
+    let shapes = rhumb_tile.Shapes.new()
+    let of: Vec<u64> = []
+    let last = place.z >= data.options.most_zoom
+    let off = if last { 0.0 } else { data.options.off_at(place.z) }
+    for i in 0..data.shapes.len() {
+        for world in [-1.0f64, 0.0, 1.0] {
+            let left = place.x.to_f64() * side + world
+            let top = place.y.to_f64() * side
+            let box = Bounds { left: left - around * side, top: top - around * side, right: left + (1.0 + around) * side, bottom: top + (1.0 + around) * side }
+            if !box.meets(data.shapes[i].bounds) { continue }
+            let maker = Maker { box, left, top, side, off, shapes }
+            if maker.add(data.shapes[i], data.features[i].shape) { of.push(i) }
+            shapes = maker.shapes
+        }
+    }
+    Piece { layer: rhumb_tile.Layer { name: 0, extent: EXTENT.to_i64(), version: 2, grows: false, shapes, ids: [], columns: [] }, of }
+}
+
+pub fn Bounds.meets(a: Bounds, b: Bounds) -> bool { a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom }
+pub fn Bounds.holds(a: Bounds, b: Bounds) -> bool { a.left <= b.left && b.right <= a.right && a.top <= b.top && b.bottom <= a.bottom }
+
+priv struct Maker {
+    box: Bounds,
+    left: f64,
+    top: f64,
+    side: f64,
+    /// Points that matter less than this are left out.
+    off: f64,
+    shapes: rhumb_tile.Shapes,
+}
+
+/// Adds what is in the tile of a feature. Returns whether there is anything.
+pub fn Maker.add(mut m: Maker, shape: Shape, kind: expression.Shape) -> bool {
+    let first = m.shapes.parts.len()
+    let whole = m.box.holds(shape.bounds)
+    let has_outline = false
+    for part in shape.parts {
+        match kind {
+            .Line => {
+                if part.size * part.size < m.off { continue }
+                if whole { m.add_part(part.spots, .Outline, false); continue }
+                for piece in cut_line(part.spots, m.box) { m.add_part(piece, .Outline, false) }
+            }
+            .Area => {
+                if part.hole && !has_outline { continue }
+                let there = part.size >= m.off && m.add_part(if whole { part.spots.clone() } else { cut_ring(part.spots, m.box) }, if part.hole { .Hole } else { .Outline }, true)
+                if !part.hole { has_outline = there }
+            }
+            _ => { if m.box.holds(Bounds.around([part.clone()])) { m.add_part(part.spots, .Outline, false) } }
+        }
+    }
+    let end = m.shapes.parts.len()
+    if end == first { return false }
+    m.shapes.features.push(rhumb_tile.Feature {
+        kind: match kind { .Line => 2, .Area => 3, _ => 1 }, parts: rhumb_tile.Run { start: first, end },
+        triangles: rhumb_tile.Run { start: 0, end: 0 }, parent: .None,
+    })
+    true
+}
+
+/// Adds a part in the units of the tile. Returns false when too little of it is left.
+pub fn Maker.add_part(mut m: Maker, spots: Vec<Spot>, role: rhumb_tile.Role, closed: bool) -> bool {
+    let start = m.shapes.points.len()
+    let scale = EXTENT.to_f64() / m.side
+    for s in spots {
+        if s.weight < m.off { continue }
+        let p = rhumb_tile.Point { x: ((s.x - m.left) * scale + 0.5).floor().to_i64(), y: ((s.y - m.top) * scale + 0.5).floor().to_i64() }
+        let count = m.shapes.points.len()
+        if count == start || m.shapes.points[count - 1] != p { m.shapes.points.push(p) }
+    }
+    let end = m.shapes.points.len()
+    while closed && end > start + 1 && m.shapes.points[end - 1] == m.shapes.points[start] { end -= 1 }
+    if spots.len() > 1 && end - start < (if closed { 3 } else { 2 }) { end = start }
+    m.shapes.points.truncate(end)
+    if end == start { return false }
+    m.shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start, end }, closed, role })
+    true
+}

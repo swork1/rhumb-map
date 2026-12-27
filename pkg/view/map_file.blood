@@ -1,4 +1,4 @@
-/// The map files of a style: which of their tiles are here, and which parts are still to come.
+/// The map files and GeoJSON of a style: which of their tiles are here, and which parts are still to come.
 namespace view
 
 pub struct MapFile {
@@ -70,8 +70,14 @@ priv struct Made {
     tables: std.Map<u64, f64>,
 }
 
-pub fn MapFile.new(url: str) -> MapFile {
-    MapFile { url: url.clone(), source: source.Source.new(), orders: [], tiles: std.Map.new(), used: std.Map.new() }
+pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
+    let source = if from.geojson is .Some(g) { source.Source.from_geojson(g.options.clone()) } else { source.Source.new() }
+    if from.geojson is .Some(g) && g.text != "" {
+        try { source.read(std.bytes.of_str(g.text))? } catch {
+            rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
+        }
+    }
+    MapFile { url: from.url.clone(), source, orders: [], tiles: std.Map.new(), used: std.Map.new() }
 }
 
 /// Reads the tile at a place, unless its shapes are ready. Returns false while parts of the file have to come first.

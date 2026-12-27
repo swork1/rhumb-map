@@ -10,7 +10,7 @@ maplibre.setWorkerUrl("/library/dist/maplibre-gl-worker.mjs");
 
 export async function draw({ width, height, center, zoom, pixelRatio = 1, layers, ours, theirs }) {
   const pictures = [];
-  for (const [library, source] of [[rhumb, ours], [maplibre, { ...theirs, tiles: theirs.tiles.map((url) => location.origin + url) }]]) {
+  for (const [library, source] of [[rhumb, ours], [maplibre, theirs.tiles ? { ...theirs, tiles: theirs.tiles.map((url) => location.origin + url) } : theirs]]) {
     const container = document.body.appendChild(document.createElement("div"));
     container.style.cssText = `width: ${width}px; height: ${height}px`;
     const drawing = { antialias: false, preserveDrawingBuffer: true };
