@@ -1,0 +1,50 @@
+/// Layers of type `fill`: areas with a color.
+namespace style
+
+/// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
+priv fn read_fill(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    let url = find_map_file(from, known, at, mut missing)?
+    let shade = color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+    let outline: Option<color.Color> = .None
+    let opacity = 1.0
+    let soft = true
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "fill-color" => { if is_plain(value, key, mut missing)? { shade = read_color(value, "$at.paint.$key")? } }
+                "fill-outline-color" => {
+                    if is_plain(value, key, mut missing)? { outline = .Some(read_color(value, "$at.paint.$key")?) }
+                }
+                "fill-opacity" => { if is_plain(value, key, mut missing)? { opacity = number(value, "$at.paint.$key", 0.0, 1.0)? } }
+                "fill-antialias" => { if is_plain(value, key, mut missing)? { soft = yes_or_no(value, "$at.paint.$key")? } }
+                // It only says from where `fill-translate` counts.
+                "fill-translate-anchor" => {}
+                // How fast a later change shows. A new style shows at once.
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    if layout is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let key = field.key_str()?
+            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        }
+    }
+    if missing.len() > 0 { return .None }
+    let edges = if soft { Option<color.Color>.Some(fainter(outline ?? shade, opacity)) } else { Option<color.Color>.None }
+    .Some(.Fill { fill: Fill {
+        source: style.use_source(from.source ?? "", url), source_layer: from.layer.clone() ?? "", color: fainter(shade, opacity), edges,
+    } })
+}

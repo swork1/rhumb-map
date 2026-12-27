@@ -1,0 +1,81 @@
+/// What all layers have: an id, a type, and the zooms where they show.
+namespace style
+
+priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut ids: std.Set<str>, mut style: Style) fails { BadStyle, std.json.Bad } {
+    need_kind(layer, .Object, at, "an object")?
+    let id: Option<str> = .None
+    let kind: Option<str> = .None
+    let min_zoom = 0.0
+    let max_zoom = 1000.0
+    let hidden = false
+    let paint: Option<std.json.Cursor> = .None
+    let layout: Option<std.json.Cursor> = .None
+    let from = From { source: .None, layer: .None }
+    let filtered = false
+    let missing: Vec<str> = []
+    let fields = layer
+    while fields.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        match key {
+            "id" => { id = .Some(words(value, "$at.id")?) }
+            "type" => { kind = .Some(words(value, "$at.type")?) }
+            "minzoom" => { min_zoom = number(value, "$at.minzoom", 0.0, 24.0)? }
+            "maxzoom" => { max_zoom = number(value, "$at.maxzoom", 0.0, 24.0)? }
+            "layout" => {
+                need_kind(value, .Object, "$at.layout", "an object")?
+                hidden = is_hidden(value, at, mut missing)?
+                layout = .Some(value)
+            }
+            "paint" => {
+                need_kind(value, .Object, "$at.paint", "an object")?
+                paint = .Some(value)
+            }
+            "source" => { from.source = .Some(words(value, "$at.source")?) }
+            "source-layer" => { from.layer = .Some(words(value, "$at.source-layer")?) }
+            "filter" => { filtered = true }
+            "metadata" => {}
+            _ => { missing.push(key.clone()) }
+        }
+    }
+    let .Some(name) = id else { fail BadStyle { at: at.clone(), why: "has no id" } }
+    if !ids.insert(name.clone()) { fail BadStyle { at: "$at.id", why: "is \"$name\", like an earlier layer" } }
+    let .Some(drawn_as) = kind else {
+        style.unsupported.push("layer \"$name\", which has no type")
+        return
+    }
+    if !is_layer_type(drawn_as) { fail BadStyle { at: "$at.type", why: "is \"$drawn_as\", which is not a type of layer" } }
+    let look: Option<Look> = .None
+    match drawn_as {
+        "background" => { look = background(paint, at, mut missing)? }
+        "fill" => {
+            if filtered { missing.push("filter") }
+            look = read_fill(paint, layout, from, known, at, mut missing, mut style)?
+        }
+        _ => { missing.push("type \"$drawn_as\"") }
+    }
+    if hidden { return }
+    for what in missing { style.unsupported.push("layer \"$name\": $what") }
+    if missing.len() == 0 && look is .Some(l) { style.layers.push(Layer { id: name, min_zoom, max_zoom, look: l }) }
+}
+
+priv fn is_layer_type(kind: str) -> bool {
+    match kind {
+        "background" | "fill" | "line" | "symbol" | "circle" | "heatmap" => true,
+        "fill-extrusion" | "raster" | "hillshade" | "color-relief" => true,
+        // Mapbox styles have these as well.
+        "sky" | "model" | "slot" | "raster-particle" | "clip" | "building" => true,
+        _ => false,
+    }
+}
+
+priv fn is_hidden(layout: std.json.Cursor, at: str, mut missing: Vec<str>) -> bool fails { BadStyle, std.json.Bad } {
+    let .Some(visibility) = layout.get_field("visibility")? else { return false }
+    if visibility.kind()? == .Array {
+        missing.push("an expression for visibility")
+        return false
+    }
+    let shown = words(visibility, "$at.layout.visibility")?
+    if shown != "visible" && shown != "none" { fail BadStyle { at: "$at.layout.visibility", why: "must be \"visible\" or \"none\"" } }
+    shown == "none"
+}

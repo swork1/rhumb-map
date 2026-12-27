@@ -1,0 +1,62 @@
+namespace style
+
+/// A style with one layer of areas. `extra` goes in the layer.
+priv fn with_areas(source: str, extra: str) -> str {
+    "{\"version\": 8, \"sources\": {\"s\": $source}, \"layers\": [{\"id\": \"a\", \"type\": \"fill\", \"source\": \"s\"$extra}]}"
+}
+priv const FILE: str = r#"{"type": "vector", "url": "https://example.com/a.rhumb?b=c"}"#
+
+priv fn first_fill(style: Style) -> Fill fails { std.Malformed } {
+    let .Fill { fill: f } = style.layers[0].look else { fail std.Malformed { at: 0 } }
+    f.clone()
+}
+
+test "areas have a source, a color and edges" {
+    let s = Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-color": "red", "fill-opacity": 0.5}"#))?
+    assert s.unsupported.len() == 0
+    assert s.sources.len() == 1
+    assert s.sources[0].url == "https://example.com/a.rhumb?b=c"
+    let f = first_fill(s)?
+    let red = color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
+    assert f.source == 0 && f.source_layer == "land" && f.color == red
+    let .Some(edges) = f.edges else { fail std.Malformed { at: 0 } }
+    assert edges == red
+}
+
+test "edges can have their own color, or be left out" {
+    let lined = first_fill(Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-outline-color": "blue"}"#))?)?
+    let .Some(edges) = lined.edges else { fail std.Malformed { at: 0 } }
+    assert edges == color.Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 }
+    let hard = first_fill(Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-antialias": false}"#))?)?
+    assert hard.edges is .None
+}
+
+test "areas that cannot be drawn yet are left out, and their source is not used" {
+    let cases = [
+        (r#"{"type": "geojson", "data": {}}"#, "", "a source of type \"geojson\""),
+        (r#"{"type": "vector", "tiles": ["/{z}"]}"#, "", "a vector source that is not a .rhumb file"),
+        (r#"{"type": "vector", "url": "/a.rhumb", "minzoom": 2}"#, "", "minzoom of a source"),
+        (FILE, r#", "source-layer": "land", "filter": ["==", "a", 1]"#, "filter"),
+        (FILE, r#", "source-layer": "land", "paint": {"fill-pattern": "dots"}"#, "fill-pattern"),
+        (FILE, r#", "source-layer": "land", "layout": {"fill-sort-key": 1}"#, "fill-sort-key"),
+    ]
+    for (source, extra, want) in cases {
+        let s = Style.from_json(with_areas(source, extra))?
+        assert s.layers.len() == 0 && s.sources.len() == 0
+        std.test.assert_eq(want, std.text.join(s.unsupported, "\n"), "layer \"a\": $want")
+    }
+}
+
+test "a turned map only matters when there are shapes on it" {
+    let back = r#"{"version": 8, "sources": {}, "bearing": 90, "layers": [{"id": "a", "type": "background"}]}"#
+    assert Style.from_json(back)?.unsupported.len() == 0
+    let land = r#"{"version": 8, "sources": {"s": {"type": "vector", "url": "/a.rhumb"}}, "bearing": 90, "pitch": 0, "layers": [
+        {"id": "a", "type": "fill", "source": "s", "source-layer": "land"}]}"#
+    assert Style.from_json(land)?.unsupported == ["bearing"]
+}
+
+test "areas without a source or a layer of it are a mistake" {
+    assert error(with_areas(FILE, "")) == "layers[0] has no source-layer"
+    assert error(with_layers(r#"{"id": "a", "type": "fill"}"#)) == "layers[0] has no source"
+    assert error(with_layers(r#"{"id": "a", "type": "fill", "source": "x"}"#)) == "layers[0].source is \"x\", which is not in sources"
+}

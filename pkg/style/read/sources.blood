@@ -1,0 +1,81 @@
+/// The sources of a style. Only map files in the Rhumb Tile format can be used yet: a source of type `vector` whose `url`
+/// ends in `.rhumb`.
+namespace style
+
+/// A source as the style has it. Most are never used, so what is wrong for us is only said when a layer needs it.
+priv struct KnownSource {
+    id: str,
+    url: str,
+    /// Why it cannot be used, or empty.
+    missing: str,
+}
+
+/// Where a layer gets its shapes.
+priv struct From {
+    source: Option<str>,
+    layer: Option<str>,
+}
+
+priv fn read_sources(sources: std.json.Cursor) -> Vec<KnownSource> fails { BadStyle, std.json.Bad } {
+    let found: Vec<KnownSource> = []
+    let fields = sources
+    while fields.next_field()? is .Some(field) {
+        let id = field.key_str()?
+        let known = read_source(field.value, "sources.$id")?
+        known.id = id
+        found.push(known)
+    }
+    found
+}
+
+priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    need_kind(source, .Object, at, "an object")?
+    let url: Option<str> = .None
+    let kind: Option<str> = .None
+    let extra: Option<str> = .None
+    let fields = source
+    while fields.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        match key {
+            "type" => { kind = .Some(words(field.value, "$at.type")?) }
+            // Some types have a list of addresses here, and those are not there yet.
+            "url" => { if field.value.kind()? == .Str { url = .Some(field.value.as_str()?) } }
+            "attribution" | "volatile" | "promoteId" => {}
+            _ => { if extra is .None { extra = .Some(key) } }
+        }
+    }
+    let .Some(name) = kind else { fail BadStyle { at: at.clone(), why: "has no type" } }
+    let address = url ?? ""
+    let missing = if name != "vector" { "a source of type \"$name\"" }
+        else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
+        else if extra is .Some(key) { "$key of a source" }
+        else { "" }
+    KnownSource { id: "", url: address, missing }
+}
+
+/// Whether the address ends in `.rhumb`, before any `?` or `#`.
+priv fn is_map_file(url: str) -> bool {
+    let bytes = std.bytes.of_str(url)
+    let end = bytes.len()
+    for i in 0..bytes.len() { if bytes[i] == '?' || bytes[i] == '#' { end = i; break } }
+    end >= 6 && bytes[end - 6..end].eq(b".rhumb")
+}
+
+/// The address of the map file, or `""` when `missing` says why there is none.
+priv fn find_map_file(from: From, known: Vec<KnownSource>, at: str, mut missing: Vec<str>) -> str fails { BadStyle } {
+    let .Some(id) = from.source else { fail BadStyle { at: at.clone(), why: "has no source" } }
+    for source in known {
+        if source.id != id { continue }
+        if source.missing != "" { missing.push(source.missing.clone()); return "" }
+        if from.layer is .None { fail BadStyle { at: at.clone(), why: "has no source-layer" } }
+        return source.url.clone()
+    }
+    fail BadStyle { at: "$at.source", why: "is \"$id\", which is not in sources" }
+}
+
+/// The number of a source in the style. The first layer that uses it adds it.
+pub fn Style.use_source(mut style: Style, id: str, url: str) -> u64 {
+    for i in 0..style.sources.len() { if style.sources[i].id == id { return i } }
+    style.sources.push(Source { id: id.clone(), url: url.clone() })
+    style.sources.len() - 1
+}

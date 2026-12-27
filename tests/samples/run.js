@@ -1,0 +1,87 @@
+// Compares sample maps with MapLibre's drawing of the same tiles. `scripts/samples.sh` starts it.
+// Usage: node run.js SAMPLES PIXELMATCH MAPLIBRE REPORT
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { openBrowser } from "../browser/open_browser.js";
+import { encode } from "./mvt.js";
+
+const [samples, pixelmatch, maplibre, report] = process.argv.slice(2);
+const ALLOWED = 0.00025; // of the pixels. MapLibre allows its own tests as much.
+
+const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
+const fill = (name, paint, more) => ({ id: name, type: "fill", source: "sample", "source-layer": name, paint, ...more });
+const maps = {
+  island: { ours: "/samples/island.rhumb", tiles: "/island/{z}-{x}-{y}.mvt", minzoom: 0, maxzoom: 5 },
+  streets: { ours: "/samples/streets.rhumb", tiles: "/samples/streets/{z}-{x}-{y}.mvt", minzoom: 12, maxzoom: 14 },
+};
+const island = [back("#a5c9e8"), fill("land", { "fill-color": "#efe9dc" }), fill("water", { "fill-color": "#7fb0d8" }),
+  fill("parks", { "fill-color": "#3a8f3a", "fill-opacity": 0.5 })];
+const lined = [back("white"), fill("land", { "fill-color": "#efe9dc", "fill-outline-color": "#803010" }),
+  fill("parks", { "fill-color": "green", "fill-antialias": false })];
+const covered = [...island, { id: "over", type: "background", paint: { "background-color": "black", "background-opacity": 0.3 } }];
+const streets = [back("#f8f4ec"), fill("landuse", { "fill-color": "#e0d8c0" }), fill("park", { "fill-color": "#b9dca8" }),
+  fill("building", { "fill-color": "#c0b0a0", "fill-outline-color": "#705040" })];
+
+const cases = [
+  { name: "island, whole world", map: "island", zoom: 0, layers: island },
+  { name: "island, copies of the world", map: "island", zoom: 0.5, width: 900, layers: island, center: [170, 0] },
+  { name: "island, between zooms", map: "island", zoom: 2.6, layers: island },
+  { name: "island, last zoom", map: "island", zoom: 5, layers: island },
+  { name: "island, closer than the last zoom", map: "island", zoom: 7.3, layers: island, center: [-72.3, 34.7] },
+  { name: "island, sharp screen", map: "island", zoom: 3, pixelRatio: 2, layers: island },
+  { name: "island, outlines", map: "island", zoom: 3.2, layers: lined },
+  { name: "island, a background on top", map: "island", zoom: 2, layers: covered },
+  { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
+  { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
+  { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },
+  { name: "streets, close", map: "streets", zoom: 16.5, layers: streets },
+];
+
+/** Where a map file says that its middle is. */
+function center(file) {
+  const start = readFileSync(file).subarray(0, 4096).toString("latin1");
+  const [, lon, lat] = /"center":\[([-\d.]+),([-\d.]+)/.exec(start) ?? [];
+  if (lon === undefined) throw new Error(`${file} does not say where its center is`);
+  return [Number(lon), Number(lat)];
+}
+
+const tiles = JSON.parse(readFileSync(join(samples, "island.json"), "utf8"));
+const files = Object.fromEntries(Object.entries(tiles).map(([place, layers]) => [`/island/${place}.mvt`, encode(layers)]));
+const folders = {
+  "/compat/": fileURLToPath(new URL("../compat/", import.meta.url)),
+  "/draw/": fileURLToPath(new URL(".", import.meta.url)),
+  "/samples/": resolve(samples),
+  "/pixelmatch/": resolve(pixelmatch),
+  "/library/": resolve(maplibre),
+};
+
+const browser = await openBrowser({ files, folders });
+const rows = [];
+let failed = 0;
+for (const { name, map, ...test } of cases) {
+  const { ours, tiles, minzoom, maxzoom } = maps[map];
+  let result;
+  try {
+    result = await browser.run(async (_, given) => (await import("/draw/draw.js")).draw(given), {
+      width: 512, height: 512, center: center(join(samples, `${map}.rhumb`)), ...test,
+      ours: { type: "vector", url: ours }, theirs: { type: "vector", tiles: [tiles], minzoom, maxzoom },
+    });
+  } catch (error) {
+    result = { part: 1, trouble: error.message, pictures: [] };
+  }
+  // A picture of only the background would mean that the test looks at the wrong place.
+  const good = result.part <= ALLOWED && result.colors > 2;
+  if (!good) failed++;
+  const said = result.trouble ?? `${(100 * result.part).toFixed(3)}% of the pixels look different, ${result.colors} colors, at most ${result.most} of 255 apart`;
+  console.log(`${good ? "ok  " : "FAIL"} ${name}: ${said}`);
+  rows.push(`<h2>${name}</h2><p>${said.replaceAll("<", "&lt;")}</p>${result.pictures.map((src) => `<img src="${src}" alt="">`).join("")}`);
+}
+await browser.close();
+writeFileSync(report, `<!doctype html><meta charset="utf-8"><title>Sample maps</title>
+<style>body { font: 16px sans-serif } img { border: 1px solid #999; margin-right: 8px }</style>
+<p>For each map: MapLibre's picture, ours, and where they differ.</p>
+${rows.join("\n")}
+`);
+process.exitCode = failed ? 1 : 0;

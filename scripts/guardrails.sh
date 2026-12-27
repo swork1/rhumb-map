@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fast repository checks: file size, folder shape, agent docs, Python, and private data.
+# Fast repository checks: file size, folder shape, agent docs, Python, scripts, and private data.
 # Covers tracked and new files, plus commits that are not on origin/main yet.
 # Needs only bash, git, and awk. Usage: scripts/guardrails.sh
 set -euo pipefail
@@ -101,6 +101,14 @@ printf '%s\n' "$all" | sed 's|^|./|' | tr '\n' '\0' | LC_ALL=C xargs -0 -r awk '
 while IFS= read -r f; do
   [ -z "$f" ] || report "FAIL $f: Python file. Write it in Blood, or Bash for a small script."
 done < <(grep -E '\.(py|pyw|pyi|ipynb)$' <<<"$all" || true)
+
+# --- Scripts -----------------------------------------------------------------
+# Git on Windows does not mark new scripts as runnable, and then they fail on Linux.
+while IFS= read -r f; do
+  if [ -f "$f" ] && IFS= read -r line <"$f" && [[ $line == '#!'* ]]; then
+    report "FAIL $f: Linux cannot run it. Use: git update-index --chmod=+x $f"
+  fi
+done < <(git ls-files -s -- '*.sh' '.githooks/*' | sed -n 's/^100644 [^\t]*\t//p')
 
 # --- Private data ------------------------------------------------------------
 # Matches are reported by place only, so logs never repeat them.

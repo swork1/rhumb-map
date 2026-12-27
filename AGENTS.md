@@ -1,6 +1,6 @@
 # Rhumb Map
 
-Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: it draws only the background of a style. Agree on a plan with the maintainer before adding an app or a package.
+Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: it draws only the background and the areas of a style. Agree on a plan with the maintainer before adding an app or a package.
 
 ## Route
 
@@ -10,7 +10,7 @@ Read only what the task needs.
 - **The map file:** [SPEC.md in Rhumb Tile](https://github.com/swork1/rhumb-tile/blob/main/SPEC.md). Section 13 says what a server answers.
 - **Writing Blood:** the [Blood skill](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/SKILL.md), [style guide](https://github.com/anomalyco/blood/blob/v0.0.24/docs/style.md), and [compiler errors and fixes](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/references/traps.md). Offline: `blood guide`.
 - **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`, and the packages in `package.lock`. `blood pkg lock` writes that file. `scripts/check.sh` runs every check. `scripts/build-wasm.sh` builds the WebAssembly.
-- **Picture tests:** `scripts/compat.sh` draws MapLibre's render tests and compares the pictures. The top of the script lists its options. `.cache/compat/report.html` shows what differs.
+- **Picture tests:** `scripts/compat.sh` draws MapLibre's render tests and compares the pictures. The top of the script lists its options. `.cache/compat/report.html` shows what differs. `scripts/samples.sh` draws our sample maps with both libraries.
 - **Finding code:** `blood map` and `blood show`. Do not write file or function lists into docs.
 - **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).
 
@@ -23,6 +23,7 @@ Read only what the task needs.
   - **Both:** Node.js 20+ and Chrome, Edge or Chromium, for the tests in `web/`.
   - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
 
+- **Sample maps of Rhumb Tile:** `scripts/setup-samples.sh` downloads them into `.cache/samples`. Never commit them: some are OpenStreetMap data.
 - **MapLibre's render tests and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`. They are only for comparing: never commit or publish them, or copy their code.
 
 ## Size and shape
@@ -70,7 +71,7 @@ Read only what the task needs.
 ## Before you finish
 
 1. Run `scripts/check.sh`: the guardrails, then `blood check`, `blood lint` and `blood test`, then the library in a browser.
-2. If you changed what is drawn, run `scripts/compat.sh --update` and commit the new passes. Never loosen what a test allows, and never take a test off the list.
+2. If you changed what is drawn, run `scripts/samples.sh`, then `scripts/compat.sh --update`, and commit the new passes. Never loosen what a test allows, and never take a test off the list.
 3. If you changed the guardrails, also run `scripts/guardrails_test.sh`.
 
 In a new clone, run `git config core.hooksPath .githooks` once so the guardrails run before every push.

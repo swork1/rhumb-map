@@ -1,0 +1,53 @@
+/// The values in a style: text, numbers, colors, and yes or no.
+namespace style
+
+priv fn need_kind(value: std.json.Cursor, kind: std.json.Kind, at: str, what: str) fails { BadStyle, std.json.Bad } {
+    if value.kind()? != kind { fail BadStyle { at: at.clone(), why: "must be $what" } }
+}
+
+priv fn words(value: std.json.Cursor, at: str) -> str fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Str, at, "text")?
+    value.as_str()?
+}
+
+priv fn number(value: std.json.Cursor, at: str, low: f64, high: f64) -> f64 fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Number, at, "a number")?
+    let n = value.as_f64()?
+    if n < low || n > high { fail BadStyle { at: at.clone(), why: "must be from ${low.to_i64()} to ${high.to_i64()}" } }
+    n
+}
+
+priv fn read_center(value: std.json.Cursor, at: str) -> (f64, f64) fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Array, at, "a list")?
+    let list = value
+    let parts: Vec<f64> = []
+    while list.next_elem()? is .Some(part) { parts.push(number(part, at, -100000.0, 100000.0)?) }
+    if parts.len() != 2 { fail BadStyle { at: at.clone(), why: "must have a longitude and a latitude" } }
+    (parts[0], parts[1])
+}
+
+/// Whether the setting is a plain value. `null` is the same as leaving it out. Anything that is worked out for each zoom or
+/// feature is not there yet, and goes in `missing`.
+priv fn is_plain(value: std.json.Cursor, key: str, mut missing: Vec<str>) -> bool fails { std.json.Bad } {
+    match value.kind()? {
+        .Null => false,
+        .Array | .Object => {
+            missing.push("an expression or function for $key")
+            false
+        }
+        _ => true,
+    }
+}
+
+priv fn read_color(value: std.json.Cursor, at: str) -> color.Color fails { BadStyle, std.json.Bad } {
+    let text = words(value, at)?
+    color.Color.from_css(text) catch { _ => fail BadStyle { at: at.clone(), why: "is \"$text\", which is not a color" } }
+}
+
+priv fn yes_or_no(value: std.json.Cursor, at: str) -> bool fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Bool, at, "true or false")?
+    value.as_bool()?
+}
+
+/// The color with its alpha times `opacity`.
+priv fn fainter(c: color.Color, opacity: f64) -> color.Color { color.Color { a: (c.a.to_f64() * opacity).to_f32(), ..c } }

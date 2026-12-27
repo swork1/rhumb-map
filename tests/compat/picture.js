@@ -1,7 +1,8 @@
-// Reads the exact pixels of a picture. A 2D canvas would round the colors of clear pixels, so this uses WebGL.
+// Reads the exact pixels of pictures and maps.
 
 let gl;
 
+/** A 2D canvas would round the colors of clear pixels, so this uses WebGL. */
 export async function readPicture(address) {
   const answer = await fetch(address);
   if (!answer.ok) throw new Error(`cannot download ${address}`);
@@ -18,6 +19,25 @@ export async function readPicture(address) {
   const data = new Uint8Array(4 * width * height);
   gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
   image.close();
+  return { width, height, data };
+}
+
+/** The pixels on the canvas, from the top down, with colors that are not multiplied by alpha. */
+export function readMap(map, { reportWidth, reportHeight } = {}) {
+  const gl = map.getCanvas().getContext("webgl2");
+  const [, , fullWidth, fullHeight] = gl.getParameter(gl.VIEWPORT);
+  const width = reportWidth ?? fullWidth;
+  const height = reportHeight ?? fullHeight;
+  const upward = new Uint8Array(4 * width * height);
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, upward);
+  const data = new Uint8Array(upward.length);
+  for (let y = 0; y < height; y++) {
+    data.set(upward.subarray(4 * width * (height - 1 - y), 4 * width * (height - y)), 4 * width * y);
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3] / 255;
+    if (alpha > 0) for (let part = i; part < i + 3; part++) data[part] = Math.min(255, data[part] / alpha);
+  }
   return { width, height, data };
 }
 

@@ -13,25 +13,25 @@ test "a background has its color, opacity and zooms" {
     assert s.layers.len() == 1
     let layer = s.layers[0].clone()
     assert [layer.shows(1.99), layer.shows(2.0), layer.shows(4.99), layer.shows(5.0)] == [false, true, true, false]
-    let .Background { color: c } = layer.look
+    let .Background { color: c } = layer.look else { fail std.Malformed { at: 0 } }
     assert c == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.25 }
 }
 
 test "a background is black unless the style says so" {
     for paint in ["", r#", "paint": {}"#, r#", "paint": {"background-color": null}"#] {
         let s = Style.from_json(with_layers("{\"id\": \"b\", \"type\": \"background\"$paint}"))?
-        let .Background { color: c } = s.layers[0].look
+        let .Background { color: c } = s.layers[0].look else { fail std.Malformed { at: 0 } }
         assert c == color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
         assert s.unsupported.len() == 0
     }
 }
 
 test "what cannot be drawn yet is left out, and named" {
-    let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {}, "zoom": 3,
+    let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}}, "zoom": 3,
         "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {}, "layers": [
         {"id": "a", "type": "background", "paint": {"background-color": ["get", "x"]}},
         {"id": "b", "type": "background", "paint": {"background-opacity": {"stops": []}, "background-pattern": "p"}},
-        {"id": "c", "type": "fill", "source": "s"},
+        {"id": "c", "type": "circle", "source": "s"},
         {"id": "d", "type": "line", "source": "s", "layout": {"visibility": "none"}},
         {"id": "e", "ref": "c"},
         {"id": "f", "type": "background", "layout": {"visibility": ["get", "x"]}}]}"#)?
@@ -42,7 +42,7 @@ test "what cannot be drawn yet is left out, and named" {
         "projection", "terrain", "fog",
         "layer \"a\": an expression or function for background-color",
         "layer \"b\": an expression or function for background-opacity", "layer \"b\": background-pattern",
-        "layer \"c\": type \"fill\"",
+        "layer \"c\": type \"circle\"",
         "layer \"e\", which has no type",
         "layer \"f\": an expression for visibility",
     ], "\n"))

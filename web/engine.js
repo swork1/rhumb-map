@@ -10,9 +10,8 @@ wasm.__wasm_call_ctors?.();
 export class Engine {
   #map;
 
-  /** Without a zoom, the map starts where its style says. */
-  constructor(zoom) {
-    this.#map = wasm.map_new(zoom ?? NaN);
+  constructor() {
+    this.#map = wasm.map_new();
   }
 
   /** Forgets the map. After this, nothing else here may be called. */
@@ -20,25 +19,69 @@ export class Engine {
     wasm.map_remove(this.#map);
   }
 
+  /** Goes to `[longitude, latitude]` and a zoom. Without one of them, it stays as it is, or as the style says. */
+  jump([lon, lat] = [NaN, NaN], zoom = NaN) {
+    wasm.map_jump(this.#map, lon, lat, zoom);
+  }
+
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
   setStyle(json) {
     const length = this.#withText(json, (at, size) => wasm.map_set_style(this.#map, at, size) >>> 0);
+    return this.#answer(length);
+  }
+
+  /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
+  draw(width, height) {
+    const count = wasm.map_draw(this.#map, width, height);
+    return { complete: count > 0, steps: this.#numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
+  }
+
+  /** `{ downloads, shapes, problems }` since the last time. `wasm/exports.blood` says what is in them. */
+  news() {
+    const length = wasm.map_news(this.#map) >>> 0;
+    if (length === 0) return { downloads: [], shapes: [], problems: [] };
+    const news = this.#answer(length);
+    const shapes = news.shapes.map(({ number, length }) => ({
+      number, points: this.#numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
+    }));
+    return { ...news, shapes };
+  }
+
+  /** Makes all shapes again, for a graphics card that lost them. */
+  renewShapes() {
+    wasm.map_renew_shapes(this.#map);
+  }
+
+  /** Brings the bytes of a download, and whether they are the whole file. */
+  give(download, whole, bytes) {
+    this.#withBytes(bytes, (at, size) => wasm.map_give(this.#map, BigInt(download), whole ? 1 : 0, at, size));
+  }
+
+  /** Says why a download did not come. */
+  refuse(download, why) {
+    this.#withText(why, (at, size) => wasm.map_refuse(this.#map, BigInt(download), at, size));
+  }
+
+  #answer(length) {
     return this.#withMemory(length, (at) => {
       wasm.map_answer(this.#map, at, length);
       return JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, at, length)));
     });
   }
 
-  /** Red, green, blue and alpha of what is behind everything else. The first three are multiplied by alpha. */
-  background() {
-    return this.#withMemory(16, (at) => {
-      wasm.map_background(this.#map, at, 4);
-      return [...new Float32Array(wasm.memory.buffer, at, 4)];
+  /** A copy of the numbers that `write` leaves in the memory. */
+  #numbers(count, write) {
+    return this.#withMemory(4 * count, (at) => {
+      write(at, count);
+      return new Float32Array(wasm.memory.buffer, at, count).slice();
     });
   }
 
   #withText(text, use) {
-    const bytes = new TextEncoder().encode(text);
+    return this.#withBytes(new TextEncoder().encode(text), use);
+  }
+
+  #withBytes(bytes, use) {
     return this.#withMemory(bytes.length, (at) => {
       new Uint8Array(wasm.memory.buffer, at, bytes.length).set(bytes);
       return use(at, bytes.length);
