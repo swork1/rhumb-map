@@ -3,8 +3,14 @@ namespace source
 
 /// Usually enough for the start of a file and the list of its first tiles.
 priv const FIRST: u64 = 16384
+/// After this many bytes the map is opened again. What was read from them takes several times as much memory.
+priv const GOT_MOST: u64 = 8000000
 
 pub struct Source {
+    /// The start of the file, to open the map again. Empty when the server sent the whole file.
+    start: Vec<u8>,
+    /// How many bytes the map got since it was opened.
+    got: u64,
     map: Option<rhumb_tile.Map>,
     /// The parts that are on their way.
     asked: Vec<rhumb_tile.Range>,
@@ -27,7 +33,7 @@ pub enum Found {
     Tile { number: u64 }
 }
 
-pub fn Source.new() -> Source { Source { map: .None, asked: [], wanted: [rhumb_tile.Range { start: 0, end: FIRST }], lost: [], failed: false } }
+pub fn Source.new() -> Source { Source { start: [], got: 0, map: .None, asked: [], wanted: [rhumb_tile.Range { start: 0, end: FIRST }], lost: [], failed: false } }
 
 /// The first and last zoom with tiles, once the start of the file is here.
 pub fn Source.zooms(s: Source) -> Option<(u64, u64)> {
@@ -87,6 +93,7 @@ pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, 
 /// Takes a part that was asked for. Some servers send the whole file instead, which is fine too.
 pub fn Source.give(mut s: Source, at: rhumb_tile.Range, whole: bool, move bytes: Vec<u8>) fails { rhumb_tile.Bad } {
     s.asked.retain({ a => a != at })
+    s.got += bytes.len()
     if std.mem.take(mut s.map) is .Some(map) {
         let open = map
         if whole && bytes.len() < at.end { s.map = .Some(open); s.lost.push(at); fail rhumb_tile.Bad { why: "file ends early" } }
@@ -97,9 +104,10 @@ pub fn Source.give(mut s: Source, at: rhumb_tile.Range, whole: bool, move bytes:
         return taken?
     }
     if s.failed { return }
+    let start = if whole { Vec<u8>.new() } else { bytes.clone() }
     let opened = try open_start(move bytes)
     match move opened {
-        .Ok(.Map { map }) => { s.map = .Some(map) }
+        .Ok(.Map { map }) => { s.map = .Some(map); s.start = start; s.got = 0 }
         .Ok(.More { size }) => {
             // Ask once: a server that sends less than this does not have the whole start.
             if at.end >= size || whole { return s.fail_with("file ends early")? }
@@ -107,6 +115,16 @@ pub fn Source.give(mut s: Source, at: rhumb_tile.Range, whole: bool, move bytes:
         }
         .Err(bad) => return s.fail_with(bad.why)?
     }
+}
+
+/// Lets go of what was read, when that is much. The reader has no way to forget single tiles, so this opens the map again.
+/// Only for when nothing is on its way.
+pub fn Source.tidy(mut s: Source) {
+    if s.got < GOT_MOST || s.start.len() == 0 || s.asked.len() > 0 || s.wanted.len() > 0 { return }
+    s.got = 0
+    // It opened before, so it opens now. If not, the old one still works.
+    let opened = try open_start(s.start.clone())
+    if move opened is .Ok(.Map { map }) { s.map = .Some(map) }
 }
 
 /// Says that a part cannot be downloaded. Without its start, the file is of no use.

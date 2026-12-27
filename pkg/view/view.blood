@@ -12,6 +12,8 @@ pub struct View {
     news: News,
     /// Counts the shapes and orders, so that no two ever have the same number.
     counter: u64,
+    /// Counts the drawings.
+    drawings: u64,
 }
 
 /// What the page has to do or know, gathered until it asks.
@@ -19,6 +21,8 @@ pub struct News {
     pub orders: Vec<Order>,
     /// Shapes that are ready for the graphics card.
     pub shapes: Vec<Shape>,
+    /// Shapes that are not needed any more.
+    pub gone: Vec<u64>,
     /// What went wrong, in words for people.
     pub problems: Vec<str>,
 }
@@ -40,10 +44,10 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0 }
+    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, drawings: 0 }
 }
 
-priv fn News.new() -> News { News { orders: [], shapes: [], problems: [] } }
+pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], problems: [] } }
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.

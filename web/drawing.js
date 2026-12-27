@@ -83,13 +83,17 @@ export class Drawing {
     this.#shapes.set(number, this.#points(each, points));
   }
 
+  /** Lets go of a shape. */
+  drop(number) {
+    const { buffer, list } = this.#shapes.get(number);
+    this.#gl.deleteBuffer(buffer);
+    this.#gl.deleteVertexArray(list);
+    this.#shapes.delete(number);
+  }
+
   /** Lets go of all shapes. */
   forget() {
-    for (const { buffer, list } of this.#shapes.values()) {
-      this.#gl.deleteBuffer(buffer);
-      this.#gl.deleteVertexArray(list);
-    }
-    this.#shapes.clear();
+    for (const number of this.#shapes.keys()) this.drop(number);
   }
 
   /** `ratio` is how many pixels of the canvas there are for one of the page. */

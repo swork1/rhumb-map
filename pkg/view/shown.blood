@@ -1,0 +1,64 @@
+/// Which tiles are on the screen, what stands in for those that are still on their way, and which are let go of.
+namespace view
+
+/// A part of the screen, and the tile that is drawn there. Mostly they are the same.
+@derive(Copy, Eq, Show)
+pub struct Shown {
+    pub area: camera.Spot,
+    pub from: camera.Spot,
+}
+
+/// How many bytes of shapes to keep for tiles that are not on the screen. Coming back to them is quick then.
+priv const KEEP: u64 = 32000000
+/// How many zooms further in to look for tiles that can stand in.
+priv const DEEPER: u64 = 2
+
+/// What can be drawn now. A tile that is not here yet is replaced by a part of one from further away, or else by closer ones.
+pub fn MapFile.shown(file: MapFile, eye: camera.Camera) -> Vec<Shown> {
+    let all: Vec<Shown> = []
+    for spot in file.spots(eye) {
+        if file.has(spot) { all.push(Shown { area: spot, from: spot }); continue }
+        let above = spot
+        let found = false
+        while above.z > 0 && !found {
+            above = camera.Spot { z: above.z - 1, x: above.x / 2, y: above.y / 2, world: above.world }
+            found = file.has(above)
+        }
+        if found { all.push(Shown { area: spot, from: above }) } else { file.add_closer(mut all, spot, DEEPER) }
+    }
+    all
+}
+
+pub fn MapFile.has(file: MapFile, spot: camera.Spot) -> bool { file.tiles.contains(place_of(spot).key()) }
+
+pub fn MapFile.add_closer(file: MapFile, mut all: Vec<Shown>, spot: camera.Spot, deeper: u64) {
+    if deeper == 0 { return }
+    for i in 0..4u64 {
+        let below = camera.Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }
+        if file.has(below) { all.push(Shown { area: below, from: below }) } else { file.add_closer(mut all, below, deeper - 1) }
+    }
+}
+
+/// Lets go of the tiles that were not on the screen for the longest time, so that at most `keep` bytes of those stay.
+/// `now` counts the drawings.
+pub fn MapFile.let_go(mut file: MapFile, shown: Vec<Shown>, now: u64, keep: u64, mut news: News) {
+    for s in shown { file.used.insert(place_of(s.from).key(), now) }
+    let unused: Vec<(u64, u64, u64)> = []
+    let size: u64 = 0
+    for key in file.tiles.keys() {
+        let .Some(tile) = file.tiles.get_view(key) else { continue }
+        let used = file.used.get_cloned(key) ?? 0
+        if used == now { continue }
+        unused.push((used, key, tile.size))
+        size += tile.size
+    }
+    if size <= keep { return }
+    unused.sort()
+    for (_, key, bytes) in unused {
+        if size <= keep { return }
+        let .Some(tile) = file.tiles.remove(key) else { continue }
+        let _ = file.used.remove(key)
+        for m in tile.made { news.gone.push(m.held.number) }
+        size -= bytes
+    }
+}

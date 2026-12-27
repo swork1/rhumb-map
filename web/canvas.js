@@ -42,6 +42,7 @@ export class Canvas {
   #ratio() { return this.#fixedRatio ?? (window.devicePixelRatio || 1); }
 
   addShape(number, each, points) { this.#drawing.add(number, each, points); }
+  dropShape(number) { this.#drawing.drop(number); }
   forgetShapes() { this.#drawing.forget(); }
   draw(steps) { if (!this.#gl.isContextLost()) this.#drawing.follow(steps, this.#ratio()); }
 

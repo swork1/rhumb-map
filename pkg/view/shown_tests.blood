@@ -1,0 +1,37 @@
+namespace view
+
+/// A map file with tiles of 100 bytes at these places.
+priv fn with_tiles(places: Vec<(u64, u64, u64)>) -> MapFile {
+    let file = MapFile.new("/a.rhumb")
+    for i in 0..places.len() {
+        let (z, x, y) = places[i]
+        let held = Held { number: i + 1, triangles: 3, edges: 0 }
+        let made: Vec<Made> = [Made { of: Wanted { source_layer: "a", kind: .Areas }, held }]
+        file.tiles.insert(rhumb_tile.Place { z, x, y }.key(), Tile { made, size: 100 })
+        file.used.insert(rhumb_tile.Place { z, x, y }.key(), i)
+    }
+    file
+}
+
+priv fn spot(z: u64, x: u64, y: u64) -> camera.Spot { camera.Spot { z, x, y, world: 0 } }
+
+test "closer tiles stand in, as far as they are here" {
+    let file = with_tiles([(3, 2, 2), (3, 3, 2), (4, 4, 6)])
+    let all: Vec<Shown> = []
+    file.add_closer(mut all, spot(2, 1, 1), DEEPER)
+    assert [s.from for s in all] == [spot(3, 2, 2), spot(3, 3, 2), spot(4, 4, 6)]
+}
+
+test "the tiles that were not used for the longest time go first, and what is on the screen stays" {
+    let file = with_tiles([(3, 0, 0), (3, 1, 0), (3, 2, 0), (3, 3, 0)])
+    let news = News.new()
+    let shown: Vec<Shown> = [Shown { area: spot(3, 0, 0), from: spot(3, 0, 0) }]
+    file.let_go(shown, 9, 300, mut news)
+    assert news.gone.len() == 0
+    file.let_go(shown, 10, 150, mut news)
+    assert news.gone == [2, 3]
+    assert file.has(spot(3, 0, 0)) && file.has(spot(3, 3, 0))
+    file.let_go(shown, 11, 0, mut news)
+    assert news.gone == [2, 3, 4]
+    assert file.has(spot(3, 0, 0))
+}

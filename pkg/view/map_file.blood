@@ -7,6 +7,8 @@ pub struct MapFile {
     orders: Vec<OnItsWay>,
     /// The tiles that were read, by the key of their place.
     tiles: std.Map<u64, Tile>,
+    /// The last drawing that each of these was in, by the same keys.
+    used: std.Map<u64, u64>,
 }
 
 @derive(Copy)
@@ -18,6 +20,8 @@ priv struct OnItsWay {
 /// The shapes of a tile, each once for all layers of the style that draw it.
 priv struct Tile {
     made: Vec<Made>,
+    /// How many bytes its shapes have on the graphics card.
+    size: u64,
 }
 
 /// What the page has as shape `number`: so many points of triangles, then so many of edges.
@@ -47,7 +51,7 @@ priv struct Made {
 }
 
 pub fn MapFile.new(url: str) -> MapFile {
-    MapFile { url: url.clone(), source: source.Source.new(), orders: [], tiles: std.Map.new() }
+    MapFile { url: url.clone(), source: source.Source.new(), orders: [], tiles: std.Map.new(), used: std.Map.new() }
 }
 
 /// Reads the tile at a place if it is not read yet. Returns false while parts of the file have to come first.
@@ -55,7 +59,7 @@ pub fn MapFile.new(url: str) -> MapFile {
 pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Wanted>, mut news: News, mut counter: u64) -> bool {
     let key = place.key()
     if file.tiles.contains(key) { return true }
-    let tile = Tile { made: [] }
+    let tile = Tile { made: [], size: 0 }
     let found = try { file.source.find(place)? } catch {
         // The other tiles may be fine. This one stays empty, so that it is said only once.
         rhumb_tile.Bad { why } => {
@@ -73,6 +77,7 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Want
                 let all = shape.numbers.len() / shape.each
                 if all == 0 { continue }
                 tile.made.push(Made { of: w.clone(), held: Held { number: counter, triangles, edges: all - triangles } })
+                tile.size += 4 * shape.numbers.len()
                 news.shapes.push(shape)
             }
         }
@@ -106,6 +111,7 @@ pub fn MapFile.order(mut file: MapFile, mut news: News, mut counter: u64) {
         file.orders.push(OnItsWay { number: counter, at })
         news.orders.push(Order { number: counter, url: file.url.clone(), start: at.start, end: at.end })
     }
+    if file.orders.len() == 0 { file.source.tidy() }
 }
 
 /// Makes all shapes again, with new numbers, when they are drawn next. For a graphics card that lost them.

@@ -192,8 +192,9 @@ export class Map extends Evented {
     if (this.#removed) return;
     if (this.#moving) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size);
-    const { downloads, shapes, problems } = this.#engine.news();
+    const { downloads, shapes, gone, problems } = this.#engine.news();
     for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
+    for (const number of gone) this.#canvas.dropShape(number);
     this.#canvas.draw(steps);
     this.#complete = complete;
     for (const { number, url, start, end } of downloads) this.#bring(number, url, start, end);

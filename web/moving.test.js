@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { readFileSync } from "node:fs";
 import { openBrowser } from "../tests/browser/open_browser.js";
 
-const browser = await openBrowser();
+// `scripts/setup-samples.sh` puts it there.
+const [, commit] = /RHUMB_TILE_COMMIT=(\w+)/.exec(readFileSync(new URL("../scripts/pins.sh", import.meta.url), "utf8"));
+const island = readFileSync(new URL(`../.cache/samples/${commit}/island.rhumb`, import.meta.url));
+const browser = await openBrowser({ files: { "/island.rhumb": island } });
 after(() => browser.close());
 
 /** Runs in the page: makes a map, uses it as `given` says, and tells what the page heard and where the map went. */
@@ -95,4 +99,38 @@ test("jumpTo goes there at once", async () => {
   assert.deepEqual(round(seen.there), [-20, 30, 6]);
   assert.deepEqual(round(seen.last), [5, 6, 7]);
   assert.deepEqual(seen.heard.slice(0, 4), ["movestart", "move", "zoomend", "moveend"]);
+});
+
+test("zooming shows the tiles that are here until the right ones come", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 256px; height: 256px";
+    const land = { id: "land", type: "fill", source: "map", "source-layer": "land", paint: { "fill-color": "red" } };
+    const style = { version: 8, sources: { map: { type: "vector", url: "/island.rhumb" } }, layers: [land] };
+    const map = new Map({ container, style, center: [-61.875, 27.7], zoom: 1, preserveDrawingBuffer: true });
+    await map.once("idle");
+    const { fetch } = window;
+    const waiting = [];
+    window.fetch = (...given) => new Promise((resolve) => waiting.push(() => resolve(fetch(...given))));
+    const red = async (zoom, event) => {
+      map.setZoom(zoom);
+      await map.once(event);
+      const gl = map.getCanvas().getContext("webgl2");
+      const pixels = new Uint8Array(4 * 256 * 256);
+      gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels.filter((part, i) => i % 4 === 0 && part === 255).length / (256 * 256);
+    };
+    const early = await red(3, "render");
+    const loaded = map.loaded();
+    const asked = waiting.length;
+    window.fetch = fetch;
+    waiting.forEach((go) => go());
+    const late = await red(3, "idle");
+    map.remove();
+    return { early, late, loaded, asked };
+  });
+  assert.ok(seen.asked > 0, "nothing had to be downloaded");
+  assert.equal(seen.loaded, false);
+  assert.ok(seen.late > 0.05, `${seen.late}`);
+  assert.ok(Math.abs(seen.early - seen.late) < 0.05, `${seen.early} and then ${seen.late}`);
 });
