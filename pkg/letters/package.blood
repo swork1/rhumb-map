@@ -1,0 +1,6 @@
+/// Letters for the words on a map: from the files that a style names, or drawn with the fonts of the device.
+Package {
+    name: "letters"
+    caps: []
+    deps: []
+}

@@ -1,0 +1,98 @@
+/// Reads a file of letters. It is a Protocol Buffer: https://github.com/mapbox/node-fontnik/blob/master/proto/glyphs.proto
+namespace letters
+
+@derive(Eq, Show)
+pub struct BadLetters {
+    pub why: str,
+}
+
+/// Larger letters than this are a mistake.
+priv const SIDE_MOST: u64 = 1024
+
+/// A field of a message: its number, and its value, or where its bytes are when it has those.
+@derive(Copy)
+priv struct Field {
+    number: u64,
+    value: u64,
+    start: u64,
+    end: u64,
+}
+
+/// The letters in a file, with the number that each has in Unicode.
+pub fn read_file(bytes: [u8]) -> Vec<(u64, Letter)> fails { BadLetters } {
+    let all: Vec<(u64, Letter)> = []
+    let at: u64 = 0
+    while at < bytes.len() {
+        let stack = next(bytes, mut at, bytes.len())?
+        if stack.number != 1 { continue }
+        let inside = stack.start
+        while inside < stack.end {
+            let field = next(bytes, mut inside, stack.end)?
+            if field.number == 3 { all.push(read_letter(bytes, field)?) }
+        }
+    }
+    all
+}
+
+priv fn read_letter(bytes: [u8], whole: Field) -> (u64, Letter) fails { BadLetters } {
+    let code: u64 = 0
+    let (width, height) = (0u64, 0u64)
+    let letter = Letter { width: 0, height: 0, pixels: [], ratio: 1.0, left: 0.0, top: 0.0, advance: 0.0 }
+    let at = whole.start
+    while at < whole.end {
+        let field = next(bytes, mut at, whole.end)?
+        match field.number {
+            1 => { code = field.value }
+            2 => { letter.pixels = bytes[field.start..field.end].to_vec() }
+            3 => { width = field.value }
+            4 => { height = field.value }
+            5 => { letter.left = signed(field.value) }
+            6 => { letter.top = signed(field.value) }
+            7 => { letter.advance = field.value.to_f64() }
+            _ => {}
+        }
+    }
+    if width > SIDE_MOST || height > SIDE_MOST || letter.advance > SIDE_MOST.to_f64() || letter.left.abs() > SIDE_MOST.to_f64() || letter.top.abs() > SIDE_MOST.to_f64() {
+        fail BadLetters { why: "has letter $code, which is too large" }
+    }
+    if letter.pixels.len() == 0 || width == 0 || height == 0 { letter.pixels = []; return (code, letter) }
+    letter.width = width + 2 * BORDER
+    letter.height = height + 2 * BORDER
+    if letter.pixels.len() != letter.width * letter.height { fail BadLetters { why: "has letter $code, which has ${letter.pixels.len()} pixels instead of ${letter.width * letter.height}" } }
+    (code, letter)
+}
+
+/// Numbers that can be below 0 are written as 0, -1, 1, -2 and so on.
+priv fn signed(value: u64) -> f64 { if value % 2 == 0 { (value / 2).to_f64() } else { -(value / 2).to_f64() - 1.0 } }
+
+/// The field at a place, which moves behind it.
+priv fn next(bytes: [u8], mut at: u64, end: u64) -> Field fails { BadLetters } {
+    let key = number(bytes, mut at, end)?
+    let field = Field { number: key / 8, value: 0, start: at, end: at }
+    let size: u64 = match key % 8 {
+        0 => { field.value = number(bytes, mut at, end)?; 0 }
+        1 => 8,
+        2 => { let length = number(bytes, mut at, end)?; field.start = at; length }
+        5 => 4,
+        _ => fail BadLetters { why: "is not a file of letters" },
+    }
+    if size > end - at { fail BadLetters { why: "ends too soon" } }
+    at += size
+    field.end = at
+    field
+}
+
+/// A number that has seven bits in each byte, and one more that says whether another byte follows.
+priv fn number(bytes: [u8], mut at: u64, end: u64) -> u64 fails { BadLetters } {
+    let value: u64 = 0
+    let shift: u64 = 0
+    while shift < 63 {
+        if at >= end { fail BadLetters { why: "ends too soon" } }
+        let byte = bytes[at].to_u64()
+        at += 1
+        value |= (byte & 127) << shift
+        if byte < 128 { return value }
+        shift += 7
+    }
+    fail BadLetters { why: "has a number that is too large" }
+}

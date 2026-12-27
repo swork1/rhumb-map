@@ -1,0 +1,180 @@
+/// Where the letters of a map come from. A style names files that have 256 letters each. Without those, or when one cannot be had, the
+/// page draws the letters with the fonts of the device.
+namespace letters
+
+pub struct Letters {
+    from: From,
+    stacks: Vec<Stack>,
+    orders: Vec<Order>,
+}
+
+/// What the style and the page say about it.
+@derive(Eq)
+pub struct From {
+    /// The address of the files, with `{fontstack}` and `{range}` in it.
+    pub url: Option<str>,
+    /// The fonts for all letters. With this, no file is used.
+    pub everything: Option<str>,
+    /// The fonts for Chinese, Japanese and Korean, which have so many letters that their files take long.
+    pub ideographs: Option<str>,
+}
+
+/// A letter to draw, or a file to download when it has a `url`. The answer has the same number.
+@derive(Eq, Show)
+pub struct Order {
+    pub number: u64,
+    pub url: str,
+    pub text: str,
+    /// As CSS writes it.
+    pub font: str,
+}
+
+/// The letters of one font, or of several of which each fills the gaps of the one before.
+priv struct Stack {
+    /// The names of the fonts, with commas between them.
+    name: str,
+    files: std.Map<u64, Coming>,
+    /// The number of the order of each letter that is being drawn.
+    drawings: std.Map<u64, u64>,
+    letters: std.Map<u64, Letter>,
+}
+
+@derive(Copy, Eq)
+priv enum Coming {
+    Ordered { number: u64 }
+    Here
+    Refused
+}
+
+@derive(Copy, Eq, Show)
+pub enum Found {
+    Here
+    /// Ask again when more came.
+    NotYet
+    Nowhere
+}
+
+priv const EACH_FILE: u64 = 256
+
+pub fn From.nothing() -> From { From { url: .None, everything: .None, ideographs: .None } }
+
+pub fn Letters.new(from: From) -> Letters { Letters { from: from.clone(), stacks: [], orders: [] } }
+
+/// Whether a letter is here. The first time, it is ordered if not. `counter` gives the orders their numbers.
+pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -> Found {
+    if all.number_of(stack) is .None { all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new() }) }
+    let from = all.from.clone()
+    let .Some(n) = all.number_of(stack) else { return .Nowhere }
+    if all.stacks[n].letters.contains(code) { return .Here }
+    if all.stacks[n].drawings.contains(code) { return .NotYet }
+    let fonts = if from.everything is .Some(f) { Option<str>.Some(f.clone()) } else if from.ideographs is .Some(f) && is_ideograph(code) { Option<str>.Some(f.clone()) } else { Option<str>.None }
+    if fonts is .None && from.url is .Some(url) {
+        let file = code / EACH_FILE
+        match all.stacks[n].files.get_cloned(file) {
+            .Some(.Here) => { return .Nowhere }
+            .Some(.Ordered { .. }) => { return .NotYet }
+            .Some(.Refused) => {}
+            .None => {
+                counter += 1
+                all.stacks[n].files.insert(file, .Ordered { number: counter })
+                let range = "${file * EACH_FILE}-${file * EACH_FILE + EACH_FILE - 1}"
+                all.orders.push(Order { number: counter, url: url.replace("{fontstack}", stack).replace("{range}", range), text: "", font: "" })
+                return .NotYet
+            }
+        }
+    }
+    let .Some(text) = text_of(code) else { return .Nowhere }
+    counter += 1
+    all.stacks[n].drawings.insert(code, counter)
+    all.orders.push(Order { number: counter, url: "", text, font: font_of(stack, fonts) })
+    .NotYet
+}
+
+priv fn Letters.number_of(all: Letters, stack: str) -> Option<u64> {
+    for n in 0..all.stacks.len() { if all.stacks[n].name == stack { return .Some(n) } }
+    .None
+}
+
+/// A letter that is here.
+pub fn Letters.get(all: Letters, stack: str, code: u64) -> Option<view Letter> {
+    let .Some(n) = all.number_of(stack) else { return .None }
+    all.stacks[n].letters.get_view(code)
+}
+
+pub fn Letters.take_orders(mut all: Letters) -> Vec<Order> { std.mem.take(mut all.orders) }
+
+/// Whether something was ordered under this number and has not come yet.
+pub fn Letters.waits_for(all: Letters, number: u64) -> bool { all.place_of(number) is .Some(_) }
+
+/// Takes a file. After a failure, its letters are drawn.
+pub fn Letters.give(mut all: Letters, number: u64, bytes: [u8]) fails { BadLetters } {
+    let .Some((n, file, drawn)) = all.place_of(number) else { return }
+    if drawn { return }
+    all.stacks[n].files.insert(file, .Refused)
+    for (code, letter) in read_file(bytes)? { if code / EACH_FILE == file { all.stacks[n].letters.insert(code, letter.clone()) } }
+    all.stacks[n].files.insert(file, .Here)
+}
+
+/// Takes a letter that the page drew.
+pub fn Letters.give_drawing(mut all: Letters, number: u64, m: Measure, filled: [u8]) {
+    let .Some((n, code, drawn)) = all.place_of(number) else { return }
+    if !drawn { return }
+    if from_drawing(m, filled) is .Some(letter) { all.stacks[n].letters.insert(code, letter) }
+}
+
+/// Says that a file cannot be had.
+pub fn Letters.refuse(mut all: Letters, number: u64) {
+    let .Some((n, file, drawn)) = all.place_of(number) else { return }
+    if !drawn { all.stacks[n].files.insert(file, .Refused) }
+}
+
+/// What an order was for: the stack, the file or the letter, and whether it is a letter to draw.
+priv fn Letters.place_of(all: Letters, number: u64) -> Option<(u64, u64, bool)> {
+    for n in 0..all.stacks.len() {
+        for file in all.stacks[n].files.keys() { let order = Coming.Ordered { number }; if all.stacks[n].files.get_cloned(file) == .Some(order) { return .Some((n, file, false)) } }
+        for code in all.stacks[n].drawings.keys() { if all.stacks[n].drawings.get_cloned(code) == .Some(number) && !all.stacks[n].letters.contains(code) { return .Some((n, code, true)) } }
+    }
+    .None
+}
+
+/// Chinese, Japanese and Korean, with the signs and wide letters that go with them: the first and the last of each part of Unicode.
+priv const IDEOGRAPHS: [(u64, u64); 9] = [
+    (0x1100, 0x11FF), (0x2E80, 0xA4CF), (0xA960, 0xA97F), (0xAC00, 0xD7FF), (0xF900, 0xFAFF), (0xFE30, 0xFE4F), (0xFF00, 0xFFEF),
+    (0x1B000, 0x1B16F), (0x20000, 0x3FFFF),
+]
+
+pub fn is_ideograph(code: u64) -> bool { IDEOGRAPHS.any({ part => code >= part.0 && code <= part.1 }) }
+
+/// A letter as a text. `.None` when there is no letter with this number.
+priv fn text_of(code: u64) -> Option<str> {
+    let bytes: Vec<u8> = if code < 0x80 { [code.to_u8()] }
+        else if code < 0x800 { [(0xC0 + (code >> 6)).to_u8(), six_bits(code >> 0)] }
+        else if code < 0x10000 { [(0xE0 + (code >> 12)).to_u8(), six_bits(code >> 6), six_bits(code >> 0)] }
+        else if code < 0x110000 { [(0xF0 + (code >> 18)).to_u8(), six_bits(code >> 12), six_bits(code >> 6), six_bits(code >> 0)] }
+        else { return .None }
+    try { .Some(std.text.from_utf8(bytes)?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn six_bits(code: u64) -> u8 { (128 + code % 64).to_u8() }
+
+/// A font for the page to draw with. The names in a stack often say how heavy the font is, such as "Open Sans Bold".
+priv fn font_of(stack: str, fonts: Option<str>) -> str {
+    let names = stack.split(",")
+    let first = if names.len() > 0 { names[0].lower() } else { "" }
+    let weight: u64 = 400
+    for (word, w) in [("thin", 100u64), ("light", 300u64), ("medium", 500u64), ("bold", 700u64), ("semibold", 600u64), ("black", 900u64)] { if first.contains(word) { weight = w } }
+    let style = if first.contains("italic") || first.contains("oblique") { "italic " } else { "" }
+    let families = if fonts is .Some(f) { f.clone() } else { std.text.join([std.json.encode(plain_name(n.trim())) for n in names], ", ") }
+    "$style$weight ${SIZE.to_u64() * DRAWN_RATIO}px $families, sans-serif"
+}
+
+/// The family that a font is of: "Open Sans" for "Open Sans Semibold Italic".
+priv fn plain_name(name: str) -> str {
+    let words = name.split(" ")
+    while words.len() > 1 && is_style(words[words.len() - 1]) { let _ = words.try_pop() }
+    std.text.join(words, " ")
+}
+
+priv fn is_style(word: str) -> bool {
+    match word.lower() { "thin" | "light" | "regular" | "medium" | "semibold" | "bold" | "black" | "italic" | "oblique" => true, _ => false }
+}

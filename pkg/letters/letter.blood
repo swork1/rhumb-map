@@ -1,0 +1,22 @@
+/// A letter as its distance from the edge, so that it is sharp at any size and can have an outline.
+namespace letters
+
+/// How many pixels of the page there are around a letter in its pixels. The outline needs them.
+pub const BORDER: u64 = 3
+/// How large the letters are, in pixels of the page. Text of another size makes them larger or smaller.
+pub const SIZE: f64 = 24.0
+
+pub struct Letter {
+    /// The pixels, with the border. There are none for a space.
+    pub width: u64,
+    pub height: u64,
+    /// A byte for each: 191 is on the edge, more is inside, and 255 is eight pixels of the page away from 0.
+    pub pixels: Vec<u8>,
+    /// How many of them go in one pixel of the page.
+    pub ratio: f64,
+    /// From where the letter starts to its left side, and from the line that it stands on up to its top, both without the border.
+    pub left: f64,
+    pub top: f64,
+    /// From where it starts to where the next one does.
+    pub advance: f64,
+}

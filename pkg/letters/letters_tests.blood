@@ -1,0 +1,82 @@
+namespace letters
+
+/// A field with a number, and one with bytes. All sizes here are below 128.
+priv fn plain(field: u8, value: u8) -> Vec<u8> { [field * 8, value] }
+priv fn packed(field: u8, bytes: Vec<u8>) -> Vec<u8> {
+    let all: Vec<u8> = [field * 8 + 2, bytes.len().to_u8()]
+    for b in bytes { all.push(b) }
+    all
+}
+priv fn joined(parts: Vec<Vec<u8>>) -> Vec<u8> {
+    let all: Vec<u8> = []
+    for part in parts { for b in part { all.push(b) } }
+    all
+}
+
+priv fn a_letter(pixels: u64) -> Vec<u8> {
+    joined([plain(1, 65), packed(2, std.Vec.filled(pixels, 7u8)), plain(3, 2), plain(4, 1), plain(5, 3), plain(6, 16), plain(7, 9)])
+}
+
+priv fn why(bytes: Vec<u8>) -> str { try { let _ = read_file(bytes)?; "fine" } catch { BadLetters { why } => why } }
+
+test "a file has letters with their sizes" {
+    let space = joined([plain(1, 32), plain(7, 6)])
+    let file = packed(1, joined([packed(1, [70, 111]), packed(2, [48]), packed(3, a_letter(56)), packed(3, space)]))
+    let all = read_file(file)?
+    assert [code for (code, _) in all] == [65, 32]
+    let a = all[0].1.clone()
+    assert (a.width, a.height, a.pixels.len()) == (8, 7, 56)
+    assert [a.left, a.top, a.advance, a.ratio] == [-2.0, 8.0, 9.0, 1.0]
+    assert all[1].1.width == 0 && all[1].1.advance == 6.0
+    assert read_file([])?.len() == 0
+}
+
+test "a broken file is an error wherever it breaks" {
+    let good = packed(1, packed(3, a_letter(56)))
+    assert why(packed(1, packed(3, a_letter(55)))) == "has letter 65, which has 55 pixels instead of 56"
+    assert why([11, 0]) == "is not a file of letters"
+    assert why([8, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1]) == "has a number that is too large"
+    assert why([10, 255, 255, 255, 255, 255, 255, 255, 127]) == "ends too soon"
+    for size in 1..good.len() { assert why(good[0..size].to_vec()) == "ends too soon" }
+    assert why(packed(1, packed(3, [8, 65, 18, 1, 0, 24, 255, 127, 32, 1]))) == "has letter 65, which is too large"
+}
+
+test "a letter that the page drew gets its distances" {
+    // A square of 8 by 8 pixels.
+    let m = Measure { width: 8, height: 8, left: 2.0, top: 8.0, advance: 12.0 }
+    let .Some(letter) = from_drawing(m, std.Vec.filled(64, 255u8)) else { fail std.NotFound {} }
+    assert (letter.width, letter.height) == (20, 20)
+    assert [letter.left, letter.top, letter.advance, letter.ratio] == [1.0, 4.0, 6.0, 2.0]
+    // Each pixel is 15.9 more or less. The slanted one is 1.41 away.
+    assert [letter.pixels[206], letter.pixels[207], letter.pixels[209], letter.pixels[205], letter.pixels[204], letter.pixels[200], letter.pixels[105]] == [207, 223, 255, 175, 159, 96, 169]
+    assert letter.pixels[10] == letter.pixels[200] && letter.pixels[219] == letter.pixels[200]
+    // Half a pixel is right on the edge.
+    let .Some(half) = from_drawing(Measure { width: 1, height: 1, left: 0.0, top: 0.0, advance: 1.0 }, [128]) else { fail std.NotFound {} }
+    assert half.pixels[6 * 13 + 6] == 191
+}
+
+test "distances are those to the nearest pixel, whatever the shape" {
+    let filled = [if (i % 12 * 7 + i / 12 * 13 + i % 12 * (i / 12)) % 11 == 0 { 255u8 } else { 0u8 } for i in 0..108u64]
+    let .Some(letter) = from_drawing(Measure { width: 12, height: 9, left: 0.0, top: 0.0, advance: 0.0 }, filled) else { fail std.NotFound {} }
+    for y in 0..letter.height {
+        for x in 0..letter.width {
+            let least = 1.0e9
+            for i in 0..filled.len() {
+                if filled[i] == 0 { continue }
+                let (right, down) = ((i % 12 + 6).to_f64() - x.to_f64(), (i / 12 + 6).to_f64() - y.to_f64())
+                least = std.num.min(least, (right * right + down * down).sqrt())
+            }
+            if least == 0.0 { continue }
+            assert letter.pixels[y * letter.width + x] == std.num.clamp((191.25 - least * 15.9375).round(), 0.0, 255.0).to_u8()
+        }
+    }
+}
+
+test "what cannot be a letter is refused, and a space has no pixels" {
+    let m = Measure { width: 2, height: 2, left: 0.0, top: 0.0, advance: 6.0 }
+    assert from_drawing(m, [0, 0, 0]) is .None
+    assert from_drawing(Measure { advance: std.f64.NAN, ..m }, [0, 0, 0, 0]) is .None
+    assert from_drawing(Measure { width: 4000000000, ..m }, []) is .None
+    let .Some(space) = from_drawing(m, [0, 0, 0, 0]) else { fail std.NotFound {} }
+    assert space.width == 0 && space.pixels.len() == 0 && space.advance == 3.0
+}
