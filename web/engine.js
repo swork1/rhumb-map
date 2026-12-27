@@ -1,24 +1,36 @@
 // Starts the WebAssembly, and passes text and numbers in and out of it. `wasm/exports.blood` has the other side.
+// Everything after the start is immediate, because a page may ask a new map something on the next line.
 
+const file = new URL("./rhumb-map.wasm", import.meta.url);
+const module = await WebAssembly.compile(await (await fetch(file)).arrayBuffer());
+
+/** The part of one map that is in the WebAssembly. */
 export class Engine {
   #wasm;
+  #map;
 
-  /** @param {BufferSource} bytes the WebAssembly file */
-  static async start(bytes) {
-    const engine = new Engine();
-    const { instance } = await WebAssembly.instantiate(bytes);
-    engine.#wasm = instance.exports;
-    engine.#wasm.__wasm_call_ctors?.();
-    return engine;
+  /** Without a zoom, the map starts where its style says. */
+  constructor(zoom) {
+    this.#wasm = new WebAssembly.Instance(module).exports;
+    this.#wasm.__wasm_call_ctors?.();
+    this.#map = this.#wasm.map_new(zoom ?? NaN);
   }
 
-  /** Red, green, blue and alpha from 0 to 1, or null when the text is not a color. */
-  colorFromCss(text) {
-    return this.#withText(text, (at, length) =>
-      this.#withMemory(16, (parts) =>
-        this.#wasm.color_from_css(at, length, parts, 4)
-          ? [...new Float32Array(this.#wasm.memory.buffer, parts, 4)]
-          : null));
+  /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
+  setStyle(json) {
+    const length = this.#withText(json, (at, size) => this.#wasm.map_set_style(this.#map, at, size) >>> 0);
+    return this.#withMemory(length, (at) => {
+      this.#wasm.map_answer(this.#map, at, length);
+      return JSON.parse(new TextDecoder().decode(new Uint8Array(this.#wasm.memory.buffer, at, length)));
+    });
+  }
+
+  /** Red, green, blue and alpha of what is behind everything else. The first three are multiplied by alpha. */
+  background() {
+    return this.#withMemory(16, (at) => {
+      this.#wasm.map_background(this.#map, at, 4);
+      return [...new Float32Array(this.#wasm.memory.buffer, at, 4)];
+    });
   }
 
   #withText(text, use) {

@@ -3,7 +3,10 @@
 Package {
     name: "rhumb_map"
     caps: []
-    deps: [Dep { name: "color", caps: [] }]
+    deps: [
+        Dep { name: "style", caps: [] }
+        Dep { name: "view", caps: [] }
+    ]
     // A name that is missing here fails only when building, not in `blood check`.
-    ffi: Ffi { symbols: ["color_from_css"] }
+    ffi: Ffi { symbols: ["map_new", "map_set_style", "map_answer", "map_background"] }
 }

@@ -1,6 +1,6 @@
 # Rhumb Map
 
-Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: there is no map to draw yet. Agree on a plan with the maintainer before adding an app or a package.
+Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: it draws only the background of a style. Agree on a plan with the maintainer before adding an app or a package.
 
 ## Route
 
@@ -19,7 +19,7 @@ Read only what the task needs.
 
 - **Compiler:** Blood 0.0.24, on Linux or Windows, x86-64. Blood calls its Windows version experimental.
   - **Linux:** glibc 2.27+. If there is no Clang 16+ with lld, the setup script unpacks one with apt.
-  - **Both:** Node.js 20+, for the tests in `web/`.
+  - **Both:** Node.js 20+ and Chrome, Edge or Chromium, for the tests in `web/`.
   - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
 
 ## Size and shape
@@ -30,7 +30,7 @@ Read only what the task needs.
 | --- | --- | --- |
 | Source file | 500 lines | 800 lines |
 | Test file | 1,000 lines | 1,500 lines |
-| All JavaScript together, without tests | 2,000 lines | 3,000 lines |
+| All JavaScript together, without tests and `tests/` | 2,000 lines | 3,000 lines |
 | Non-test `.blood` files in one folder | 15 | 25 |
 | `AGENTS.md` | | 8 KiB |
 | Any file | | 256 KiB |
@@ -60,11 +60,13 @@ Read only what the task needs.
 
 - On Linux, linking needs LLVM's `lld`. GNU `ld` fails with "TLS definition mismatches non-TLS reference". The setup script handles this.
 - `blood check` does not notice an `@export` whose name is missing from `wasm/package.blood`. Only the build does.
+- Between two calls from JavaScript, `std.hot` keeps what a map remembers. Plain pointers cannot.
+- A raw text such as `r#".."#` ends at the first `"#`, so a color like `"#fff"` cannot be in one.
 - A method on a `priv` struct cannot be called from another file, even in the same package.
 
 ## Before you finish
 
-1. Run `scripts/check.sh`: the guardrails, then `blood check`, `blood lint` and `blood test`, then the WebAssembly from JavaScript.
+1. Run `scripts/check.sh`: the guardrails, then `blood check`, `blood lint` and `blood test`, then the library in a browser.
 2. If you changed the guardrails, also run `scripts/guardrails_test.sh`.
 
 In a new clone, run `git config core.hooksPath .githooks` once so the guardrails run before every push.

@@ -1,0 +1,45 @@
+/// A style: which layers a map has, from the bottom up, and how each looks.
+namespace style
+
+pub struct Style {
+    pub layers: Vec<Layer>,
+    /// Where the map starts, unless the page says so.
+    pub zoom: Option<f64>,
+    /// What the style asks for that cannot be drawn yet, in words for people.
+    pub unsupported: Vec<str>,
+}
+
+pub struct Layer {
+    pub id: str,
+    pub min_zoom: f64,
+    pub max_zoom: f64,
+    pub look: Look,
+}
+
+/// How a layer is drawn. A layer that cannot be drawn right is left out, and `Style.unsupported` says so.
+@derive(Copy)
+pub enum Look {
+    Background { color: color.Color }
+}
+
+/// The style breaks a rule of the spec. `at` says where, such as `layers[2].paint`.
+@derive(Eq, Show)
+pub struct BadStyle {
+    pub at: str,
+    pub why: str,
+}
+
+pub fn Layer.shows(layer: Layer, zoom: f64) -> bool { zoom >= layer.min_zoom && zoom < layer.max_zoom }
+
+pub fn Style.from_json(text: str) -> Style fails { BadStyle } {
+    let bytes = std.bytes.of_str(text)
+    try {
+        let whole = std.json.Cursor.new(bytes)
+        whole.skip_value()?
+        if !whole.at_end() { fail BadStyle { at: "the end", why: "has something after the style" } }
+        read_style(std.json.Cursor.new(bytes))?
+    } catch {
+        BadStyle { at, why } => fail BadStyle { at, why },
+        e => fail BadStyle { at: "the style", why: "is not JSON: ${e.format()}" },
+    }
+}

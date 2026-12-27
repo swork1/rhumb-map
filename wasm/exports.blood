@@ -1,17 +1,50 @@
 /// The functions that JavaScript calls. `web/engine.js` has the other side of each.
+/// Each map on a page has its own copy of the WebAssembly, so nothing here gives a map back.
 namespace rhumb_map
 
-/// Writes red, green, blue and alpha, or returns false when the text is not a color.
-@export("color_from_css")
-pub fn color_from_css(text: [u8], mut parts: [f32]) -> bool {
-    try {
-        let c = color.Color.from_css(std.text.from_utf8_slice(text)?)?
-        parts[0] = c.r
-        parts[1] = c.g
-        parts[2] = c.b
-        parts[3] = c.a
-        true
-    } catch {
-        std.Malformed { .. } | color.NotAColor { .. } => false,
+/// A map, and the last answer that was too long to return at once.
+priv struct Held {
+    view: view.View,
+    answer: str,
+}
+
+/// What came of reading a style. `error` is empty when it went well.
+@derive(std.Json)
+priv struct StyleAnswer {
+    error: str,
+    unsupported: Vec<str>,
+}
+
+/// Makes a map, and returns the number that stands for it below. A `zoom` that is not a number leaves it to the style.
+@export("map_new")
+pub fn map_new(zoom: f64) -> u64 {
+    std.hot.box_new<Held>(Held { view: view.View.new(if zoom == zoom { .Some(zoom) } else { .None }), answer: "" })
+}
+
+/// Reads a style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.
+@export("map_set_style")
+pub fn map_set_style(map: u64, text: [u8]) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held =>
+        let answer = try {
+            StyleAnswer { error: "", unsupported: held.view.set_style(std.text.from_utf8_slice(text)?)? }
+        } catch {
+            std.Malformed { .. } => StyleAnswer { error: "the style is not UTF-8", unsupported: [] },
+            style.BadStyle { at, why } => StyleAnswer { error: "$at $why", unsupported: [] },
+        }
+        held.answer = std.json.encode(answer)
+        held.answer.len().to_u32()
     }
+}
+
+@export("map_answer")
+pub fn map_answer(map: u64, mut out: [u8]) {
+    let answer = std.hot.with_box_mut<Held, str>(map) { mut held => std.mem.take(mut held.answer) }
+    let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(answer))
+}
+
+/// Writes the color behind everything else: red, green, blue and alpha.
+@export("map_background")
+pub fn map_background(map: u64, mut parts: [f32]) {
+    let color = std.hot.with_box<Held, [f32; 4]>(map) { held => held.view.background() }
+    for i in 0..4 { parts[i] = color[i] }
 }

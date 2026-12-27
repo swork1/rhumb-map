@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everything to run before finishing a change: guardrails, Blood's checks, lints and tests, and the WebAssembly from JavaScript.
+# Everything to run before finishing a change: guardrails, Blood's checks, lints and tests, and the library in a browser.
 # These parts run at the same time. Their output comes in order.
 # Usage: scripts/check.sh
 set -euo pipefail
@@ -8,11 +8,11 @@ command -v node >/dev/null || { echo "check: Node.js is missing. It runs the tes
 scripts/setup-blood.sh # Quick when the pinned compiler is there already.
 
 blood() { for step in check lint test; do echo "blood $step" && .cache/bin/blood "$step" || return 1; done; }
-webassembly() { echo "WebAssembly" && scripts/build-wasm.sh && node --test web/*.test.js; }
+library() { echo "library" && scripts/build-wasm.sh && node --test web/*.test.js; }
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-parts=(scripts/guardrails.sh blood webassembly)
+parts=(scripts/guardrails.sh blood library)
 pids=()
 for i in "${!parts[@]}"; do
   "${parts[$i]}" >"$out/$i" 2>&1 &

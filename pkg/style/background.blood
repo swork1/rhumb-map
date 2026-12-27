@@ -1,0 +1,35 @@
+/// Layers of type `background`: one color over the whole map.
+namespace style
+
+/// `.None` when it needs something that cannot be drawn yet. `missing` then says what.
+priv fn background(paint: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    let shade = color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+    let opacity = 1.0
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            let kind = value.kind()?
+            match key {
+                // `null` is the same as leaving it out.
+                "background-color" | "background-opacity" | "background-pattern" if kind == .Null => {}
+                "background-color" | "background-opacity" if kind == .Array || kind == .Object => {
+                    missing.push("an expression or function for $key")
+                }
+                "background-color" => {
+                    let text = words(value, "$at.paint.$key")?
+                    shade = color.Color.from_css(text) catch {
+                        _ => fail BadStyle { at: "$at.paint.$key", why: "is \"$text\", which is not a color" }
+                    }
+                }
+                "background-opacity" => { opacity = number(value, "$at.paint.$key", 0.0, 1.0)? }
+                // How fast a later change shows. A new style shows at once.
+                "background-color-transition" | "background-opacity-transition" | "background-pattern-transition" => {}
+                _ => { missing.push(key.clone()) }
+            }
+        }
+    }
+    if missing.len() > 0 { return .None }
+    .Some(.Background { color: color.Color { a: (shade.a.to_f64() * opacity).to_f32(), ..shade } })
+}

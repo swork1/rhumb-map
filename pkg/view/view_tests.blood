@@ -1,0 +1,30 @@
+namespace view
+
+priv const TWO: str = r#"{"version": 8, "sources": {}, "zoom": 6, "layers": [
+    {"id": "a", "type": "background", "paint": {"background-color": "red"}},
+    {"id": "b", "type": "background", "minzoom": 5, "paint": {"background-color": "blue", "background-opacity": 0.5}}]}"#
+
+test "a map without a style is clear" { assert View.new(.None).background() == [0.0, 0.0, 0.0, 0.0] }
+
+test "backgrounds lie over each other, at the zooms where they show" {
+    let styled = View.new(.None)
+    assert styled.set_style(TWO)?.len() == 0
+    assert styled.background() == [0.5, 0.0, 0.5, 1.0]
+    let far = View.new(.Some(4.0))
+    let _ = far.set_style(TWO)?
+    assert far.background() == [1.0, 0.0, 0.0, 1.0]
+}
+
+test "a clear background is multiplied by its alpha" {
+    let v = View.new(.None)
+    let _ = v.set_style(r#"{"version": 8, "sources": {}, "layers": [
+        {"id": "a", "type": "background", "paint": {"background-color": "white", "background-opacity": 0.25}}]}"#)?
+    assert v.background() == [0.25, 0.25, 0.25, 0.25]
+}
+
+test "a broken style leaves the map as it was" {
+    let v = View.new(.None)
+    let _ = v.set_style(TWO)?
+    assert (try v.set_style("{}")).is_err()
+    assert v.background() == [0.5, 0.0, 0.5, 1.0]
+}

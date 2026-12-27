@@ -3,6 +3,7 @@
 .tmp/
 .blood/
 *.o
+web/rhumb-map.wasm
 
 # Maps, tiles, logs, and benchmark data
 *.rhumb

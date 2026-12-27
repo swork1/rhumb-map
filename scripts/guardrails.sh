@@ -39,7 +39,7 @@ printf '%s\n' "$all" | tr '\n' '\0' | xargs -0 -r wc -c | awk -v max=$FILE_MAX -
     n > max { print "FAIL " f ": " n " bytes, limit " max ". Keep large data out of git." }' >>"$out"
 
 # JavaScript only passes messages, so all of it together stays small. Type declarations hold no code.
-printf '%s\n' "$all" | { grep -E '\.(js|mjs|cjs|jsx|ts|mts|tsx)$' | grep -vE '([-_.]test\.[a-z]+|\.d\.ts)$' || true; } | tr '\n' '\0' |
+printf '%s\n' "$all" | { grep -E '\.(js|mjs|cjs|jsx|ts|mts|tsx)$' | grep -vE '(^tests/.*|[-_.]test\.[a-z]+|\.d\.ts)$' || true; } | tr '\n' '\0' |
   xargs -0 -r cat | awk -v warn=$JS_WARN -v max=$JS_MAX '
     END {
       if (NR > max) print "FAIL JavaScript: " NR " lines in all, limit " max ". Move work into Blood."

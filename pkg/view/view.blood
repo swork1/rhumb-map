@@ -1,0 +1,38 @@
+/// One map on a page: its style, where it looks, and what to draw.
+namespace view
+
+pub struct View {
+    style: Option<style.Style>,
+    zoom: Option<f64>,
+}
+
+/// Without a zoom, the map starts where the style says.
+pub fn View.new(zoom: Option<f64>) -> View { View { style: .None, zoom } }
+
+/// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had.
+pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadStyle } {
+    let new = style.Style.from_json(text)?
+    let unsupported = new.unsupported.clone()
+    if view.zoom is .None { view.zoom = new.zoom }
+    view.style = .Some(new)
+    unsupported
+}
+
+/// The color behind everything else: all backgrounds over each other, on nothing. Red, green and blue are multiplied by
+/// alpha, as WebGL and the page want them.
+pub fn View.background(view: View) -> [f32; 4] {
+    let sum = [0.0f64, 0.0, 0.0, 0.0]
+    if view.style is .Some(s) {
+        for layer in s.layers {
+            if !layer.shows(view.zoom ?? 0.0) { continue }
+            match layer.look {
+                .Background { color: c } => {
+                    let a = c.a.to_f64()
+                    let over = [c.r.to_f64() * a, c.g.to_f64() * a, c.b.to_f64() * a, a]
+                    for i in 0..4 { sum[i] = over[i] + sum[i] * (1.0 - a) }
+                }
+            }
+        }
+    }
+    [sum[0].to_f32(), sum[1].to_f32(), sum[2].to_f32(), sum[3].to_f32()]
+}

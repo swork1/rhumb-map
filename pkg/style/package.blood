@@ -1,0 +1,6 @@
+/// Reads styles: https://maplibre.org/maplibre-style-spec/
+Package {
+    name: "style"
+    caps: []
+    deps: [Dep { name: "color", caps: [] }]
+}
