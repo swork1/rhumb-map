@@ -29,7 +29,7 @@ priv struct News {
     problems: Vec<str>,
 }
 
-/// Bytes `start` up to but not including `end`.
+/// Bytes `start` up to but not including `end`, or the whole file when that is 0.
 @derive(std.Json)
 priv struct Download {
     number: u64,

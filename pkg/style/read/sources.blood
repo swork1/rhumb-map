@@ -1,11 +1,10 @@
-/// The sources of a style. Only map files in the Rhumb Tile format can be used yet: a source of type `vector` whose `url`
-/// ends in `.rhumb`.
+/// The sources of a style: GeoJSON, and map files in the Rhumb Tile format, which are of type `vector` with a `url` that ends
+/// in `.rhumb`.
 namespace style
 
 /// A source as the style has it. Most are never used, so what is wrong for us is only said when a layer needs it.
 priv struct KnownSource {
-    id: str,
-    url: str,
+    source: Source,
     /// Why it cannot be used, or empty.
     missing: str,
 }
@@ -24,7 +23,7 @@ priv fn read_sources(sources: std.json.Cursor) -> Vec<KnownSource> fails { BadSt
     while fields.next_field()? is .Some(field) {
         let id = field.key_str()?
         let known = read_source(field.value, "sources.$id")?
-        known.id = id
+        known.source.id = id
         found.push(known)
     }
     found
@@ -35,6 +34,7 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
     let url: Option<str> = .None
     let kind: Option<str> = .None
     let extra: Option<str> = .None
+    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at)? }
     let fields = source
     while fields.next_field()? is .Some(field) {
         let key = field.key_str()?
@@ -52,7 +52,7 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { id: "", url: address, missing }
+    KnownSource { source: Source { id: "", url: address, geojson: .None }, missing }
 }
 
 /// Whether the address ends in `.rhumb`, before any `?` or `#`.
@@ -63,21 +63,27 @@ priv fn is_map_file(url: str) -> bool {
     end >= 6 && bytes[end - 6..end].eq(b".rhumb")
 }
 
-/// The address of the map file, or `""` when `missing` says why there is none.
-priv fn find_map_file(from: From, known: Vec<KnownSource>, at: str, mut missing: Vec<str>) -> str fails { BadStyle } {
+/// Checks where a layer gets its shapes, and says in `missing` when that cannot be used yet.
+priv fn check_source(from: From, known: Vec<KnownSource>, at: str, mut missing: Vec<str>) fails { BadStyle } {
     let .Some(id) = from.source else { fail BadStyle { at: at.clone(), why: "has no source" } }
-    for source in known {
-        if source.id != id { continue }
-        if source.missing != "" { missing.push(source.missing.clone()); return "" }
-        if from.layer is .None { fail BadStyle { at: at.clone(), why: "has no source-layer" } }
-        return source.url.clone()
+    for one in known {
+        if one.source.id != id { continue }
+        if one.missing != "" { missing.push(one.missing.clone()); return }
+        if from.layer is .None && one.source.geojson is .None { fail BadStyle { at: at.clone(), why: "has no source-layer" } }
+        return
     }
     fail BadStyle { at: "$at.source", why: "is \"$id\", which is not in sources" }
 }
 
 /// The number of a source in the style. The first layer that uses it adds it.
-pub fn Style.use_source(mut style: Style, id: str, url: str) -> u64 {
+pub fn Style.use_source(mut style: Style, from: From, known: Vec<KnownSource>) -> u64 {
+    let id = from.source ?? ""
     for i in 0..style.sources.len() { if style.sources[i].id == id { return i } }
-    style.sources.push(Source { id: id.clone(), url: url.clone() })
+    for one in known { if one.source.id == id { style.sources.push(one.source.clone()); break } }
     style.sources.len() - 1
+}
+
+priv fn is_geojson(from: From, known: Vec<KnownSource>) -> bool {
+    let id = from.source ?? ""
+    known.any({ one => one.source.id == id && one.source.geojson is .Some(_) })
 }

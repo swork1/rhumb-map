@@ -1,0 +1,105 @@
+namespace geojson
+
+priv const WORLD: rhumb_tile.Place = rhumb_tile.Place { z: 0, x: 0, y: 0 }
+
+priv fn read(text: str) -> Data fails { BadData } { Data.read(std.bytes.of_str(text), Options.usual())? }
+
+/// A feature without properties.
+priv fn shape(kind: str, coordinates: str) -> str { "{\"type\": \"$kind\", \"coordinates\": $coordinates}" }
+
+priv fn points_in(piece: Piece) -> Vec<(i64, i64)> { [(p.x, p.y) for p in piece.layer.shapes.points] }
+
+test "features keep what is known about them, and collections become several" {
+    let data = read(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": "12", "properties": {"a": [1, true]}, "geometry": {"type": "Point", "coordinates": [0, 0, 5]}},
+        {"type": "Feature", "id": "x", "properties": null, "geometry": null},
+        {"type": "Feature", "id": "x", "geometry": {"type": "GeometryCollection", "geometries": [
+            {"type": "MultiPoint", "coordinates": [[0, 0], [45, 0]]}, {"type": "LineString", "coordinates": [[0, 0], [45, 0]]}]}}]}"#)?
+    assert data.features.len() == 3
+    assert data.features[0].id == .Number { n: 12.0 }
+    assert data.features[0].names == ["a"]
+    assert data.features[0].values[0].to_json() == "[1,true]"
+    assert data.features[1].id == .Null
+    assert [f.shape for f in data.features] == [expression.Shape.Point, .Point, .Line]
+    let piece = data.piece(WORLD)
+    assert points_in(piece) == [(4096, 4096), (4096, 4096), (5120, 4096), (4096, 4096), (5120, 4096)]
+    assert piece.of == [0, 1, 2]
+}
+
+test "ids can be counted, or come from a property" {
+    let text = std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": 5, "properties": {"name": "a"}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "id": 5, "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#)
+    let counted = Data.read(text, Options { numbered: true, ..Options.usual() })?
+    assert [f.id.to_json() for f in counted.features] == ["0", "1"]
+    let named = Data.read(text, Options { id_from: "name", ..Options.usual() })?
+    assert [f.id.to_json() for f in named.features] == ["\"a\"", "null"]
+}
+
+test "what is not GeoJSON is refused with a reason" {
+    let cases: Vec<str> = [
+        "", "{", "42", "[]", "{}", r#"{"type": 1}"#, r#"{"type": "Model"}"#, r#"{"type": "FeatureCollection"}"#,
+        r#"{"type": "FeatureCollection", "features": {}}"#, r#"{"type": "FeatureCollection", "features": [{"type": "Point", "coordinates": [0, 0]}]}"#,
+        r#"{"type": "Point"}"#, r#"{"type": "Point", "coordinates": 3}"#, r#"{"type": "Point", "coordinates": ["0", 0]}"#,
+        r#"{"type": "Point", "coordinates": [1e999, 0]}"#, r#"{"type": "LineString", "coordinates": [0, 0]}"#,
+        r#"{"type": "Point", "coordinates": [0, 0]} 1"#, r#"{"type": "GeometryCollection", "geometries": 1}"#,
+    ]
+    for text in cases { assert (try read(text)).is_err() }
+}
+
+test "shapes with too few points are left out" {
+    for (kind, at) in [
+        ("Point", "[]"), ("MultiPoint", "[[]]"), ("LineString", "[]"), ("LineString", "[[1, 1]]"), ("LineString", "[[1, 1], [1, 1]]"),
+        ("MultiLineString", "[[]]"), ("Polygon", "[]"), ("Polygon", "[[]]"), ("Polygon", "[[[0, 0], [9, 9], [0, 0]]]"), ("MultiPolygon", "[[]]"),
+    ] { assert read(shape(kind, at))?.piece(WORLD).of.len() == 0 }
+}
+
+test "a line is cut a little outside of its tile" {
+    let data = read(shape("LineString", "[[-170, 0], [170, 0]]"))?
+    // A quarter of a tile further than the tile itself, which goes from the middle of the world to 90 degrees east.
+    assert points_in(data.piece(rhumb_tile.Place { z: 2, x: 2, y: 2 })) == [(-2048, 0), (10240, 0)]
+    // It leaves the tile and comes back.
+    let twice = read(shape("LineString", "[[10, 10], [10, 80], [20, 80], [20, 10]]"))?
+    assert twice.piece(rhumb_tile.Place { z: 2, x: 2, y: 1 }).layer.shapes.parts.len() == 2
+}
+
+test "a ring stays one ring, with the border where it is cut" {
+    let data = read(shape("Polygon", "[[[-90, -60], [90, -60], [90, 60], [-90, 60], [-90, -60]], [[-60, -30], [-60, 30], [-50, 30], [-60, -30]]]"))?
+    let whole = data.piece(WORLD).layer.shapes
+    assert [p.role for p in whole.parts] == [rhumb_tile.Role.Outline, .Hole]
+    assert whole.parts[0].closed && whole.parts[0].points.len() == 4
+    let corner = data.piece(rhumb_tile.Place { z: 1, x: 1, y: 0 }).layer.shapes
+    // The hole is too far west.
+    assert corner.parts.len() == 1
+    for p in corner.points { assert p.x >= -2048 && p.x <= 10240 && p.y >= -2048 && p.y <= 10240 }
+}
+
+test "the world comes around" {
+    let data = read(shape("Point", "[179, 0]"))?
+    assert points_in(data.piece(WORLD)) == [(8169, 4096), (-23, 4096)]
+    let line = read(shape("LineString", "[[170, 0], [200, 0]]"))?
+    assert line.piece(rhumb_tile.Place { z: 3, x: 0, y: 4 }).of == [0]
+}
+
+test "far away, a line needs fewer points" {
+    let at: Vec<str> = []
+    for i in 0..1001 { at.push("[${i.to_f64() / 1000.0}, ${if i % 2 == 0 { 0.0f64 } else { 0.01 }}]") }
+    let data = read(shape("LineString", "[${std.text.join(at, ",")}]"))?
+    let far = data.piece(WORLD).layer.shapes.points.len()
+    let close = data.piece(rhumb_tile.Place { z: 18, x: 131072, y: 131071 }).layer.shapes.points.len()
+    assert far == 2
+    assert close > 1
+    assert data.piece(rhumb_tile.Place { z: 8, x: 128, y: 128 }).layer.shapes.points.len() > 500
+}
+
+test "a line that is made to be slow to simplify keeps its points" {
+    // Each point is further off than the one before, so every look finds only one.
+    let spots: Vec<Spot> = []
+    let x = 0.0
+    for i in 0..5000 {
+        x += 1.0 / (i + 1).to_f64()
+        spots.push(Spot { x: i.to_f64(), y: x * x * x, weight: 0.0 })
+    }
+    weigh(mut spots, 0.0)
+    assert spots.all({ s => s.weight > 0.0 })
+}

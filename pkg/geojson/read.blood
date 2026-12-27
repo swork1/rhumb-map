@@ -1,0 +1,182 @@
+/// Reads the text of a GeoJSON file: https://www.rfc-editor.org/rfc/rfc7946
+namespace geojson
+
+/// The text is not GeoJSON. `why` goes after the name of the file.
+@derive(Eq, Show)
+pub struct BadData { pub why: str }
+
+/// Degrees beyond this are a mistake. Up to there, places come around the world again.
+priv const DEGREES_MOST: f64 = 100000.0
+
+pub fn Data.read(text: [u8], options: Options) -> Data fails { BadData } {
+    let data = Data { features: [], shapes: [], options: options.clone() }
+    try {
+        let whole = std.json.Cursor.new(text)
+        whole.skip_value()?
+        if !whole.at_end() { fail BadData { why: "has something after the GeoJSON" } }
+        data.add_any(std.json.Cursor.new(text))?
+    } catch {
+        BadData { why } => fail BadData { why },
+        e => fail BadData { why: "is not JSON: ${e.format()}" },
+    }
+    data
+}
+
+/// The data is a list of features, one of them, or only a shape.
+pub fn Data.add_any(mut data: Data, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    match type_of(json)? {
+        "FeatureCollection" => {
+            let .Some(list) = json.get_field("features")? else { fail BadData { why: "has no features" } }
+            if list.kind()? != .Array { fail BadData { why: "has features that are not a list" } }
+            let number: u64 = 0
+            while list.next_elem()? is .Some(one) {
+                if type_of(one)? != "Feature" { fail BadData { why: "has something else between its features" } }
+                data.add_feature(one, number)?
+                number += 1
+            }
+        }
+        "Feature" => data.add_feature(json, 0)?,
+        _ => data.add_shape(json, expression.Feature { shape: .Unknown, id: if data.options.numbered { .Number { n: 0.0 } } else { .Null }, names: [], values: [] })?,
+    }
+}
+
+priv fn type_of(json: std.json.Cursor) -> str fails { BadData, std.json.Bad } {
+    if json.kind()? != .Object { fail BadData { why: "has something that is not an object" } }
+    let .Some(kind) = json.get_field("type")? else { fail BadData { why: "has something without a type" } }
+    if kind.kind()? != .Str { fail BadData { why: "has a type that is not text" } }
+    kind.as_str()?
+}
+
+pub fn Data.add_feature(mut data: Data, json: std.json.Cursor, number: u64) fails { BadData, std.json.Bad } {
+    let about = expression.Feature { shape: .Unknown, id: .Null, names: [], values: [] }
+    let geometry: Option<std.json.Cursor> = .None
+    let fields = json
+    while fields.next_field()? is .Some(field) {
+        match field.key_str()? {
+            "geometry" => { if field.value.kind()? != .Null { geometry = .Some(field.value) } }
+            "id" => { about.id = read_id(field.value)? }
+            "properties" => {
+                let all = expression.Value.from_json(std.json.Value.parse_bytes(field.value.raw()?)?)
+                if move all is .Object { names, values } { about.names = names; about.values = values }
+            }
+            _ => {}
+        }
+    }
+    if data.options.numbered { about.id = .Number { n: number.to_f64() } }
+    if data.options.id_from != "" {
+        about.id = if expression.find(about.names, about.values, data.options.id_from) is .Some(v) { v.to_owned() } else { .Null }
+    }
+    if geometry is .Some(shape) { data.add_shape(shape, about)? }
+}
+
+/// Only whole numbers are ids, also when they are written as text.
+priv fn read_id(json: std.json.Cursor) -> expression.Value fails { std.json.Bad } {
+    let n = match json.kind()? {
+        .Number => json.as_f64()?,
+        .Str => { let text = json.as_str()?; std.num.parse_f64(text) catch { std.Malformed { .. } => { return .Null } } }
+        _ => { return .Null }
+    }
+    if n.is_finite() { .Number { n: n.trunc() } } else { .Null }
+}
+
+/// Adds a shape with what is known about its feature. A collection is as many features as it has shapes.
+pub fn Data.add_shape(mut data: Data, json: std.json.Cursor, about: expression.Feature) fails { BadData, std.json.Bad } {
+    let kind = type_of(json)?
+    if kind == "GeometryCollection" {
+        let .Some(list) = json.get_field("geometries")? else { fail BadData { why: "has a collection without geometries" } }
+        if list.kind()? != .Array { fail BadData { why: "has geometries that are not a list" } }
+        while list.next_elem()? is .Some(one) { data.add_shape(one, about)? }
+        return
+    }
+    let .Some(at) = json.get_field("coordinates")? else { fail BadData { why: "has a $kind without coordinates" } }
+    let reader = Reader { parts: [], finest: data.options.finest() }
+    let shape = expression.Shape.Point
+    match kind {
+        "Point" => reader.add_point(at)?,
+        "MultiPoint" => reader.add_points(at)?,
+        "LineString" => { shape = .Line; reader.add_line(at)? }
+        "MultiLineString" => { shape = .Line; reader.add_lines(at)? }
+        "Polygon" => { shape = .Area; reader.add_polygon(at)? }
+        "MultiPolygon" => { shape = .Area; reader.add_polygons(at)? }
+        _ => fail BadData { why: "has a shape of type \"$kind\"" },
+    }
+    if reader.parts.len() == 0 { return }
+    data.features.push(expression.Feature { shape, id: about.id.clone(), names: about.names.clone(), values: about.values.clone() })
+    data.shapes.push(Shape { bounds: Bounds.around(reader.parts), parts: reader.parts })
+}
+
+priv struct Reader {
+    parts: Vec<Part>,
+    /// Points that matter less than this are left out at every zoom but the last.
+    finest: f64,
+}
+
+pub fn Reader.add_points(mut r: Reader, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    need_list(json)?
+    let list = json
+    while list.next_elem()? is .Some(one) { r.add_point(one)? }
+}
+
+pub fn Reader.add_lines(mut r: Reader, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    need_list(json)?
+    let list = json
+    while list.next_elem()? is .Some(one) { r.add_line(one)? }
+}
+
+pub fn Reader.add_polygons(mut r: Reader, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    need_list(json)?
+    let list = json
+    while list.next_elem()? is .Some(one) { r.add_polygon(one)? }
+}
+
+pub fn Reader.add_point(mut r: Reader, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    // Some data has empty points.
+    if read_spot(json)? is .Some(spot) { r.parts.push(Part { spots: [Spot { weight: STAYS, ..spot }], hole: false, size: 0.0 }) }
+}
+
+pub fn Reader.add_line(mut r: Reader, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    let spots = read_spots(json)?
+    if spots.len() < 2 { return }
+    weigh(mut spots, r.finest)
+    r.parts.push(Part { size: length_of(spots), spots, hole: false })
+}
+
+pub fn Reader.add_polygon(mut r: Reader, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    need_list(json)?
+    let list = json
+    let first = true
+    while list.next_elem()? is .Some(ring) {
+        let spots = read_spots(ring)?
+        // Without its outline, a polygon has nothing.
+        if spots.len() < 3 { if first { return } else { continue } }
+        if !spots[0].is_at(spots[spots.len() - 1]) { spots.push(spots[0]) }
+        weigh(mut spots, r.finest)
+        spots.truncate(spots.len() - 1)
+        r.parts.push(Part { size: area_of(spots), spots, hole: !first })
+        first = false
+    }
+}
+
+priv fn need_list(json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    if json.kind()? != .Array { fail BadData { why: "has coordinates that are not a list" } }
+}
+
+priv fn read_spots(json: std.json.Cursor) -> Vec<Spot> fails { BadData, std.json.Bad } {
+    need_list(json)?
+    let spots: Vec<Spot> = []
+    let list = json
+    while list.next_elem()? is .Some(one) { if read_spot(one)? is .Some(spot) { spots.push(spot) } }
+    spots
+}
+
+/// A longitude and a latitude. More numbers, such as a height, do not matter.
+priv fn read_spot(json: std.json.Cursor) -> Option<Spot> fails { BadData, std.json.Bad } {
+    need_list(json)?
+    let list = json
+    let .Some(lon) = list.next_elem()? else { return .None }
+    let .Some(lat) = list.next_elem()? else { return .None }
+    if lon.kind()? != .Number || lat.kind()? != .Number { fail BadData { why: "has coordinates that are not numbers" } }
+    let (east, north) = (lon.as_f64()?, lat.as_f64()?)
+    if !(east.abs() <= DEGREES_MOST && north.abs() <= DEGREES_MOST) { fail BadData { why: "has coordinates that are too large" } }
+    .Some(Spot.of(east, north))
+}

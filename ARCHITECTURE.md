@@ -30,7 +30,8 @@ pkg/*   one job each: all the real work
 | Reading expressions, and working them out for a zoom and a feature | `pkg/expression/` |
 | Where a map looks, and which tiles that shows | `pkg/camera/` |
 | What fingers, the mouse and the wheel mean: drags, throws, zooms and taps | `pkg/gesture/` |
-| Getting tiles out of a map file, and which parts of it to download. The reader itself is in Rhumb Tile | `pkg/source/` |
+| Getting tiles out of a map file or GeoJSON, and which parts of the file to download. The reader itself is in Rhumb Tile | `pkg/source/` |
+| Reading GeoJSON, and cutting it into tiles | `pkg/geojson/` |
 | Turning areas into triangles and edges for the graphics card | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
 | Turning points into squares for circles | `pkg/circle/` |

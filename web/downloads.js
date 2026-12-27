@@ -19,14 +19,14 @@ export class Downloads {
     });
   }
 
-  /** Bytes `start` up to `end` of a file, or `whole` when the server sent all of it. `undefined` when it was stopped. */
+  /** Bytes `start` up to `end` of a file, or all of it when `end` is 0, or `whole` when the server sent all of it. `undefined` when it was stopped. */
   part(url, start, end) {
-    return this.#get(url, { headers: { Range: `bytes=${start}-${end - 1}` } }, async (answer) => {
+    return this.#get(url, end ? { headers: { Range: `bytes=${start}-${end - 1}` } } : {}, async (answer) => {
       if (!answer.ok) throw new Error(`the server answered ${answer.status}`);
       const whole = answer.status !== 206;
       if (whole && answer.headers.get("content-length") > MOST) {
         answer.body?.cancel();
-        throw new Error("the server cannot send parts of files, and the whole file is too large");
+        throw new Error(end ? "the server cannot send parts of files, and the whole file is too large" : "the file is too large");
       }
       return { whole, bytes: new Uint8Array(await answer.arrayBuffer()) };
     });

@@ -2,7 +2,8 @@ namespace view
 
 /// A map file with tiles of 100 bytes at these places.
 priv fn with_tiles(places: Vec<(u64, u64, u64)>) -> MapFile {
-    let file = MapFile.new("/a.rhumb")
+    let news = News.new()
+    let file = MapFile.new(style.Source { id: "m", url: "/a.rhumb", geojson: .None }, mut news)
     for i in 0..places.len() {
         let (z, x, y) = places[i]
         let held = Held { number: i + 1, triangles: 3, edges: 0 }

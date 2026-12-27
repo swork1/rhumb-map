@@ -120,7 +120,9 @@ priv fn by_property(way: Way, base: f64, space: color.Space, input: Node, stops:
         let end = if i + 1 < first.len() { first[i + 1] } else { stops.len() }
         outputs.push(at_one_zoom(way, base, space, input, stops.slice(first[i], end))?)
     }
-    along_stops(way, 1.0, space, Node { type: .Number, op: .Zoom, args: [] }, zooms, outputs)
+    // From one zoom to the next there may be something in between, even when there is nothing between two names.
+    let over_zooms = if way == .Categorical && can_mix(outputs[0].type) { Way.Exponential } else { way }
+    along_stops(over_zooms, 1.0, space, Node { type: .Number, op: .Zoom, args: [] }, zooms, outputs)
 }
 
 priv fn at_one_zoom(way: Way, base: f64, space: color.Space, input: Node, stops: Vec<Stop>) -> Node fails { Wrong } {

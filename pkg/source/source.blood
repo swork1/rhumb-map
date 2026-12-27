@@ -1,4 +1,5 @@
-/// A map file somewhere on the web. Only the parts that are needed are downloaded.
+/// Where a map gets its tiles: a map file somewhere on the web, of which only the parts that are needed are downloaded, or
+/// GeoJSON, which is cut into tiles here.
 namespace source
 
 /// Usually enough for the start of a file and the list of its first tiles.
@@ -7,6 +8,11 @@ priv const FIRST: u64 = 16384
 priv const GOT_MOST: u64 = 8000000
 
 pub struct Source {
+    /// How to cut GeoJSON. Nothing for a map file.
+    cut: Option<geojson.Options>,
+    data: Option<geojson.Data>,
+    /// The tile of the data that was found last.
+    piece: Option<geojson.Piece>,
     /// The start of the file, to open the map again. Empty when the server sent the whole file.
     start: Vec<u8>,
     /// How many bytes the map got since it was opened.
@@ -29,14 +35,37 @@ pub enum Found {
     NotYet
     /// The map is empty here.
     Nothing
-    /// The number is for [[Source.areas]], [[Source.lines]] and [[Source.circles]].
+    /// The number is for [[Source.areas]], [[Source.lines]] and [[Source.circles]], until the next tile is found.
     Tile { number: u64 }
 }
 
-pub fn Source.new() -> Source { Source { start: [], got: 0, map: .None, asked: [], wanted: [rhumb_tile.Range { start: 0, end: FIRST }], lost: [], failed: false } }
+pub fn Source.new() -> Source { Source.asking(.None, rhumb_tile.Range { start: 0, end: FIRST }) }
+
+/// The whole of a file, however long it is.
+pub const WHOLE: rhumb_tile.Range = rhumb_tile.Range { start: 0, end: 0 }
+
+/// GeoJSON that is still to be downloaded, or given with [[Source.read]].
+pub fn Source.from_geojson(move cut: geojson.Options) -> Source { Source.asking(.Some(move cut), WHOLE) }
+
+priv fn Source.asking(move cut: Option<geojson.Options>, first: rhumb_tile.Range) -> Source {
+    Source { cut, data: .None, piece: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false }
+}
+
+/// Takes the GeoJSON. Nothing has to be downloaded then.
+pub fn Source.read(mut s: Source, text: [u8]) fails { rhumb_tile.Bad } {
+    s.wanted = []
+    let read = try { geojson.Data.read(text, s.cut.clone() ?? geojson.Options.usual())? } catch {
+        geojson.BadData { why } => {
+            s.failed = true
+            fail rhumb_tile.Bad { why }
+        }
+    }
+    s.data = .Some(read)
+}
 
 /// The first and last zoom with tiles, once the start of the file is here.
 pub fn Source.zooms(s: Source) -> Option<(u64, u64)> {
+    if s.data is .Some(data) { return .Some((0, data.most_zoom())) }
     if s.map is .Some(map) { .Some((map.file.about.min, map.file.about.max)) } else { .None }
 }
 
@@ -52,6 +81,12 @@ pub fn Source.take_wanted(mut s: Source) -> Vec<rhumb_tile.Range> {
 
 /// Looks for a tile with all that the questions need, and asks for what is missing. A failure is about this tile only.
 pub fn Source.find(mut s: Source, place: rhumb_tile.Place, questions: Vec<Question>) -> Found fails { rhumb_tile.Bad } {
+    if s.data is .Some(data) {
+        let piece = data.piece(place)
+        let found = if piece.of.len() > 0 { Found.Tile { number: 0 } } else { Found.Nothing }
+        s.piece = .Some(piece)
+        return found
+    }
     let .Some(map) = std.mem.take(mut s.map) else { return if s.failed { .Nothing } else { .NotYet } }
     let looked = try look(mut map, place, questions)
     s.map = .Some(map)
@@ -79,39 +114,40 @@ priv fn look(mut map: rhumb_tile.Map, place: rhumb_tile.Place, questions: Vec<Qu
 /// The areas in the layers with this name, in a tile that was found.
 pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Fill {
     let areas = fill.Fill.new(choice.looks is .Some(_))
-    let .Some(map) = s.map else { return areas }
-    for lane in map.lanes(number) {
-        let .Some(tile) = lane.tile(place) else { continue }
-        for layer in tile.layers { if map.words.text(layer.name) == name { areas.add(layer, choose(choice, map.words, layer, mut groups)) } }
-    }
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen => areas.add(layer, chosen) }
     areas
 }
 
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
 pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice, mut groups: Groups) -> line.Lines {
     let lines = line.Lines.new(kind, if choice.measured { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
-    let .Some(map) = s.map else { return lines }
-    for lane in map.lanes(number) {
-        let .Some(tile) = lane.tile(place) else { continue }
-        for layer in tile.layers { if map.words.text(layer.name) == name { lines.add(layer, choose(choice, map.words, layer, mut groups)) } }
-    }
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen => lines.add(layer, chosen) }
     lines
 }
 
 /// A circle for each point in the layers with this name, in a tile that was found.
 pub fn Source.circles(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> circle.Circles {
     let circles = circle.Circles.new(choice.looks is .Some(_))
-    let .Some(map) = s.map else { return circles }
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen => circles.add(layer, chosen) }
+    circles
+}
+
+/// The layers with this name in a tile that was found, with the group of each feature. GeoJSON has one layer, without a name.
+priv fn Source.each_layer(
+    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups, use: |rhumb_tile.Layer, Vec<Option<u64>>|,
+) {
+    if s.data is .Some(data) && s.piece is .Some(piece) { use(piece.layer, choose_own(choice, data, piece, mut groups)); return }
+    let .Some(map) = s.map else { return }
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
-        for layer in tile.layers { if map.words.text(layer.name) == name { circles.add(layer, choose(choice, map.words, layer, mut groups)) } }
+        for layer in tile.layers { if map.words.text(layer.name) == name { use(layer, choose(choice, map.words, layer, mut groups)) } }
     }
-    circles
 }
 
 /// Takes a part that was asked for. Some servers send the whole file instead, which is fine too.
 pub fn Source.give(mut s: Source, at: rhumb_tile.Range, whole: bool, move bytes: Vec<u8>) fails { rhumb_tile.Bad } {
     s.asked.retain({ a => a != at })
+    if s.cut is .Some(_) { return s.read(bytes)? }
     s.got += bytes.len()
     if std.mem.take(mut s.map) is .Some(map) {
         let open = map

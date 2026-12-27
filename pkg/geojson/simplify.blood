@@ -1,0 +1,82 @@
+/// How much each point of a line matters, so that a far zoom can do without most of them. This is the method of Douglas and
+/// Peucker: a point matters as much as the line would be off without it.
+namespace geojson
+
+/// The ends of lines, and where they are cut, always stay. More than any distance in the world, squared.
+priv const STAYS: f64 = 1e30
+/// A line may need a look at so many points for each that it has. Lines that are made to need more keep all their points.
+priv const WORK_MOST: u64 = 200
+
+/// The squared distance that matters at the last zoom but one, and so at any that leaves something out.
+pub fn Options.finest(o: Options) -> f64 { if o.most_zoom == 0 { 0.0 } else { o.off_at(o.most_zoom - 1) } }
+
+/// How far a line may be off at a zoom, squared.
+pub fn Options.off_at(o: Options, zoom: u64) -> f64 {
+    let off = o.tolerance / TILE / (1u64 << zoom).to_f64()
+    off * off
+}
+
+/// How wide a tile is, in pixels of the page.
+priv const TILE: f64 = 512.0
+
+/// Sets the weights. Below `finest` they stay 0.
+priv fn weigh(mut spots: Vec<Spot>, finest: f64) {
+    let count = spots.len()
+    spots[0].weight = STAYS
+    spots[count - 1].weight = STAYS
+    let left = count * WORK_MOST
+    let pieces: Vec<(u64, u64)> = [(0, count - 1)]
+    while pieces.try_pop() is .Some((start, end)) {
+        if end - start < 2 { continue }
+        if left < end - start {
+            for i in start + 1..end { spots[i].weight = STAYS }
+            continue
+        }
+        left -= end - start
+        let middle = start + (end - start) / 2
+        let farthest = start
+        let most = finest
+        for i in start + 1..end {
+            let off = spots[i].off(spots[start], spots[end])
+            // Of points that are as far, the one in the middle makes the smallest pieces.
+            if off > most || off == most && farthest != start && apart(i, middle) < apart(farthest, middle) { most = off; farthest = i }
+        }
+        if farthest == start { continue }
+        spots[farthest].weight = most
+        pieces.push((start, farthest))
+        pieces.push((farthest, end))
+    }
+}
+
+priv fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
+
+pub fn Spot.is_at(a: Spot, b: Spot) -> bool { a.x == b.x && a.y == b.y }
+
+/// How far a point is from the line between two others, squared.
+pub fn Spot.off(p: Spot, from: Spot, to: Spot) -> f64 {
+    let (dx, dy) = (to.x - from.x, to.y - from.y)
+    let long = dx * dx + dy * dy
+    let part = if long > 0.0 { ((p.x - from.x) * dx + (p.y - from.y) * dy) / long } else { 0.0 }
+    let near = if part < 0.0 { 0.0 } else if part > 1.0 { 1.0 } else { part }
+    let (x, y) = (p.x - from.x - near * dx, p.y - from.y - near * dy)
+    x * x + y * y
+}
+
+priv fn length_of(spots: Vec<Spot>) -> f64 {
+    let sum = 0.0
+    for i in 1..spots.len() {
+        let (dx, dy) = (spots[i].x - spots[i - 1].x, spots[i].y - spots[i - 1].y)
+        sum += (dx * dx + dy * dy).sqrt()
+    }
+    sum
+}
+
+priv fn area_of(ring: Vec<Spot>) -> f64 {
+    let sum = 0.0
+    let from = ring[ring.len() - 1]
+    for to in ring {
+        sum += (to.x - from.x) * (from.y + to.y)
+        from = to
+    }
+    (sum / 2.0).abs()
+}

@@ -34,3 +34,31 @@ test "bytes that are no map file are refused, and nothing more is asked" {
         assert s.take_wanted().len() == 0
     }
 }
+
+test "GeoJSON is asked for as a whole, and gives tiles" {
+    let s = Source.from_geojson(geojson.Options.usual())
+    assert s.take_wanted() == [WHOLE]
+    assert s.find(PLACE, [])? == .NotYet
+    s.give(WHOLE, true, std.slice.to_vec(std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"a": 1, "b": 1}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "properties": {"a": 1, "b": 2}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#)))?
+    assert s.zooms() == .Some((0, 18))
+    assert s.find(PLACE, [])? == .Tile { number: 0 }
+    assert s.find(rhumb_tile.Place { z: 5, x: 1, y: 1 }, [])? == .Nothing
+    let _ = s.find(PLACE, [])?
+    let groups = Groups.new()
+    let needs = expression.Needs { zoom: false, feature: true, id: false, names: ["a"], all: false }
+    let circles = s.circles(0, PLACE, "", Choice { filter: .None, zoom: 0.0, looks: .Some(needs), measured: false }, mut groups)
+    // Both are the same as far as anyone asks.
+    assert circles.corners.len() == 2 * 6 * circles.each()
+    assert groups.features.len() == 1
+    assert groups.features[0].names == ["a"]
+}
+
+test "broken GeoJSON is refused" {
+    let s = Source.from_geojson(geojson.Options.usual())
+    assert (try s.read(b"{")).is_err()
+    assert s.has_failed()
+    assert s.take_wanted().len() == 0
+    assert s.find(PLACE, [])? == .Nothing
+}
