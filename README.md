@@ -4,7 +4,7 @@
 
 Draw vector maps on your website, with a map server you can run yourself.
 
-> **Just started.** There is nothing to use yet.
+> **Just started.** It reads a style, and fills the map with its background color. It draws nothing else yet.
 
 <table>
   <tr>
@@ -22,7 +22,7 @@ This runs every check. The first time, it downloads the compiler:
 scripts/check.sh
 ```
 
-It works on Linux and on Windows, on an x86-64 computer with [Node.js](https://nodejs.org/) 20 or newer:
+It works on Linux and on Windows, on an x86-64 computer with [Node.js](https://nodejs.org/) 20 or newer, and Chrome, Edge or Chromium:
 
 | System | What it needs | Where to run it |
 | --- | --- | --- |

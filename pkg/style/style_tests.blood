@@ -1,0 +1,88 @@
+namespace style
+
+priv fn with_layers(layers: str) -> str { "{\"version\": 8, \"sources\": {}, \"layers\": [$layers]}" }
+
+priv fn error(text: str) -> str {
+    try { let _ = Style.from_json(text)?; "" } catch { BadStyle { at, why } => "$at $why" }
+}
+
+test "a background has its color, opacity and zooms" {
+    let s = Style.from_json(with_layers(r#"{"id": "b", "type": "background", "minzoom": 2, "maxzoom": 5,
+        "paint": {"background-color": "rgba(255, 0, 0, 0.5)", "background-opacity": 0.5}}"#))?
+    assert s.unsupported.len() == 0
+    assert s.layers.len() == 1
+    let layer = s.layers[0].clone()
+    assert [layer.shows(1.99), layer.shows(2.0), layer.shows(4.99), layer.shows(5.0)] == [false, true, true, false]
+    let .Background { color: c } = layer.look
+    assert c == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.25 }
+}
+
+test "a background is black unless the style says so" {
+    for paint in ["", r#", "paint": {}"#, r#", "paint": {"background-color": null}"#] {
+        let s = Style.from_json(with_layers("{\"id\": \"b\", \"type\": \"background\"$paint}"))?
+        let .Background { color: c } = s.layers[0].look
+        assert c == color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+        assert s.unsupported.len() == 0
+    }
+}
+
+test "what cannot be drawn yet is left out, and named" {
+    let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {}, "zoom": 3,
+        "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {}, "layers": [
+        {"id": "a", "type": "background", "paint": {"background-color": ["get", "x"]}},
+        {"id": "b", "type": "background", "paint": {"background-opacity": {"stops": []}, "background-pattern": "p"}},
+        {"id": "c", "type": "fill", "source": "s"},
+        {"id": "d", "type": "line", "source": "s", "layout": {"visibility": "none"}},
+        {"id": "e", "ref": "c"}]}"#)?
+    assert s.layers.len() == 0
+    assert s.zoom == .Some(3.0)
+    let said = std.text.join(s.unsupported, "\n")
+    std.test.assert_eq("said", said, std.text.join([
+        "projection", "terrain", "fog",
+        "layer \"a\": an expression or function for background-color",
+        "layer \"b\": an expression or function for background-opacity", "layer \"b\": background-pattern",
+        "layer \"c\": type \"fill\"",
+        "layer \"e\", which has no type",
+    ], "\n"))
+}
+
+test "a hidden layer is not drawn" {
+    let s = Style.from_json(with_layers(r#"{"id": "b", "type": "background", "layout": {"visibility": "none"}}"#))?
+    assert s.layers.len() == 0
+    assert s.unsupported.len() == 0
+}
+
+test "a broken style says where" {
+    let layer = r#"{"id": "b", "type": "background"}"#
+    let cases = [
+        (r#"{"sources": {}, "layers": []}"#, "version is missing"),
+        (r#"{"version": 7, "sources": {}, "layers": []}"#, "version must be 8"),
+        (r#"{"version": "8", "sources": {}, "layers": []}"#, "version must be 8"),
+        (r#"{"version": 8, "layers": []}"#, "sources is missing"),
+        (r#"{"version": 8, "sources": {}}"#, "layers is missing"),
+        (r#"{"version": 8, "sources": {}, "layers": {}}"#, "layers must be a list"),
+        ("[]", "the style must be an object"),
+        ("${with_layers(layer)}x", "the end has something after the style"),
+        (with_layers("3"), "layers[0] must be an object"),
+        (with_layers(r#"{"type": "background"}"#), "layers[0] has no id"),
+        (with_layers("$layer, $layer"), "layers[1].id is \"b\", like an earlier layer"),
+        (with_layers(r#"{"id": "b", "type": "water"}"#), "layers[0].type is \"water\", which is not a type of layer"),
+        (with_layers(r#"{"id": "b", "type": "background", "maxzoom": 25}"#), "layers[0].maxzoom must be from 0 to 24"),
+        (with_layers(r#"{"id": "b", "type": "background", "layout": {"visibility": "no"}}"#),
+            "layers[0].layout.visibility must be \"visible\" or \"none\""),
+        (with_layers(r#"{"id": "b", "type": "background", "paint": {"background-color": "rouge"}}"#),
+            "layers[0].paint.background-color is \"rouge\", which is not a color"),
+        (with_layers(r#"{"id": "b", "type": "background", "paint": {"background-opacity": 2}}"#),
+            "layers[0].paint.background-opacity must be from 0 to 1"),
+    ]
+    for (text, want) in cases { std.test.assert_eq(text, error(text), want) }
+}
+
+test "text that is not JSON is refused, however deep or short" {
+    for text in ["", " ", "{", "{\"version\": 8,}", "nope", "{\"version\": 8 \"sources\": {}}"] {
+        assert error(text).starts_with("the style is not JSON")
+    }
+    let deep = std.bytes.Bytes.new()
+    for _ in 0..100000 { deep.push_byte('[') }
+    assert error(deep.to_str()?).starts_with("the style is not JSON")
+}

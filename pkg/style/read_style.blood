@@ -1,0 +1,131 @@
+/// The parts of a style that every map has: the version, where it starts, and the list of layers.
+namespace style
+
+priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Bad } {
+    need_kind(root, .Object, "the style", "an object")?
+    let style = Style { layers: [], zoom: .None, unsupported: [] }
+    let version = false
+    let sources = false
+    let layers: Option<std.json.Cursor> = .None
+    let fields = root
+    while fields.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        match key {
+            "version" => {
+                if value.kind()? != .Number || value.as_f64()? != 8.0 { fail BadStyle { at: "version", why: "must be 8" } }
+                version = true
+            }
+            "sources" => {
+                need_kind(value, .Object, "sources", "an object")?
+                sources = true
+            }
+            "layers" => {
+                need_kind(value, .Array, "layers", "a list")?
+                layers = .Some(value)
+            }
+            "zoom" => { style.zoom = .Some(number(value, "zoom", -1000.0, 1000.0)?) }
+            "projection" => { if !is_mercator(value)? { style.unsupported.push("projection") } }
+            "terrain" => { if value.kind()? != .Null { style.unsupported.push("terrain") } }
+            // These say something about the map without drawing anything, or only matter to layers that say so themselves.
+            "name" | "metadata" | "center" | "centerAltitude" | "bearing" | "pitch" | "roll" | "state" | "light" => {}
+            "sprite" | "glyphs" | "font-faces" | "transition" => {}
+            _ => { style.unsupported.push(key.clone()) }
+        }
+    }
+    if !version { fail BadStyle { at: "version", why: "is missing" } }
+    if !sources { fail BadStyle { at: "sources", why: "is missing" } }
+    let .Some(list) = layers else { fail BadStyle { at: "layers", why: "is missing" } }
+    let ids: std.Set<str> = std.Set.new()
+    let i: u64 = 0
+    while list.next_elem()? is .Some(value) {
+        read_layer(value, "layers[$i]", mut ids, mut style)?
+        i += 1
+    }
+    style
+}
+
+priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Object, "projection", "an object")?
+    let .Some(kind) = value.get_field("type")? else { return true }
+    kind.kind()? == .Str && kind.as_str()? == "mercator"
+}
+
+priv fn read_layer(layer: std.json.Cursor, at: str, mut ids: std.Set<str>, mut style: Style) fails { BadStyle, std.json.Bad } {
+    need_kind(layer, .Object, at, "an object")?
+    let id: Option<str> = .None
+    let kind: Option<str> = .None
+    let min_zoom = 0.0
+    let max_zoom = 1000.0
+    let hidden = false
+    let paint: Option<std.json.Cursor> = .None
+    let extras: Vec<str> = []
+    let fields = layer
+    while fields.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        match key {
+            "id" => { id = .Some(words(value, "$at.id")?) }
+            "type" => { kind = .Some(words(value, "$at.type")?) }
+            "minzoom" => { min_zoom = number(value, "$at.minzoom", 0.0, 24.0)? }
+            "maxzoom" => { max_zoom = number(value, "$at.maxzoom", 0.0, 24.0)? }
+            "layout" => {
+                need_kind(value, .Object, "$at.layout", "an object")?
+                hidden = is_hidden(value, at)?
+            }
+            "paint" => {
+                need_kind(value, .Object, "$at.paint", "an object")?
+                paint = .Some(value)
+            }
+            "metadata" | "source" | "source-layer" | "filter" => {}
+            _ => { extras.push(key.clone()) }
+        }
+    }
+    let .Some(name) = id else { fail BadStyle { at: at.clone(), why: "has no id" } }
+    if !ids.insert(name.clone()) { fail BadStyle { at: "$at.id", why: "is \"$name\", like an earlier layer" } }
+    let .Some(drawn_as) = kind else {
+        style.unsupported.push("layer \"$name\", which has no type")
+        return
+    }
+    if !is_layer_type(drawn_as) { fail BadStyle { at: "$at.type", why: "is \"$drawn_as\", which is not a type of layer" } }
+    let look: Option<Look> = .None
+    let missing: Vec<str> = []
+    if drawn_as == "background" { look = background(paint, at, mut missing)? } else { missing.push("type \"$drawn_as\"") }
+    if hidden { return }
+    for what in missing { style.unsupported.push("layer \"$name\": $what") }
+    for what in extras { style.unsupported.push("layer \"$name\": $what") }
+    if look is .Some(l) { style.layers.push(Layer { id: name, min_zoom, max_zoom, look: l }) }
+}
+
+priv fn is_layer_type(kind: str) -> bool {
+    match kind {
+        "background" | "fill" | "line" | "symbol" | "circle" | "heatmap" => true,
+        "fill-extrusion" | "raster" | "hillshade" | "color-relief" => true,
+        // Mapbox styles have these as well.
+        "sky" | "model" | "slot" | "raster-particle" | "clip" | "building" => true,
+        _ => false,
+    }
+}
+
+priv fn is_hidden(layout: std.json.Cursor, at: str) -> bool fails { BadStyle, std.json.Bad } {
+    let .Some(visibility) = layout.get_field("visibility")? else { return false }
+    let shown = words(visibility, "$at.layout.visibility")?
+    if shown != "visible" && shown != "none" { fail BadStyle { at: "$at.layout.visibility", why: "must be \"visible\" or \"none\"" } }
+    shown == "none"
+}
+
+priv fn need_kind(value: std.json.Cursor, kind: std.json.Kind, at: str, what: str) fails { BadStyle, std.json.Bad } {
+    if value.kind()? != kind { fail BadStyle { at: at.clone(), why: "must be $what" } }
+}
+
+priv fn words(value: std.json.Cursor, at: str) -> str fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Str, at, "text")?
+    value.as_str()?
+}
+
+priv fn number(value: std.json.Cursor, at: str, low: f64, high: f64) -> f64 fails { BadStyle, std.json.Bad } {
+    need_kind(value, .Number, at, "a number")?
+    let n = value.as_f64()?
+    if n < low || n > high { fail BadStyle { at: at.clone(), why: "must be from ${low.to_i64()} to ${high.to_i64()}" } }
+    n
+}

@@ -19,16 +19,16 @@ pub fn Color.from_css(text: str) -> Color fails { NotAColor } {
     let lower = [small(c) for c in std.bytes.of_str(text)]
     let s = Scan { text: lower, at: 0 }
     s.spaces()
-    let color = if s.eat(35) { hex(mut s)? } else {
+    let color = if s.eat('#') { hex(mut s)? } else {
         let word = s.word()
-        if s.eat(40) { function(mut s, word)? } else { named(word) ?? (fail NotAColor { at: s.at }) }
+        if s.eat('(') { function(mut s, word)? } else { named(word) ?? (fail NotAColor { at: s.at }) }
     }
     s.spaces()
     if s.at < s.text.len() { fail NotAColor { at: s.at } }
     color
 }
 
-priv fn small(c: u8) -> u8 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+priv fn small(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
 
 /// The digits after `#`: one or two for each part.
 priv fn hex(mut s: Scan) -> Color fails { NotAColor } {
@@ -48,8 +48,8 @@ priv fn hex(mut s: Scan) -> Color fails { NotAColor } {
 }
 
 priv fn hex_digit(c: u8) -> Option<u32> {
-    if c >= 48 && c <= 57 { return .Some((c - 48).to_u32()) }
-    if c >= 97 && c <= 102 { return .Some((c - 87).to_u32()) }
+    if c >= '0' && c <= '9' { return .Some((c - '0').to_u32()) }
+    if c >= 'a' && c <= 'f' { return .Some((c - 'a' + 10).to_u32()) }
     .None
 }
 

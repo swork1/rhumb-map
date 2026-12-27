@@ -25,18 +25,18 @@ pub fn Scan.eat(mut s: Scan, sign: u8) -> bool {
 }
 
 pub fn Scan.spaces(mut s: Scan) {
-    while s.peek() == 32 || (s.peek() >= 9 && s.peek() <= 13 && s.peek() != 11) { s.at += 1 }
+    while s.peek() == ' ' || (s.peek() >= 9 && s.peek() <= 13 && s.peek() != 11) { s.at += 1 }
 }
 
 pub fn Scan.word(mut s: Scan) -> [u8] {
     let start = s.at
-    while s.peek() >= 97 && s.peek() <= 122 { s.at += 1 }
+    while s.peek() >= 'a' && s.peek() <= 'z' { s.at += 1 }
     s.text[start..s.at]
 }
 
 pub fn Scan.digits(mut s: Scan) -> u64 {
     let start = s.at
-    while s.peek() >= 48 && s.peek() <= 57 { s.at += 1 }
+    while s.peek() >= '0' && s.peek() <= '9' { s.at += 1 }
     s.at - start
 }
 
@@ -46,7 +46,7 @@ pub fn Scan.amount(mut s: Scan) -> Amount fails { NotAColor } {
     if s.word() == b"none" { return .None }
     s.at = start
     let n = s.number()?
-    if s.eat(37) { return .Percent { n } }
+    if s.eat('%') { return .Percent { n } }
     let unit = s.word()
     if unit == b"" { return .Number { n } }
     if unit == b"deg" { return .Degrees { n } }
@@ -57,16 +57,16 @@ pub fn Scan.amount(mut s: Scan) -> Amount fails { NotAColor } {
 }
 
 pub fn Scan.number(mut s: Scan) -> f64 fails { NotAColor } {
-    let minus = s.eat(45)
-    if !minus { let _ = s.eat(43) }
+    let minus = s.eat('-')
+    if !minus { let _ = s.eat('+') }
     let start = s.at
     let whole = s.digits()
     let point = s.at
-    if s.eat(46) && s.digits() == 0 { s.at = point }
+    if s.eat('.') && s.digits() == 0 { s.at = point }
     if whole == 0 && s.at == point { fail NotAColor { at: s.at } }
     let mantissa = s.at
-    if s.eat(101) {
-        if !s.eat(45) { let _ = s.eat(43) }
+    if s.eat('e') {
+        if !s.eat('-') { let _ = s.eat('+') }
         if s.digits() == 0 { s.at = mantissa }
     }
     let digits = std.bytes.Bytes.new()

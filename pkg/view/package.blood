@@ -1,0 +1,9 @@
+/// One map on a page: its style, where it looks, and what to draw.
+Package {
+    name: "view"
+    caps: []
+    deps: [
+        Dep { name: "color", caps: [] }
+        Dep { name: "style", caps: [] }
+    ]
+}
