@@ -40,6 +40,16 @@ const chosen = [back("white"), fill("land", { "fill-color": "#efe9dc" }, { filte
   only("long", "trails", ["case", [">=", ["zoom"], 6], [">", ["get", "km"], 380], ["<", ["get", "km"], 360]], "orange", 6)];
 const kinds = [back("#f8f4ec"), only("small", "transportation", ["!in", "class", "primary", "secondary", "motorway"], "gray", 1),
   only("large", "transportation", ["match", ["get", "class"], ["primary", "secondary", "motorway"], true, false], "#c04000", 4)];
+// Features of one layer that look different, also with the zoom, and by their ids. Two layers share the lines.
+const kind = (...given) => ["match", ["get", "class"], ...given];
+const wide = (far, close) => ["interpolate", ["exponential", 1.5], ["zoom"], 12, kind(["primary", "secondary", "motorway"], far, 1), 17, kind(["primary", "secondary", "motorway"], close, 3)];
+const classes = [back("#f8f4ec"), fill("landuse", { "fill-color": kind("residential", "#e8e0d0", "park", "#b0d8a0", "#d0c8e0"), "fill-outline-color": kind("residential", "red", "navy") }),
+  fill("building", { "fill-color": ["case", ["==", ["%", ["to-number", ["id"], 1], 2], 0], "#c0b0a0", "#806050"], "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0.4, 15, 1] }),
+  line("transportation", { "line-color": "#604020", "line-width": wide(5, 30) }, { "line-join": "round" }, "sides"),
+  line("transportation", { "line-color": kind("primary", "#ffc040", "secondary", "#ffe080", "white"), "line-width": wide(3, 24), "line-opacity": kind("path", 0.5, 1) }, { "line-join": "round" })];
+const differing = [back("white"), fill("land", { "fill-color": { property: "kind", type: "categorical", stops: [["island", "#efe9dc"]], default: "#c0a0e0" } }),
+  line("trails", { "line-color": ["interpolate", ["linear"], ["get", "level"], 1, "green", 4, "red"], "line-width": ["get", "level"],
+    "line-gap-width": ["case", ["get", "bikes"], 4, 0], "line-blur": ["case", ["get", "bikes"], 0, 2] }, { "line-cap": "round", "line-join": "round" })];
 // Everything here changes with the zoom, in the new way and the old.
 const zoomed = [back(["interpolate", ["linear"], ["zoom"], 12, "#f8f4ec", 14, "#c0d8ff"]),
   fill("landuse", { "fill-color": { stops: [[12, "#e0d8c0"], [15, "#806020"]] }, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.3] }),
@@ -71,6 +81,11 @@ const cases = [
   { name: "chosen by a filter", map: "island", zoom: 2.4, layers: chosen },
   { name: "chosen by a filter, closer than the last zoom", map: "island", zoom: 6.3, layers: chosen, center: [-65, 30] },
   { name: "roads chosen by their class", map: "streets", zoom: 13.4, layers: kinds },
+  { name: "features that differ", map: "island", zoom: 2.4, layers: differing },
+  { name: "features that differ, sharp screen", map: "island", zoom: 3, pixelRatio: 2, layers: differing },
+  { name: "roads by their class, far", map: "streets", zoom: 12.6, layers: classes },
+  { name: "roads by their class, between zooms", map: "streets", zoom: 13.7, layers: classes },
+  { name: "roads by their class, close", map: "streets", zoom: 16.5, layers: classes },
   { name: "streets, first zoom", map: "streets", zoom: 12, layers: streets },
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },

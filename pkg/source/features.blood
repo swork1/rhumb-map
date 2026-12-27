@@ -6,13 +6,47 @@ namespace source
 pub struct Choice {
     pub filter: Option<view expression.Expression>,
     pub zoom: f64,
+    /// What the looks of a feature depend on. Without it, all look the same.
+    pub looks: Option<view expression.Needs>,
 }
 
-/// For each feature of the layer, whether it is taken.
-priv fn choose(choice: Choice, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Vec<bool> {
-    let .Some(filter) = choice.filter else { return Vec.filled(layer.shapes.features.len(), true) }
-    let columns = columns_for(filter.needs, words, layer)
-    [filter.passes(choice.zoom, feature(words, layer, columns, i)) for i in 0..layer.shapes.features.len()]
+/// Features that look the same are in one group. For each there is one feature that stands for all.
+pub struct Groups {
+    pub features: Vec<expression.Feature>,
+    /// Sorted, because a file could be made to slow down a map that hashes.
+    numbers: std.BTreeMap<str, u64>,
+}
+
+pub fn Groups.new() -> Groups { Groups { features: [], numbers: std.BTreeMap.new() } }
+
+pub fn Groups.number_of(mut groups: Groups, f: expression.Feature) -> u64 {
+    let key = f.key()
+    if groups.numbers.get_cloned(key) is .Some(n) { return n }
+    let n = groups.features.len()
+    groups.numbers.insert(key, n)
+    groups.features.push(f.clone())
+    n
+}
+
+/// For each feature of the layer the number of its group, or `.None` when it is not taken.
+priv fn choose(choice: Choice, words: rhumb_tile.Words, layer: rhumb_tile.Layer, mut groups: Groups) -> Vec<Option<u64>> {
+    let count = layer.shapes.features.len()
+    let chosen: Vec<Option<u64>> = Vec.filled(count, .Some(0))
+    if choice.filter is .Some(filter) {
+        let columns = columns_for(filter.needs, words, layer)
+        for i in 0..count { if !filter.passes(choice.zoom, feature(words, layer, columns, i)) { chosen[i] = .None } }
+    }
+    if choice.looks is .Some(needs) {
+        let columns = columns_for(needs, words, layer)
+        for i in 0..count {
+            if chosen[i] is .None { continue }
+            let f = feature(words, layer, columns, i)
+            // An id that nothing asks for would only make more groups.
+            if !needs.id { f.id = .Null }
+            chosen[i] = .Some(groups.number_of(f))
+        }
+    }
+    chosen
 }
 
 /// A column that an expression may look at: where it is in the layer, and its name.
@@ -58,10 +92,9 @@ priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Vec<K
 }
 
 /// What someone wants to know about the features of a layer.
-@derive(Copy)
 pub struct Question {
-    pub layer: view str,
-    pub needs: view expression.Needs,
+    pub layer: str,
+    pub needs: expression.Needs,
 }
 
 /// The parts of a tile to read for these questions. Its drawing half is here already.

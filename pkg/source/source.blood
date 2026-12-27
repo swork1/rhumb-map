@@ -77,23 +77,23 @@ priv fn look(mut map: rhumb_tile.Map, place: rhumb_tile.Place, questions: Vec<Qu
 }
 
 /// The areas in the layers with this name, in a tile that was found.
-pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice) -> fill.Fill {
-    let areas = fill.Fill.new()
+pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Fill {
+    let areas = fill.Fill.new(choice.looks is .Some(_))
     let .Some(map) = s.map else { return areas }
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
-        for layer in tile.layers { if map.words.text(layer.name) == name { areas.add(layer, choose(choice, map.words, layer)) } }
+        for layer in tile.layers { if map.words.text(layer.name) == name { areas.add(layer, choose(choice, map.words, layer, mut groups)) } }
     }
     areas
 }
 
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
-pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice) -> line.Lines {
-    let lines = line.Lines.new(kind)
+pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice, mut groups: Groups) -> line.Lines {
+    let lines = line.Lines.new(kind, choice.looks is .Some(_))
     let .Some(map) = s.map else { return lines }
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
-        for layer in tile.layers { if map.words.text(layer.name) == name { lines.add(layer, choose(choice, map.words, layer)) } }
+        for layer in tile.layers { if map.words.text(layer.name) == name { lines.add(layer, choose(choice, map.words, layer, mut groups)) } }
     }
     lines
 }

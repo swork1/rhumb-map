@@ -45,6 +45,12 @@ pub struct Feature {
     pub values: Vec<Value>,
 }
 
+/// The same text for features that are the same for every expression.
+pub fn Feature.key(f: Feature) -> str {
+    let shape = match f.shape { .Unknown => "", .Point => "p", .Line => "l", .Area => "a" }
+    "$shape${f.id.to_json()}${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()}"
+}
+
 /// Reads an expression, a function or a plain value that has to give a value of type `want`.
 pub fn Expression.read(json: Value, want: Type) -> Expression fails { Wrong, NotYet } {
     if json is .Object { names, values } {
@@ -101,6 +107,15 @@ priv fn needs_of(node: Node) -> Needs {
     let needs = Needs { zoom: false, feature: false, id: false, names: [], all: false }
     needs.add(node)
     needs
+}
+
+/// All that either needs.
+pub fn Needs.join(mut needs: Needs, other: Needs) {
+    needs.zoom = needs.zoom || other.zoom
+    needs.feature = needs.feature || other.feature
+    needs.id = needs.id || other.id
+    needs.all = needs.all || other.all
+    for name in other.names { if !needs.names.contains(name) { needs.names.push(name.clone()) } }
 }
 
 priv fn Needs.add(mut needs: Needs, node: Node) {

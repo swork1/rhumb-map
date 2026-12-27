@@ -14,23 +14,23 @@ test "a line is thin and black unless the style says so" {
     let l = first_line(Style.from_json(with_lines(""))?)?
     assert l.source == 0 && l.source_layer == "roads"
     assert l.kind == line.Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05 }
-    assert l.color_at(3.0) == color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
-    assert l.width.number_at(3.0) == 1.0 && l.gap.number_at(3.0) == 0.0 && l.blur.number_at(3.0) == 0.0
+    assert l.color_at(3.0, .None) == color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+    assert l.width.number_at(3.0, .None) == 1.0 && l.gap.number_at(3.0, .None) == 0.0 && l.blur.number_at(3.0, .None) == 0.0
 }
 
 test "a line has all that the style says" {
     let l = first_line(Style.from_json(with_lines(r#", "layout": {"line-cap": "round", "line-join": "bevel", "line-miter-limit": 3},
         "paint": {"line-color": "red", "line-opacity": 0.5, "line-width": 4.5, "line-gap-width": 2, "line-blur": 1}"#))?)?
     assert l.kind == line.Kind { cap: .Round, join: .Bevel, miter_limit: 3.0, round_limit: 1.05 }
-    assert l.color_at(3.0) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
-    assert l.width.number_at(3.0) == 4.5 && l.gap.number_at(3.0) == 2.0 && l.blur.number_at(3.0) == 1.0
+    assert l.color_at(3.0, .None) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
+    assert l.width.number_at(3.0, .None) == 4.5 && l.gap.number_at(3.0, .None) == 2.0 && l.blur.number_at(3.0, .None) == 1.0
 }
 
 test "lines that cannot be drawn yet are left out" {
     for (settings, want) in [
         (r#", "paint": {"line-dasharray": [1, 2]}"#, "line-dasharray"),
         (r#", "paint": {"line-offset": 2}"#, "line-offset"),
-        (r#", "paint": {"line-width": ["get", "w"]}"#, "a value that differs by feature for line-width"),
+        (r#", "paint": {"line-width": ["pitch"]}"#, "the expression \"pitch\" for line-width"),
         (r#", "filter": ["==", ["pitch"], 0]"#, "the expression \"pitch\" for filter"),
     ] {
         let s = Style.from_json(with_lines(settings))?
@@ -42,10 +42,24 @@ test "lines that cannot be drawn yet are left out" {
 test "a line can change with the zoom" {
     let l = first_line(Style.from_json(with_lines(r#", "paint": {"line-color": {"stops": [[2, "black"], [4, "white"]]},
         "line-opacity": ["step", ["zoom"], 0.5, 3, 9], "line-width": ["interpolate", ["linear"], ["zoom"], 0, 2, 10, 12]}"#))?)?
-    assert l.color_at(1.0) == color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.5 }
+    assert l.color_at(1.0, .None) == color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.5 }
     // An opacity of more than 1 is 1.
-    assert l.color_at(3.0) == color.Color { r: 0.5, g: 0.5, b: 0.5, a: 1.0 }
-    assert [l.width.number_at(-1.0), l.width.number_at(5.0), l.width.number_at(20.0)] == [2.0, 7.0, 12.0]
+    assert l.color_at(3.0, .None) == color.Color { r: 0.5, g: 0.5, b: 0.5, a: 1.0 }
+    assert [l.width.number_at(-1.0, .None), l.width.number_at(5.0, .None), l.width.number_at(20.0, .None)] == [2.0, 7.0, 12.0]
+}
+
+test "a line can differ by feature" {
+    let l = first_line(Style.from_json(with_lines(r#", "paint": {"line-width": ["get", "w"],
+        "line-color": ["match", ["get", "kind"], "path", "red", "blue"], "line-opacity": ["interpolate", ["linear"], ["zoom"], 0, 0, 2, 1]}"#))?)?
+    let .Some(needs) = l.by_feature else { fail std.Malformed { at: 0 } }
+    assert needs.zoom && !needs.id && needs.names == ["kind", "w"]
+    let path = expression.Feature { shape: .Line, id: .Null, names: ["kind", "w"], values: [.Text { text: "path" }, .Number { n: 3.0 }] }
+    assert l.color_at(1.0, .Some(path)) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
+    assert l.width.number_at(1.0, .Some(path)) == 3.0
+    // Without a value it is what it would be without the setting.
+    let bare = expression.Feature { shape: .Line, id: .Null, names: [], values: [] }
+    assert l.width.number_at(1.0, .Some(bare)) == 1.0
+    assert first_line(Style.from_json(with_lines(""))?)?.by_feature is .None
 }
 
 test "wrong settings of a line say where" {

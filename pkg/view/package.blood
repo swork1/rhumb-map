@@ -5,6 +5,7 @@ Package {
     deps: [
         Dep { name: "camera", caps: [] }
         Dep { name: "color", caps: [] }
+        Dep { name: "expression", caps: [] }
         Dep { name: "fill", caps: [] }
         Dep { name: "gesture", caps: [] }
         Dep { name: "line", caps: [] }
