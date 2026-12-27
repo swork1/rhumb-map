@@ -1,0 +1,124 @@
+/// A map file somewhere on the web. Only the parts that are needed are downloaded.
+namespace source
+
+/// Usually enough for the start of a file and the list of its first tiles.
+priv const FIRST: u64 = 16384
+
+pub struct Source {
+    map: Option<rhumb_tile.Map>,
+    /// The parts that are on their way.
+    asked: Vec<rhumb_tile.Range>,
+    /// The parts to ask for next.
+    wanted: Vec<rhumb_tile.Range>,
+    /// The parts that did not come, or were broken. They are not asked for again.
+    lost: Vec<rhumb_tile.Range>,
+    /// The file cannot be used, so nothing more is asked.
+    failed: bool,
+}
+
+/// What there is to say about a tile.
+@derive(Copy, Eq, Show)
+pub enum Found {
+    /// Parts of the file have to come first.
+    NotYet
+    /// The map is empty here.
+    Nothing
+    /// The number is for [[Source.areas]].
+    Tile { number: u64 }
+}
+
+pub fn Source.new() -> Source { Source { map: .None, asked: [], wanted: [rhumb_tile.Range { start: 0, end: FIRST }], lost: [], failed: false } }
+
+/// The first and last zoom with tiles, once the start of the file is here.
+pub fn Source.zooms(s: Source) -> Option<(u64, u64)> {
+    if s.map is .Some(map) { .Some((map.file.about.min, map.file.about.max)) } else { .None }
+}
+
+/// Whether nothing more can come of this file.
+pub fn Source.has_failed(s: Source) -> bool { s.failed }
+
+/// The parts to download now. Each is said only once.
+pub fn Source.take_wanted(mut s: Source) -> Vec<rhumb_tile.Range> {
+    let now = std.mem.take(mut s.wanted)
+    for at in now { s.asked.push(at) }
+    now
+}
+
+/// Looks for a tile, and asks for what is missing. A failure is about this tile only.
+pub fn Source.find(mut s: Source, place: rhumb_tile.Place) -> Found fails { rhumb_tile.Bad } {
+    let .Some(map) = std.mem.take(mut s.map) else { return if s.failed { .Nothing } else { .NotYet } }
+    let looked = try look(mut map, place)
+    s.map = .Some(map)
+    let (needs, tile) = looked?
+    for at in needs { if s.lost.any({ l => l.start < at.end && at.start < l.end }) { return .Nothing } }
+    for at in needs { if !s.asked.contains(at) && !s.wanted.contains(at) { s.wanted.push(at) } }
+    if needs.len() > 0 { return .NotYet }
+    if tile is .Some(number) { .Tile { number } } else { .Nothing }
+}
+
+priv fn look(mut map: rhumb_tile.Map, place: rhumb_tile.Place) -> (Vec<rhumb_tile.Range>, Option<u64>) fails { rhumb_tile.Bad } {
+    let needs = map.needs(place, .Landing)?
+    if needs.len() > 0 { return (needs, .None) }
+    ([], map.tile(place, .Landing)?)
+}
+
+/// The areas in the layers with this name, in a tile that was found.
+pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str) -> fill.Fill {
+    let areas = fill.Fill.new()
+    let .Some(map) = s.map else { return areas }
+    for lane in map.lanes(number) {
+        let .Some(tile) = lane.tile(place) else { continue }
+        for layer in tile.layers { if map.words.text(layer.name) == name { areas.add(layer) } }
+    }
+    areas
+}
+
+/// Takes a part that was asked for. Some servers send the whole file instead, which is fine too.
+pub fn Source.give(mut s: Source, at: rhumb_tile.Range, whole: bool, move bytes: Vec<u8>) fails { rhumb_tile.Bad } {
+    s.asked.retain({ a => a != at })
+    if std.mem.take(mut s.map) is .Some(map) {
+        let open = map
+        if whole && bytes.len() < at.end { s.map = .Some(open); s.lost.push(at); fail rhumb_tile.Bad { why: "file ends early" } }
+        let given = if whole { rhumb_tile.Range { start: 0, end: bytes.len() } } else { at }
+        let taken = try open.give(given, move bytes)
+        s.map = .Some(open)
+        if taken.is_err() { s.lost.push(at) }
+        return taken?
+    }
+    if s.failed { return }
+    let opened = try open_start(move bytes)
+    match move opened {
+        .Ok(.Map { map }) => { s.map = .Some(map) }
+        .Ok(.More { size }) => {
+            // Ask once: a server that sends less than this does not have the whole start.
+            if at.end >= size || whole { return s.fail_with("file ends early")? }
+            s.wanted.push(rhumb_tile.Range { start: 0, end: size })
+        }
+        .Err(bad) => return s.fail_with(bad.why)?
+    }
+}
+
+/// Says that a part cannot be downloaded. Without its start, the file is of no use.
+pub fn Source.refuse(mut s: Source, at: rhumb_tile.Range) {
+    s.asked.retain({ a => a != at })
+    if s.map is .None { s.failed = true } else { s.lost.push(at) }
+}
+
+priv fn Source.fail_with(mut s: Source, why: str) fails { rhumb_tile.Bad } {
+    s.failed = true
+    fail rhumb_tile.Bad { why: why.clone() }
+}
+
+priv enum Start {
+    Map { map: rhumb_tile.Map }
+    /// The start is longer than what is here.
+    More { size: u64 }
+}
+
+priv fn open_start(move bytes: Vec<u8>) -> Start fails { rhumb_tile.Bad } {
+    let size = rhumb_tile.FileHead.read(bytes)?.tables.end
+    if size > bytes.len() { return .More { size } }
+    let map = rhumb_tile.Map.open_start(move bytes)?
+    map.wanted = rhumb_tile.Wanted.drawing()
+    .Map { map }
+}

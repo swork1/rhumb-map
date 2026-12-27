@@ -1,0 +1,5 @@
+/// Where a map looks, which tiles that shows, and where each comes on the screen.
+Package {
+    name: "camera"
+    caps: []
+}

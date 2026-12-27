@@ -1,0 +1,27 @@
+namespace fill
+
+priv fn at(x: i64, y: i64) -> rhumb_tile.Point { rhumb_tile.Point { x, y } }
+priv fn run(start: u64, end: u64) -> rhumb_tile.Run { rhumb_tile.Run { start, end } }
+
+/// A triangle, once as an area with a left-out ring, and once as a line.
+priv fn layer() -> rhumb_tile.Layer {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [at(0, 0), at(100, 0), at(0, 50)]
+    shapes.triangles = [rhumb_tile.Triangle { a: at(0, 0), b: at(100, 0), c: at(0, 50) }]
+    shapes.parts = [
+        rhumb_tile.Part { points: run(0, 3), closed: true, role: .Outline },
+        rhumb_tile.Part { points: run(0, 3), closed: true, role: .LeftOut },
+    ]
+    shapes.features = [
+        rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 2), triangles: run(0, 1), parent: .None },
+        rhumb_tile.Feature { kind: 2, parts: run(0, 1), triangles: run(0, 0), parent: .None },
+    ]
+    rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }
+}
+
+test "an area gives its triangles and closed edges, and a line gives nothing" {
+    let f = Fill.new()
+    f.add(layer())
+    assert f.triangles == [0.0, 0.0, 1.0, 0.0, 0.0, 0.5]
+    assert f.edges == [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.5, 0.0, 0.0]
+}
