@@ -103,11 +103,17 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     for i in 0..view.files.len() {
         if !view.shows(i, eye.zoom()) { continue }
         let wanted = view.wanted(i)
-        for spot in view.files[i].spots(eye) {
-            if !view.files[i].load(place_of(spot), wanted, filters, eye.zoom(), mut view.news, mut view.counter) { complete = false }
+        let spots = view.files[i].spots(eye)
+        view.files[i].make_room(spots, view.asked)
+        let here = true
+        for spot in spots {
+            if !view.files[i].load(place_of(spot), wanted, filters, eye.zoom(), mut view.news, mut view.counter) { here = false }
         }
+        // What is drawn comes first.
+        if view.asked && here { for spot in spots { if !view.files[i].load_all(place_of(spot), wanted) { here = false } } }
         view.files[i].order(mut view.news, mut view.counter)
-        if view.files[i].is_waiting() { complete = false }
+        view.files[i].settled = here && !view.files[i].is_waiting()
+        if !view.files[i].settled { complete = false }
     }
     complete
 }

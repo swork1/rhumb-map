@@ -1,5 +1,5 @@
-// Runs render tests in a few browsers at once. `scripts/compat.sh` starts it, and says what to do with the results.
-// Usage: node run.js TESTS PIXELMATCH LIBRARY REPORT < names > results
+// Runs render and query tests in a few browsers at once. `scripts/compat.sh` starts it, and says what to do with the results.
+// Usage: node run.js TESTS QUERIES PIXELMATCH LIBRARY REPORT < names > results
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openBrowser } from "../browser/open_browser.js";
 
-const [tests, pixelmatch, library, report] = process.argv.slice(2);
+const [tests, queries, pixelmatch, library, report] = process.argv.slice(2);
 const names = readFileSync(0, "utf8").split("\n").filter(Boolean);
 const ours = library === "web";
 const folders = {
@@ -22,6 +22,10 @@ const entry = ours ? "/library/index.js" : "/library/dist/maplibre-gl.mjs";
 
 /** What the page needs to know of a test. */
 async function read(name) {
+  if (name.startsWith("query/")) {
+    const [style, answer] = await Promise.all(["style.json", "expected.json"].map((file) => readFile(join(queries, name.slice(6), file), "utf8")));
+    return { name, style, answer: JSON.parse(answer), ours, entry };
+  }
   const folder = join(tests, "render/tests", name);
   const style = await readFile(join(folder, "style.json"), "utf8");
   const expected = (await readdir(folder)).filter((file) => /^expected.*\.png$/.test(file))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads what the tests compare against: MapLibre's render tests, the program it compares pictures with, and the tests of
+# Downloads what the tests compare against: MapLibre's render and query tests, the program it compares pictures with, and the tests of
 # expressions from its style spec.
 # They stay in .cache/maplibre, about 250 MB. Safe to run again. Usage: scripts/setup-maplibre.sh [--with-library]
 #   --with-library  also downloads MapLibre itself, to check that the tests pass with it
@@ -47,6 +47,8 @@ folders() { # home, repository, commit, folders
 }
 folders "$dir/tests-$MAPLIBRE_VERSION" maplibre-gl-js "$MAPLIBRE_COMMIT" '/test/integration/render/tests/
 /test/integration/assets/
+/LICENSE.txt'
+folders "$dir/query-tests-$MAPLIBRE_VERSION" maplibre-gl-js "$MAPLIBRE_COMMIT" '/test/integration/query/tests/
 /LICENSE.txt'
 folders "$dir/spec-tests-$MAPLIBRE_SPEC_VERSION" maplibre-style-spec "$MAPLIBRE_SPEC_COMMIT" '/test/integration/expression/tests/
 /LICENSE.txt'

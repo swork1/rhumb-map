@@ -1,0 +1,224 @@
+/// Says which features are at a point of the screen, or in a box.
+namespace view
+
+/// Features may be drawn this much larger than they are, in pixels of the page, if their size differs. Larger ones are not found.
+priv const REACH_MOST: f64 = 1000.0
+
+/// What the page asks: `box` is left, top, right and bottom in pixels of the page, or nothing for the whole screen. `layers` are the
+/// ids of the only layers to look in, and `filter` is one more filter for the features.
+priv struct Question {
+    box: hit.Box,
+    layers: Option<Vec<str>>,
+    filter: Option<expression.Expression>,
+}
+
+/// Answers a question in JSON with a list of GeoJSON features, also in JSON: what is on top comes first. A feature in several
+/// tiles can be there more than once. The first question also makes the map get what map files say beyond what is drawn, so
+/// for those the first answer can lack properties. Only tiles that were drawn are looked at.
+pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } {
+    view.asked = true
+    let q = try { read_question(text, width, height)? } catch {
+        style.BadStyle { at, why } => fail style.BadStyle { at, why },
+        e => fail style.BadStyle { at: "the question", why: "is not JSON: ${e.format()}" },
+    }
+    let .Some(s) = view.style else { return "[]" }
+    if q.layers is .Some(ids) {
+        for id in ids { if s.layer_text(id) is .None { fail style.BadStyle { at: "layer \"$id\"", why: "is not in the style" } } }
+    }
+    let eye = view.camera(width, height)
+    // The place of the layer, and how many were found before it.
+    let found: Vec<(u64, u64, str)> = []
+    for file in 0..view.files.len() {
+        let layers: Vec<u64> = []
+        for i in 0..s.layers.len() {
+            let layer = s.layers[i]
+            if layer.source() != .Some(file) || !layer.shows(eye.zoom()) { continue }
+            if q.layers is .Some(ids) && !ids.contains(layer.id) { continue }
+            layers.push(i)
+        }
+        if layers.len() == 0 { continue }
+        let wanted = view.wanted(file)
+        for shown in view.files[file].shown(eye) {
+            let place = place_of(shown.from)
+            let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
+            for i in layers {
+                let layer = s.layers[i]
+                let choice = source.Choice {
+                    filter: if layer.filter() is .Some(n) { .Some(s.filters[n].expression) } else { .None },
+                    zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false,
+                }
+                let target = Target.of(q.box, shown, eye, layer.look is .Circle { .. })
+                let .Some(at) = target else { continue }
+                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature => at.measure(layer, tile, feature, eye.zoom()) }
+                // The last one is drawn on top.
+                for k in 0..hits.len() {
+                    let h = hits[hits.len() - 1 - k]
+                    if h.far > reach_of(layer, eye.zoom(), .Some(h.feature)) { continue }
+                    if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
+                    found.push((i, found.len(), describe(h, layer, s, shown.from)))
+                }
+            }
+        }
+    }
+    found.sort_by { a, b => b.0.cmp(a.0).then(a.1.cmp(b.1)) }
+    let texts = [one.2.clone() for one in found]
+    "[${std.text.join(texts, ",")}]"
+}
+
+priv fn read_question(text: str, width: f64, height: f64) -> Question fails { style.BadStyle, std.json.Bad } {
+    let given = std.json.Cursor.new(std.bytes.of_str(text))
+    let q = Question { box: hit.Box { left: 0.0, top: 0.0, right: width, bottom: height }, layers: .None, filter: .None }
+    if given.get_field("box")? is .Some(json) && json.kind()? == .Array {
+        let list = json
+        let n: Vec<f64> = []
+        while list.next_elem()? is .Some(one) { if one.kind()? == .Number { n.push(one.as_f64()?) } }
+        if n.len() != 4 { fail style.BadStyle { at: "the place", why: "must be a point, or two of them" } }
+        q.box = hit.Box.between((n[0], n[1]), (n[2], n[3]))
+    }
+    if given.get_field("layers")? is .Some(json) && json.kind()? == .Array {
+        let list = json
+        let ids: Vec<str> = []
+        while list.next_elem()? is .Some(one) { if one.kind()? == .Str { ids.push(one.as_str()?) } }
+        q.layers = .Some(ids)
+    }
+    if given.get_field("filter")? is .Some(json) && json.kind()? != .Null {
+        q.filter = .Some(try { expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(json.raw()?)?))? } catch {
+            expression.Wrong { at, why } => fail style.BadStyle { at: "the filter$at", why },
+            expression.NotYet { what } => fail style.BadStyle { at: "the filter", why: "has $what, which is not supported yet" },
+            _ => ?
+        })
+    }
+    q
+}
+
+/// The tile with everything that its file says about it, or as much of that as is here.
+pub fn MapFile.find_all(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>) -> Option<u64> {
+    for questions in [all_of(wanted), []] {
+        let found = try { file.source.find(place, questions)? } catch { rhumb_tile.Bad { .. } => source.Found.Nothing }
+        if found is .Tile { number } { return .Some(number) }
+    }
+    .None
+}
+
+/// Gets everything about a tile, once. Returns false while some of it is on its way.
+pub fn MapFile.load_all(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>) -> bool {
+    if file.source.is_geojson() { return true }
+    let layers = [w.of.source_layer.clone() for w in wanted]
+    if file.full_of != layers { file.full = std.Set.new(); file.full_of = layers }
+    if file.full.contains(place.key()) { return true }
+    // What is wrong with it was said when it was drawn.
+    let found = try { file.source.find(place, all_of(wanted))? } catch { rhumb_tile.Bad { .. } => source.Found.Nothing }
+    if found == .NotYet { return false }
+    let _ = file.full.insert(place.key())
+    true
+}
+
+priv fn all_of(wanted: Vec<Making>) -> Vec<source.Question> {
+    let all: Vec<source.Question> = []
+    for w in wanted {
+        if all.any({ q => q.layer == w.of.source_layer }) { continue }
+        all.push(source.Question { layer: w.of.source_layer.clone(), needs: expression.Needs { zoom: false, feature: true, id: true, names: [], all: true } })
+    }
+    all
+}
+
+/// The box of the question, with a tile from 0 to 1.
+priv struct Target {
+    box: hit.Box,
+    /// How wide the tile is, in pixels of the page.
+    side: f64,
+}
+
+/// `.None` when nothing of the tile is in the box. `free` things also reach out of their tile.
+priv fn Target.of(box: hit.Box, shown: Shown, eye: camera.Camera, free: bool) -> Option<Target> {
+    let inside = box
+    if !free {
+        let (side, left, top) = eye.tile_at(shown.area)
+        let .Some(both) = box.within(hit.Box { left, top, right: left + side, bottom: top + side }) else { return .None }
+        // What is right on the border is in the next tile.
+        if both.left >= left + side || both.top >= top + side { return .None }
+        inside = both
+    }
+    let (side, left, top) = eye.tile_at(shown.from)
+    .Some(Target { box: hit.Box { left: (inside.left - left) / side, top: (inside.top - top) / side, right: (inside.right - left) / side, bottom: (inside.bottom - top) / side }, side })
+}
+
+/// How far a feature is from the box, in pixels of the page. `.None` when it is not drawn by the layer, or too far away.
+priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, feature: rhumb_tile.Feature, zoom: f64) -> Option<f64> {
+    let parts: Vec<Vec<(f64, f64)>> = []
+    let extent = tile.extent.to_f64()
+    let closed = feature.kind == rhumb_tile.AREA
+    for i in feature.parts.start..feature.parts.end {
+        let part = tile.shapes.parts[i]
+        if part.role == .LeftOut && layer.look is .Fill { .. } { continue }
+        parts.push([(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in tile.shapes.points_of(part)])
+    }
+    let far = hit.FAR
+    match layer.look {
+        .Background { .. } => { return .None }
+        .Fill { .. } => {
+            // Lines are filled when they have triangles, and those of GeoJSON get them.
+            if closed || feature.kind != rhumb_tile.POINT && tile.columns.len() == 0 { far = t.box.to_area(parts) }
+        }
+        .Line { .. } => { if feature.kind != rhumb_tile.POINT { for part in parts { far = std.num.min(far, t.box.to_line(part, closed)) } } }
+        // Those outside of the tile are in the next one too.
+        .Circle { .. } => { for part in parts { for p in part { if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < 1.0 && p.1 < 1.0 { far = std.num.min(far, t.box.to_point(p)) } } } }
+    }
+    far = far * t.side
+    if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) }) { .Some(far) } else { .None }
+}
+
+/// How far a feature is drawn beside its shape, in pixels of the page.
+priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.Feature>) -> f64 {
+    match layer.look {
+        .Background { .. } | .Fill { .. } => 0.0,
+        .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
+        .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
+    }
+}
+
+/// The feature as GeoJSON, with the layer that draws it.
+priv fn describe(h: source.Hit, layer: style.Layer, s: style.Style, spot: camera.Spot) -> str {
+    let f = h.feature
+    let parts: Vec<str> = []
+    let area = h.shapes.features[0].kind == rhumb_tile.AREA
+    let extent = h.extent.to_f64()
+    for part in h.shapes.parts {
+        let at: Vec<str> = []
+        let points = h.shapes.points_of(part)
+        let count = points.len()
+        // An outline goes around clockwise and a hole the other way, as in the tiles of other maps. On the screen, down is more.
+        let twice: f64 = 0.0
+        for i in 0..count { let (a, b) = (points[i], points[(i + 1) % count]); twice += a.x.to_f64() * b.y.to_f64() - b.x.to_f64() * a.y.to_f64() }
+        let turn = area && (twice > 0.0) == (part.role == .Hole)
+        for i in 0..count + (if area { 1 } else { 0 }) {
+            let p = points[(if turn { count * 2 - i } else { i }) % count]
+            let place = spot.place_at(p.x.to_f64() / extent, p.y.to_f64() / extent)
+            at.push("[${place.lon},${place.lat}]")
+        }
+        parts.push(std.text.join(at, ","))
+    }
+    let (kind, coordinates) = match h.shapes.features[0].kind {
+        1 => shape_text("Point", parts),
+        2 => shape_text("LineString", ["[$p]" for p in parts]),
+        _ => {
+            // Each outline starts a polygon, and its holes come after it.
+            let polygons: Vec<str> = []
+            for i in 0..parts.len() {
+                let ring = "[${parts[i]}]"
+                if h.shapes.parts[i].role == .Hole && polygons.len() > 0 { let last = polygons.len() - 1; polygons[last] = "${polygons[last]},$ring" } else { polygons.push(ring) }
+            }
+            shape_text("Polygon", ["[$p]" for p in polygons])
+        }
+    }
+    let id = if f.id is .Null { "" } else { "\"id\":${f.id.to_json()}," }
+    let properties = expression.Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()
+    let source = std.json.encode(s.source_id(layer))
+    let from = if layer.source_layer() == "" { "" } else { ",\"sourceLayer\":${std.json.encode(layer.source_layer())}" }
+    "{\"type\":\"Feature\",$id\"properties\":$properties,\"geometry\":{\"type\":\"$kind\",\"coordinates\":$coordinates},\"layer\":${s.layer_text(layer.id) ?? "null"},\"source\":$source$from,\"state\":{}}"
+}
+
+/// One part is a shape of its own, and more are a list.
+priv fn shape_text(kind: str, parts: Vec<str>) -> (str, str) {
+    if parts.len() == 1 { (kind.clone(), parts[0].clone()) } else { ("Multi$kind", "[${std.text.join(parts, ",")}]") }
+}

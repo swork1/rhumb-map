@@ -71,6 +71,21 @@ export class Engine {
     return length > 0 ? this.#answer(length) : undefined;
   }
 
+  /** What is drawn in a place, as `pkg/view/query.blood` says: a list, or a text that says what is wrong with the question. */
+  query(question, { width, height }) {
+    return this.#answer(this.#withText(JSON.stringify(question), (at, size) => wasm.map_query(this.#map, at, size, width, height) >>> 0));
+  }
+
+  /** `[longitude, latitude]` of a point of the screen. */
+  place(x, y, { width, height }) {
+    return this.#pair((at) => wasm.map_place(this.#map, x, y, width, height, at, 2));
+  }
+
+  /** `[x, y]` of a place on the earth. */
+  point({ lng, lat }, { width, height }) {
+    return this.#pair((at) => wasm.map_point(this.#map, lng, lat, width, height, at, 2));
+  }
+
   /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
   draw({ width, height }) {
     const count = wasm.map_draw(this.#map, width, height);
@@ -107,6 +122,14 @@ export class Engine {
     return this.#withMemory(length, (at) => {
       wasm.map_answer(this.#map, at, length);
       return JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, at, length)));
+    });
+  }
+
+  /** The two numbers that `write` leaves in the memory. */
+  #pair(write) {
+    return this.#withMemory(16, (at) => {
+      write(at);
+      return [...new Float64Array(wasm.memory.buffer, at, 2)];
     });
   }
 

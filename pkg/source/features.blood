@@ -130,6 +130,7 @@ priv fn parts_for(questions: Vec<Question>, map: rhumb_tile.Map, number: u64, pl
             for q in questions {
                 if map.words.text(layer.name) != q.layer { continue }
                 if q.needs.id || q.needs.all { wanted.other = true }
+                if q.needs.all { return rhumb_tile.Wanted.everything(map.file.about) }
                 for name in q.needs.names {
                     if has_drawn(layer, map.words, name) { continue }
                     // It is in the other half, or in the part of a language, or no feature here has it.

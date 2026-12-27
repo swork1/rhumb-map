@@ -10,7 +10,7 @@ Read only what the task needs.
 - **The map file:** [SPEC.md in Rhumb Tile](https://github.com/swork1/rhumb-tile/blob/main/SPEC.md). Section 13 says what a server answers.
 - **Writing Blood:** the [Blood skill](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/SKILL.md), [style guide](https://github.com/anomalyco/blood/blob/v0.0.24/docs/style.md), and [compiler errors and fixes](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/references/traps.md). Offline: `blood guide`.
 - **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`, and the packages in `package.lock`. `blood pkg lock` writes that file. `scripts/check.sh` runs every check. `scripts/build-wasm.sh` builds the WebAssembly. `scripts/try.sh` serves a page to try the map on.
-- **Picture tests:** `scripts/compat.sh` draws MapLibre's render tests and compares the pictures. The top of the script lists its options. `.cache/compat/report.html` shows what differs. `scripts/samples.sh` draws our sample maps with both libraries.
+- **Picture tests:** `scripts/compat.sh` draws MapLibre's render tests and compares the pictures, and asks its query tests. The top of the script lists its options. `.cache/compat/report.html` shows what differs. `scripts/samples.sh` draws our sample maps with both libraries.
 - **Expression tests:** `scripts/expressions.sh` works out those of MapLibre's style spec, and compares the answers.
 - **Finding code:** `blood map` and `blood show`. Do not write file or function lists into docs.
 - **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).
@@ -25,7 +25,7 @@ Read only what the task needs.
   - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
 
 - **Sample maps of Rhumb Tile:** `scripts/setup-samples.sh` downloads them into `.cache/samples`. Never commit them: some are OpenStreetMap data.
-- **MapLibre's render tests, the expression tests of its style spec, and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`. They are only for comparing: never commit or publish them, or copy their code.
+- **MapLibre's render and query tests, the expression tests of its style spec, and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`. They are only for comparing: never commit or publish them, or copy their code.
 
 ## Size and shape
 

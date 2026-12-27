@@ -1,0 +1,86 @@
+/// How far a shape is from a box, which can also be a single point.
+namespace hit
+
+@derive(Copy, Eq, Show)
+pub struct Box {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+/// Around two points, in any order.
+pub fn Box.between(a: (f64, f64), b: (f64, f64)) -> Box {
+    Box { left: std.num.min(a.0, b.0), top: std.num.min(a.1, b.1), right: std.num.max(a.0, b.0), bottom: std.num.max(a.1, b.1) }
+}
+
+/// What two boxes have in common.
+pub fn Box.within(a: Box, b: Box) -> Option<Box> {
+    let c = Box { left: std.num.max(a.left, b.left), top: std.num.max(a.top, b.top), right: std.num.min(a.right, b.right), bottom: std.num.min(a.bottom, b.bottom) }
+    if c.left > c.right || c.top > c.bottom { .None } else { .Some(c) }
+}
+
+/// How far a point is, and 0 inside.
+pub fn Box.to_point(b: Box, p: (f64, f64)) -> f64 {
+    let x = std.num.max(std.num.max(b.left - p.0, p.0 - b.right), 0.0)
+    let y = std.num.max(std.num.max(b.top - p.1, p.1 - b.bottom), 0.0)
+    (x * x + y * y).sqrt()
+}
+
+/// How far a line is, or a ring when it is closed. One without points is nowhere.
+pub fn Box.to_line(b: Box, line: Vec<(f64, f64)>, closed: bool) -> f64 {
+    if line.len() == 0 { return FAR }
+    let least = b.to_point(line[0])
+    for i in 1..line.len() + (if closed { 1 } else { 0 }) { least = std.num.min(least, b.to_side(line[i - 1], line[i % line.len()])) }
+    least
+}
+
+/// How far an area is, and 0 inside. All its rings count the same: what is inside of two of them is a hole.
+pub fn Box.to_area(b: Box, rings: Vec<Vec<(f64, f64)>>) -> f64 {
+    let least = FAR
+    let inside = false
+    for ring in rings {
+        least = std.num.min(least, b.to_line(ring, true))
+        if is_around(ring, (b.left, b.top)) { inside = !inside }
+    }
+    if inside { 0.0 } else { least }
+}
+
+/// Further than anything on a map.
+pub const FAR: f64 = 1e300
+
+priv fn is_around(ring: Vec<(f64, f64)>, p: (f64, f64)) -> bool {
+    let inside = false
+    for i in 0..ring.len() {
+        let (a, b) = (ring[i], ring[(i + 1) % ring.len()])
+        if (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0 { inside = !inside }
+    }
+    inside
+}
+
+priv fn Box.to_side(b: Box, from: (f64, f64), to: (f64, f64)) -> f64 {
+    if b.is_crossed(from, to) { return 0.0 }
+    let least = std.num.min(b.to_point(from), b.to_point(to))
+    for corner in [(b.left, b.top), (b.right, b.top), (b.left, b.bottom), (b.right, b.bottom)] { least = std.num.min(least, from_side(corner, from, to)) }
+    least
+}
+
+/// Whether a part of the side is in the box.
+priv fn Box.is_crossed(b: Box, from: (f64, f64), to: (f64, f64)) -> bool {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1)
+    let (start, end) = (0.0f64, 1.0f64)
+    // For each border: how fast the way goes out over it, and how far inside of it the way starts.
+    for (out, left) in [(-dx, from.0 - b.left), (dx, b.right - from.0), (-dy, from.1 - b.top), (dy, b.bottom - from.1)] {
+        if out == 0.0 { if left < 0.0 { return false } else { continue } }
+        if out < 0.0 { start = std.num.max(start, left / out) } else { end = std.num.min(end, left / out) }
+    }
+    start <= end
+}
+
+priv fn from_side(p: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1)
+    let long = dx * dx + dy * dy
+    let part = if long > 0.0 { std.num.max(0.0, std.num.min(1.0, ((p.0 - from.0) * dx + (p.1 - from.1) * dy) / long)) } else { 0.0 }
+    let (x, y) = (from.0 + part * dx - p.0, from.1 + part * dy - p.1)
+    (x * x + y * y).sqrt()
+}
