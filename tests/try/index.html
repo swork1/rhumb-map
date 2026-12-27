@@ -36,12 +36,16 @@
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");
 
-  // How many pictures the map draws in a second, while it moves.
+  // How many pictures the map drew in the last second of this move, and the longest wait between two of them. A finger that
+  // stays still also waits, but not for the map.
   let times = [];
+  map.on("movestart", () => { times = []; });
   map.on("move", () => {
     const now = performance.now();
     times = [...times.filter((time) => now - time < 1000), now];
-    if (times.length > 5) says.textContent = `${Math.round((1000 * (times.length - 1)) / (now - times[0]))} a second`;
+    if (times.length < 6) return;
+    const longest = Math.max(...times.slice(1).map((time, i) => time - times[i]));
+    says.textContent = `${Math.round((1000 * (times.length - 1)) / (now - times[0]))} a second, longest wait ${Math.round(longest)} ms`;
   });
   map.on("error", ({ error }) => { says.textContent = error.message; });
 </script>
