@@ -3,8 +3,11 @@
 namespace style
 
 /// A source as the style has it. Most are never used, so what is wrong for us is only said when a layer needs it.
-priv struct KnownSource {
+pub struct KnownSource {
+    /// Without the data of GeoJSON, which is only in the text.
     source: Source,
+    /// As JSON.
+    text: str,
     /// Why it cannot be used, or empty.
     missing: str,
 }
@@ -22,11 +25,17 @@ priv fn read_sources(sources: std.json.Cursor) -> Vec<KnownSource> fails { BadSt
     let fields = sources
     while fields.next_field()? is .Some(field) {
         let id = field.key_str()?
-        let known = read_source(field.value, "sources.$id")?
-        known.source.id = id
-        found.push(known)
+        found.push(know_source(id, field.value)?)
     }
     found
+}
+
+priv fn know_source(id: str, json: std.json.Cursor) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let known = read_source(json, "sources.$id")?
+    known.source.id = id.clone()
+    known.text = text_of(json)?
+    if std.mem.take(mut known.source.geojson) is .Some(g) { known.source.geojson = .Some(GeoJson { text: "", options: g.options }) }
+    known
 }
 
 priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
@@ -52,7 +61,7 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", url: address, geojson: .None }, missing }
+    KnownSource { source: Source { id: "", change: .All, url: address, geojson: .None }, text: "", missing }
 }
 
 /// Whether the address ends in `.rhumb`, before any `?` or `#`.
@@ -76,9 +85,25 @@ priv fn check_source(from: From, known: Vec<KnownSource>, at: str, mut missing: 
 }
 
 /// The number of a source in the style. The first layer that uses it adds it.
-pub fn Style.use_source(mut style: Style, from: From, known: Vec<KnownSource>) -> u64 {
+pub fn Style.use_source(mut style: Style, from: From, known: Vec<KnownSource>) -> u64 fails { BadStyle, std.json.Bad } {
     let id = from.source ?? ""
     for i in 0..style.sources.len() { if style.sources[i].id == id { return i } }
-    for one in known { if one.source.id == id { style.sources.push(one.source.clone()); break } }
+    for one in known {
+        if one.source.id != id { continue }
+        let source = one.with_data()?
+        for i in 0..style.sources.len() {
+            if style.sources[i].id == "" { style.sources[i] = source; return i }
+        }
+        style.sources.push(source)
+        break
+    }
     style.sources.len() - 1
+}
+
+/// The source with its data, if that is in the style.
+pub fn KnownSource.with_data(known: KnownSource) -> Source fails { BadStyle, std.json.Bad } {
+    if known.source.geojson is .None { return known.source.clone() }
+    let source = read_source(std.json.Cursor.new(std.bytes.of_str(known.text)), "sources.${known.source.id}")?.source
+    source.id = known.source.id.clone()
+    source
 }

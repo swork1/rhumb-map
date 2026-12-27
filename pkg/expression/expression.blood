@@ -7,6 +7,7 @@ pub struct Expression {
 }
 
 /// What it is worked out from.
+@derive(Eq)
 pub struct Needs {
     pub zoom: bool,
     /// Whether features can differ. If not, one value counts for all.

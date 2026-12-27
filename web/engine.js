@@ -60,6 +60,17 @@ export class Engine {
     return this.#answer(length);
   }
 
+  /** Changes the style: `call` is the name of one of the page's calls, then what it was given. The answer is like that above. */
+  change(...call) {
+    return this.#answer(this.#withText(JSON.stringify(call), (at, size) => wasm.map_change(this.#map, at, size) >>> 0));
+  }
+
+  /** The "style", or a "layer" or "source" of it with this id. `undefined` when it is not there. */
+  written(what, id = "") {
+    const length = this.#withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source"].indexOf(what), at, size) >>> 0);
+    return length > 0 ? this.#answer(length) : undefined;
+  }
+
   /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
   draw({ width, height }) {
     const count = wasm.map_draw(this.#map, width, height);

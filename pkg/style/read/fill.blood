@@ -48,7 +48,7 @@ priv fn read_fill(
     if missing.len() > 0 { return .None }
     let by_feature = needs_of(if lined { [shade, opacity, outline] } else { [shade, opacity] })
     .Some(.Fill { fill: Fill {
-        source: style.use_source(from, known), source_layer: from.layer.clone() ?? "", filter: from.filter,
+        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
         color: shade, opacity, soft,
         outline: if lined { .Some(outline) } else { .None },
         by_feature,

@@ -1,0 +1,57 @@
+/// What changes on a map when its style does.
+namespace view
+
+/// Changes the style, as `Style.change` in `pkg/style/change.blood` says. Returns what cannot be drawn yet.
+pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle } {
+    let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
+    let done = try s.change(call)
+    for i in 0..s.sources.len() {
+        let change = s.sources[i].change
+        if change == .Nothing { continue }
+        s.sources[i].change = .Nothing
+        if i == view.files.len() { view.files.push(MapFile.new(s.sources[i], mut view.news)) }
+        else if change == .Data { view.files[i].change_data(s.sources[i], mut view.news) }
+        else {
+            view.files[i].drop_tiles(mut view.news)
+            view.files[i] = MapFile.new(s.sources[i], mut view.news)
+        }
+        s.sources[i].forget_data()
+    }
+    view.style = .Some(s)
+    for i in 0..view.files.len() {
+        let wanted = view.wanted(i)
+        view.files[i].keep_only(wanted, mut view.news)
+    }
+    done?
+}
+
+/// The old data stays on the map until the new is here.
+pub fn MapFile.change_data(mut file: MapFile, from: style.Source, mut news: News) {
+    file.url = from.url.clone()
+    file.orders = []
+    let .Some(g) = from.geojson else { return }
+    if g.text == "" { file.source.ask_again(); return }
+    try { file.source.read(std.bytes.of_str(g.text))? } catch {
+        rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why"); return }
+    }
+    file.drop_tiles(mut news)
+}
+
+pub fn MapFile.drop_tiles(mut file: MapFile, mut news: News) {
+    for key in file.tiles.keys() {
+        let .Some(tile) = file.tiles.remove(key) else { continue }
+        for m in tile.made { news.gone.push(m.held.number) }
+    }
+    file.used = std.Map.new()
+}
+
+/// Lets go of all shapes that no layer draws any more.
+pub fn MapFile.keep_only(mut file: MapFile, wanted: Vec<Making>, mut news: News) {
+    for key in file.tiles.keys() {
+        let .Some(old) = file.tiles.remove(key) else { continue }
+        let tile = Tile { done: [], made: [], size: 0, zoom: old.zoom }
+        for d in old.done { if wanted.any({ w => w.of == d.of }) { tile.done.push(d.clone()) } }
+        for m in old.made { if wanted.any({ w => w.of == m.of }) { tile.add(m) } else { news.gone.push(m.held.number) } }
+        file.tiles.insert(key, tile)
+    }
+}

@@ -51,9 +51,17 @@ priv fn Source.asking(move cut: Option<geojson.Options>, first: rhumb_tile.Range
     Source { cut, data: .None, piece: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false }
 }
 
+/// Asks for other GeoJSON. The old stays until it is here.
+pub fn Source.ask_again(mut s: Source) {
+    s.asked = []
+    s.wanted = [WHOLE]
+    s.failed = false
+}
+
 /// Takes the GeoJSON. Nothing has to be downloaded then.
 pub fn Source.read(mut s: Source, text: [u8]) fails { rhumb_tile.Bad } {
     s.wanted = []
+    s.asked = []
     let read = try { geojson.Data.read(text, s.cut.clone() ?? geojson.Options.usual())? } catch {
         geojson.BadData { why } => {
             s.failed = true
@@ -192,7 +200,7 @@ pub fn Source.tidy(mut s: Source) {
 /// Says that a part cannot be downloaded. Without its start, the file is of no use.
 pub fn Source.refuse(mut s: Source, at: rhumb_tile.Range) {
     s.asked.retain({ a => a != at })
-    if s.map is .None { s.failed = true } else { s.lost.push(at) }
+    if s.map is .None && s.data is .None { s.failed = true } else { s.lost.push(at) }
 }
 
 priv fn Source.fail_with(mut s: Source, why: str) fails { rhumb_tile.Bad } {

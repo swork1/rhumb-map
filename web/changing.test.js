@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { openBrowser } from "../tests/browser/open_browser.js";
+
+const browser = await openBrowser({});
+after(() => browser.close());
+
+// Every function below runs in the page, so each has to bring all it needs.
+
+test("layers, sources and their data change while the map runs", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    const map = new Map({ container, style: { version: 8, name: "mine", sources: {}, layers: [] }, preserveDrawingBuffer: true });
+    const look = async () => {
+      await map.once("idle");
+      const pixel = new Uint8Array(4);
+      const gl = map.getCanvas().getContext("webgl2");
+      gl.readPixels(50, 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return pixel.join();
+    };
+    let early;
+    try { map.addLayer({ id: "a", type: "background" }); } catch (error) { early = error.message; }
+    await map.once("load");
+    const dot = (lng) => ({ type: "Feature", properties: { kind: "x" }, geometry: { type: "Point", coordinates: [lng, 0] } });
+    const seen = [];
+    map.addSource("dots", { type: "geojson", data: dot(0) });
+    map.addLayer({ id: "dots", type: "circle", source: "dots", paint: { "circle-color": "#ff0000", "circle-radius": 20 } });
+    seen.push(await look());
+    map.addLayer({ id: "back", type: "background", paint: { "background-color": "#0000ff" } }, "dots");
+    map.setPaintProperty("dots", "circle-color", ["match", ["get", "kind"], "x", "#00ff00", "#000000"]);
+    seen.push(await look());
+    map.setPaintProperty("dots", "circle-color", ["match", ["get", "kind"], "x", "#ffffff", "#000000"]);
+    seen.push(await look());
+    map.getSource("dots").setData(dot(170));
+    seen.push(await look());
+    map.getSource("dots").setData(dot(0));
+    map.setFilter("dots", ["==", "kind", "y"]);
+    seen.push(await look());
+    map.setFilter("dots", null).setLayoutProperty("back", "visibility", "none").removeLayer("dots").removeSource("dots");
+    seen.push(await look());
+    const layer = map.getLayer("back");
+    const left = { style: map.getStyle(), color: map.getPaintProperty("back", "background-color"), seen: map.getLayoutProperty("back", "visibility"),
+      filter: map.getFilter("back") === undefined, gone: map.getLayer("dots") === undefined && map.getSource("dots") === undefined };
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    map.removeLayer("dots").setPaintProperty("back", "background-color", 3);
+    map.remove();
+    return { early, seen, layer, left, errors };
+  });
+  const back = { id: "back", type: "background", paint: { "background-color": "#0000ff" }, layout: { visibility: "none" } };
+  assert.deepEqual(seen, {
+    early: "addLayer: the style is not loaded yet",
+    seen: ["255,0,0,255", "0,255,0,255", "255,255,255,255", "0,0,255,255", "0,0,255,255", "0,0,0,0"],
+    layer: back,
+    left: { style: { version: 8, name: "mine", sources: {}, layers: [back] }, color: "#0000ff", seen: "none", filter: true, gone: true },
+    errors: ['removeLayer: layer "dots" is not in the style', 'setPaintProperty: layer "back".paint.background-color must be color, not number'],
+  });
+});
+
+test("many changes leave nothing behind on the graphics card", async () => {
+  const [made, dropped] = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    let made = 0;
+    let dropped = 0;
+    const real = WebGL2RenderingContext.prototype;
+    for (const kind of ["Buffer", "Texture"]) {
+      const { [`create${kind}`]: create, [`delete${kind}`]: drop } = real;
+      real[`create${kind}`] = function () { made++; return create.call(this); };
+      real[`delete${kind}`] = function (one) { dropped++; return drop.call(this, one); };
+    }
+    const dot = (n) => ({ type: "Feature", properties: { n }, geometry: { type: "Point", coordinates: [n, 0] } });
+    const map = new Map({ container, style: { version: 8, sources: { dots: { type: "geojson", data: dot(0) } }, layers: [{ id: "a", type: "circle", source: "dots" }] } });
+    await map.once("load");
+    for (let i = 0; i < 30; i++) {
+      map.setPaintProperty("a", "circle-radius", ["+", ["get", "n"], i]).setFilter("a", ["<", "n", 50 + i]);
+      if (i % 3 === 0) map.getSource("dots").setData(dot(i));
+      map.resize();
+    }
+    map.remove();
+    return [made, dropped];
+  });
+  assert.ok(made > 50, `made ${made}`);
+  assert.ok(made - dropped < 6, `${made} made, ${dropped} dropped`);
+});
