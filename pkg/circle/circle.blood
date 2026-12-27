@@ -1,0 +1,40 @@
+/// Turns the points of a layer into squares, in which a graphics card draws circles.
+///
+/// The size is on the screen, so it is not known here. Each corner says where the middle is, and on which side of it it is.
+namespace circle
+
+pub struct Circles {
+    grouped: bool,
+    /// Six corners for each circle: its middle, with the tile from 0 to 1, then -1 or 1 to the side and down. With `grouped`,
+    /// the number of the feature's group comes last.
+    pub corners: Vec<f32>,
+}
+
+pub fn Circles.new(grouped: bool) -> Circles { Circles { grouped, corners: [] } }
+
+/// How many numbers there are for each corner.
+pub fn Circles.each(circles: Circles) -> u64 { if circles.grouped { 5 } else { 4 } }
+
+/// Two triangles that fill a square.
+priv const SQUARE: [(f32, f32); 6] = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+
+/// Adds a circle for each point of a layer, also for those of lines and outlines. `groups` says for each feature which group it
+/// is in, or `.None` to leave it out. What is outside the tile is also in the tile next to it, so it is left out here.
+pub fn Circles.add(mut circles: Circles, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
+    let extent = layer.extent
+    for number in 0..layer.shapes.features.len() {
+        let .Some(group) = groups[number] else { continue }
+        let feature = layer.shapes.features[number]
+        for i in feature.parts.start..feature.parts.end {
+            for p in layer.shapes.points_of(layer.shapes.parts[i]) {
+                if p.x < 0 || p.y < 0 || p.x >= extent || p.y >= extent { continue }
+                let x = (p.x.to_f64() / extent.to_f64()).to_f32()
+                let y = (p.y.to_f64() / extent.to_f64()).to_f32()
+                for (right, down) in SQUARE {
+                    for n in [x, y, right, down] { circles.corners.push(n) }
+                    if circles.grouped { circles.corners.push(group.to_f32()) }
+                }
+            }
+        }
+    }
+}

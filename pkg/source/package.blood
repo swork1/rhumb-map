@@ -3,6 +3,7 @@ Package {
     name: "source"
     caps: []
     deps: [
+        Dep { name: "circle", caps: [] }
         Dep { name: "expression", caps: [] }
         Dep { name: "fill", caps: [] }
         Dep { name: "line", caps: [] }

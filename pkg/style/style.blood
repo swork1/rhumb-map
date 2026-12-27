@@ -40,6 +40,7 @@ pub enum Look {
     Background { background: Background }
     Fill { fill: Fill }
     Line { line: Line }
+    Circle { circle: Circle }
 }
 
 /// One color over the whole map.
@@ -83,12 +84,37 @@ pub struct Line {
     pub by_feature: Option<expression.Needs>,
 }
 
+/// Circles at points. Lengths are in pixels of the page.
+pub struct Circle {
+    pub source: u64,
+    pub source_layer: str,
+    pub filter: Option<u64>,
+    color: Setting,
+    opacity: Setting,
+    pub radius: Setting,
+    /// How much of it fades out, where 1 is all.
+    pub blur: Setting,
+    /// The edge goes around it, outside the radius.
+    edge: Setting,
+    edge_opacity: Setting,
+    pub edge_width: Setting,
+    /// What all these need, if any of them differs by feature.
+    pub by_feature: Option<expression.Needs>,
+}
+
 pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom, .None) }
 pub fn Fill.color_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(f.color, f.opacity, zoom, feature)
 }
 pub fn Line.color_at(l: Line, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(l.color, l.opacity, zoom, feature)
+}
+
+pub fn Circle.color_at(c: Circle, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
+    faint(c.color, c.opacity, zoom, feature)
+}
+pub fn Circle.edge_at(c: Circle, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
+    faint(c.edge, c.edge_opacity, zoom, feature)
 }
 
 /// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when

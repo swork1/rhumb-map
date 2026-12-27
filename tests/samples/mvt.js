@@ -1,4 +1,4 @@
-// Writes the areas and lines of a tile as a Mapbox Vector Tile, so that MapLibre can draw the made-up samples too.
+// Writes a tile as a Mapbox Vector Tile, so that MapLibre can draw the made-up samples too.
 // https://github.com/mapbox/vector-tile-spec
 
 const varint = (n) => { const bytes = []; for (; n > 127; n = Math.floor(n / 128)) bytes.push((n % 128) | 128); return [...bytes, n]; };
@@ -11,10 +11,10 @@ export const encode = (layers) => Buffer.from(layers.flatMap(({ name, extent, ve
   const names = [];
   const values = [];
   const place = (list, item) => { if (!list.includes(item)) list.push(item); return list.indexOf(item); };
-  const shapes = features.filter(({ type }) => type > 1).flatMap(({ type, id, properties = {}, parts }) => block(2, [
+  const shapes = features.flatMap(({ type, id, properties = {}, parts }) => block(2, [
     ...(id === undefined ? [] : number(1, Number(id))),
     ...block(2, Object.entries(properties).flatMap(([key, value]) => [...varint(place(names, key)), ...varint(place(values, value))])),
-    ...number(3, type), ...block(4, ways(parts, type === 3)),
+    ...number(3, type), ...block(4, type === 1 ? dots(parts) : ways(parts, type === 3)),
   ]));
   return block(3, [
     ...number(15, version), ...block(1, text(name)), ...shapes, ...names.flatMap((key) => block(3, text(key))),
@@ -30,12 +30,19 @@ function written(value) {
   return [8 * 3 + 1, ...new Uint8Array(new Float64Array([value]).buffer)];
 }
 
-function ways(parts, closed) {
+/** Goes from place to place, starting at 0, 0. */
+function mover() {
   let [x, y] = [0, 0];
-  const move = ([toX, toY]) => {
+  return ([toX, toY]) => {
     const step = [zigzag(toX - x), zigzag(toY - y)];
     [x, y] = [toX, toY];
     return step;
   };
+}
+
+const dots = (parts) => [8 * parts.flat().length + 1, ...parts.flat().flatMap(mover())].flatMap(varint);
+
+function ways(parts, closed) {
+  const move = mover();
   return parts.flatMap(([first, ...rest]) => [8 + 1, ...move(first), 8 * rest.length + 2, ...rest.flatMap(move), ...(closed ? [8 + 7] : [])]).flatMap(varint);
 }

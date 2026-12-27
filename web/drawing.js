@@ -1,8 +1,8 @@
 // Follows the drawing steps from the WebAssembly with WebGL. `pkg/view/drawing.blood` says what each step means.
 
-const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED] =
-  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two.
+const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY] =
+  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two or three.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places. `BY` says which has the color.
 const GIVEN = `
@@ -54,6 +54,49 @@ ${TAKEN}
 in vec2 exact;
 out vec4 result;
 void main() { result = color * (1.0 - smoothstep(0.0, 1.0, distance(exact, gl_FragCoord.xy))); }`;
+
+// `looks` is the color, the color of the edge, then the radius, the blur, and how wide the edge is. Lengths are in parts of the
+// whole circle with its edge, which reaches from the middle to 1.
+const SPOT = `
+uniform mat4 matrix;
+uniform vec2 size;
+uniform float ratio;
+in vec2 point;
+in vec2 beside;
+#ifdef BY
+  uniform highp sampler2D table;
+  in vec2 group;
+  vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
+#else
+  uniform vec4 looks[3];
+  vec4 look(int i) { return looks[i]; }
+#endif
+out highp vec2 away;
+flat out highp vec4 color;
+flat out highp vec4 edge;
+flat out highp vec2 soft; // how much fades out, and where the edge starts
+void main() {
+  color = look(0);
+  edge = look(1);
+  vec4 sizes = look(2);
+  float reach = max(sizes.x + sizes.z, 1e-6);
+  soft = vec2(max(sizes.y, 1.0 / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
+  gl_Position = matrix * vec4(point, 0, 1);
+  gl_Position.xy += beside * vec2(1, -1) * reach * 2.0 * ratio / size * gl_Position.w;
+  away = beside;
+}`;
+const CIRCLE = `
+precision highp float;
+in vec2 away;
+flat in vec4 color;
+flat in vec4 edge;
+flat in vec2 soft;
+out vec4 result;
+void main() {
+  float from = length(away);
+  float inside = 1.0 - smoothstep(1.0 - soft.x, 1.0, from);
+  result = inside * mix(color, edge, soft.y > 1.0 ? 0.0 : smoothstep(soft.y - soft.x, soft.y, from));
+}`;
 
 // `sizes` is how far a line goes to each side, how far the gap in it goes, the blur, and the width that dashes count in, in pixels of the page. A line goes
 // on for half a pixel of the screen, and fades out over a whole one.
@@ -116,11 +159,12 @@ void main() {
 }`;
 
 const INPUTS = ["point", "beside", "around", "group"]; // Two numbers for each. The last has the group, and how far along a line it is.
-const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes"];
+const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
   [TRIANGLES_BY]: [PLACE, PLAIN, "BY 0"], [EDGES_BY]: [PLACE, SOFT, "BY 1"], [LINES_BY]: [BESIDE, LINE, "BY 0"],
+  [CIRCLES]: [SPOT, CIRCLE], [CIRCLES_BY]: [SPOT, CIRCLE, "BY 0"],
 };
 const SQUARE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const WHOLE_SCREEN = new Float32Array([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
@@ -192,15 +236,19 @@ export class Drawing {
         this.#draw(step, this.#shapes.get(shape), step === EDGES ? gl.LINES : gl.TRIANGLES, first, count, looks);
         measure = undefined;
       } else if (step === TABLE) {
-        const [shape, layer, groups] = take(3);
-        this.#fillTable(this.#shapes.get(shape).tables, layer, take(8 * groups));
-      } else if (step === TRIANGLES_BY || step === EDGES_BY || step === LINES_BY) {
+        const [shape, layer, count] = take(3);
+        this.#fillTable(this.#shapes.get(shape).tables, layer, take(count));
+      } else if (step === TRIANGLES_BY || step === EDGES_BY || step === LINES_BY || step === CIRCLES_BY) {
         const [number, first, count, mark, layer] = take(5);
         this.#stayInside(mark);
         const shape = this.#shapes.get(number);
         gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
         this.#draw(step, shape, step === EDGES_BY ? gl.LINES : gl.TRIANGLES, first, count, { matrix: take(16), measure });
         measure = undefined;
+      } else if (step === CIRCLES) {
+        const [shape, first, count, mark] = take(4);
+        this.#stayInside(mark);
+        this.#draw(step, this.#shapes.get(shape), gl.TRIANGLES, first, count, { looks: take(12), matrix: take(16) });
       } else if (step === DASHES) {
         const pattern = take(3);
         this.#dashes = { pattern, ends: take(2 * pattern[2]) };
@@ -212,9 +260,10 @@ export class Drawing {
     }
   }
 
-  /** Draws only where the tile with this mark is. */
+  /** Draws only where the tile with this mark is, or everywhere for 0. */
   #stayInside(mark) {
     const gl = this.#gl;
+    if (mark === 0) return gl.disable(gl.STENCIL_TEST);
     gl.enable(gl.STENCIL_TEST);
     gl.stencilFunc(gl.EQUAL, mark, 255);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
@@ -235,7 +284,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list }, kind, first, count, { matrix, color, sizes, measure }) {
+  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure }) {
     const gl = this.#gl;
     const { program, places } = this.#program(step, measure !== undefined);
     gl.useProgram(program);
@@ -245,6 +294,7 @@ export class Drawing {
     gl.uniform1f(places.ratio, this.#ratio);
     if (color) gl.uniform4fv(places.color, color);
     if (sizes) gl.uniform4fv(places.sizes, sizes);
+    if (looks) gl.uniform4fv(places.looks, looks);
     if (measure !== undefined) {
       gl.uniform1f(places.measure, measure);
       gl.uniform3fv(places.pattern, this.#dashes.pattern);

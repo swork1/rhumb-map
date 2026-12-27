@@ -1,0 +1,33 @@
+/// Drawing the circles of a layer.
+namespace view
+
+/// Circles, as squares with a circle in each: the shape, the first corner, how many corners, the mark, the looks, and the matrix.
+/// The mark is 0 when nothing is cut off. The looks are the color, the color of the edge, then the radius, the blur, how wide
+/// the edge is, and a 0.
+priv const CIRCLES: f32 = 14.0
+/// The same, with the number of the layer instead of the looks, which are in its table.
+priv const CIRCLES_BY: f32 = 15.0
+
+priv fn wanted_circles(c: style.Circle) -> Wanted { Wanted { source_layer: c.source_layer.clone(), kind: .Circles, filter: c.filter } }
+
+priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
+    let inside = times_alpha(c.color_at(zoom, feature))
+    let edge = times_alpha(c.edge_at(zoom, feature))
+    [
+        inside[0], inside[1], inside[2], inside[3], edge[0], edge[1], edge[2], edge[3],
+        c.radius.number_at(zoom, feature).to_f32(), c.blur.number_at(zoom, feature).to_f32(), c.edge_width.number_at(zoom, feature).to_f32(), 0.0,
+    ]
+}
+
+priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, c: style.Circle, layer: u64, eye: camera.Camera) {
+    let looks = looks_of_circles(c, eye.zoom(), .None)
+    let differs = c.by_feature is .Some(_)
+    ready(mut steps, mut marks, file, shown, c.source, wanted_circles(c), eye) { mut list, r =>
+        // A circle may reach into the next tile. Only what stands in for another tile stays inside.
+        let free = Ready { mark: if r.whole { 0 } else { r.mark }, ..r }
+        if differs { add_points_by(mut list, CIRCLES_BY, free, 0, r.held.triangles, layer); return }
+        for n in [CIRCLES, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), free.mark.to_f32()] { list.push(n) }
+        for n in looks { list.push(n) }
+        for n in r.matrix { list.push(n) }
+    }
+}
