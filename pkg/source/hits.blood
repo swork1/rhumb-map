@@ -1,0 +1,60 @@
+/// Finds features of a tile by where they are.
+namespace source
+
+/// A feature that was found, with all that is known about it.
+pub struct Hit {
+    pub feature: expression.Feature,
+    /// Its parts, in units of the tile.
+    pub shapes: rhumb_tile.Shapes,
+    pub extent: i64,
+    /// As it was measured.
+    pub far: f64,
+}
+
+/// The features in the layers with this name that go through the filter, and that `measure` gives a distance for. The tile is the
+/// one that was found last.
+pub fn Source.hits(
+    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, measure: |rhumb_tile.Layer, rhumb_tile.Feature| -> Option<f64>,
+) -> Vec<Hit> {
+    let found: Vec<Hit> = []
+    if s.data is .Some(data) && s.piece is .Some(piece) {
+        let shapes = piece.layer.shapes
+        for i in 0..shapes.features.len() {
+            let about = data.features[piece.of[i]]
+            if choice.filter is .Some(filter) && !filter.passes(choice.zoom, about) { continue }
+            let .Some(far) = measure(piece.layer, shapes.features[i]) else { continue }
+            found.push(Hit { feature: about.clone(), shapes: only_shape(shapes, i), extent: piece.layer.extent, far })
+        }
+        return found
+    }
+    let .Some(map) = s.map else { return found }
+    let all = expression.Needs { zoom: false, feature: true, id: true, names: [], all: true }
+    for lane in map.lanes(number) {
+        let .Some(tile) = lane.tile(place) else { continue }
+        for layer in tile.layers {
+            if map.words.text(layer.name) != name { continue }
+            let chosen = choose(choice, map.words, layer, mut Groups.new())
+            let columns = columns_for(all, map.words, layer)
+            for i in 0..layer.shapes.features.len() {
+                if chosen[i] is .None { continue }
+                let .Some(far) = measure(layer, layer.shapes.features[i]) else { continue }
+                found.push(Hit { feature: feature(map.words, layer, columns, i), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
+            }
+        }
+    }
+    found
+}
+
+/// One feature on its own, without its triangles.
+priv fn only_shape(all: rhumb_tile.Shapes, number: u64) -> rhumb_tile.Shapes {
+    let one = rhumb_tile.Shapes.new()
+    let whole = all.features[number]
+    for i in whole.parts.start..whole.parts.end {
+        let start = one.points.len()
+        for p in all.points_of(all.parts[i]) { one.points.push(p) }
+        one.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start, end: one.points.len() }, ..all.parts[i] })
+    }
+    let none = rhumb_tile.Run { start: 0, end: 0 }
+    one.features = [rhumb_tile.Feature { kind: whole.kind, parts: rhumb_tile.Run { start: 0, end: one.parts.len() }, triangles: none, parent: .None }]
+    one
+}

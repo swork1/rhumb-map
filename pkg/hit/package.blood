@@ -1,0 +1,5 @@
+/// Says how far a shape is from a box, such as one around a finger.
+Package {
+    name: "hit"
+    caps: []
+}

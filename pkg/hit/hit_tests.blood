@@ -1,0 +1,36 @@
+namespace hit
+
+priv const UNIT: Box = Box { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 }
+
+priv fn dot(x: f64, y: f64) -> Box { Box.between((x, y), (x, y)) }
+
+priv fn square(from: f64, to: f64) -> Vec<(f64, f64)> { [(from, from), (to, from), (to, to), (from, to)] }
+
+test "a box knows how far a point is" {
+    for (x, y, far) in [(0.5f64, 0.5f64, 0.0f64), (1.0, 1.0, 0.0), (3.0, 0.5, 2.0), (4.0, 5.0, 5.0), (-3.0, -4.0, 5.0)] { assert UNIT.to_point((x, y)) == far }
+}
+
+test "a line is as far as its nearest part" {
+    let line: Vec<(f64, f64)> = [(0.0, 5.0), (10.0, 5.0), (10.0, 9.0)]
+    assert dot(5.0, 5.0).to_line(line, false) == 0.0
+    assert dot(5.0, 2.0).to_line(line, false) == 3.0
+    assert dot(-3.0, 1.0).to_line(line, false) == 5.0
+    assert dot(5.0, 7.0).to_line(line, true) == 0.0
+    // It goes through the box without a point in it.
+    assert Box.between((2.0, 4.0), (3.0, 6.0)).to_line(line, false) == 0.0
+    // A corner of the box is nearer than its sides' ends.
+    assert UNIT.to_line([(0.0, 3.0), (3.0, 0.0)], false) < 0.75
+    assert dot(0.0, 0.0).to_line([], false) == FAR
+    assert dot(0.0, 0.0).to_line([(3.0, 4.0)], false) == 5.0
+}
+
+test "an area has an inside and holes" {
+    let rings: Vec<Vec<(f64, f64)>> = [square(0.0, 10.0), square(3.0, 7.0)]
+    assert dot(1.0, 1.0).to_area(rings) == 0.0
+    assert dot(5.0, 5.0).to_area(rings) == 2.0
+    assert dot(12.0, 5.0).to_area(rings) == 2.0
+    assert Box.between((4.0, 4.0), (6.0, 8.0)).to_area(rings) == 0.0
+    // The whole area is in the box.
+    assert Box.between((-5.0, -5.0), (20.0, 20.0)).to_area(rings) == 0.0
+    assert dot(0.0, 0.0).to_area([]) == FAR
+}

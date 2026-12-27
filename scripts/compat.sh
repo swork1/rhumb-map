@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Draws MapLibre's render tests with our library, and compares the pictures with MapLibre's.
+# Draws MapLibre's render tests with our library, and compares the pictures with MapLibre's. Its query tests ask which features are
+# in a place: their names start with "query/", and the answers are compared.
 #
 # Usage: scripts/compat.sh [--update | --report | --upstream] [TEXT...]
 #   (nothing)   every test listed in tests/compat/passing.txt must still pass
@@ -8,7 +9,7 @@
 #   --upstream  run all tests with MapLibre itself, to check this script
 #   TEXT        run only the tests whose name contains TEXT, listed or not
 #
-# A test passes only if the picture is as close as MapLibre asks of itself, and nothing in it was left out or went
+# A test passes only if the picture or the answer is as close as MapLibre asks of itself, and nothing in it was left out or went
 # wrong. So a test that happens to look right without a missing layer does not count.
 # The tests in tests/compat/different.txt differ from MapLibre on purpose. They must still run without trouble.
 # .cache/compat/report.html shows the pictures of the first 100 tests that ran without trouble but look different.
@@ -51,11 +52,13 @@ else
 fi
 mkdir -p "$out"
 tests=.cache/maplibre/tests-$MAPLIBRE_VERSION/test/integration
-all=$(cd "$tests/render/tests" && find . -name style.json | sed 's|^\./||; s|/style\.json$||' | sort)
+queries=.cache/maplibre/query-tests-$MAPLIBRE_VERSION/test/integration/query/tests
+tests_in() { (cd "$1" && find . -name style.json | sed "s|^\./|$2|; s|/style\.json$||"); }
+all=$({ tests_in "$tests/render/tests" ""; tests_in "$queries" query/; } | sort)
 if [ "$mode" = listed ]; then names=$(cat "$list" "$chosen" | names_in /dev/stdin); else names=$all; fi
 if [ $# -gt 0 ]; then names=$(grep -F "$(printf '%s\n' "$@")" <<<"$names") || { echo "compat: no test matches"; exit 2; }; fi
 if [ "$mode" = upstream ]; then library=.cache/maplibre/maplibre-gl-$MAPLIBRE_VERSION; else library=web; fi
-node tests/compat/run.js "$tests" ".cache/maplibre/pixelmatch-$PIXELMATCH_VERSION" "$library" "$out/report.html" <<<"$names" >"$out/results.txt"
+node tests/compat/run.js "$tests" "$queries" ".cache/maplibre/pixelmatch-$PIXELMATCH_VERSION" "$library" "$out/report.html" <<<"$names" >"$out/results.txt"
 
 # --- Report ------------------------------------------------------------------
 # Each line is a result, a test, and why. A test that went missing on the way counts as broken.

@@ -14,6 +14,9 @@ const OFF = ["attributionControl"];
 
 const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
 
+/** From `[x, y]` or `{ x, y }`. */
+const pointOf = (point) => Array.isArray(point) ? point : [point.x, point.y];
+
 export class Map extends Evented {
   #engine;
   #canvas;
@@ -85,6 +88,15 @@ export class Map extends Evented {
   isMoving() { return this.#moving; }
   setCenter(center) { return this.jumpTo({ center }); }
   setZoom(zoom) { return this.jumpTo({ zoom }); }
+
+  /** Where a place on the earth is on the map, in pixels of the page. */
+  project(place) {
+    const [x, y] = this.#engine.point(LngLat.convert(place), this.#size());
+    return { x, y };
+  }
+
+  /** The place on the earth at a point of the map. */
+  unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
 
   /** Goes to a place at once. */
   jumpTo({ center, zoom, ...rest }) {
@@ -161,6 +173,24 @@ export class Map extends Evented {
     this.triggerRepaint();
     if (error) this.fire("error", { error: new Error(`${call[0]}: ${error}`) });
     return this;
+  }
+
+  /**
+   * The features that are drawn at a point, in the box between two points, or on the whole map. What is on top comes first.
+   * `layers` are the ids of the only layers to look in, and `filter` is one more filter.
+   */
+  queryRenderedFeatures(place, options) {
+    // The options can also be the only thing given.
+    if (options === undefined && place && !Array.isArray(place) && place.x === undefined) [place, options] = [undefined, place];
+    if (this.#removed || !this.#styled) return [];
+    const points = !place ? undefined : Array.isArray(place) && typeof place[0] !== "number" ? place : [place, place];
+    const { layers, filter } = options ?? {};
+    const found = this.#engine.query({ box: points?.flatMap(pointOf), layers, filter }, this.#size());
+    // The first question makes the map get more of its map files, for the next ones.
+    this.triggerRepaint();
+    if (typeof found !== "string") return found;
+    this.fire("error", { error: new Error(`queryRenderedFeatures: ${found}`) });
+    return [];
   }
 
   resize() {

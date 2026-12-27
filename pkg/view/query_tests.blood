@@ -1,0 +1,65 @@
+namespace view
+
+/// At zoom 0 on 512 pixels, the world fits the screen, and its middle is at 256, 256.
+priv const SHAPES: str = r#"{"version": 8, "sources": {"d": {"type": "geojson", "data": {"type": "FeatureCollection", "features": [
+    {"type": "Feature", "id": 7, "properties": {"n": 1, "more": {"a": [true]}}, "geometry": {"type": "Polygon", "coordinates": [[[-30, 30], [-30, -30], [30, -30], [30, 30], [-30, 30]]]}},
+    {"type": "Feature", "properties": {"n": 2}, "geometry": {"type": "LineString", "coordinates": [[0, 0], [90, 0]]}},
+    {"type": "Feature", "properties": {"n": 3}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}}}, "layers": [
+    {"id": "areas", "type": "fill", "source": "d", "filter": ["==", ["geometry-type"], "Polygon"]},
+    {"id": "lines", "type": "line", "source": "d", "paint": {"line-width": 4}, "filter": ["==", ["geometry-type"], "LineString"]},
+    {"id": "dots", "type": "circle", "source": "d", "paint": {"circle-radius": ["*", 5, ["get", "n"]]}, "filter": ["==", ["geometry-type"], "Point"]}]}"#
+
+/// The `n` of what was found, in one text.
+priv fn asked(mut v: View, question: str) -> str fails { style.BadStyle, std.json.Bad } {
+    let answer = v.query(question, 512.0, 512.0)?
+    let list = std.json.Cursor.new(std.bytes.of_str(answer))
+    let numbers: Vec<str> = []
+    while list.next_elem()? is .Some(one) {
+        let .Some(all) = one.get_field("properties")? else { continue }
+        if all.get_field("n")? is .Some(n) { numbers.push("${n.as_f64()?.to_i64()}") }
+    }
+    std.text.join(numbers, " ")
+}
+
+test "a point finds what is drawn there, the top first" {
+    let v = View.new()
+    assert v.query("{}", 512.0, 512.0)? == "[]"
+    let _ = v.set_style(SHAPES)?
+    let _ = steps(mut v)
+    for (question, wanted) in [
+        ("{}", "3 2 1"),
+        (r#"{"box": [256, 256, 256, 256]}"#, "3 2 1"),
+        // The circle reaches 15 pixels, and the line 2.
+        (r#"{"box": [256, 242, 256, 242]}"#, "3 1"),
+        (r#"{"box": [280, 257, 280, 257]}"#, "2 1"),
+        (r#"{"box": [280, 260, 280, 260]}"#, "1"),
+        // The corners of a box can be any two.
+        (r#"{"box": [400, 300, 330, 200]}"#, "2"),
+        (r#"{"box": [10, 10, 20, 20]}"#, ""),
+        (r#"{"box": null, "layers": ["areas", "dots"]}"#, "3 1"),
+        (r#"{"layers": []}"#, ""),
+        (r#"{"filter": ["<", ["get", "n"], 3]}"#, "2 1"),
+    ] { std.test.assert_eq(question, asked(mut v, question)?, wanted.clone()) }
+}
+
+test "what is found is GeoJSON, with its layer" {
+    let v = View.new()
+    let _ = v.set_style(SHAPES)?
+    let _ = steps(mut v)
+    let found = v.query(r#"{"layers": ["areas"]}"#, 512.0, 512.0)?
+    assert found.contains("\"id\":7,") && found.contains("\"source\":\"d\"") && !found.contains("sourceLayer")
+    assert found.contains("\"layer\":{\"id\": \"areas\"") && found.contains("{\"a\":[true]}")
+}
+
+test "a layer that is hidden is not asked, and a wrong question is refused" {
+    let v = View.new()
+    let _ = v.set_style(SHAPES)?
+    let _ = steps(mut v)
+    let _ = v.change(r#"["setLayoutProperty", "dots", "visibility", "none"]"#)?
+    let _ = v.change(r#"["setLayerZoomRange", "lines", 3, 9]"#)?
+    assert asked(mut v, "{}")? == "1"
+    for bad in ["no", r#"{"layers": ["x"]}"#, r#"{"box": [1, 2]}"#, r#"{"box": [1, 2, 3, "4"]}"#, r#"{"filter": ["nothing", 3]}"#] {
+        let why = try { v.query(bad, 512.0, 512.0)?; "" } catch { style.BadStyle { why, .. } => why }
+        if why == "" { fail std.NotFound {} }
+    }
+}

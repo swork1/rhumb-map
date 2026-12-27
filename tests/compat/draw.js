@@ -1,7 +1,8 @@
-// Draws one render test in the page, and compares it with the expected pictures.
+// Draws one test in the page, and compares it with the expected pictures, or what is in a place of it with the expected answer.
 // The settings are in `metadata.test` of its style.
 
 import pixelmatch from "/pixelmatch/index.js";
+import { compareAnswer } from "./answer.js";
 import { readMap, readPicture, showPixels } from "./picture.js";
 
 const LIMIT = 15_000; // milliseconds for one test
@@ -14,7 +15,7 @@ const SWITCHES = { debug: "showTileBoundaries", showOverdrawInspector: "showOver
 /** Something that our library does not have yet. */
 class Missing extends Error {}
 
-export async function draw({ style: text, expected, ours, entry }) {
+export async function draw({ style: text, expected, answer, ours, entry }) {
   const style = JSON.parse(text.replaceAll("local://", `${location.origin}/assets/`));
   const library = await import(entry);
   const test = { width: 512, height: 512, pixelRatio: 1, allowed: 0.00025, threshold: 0.1285, ...style.metadata?.test };
@@ -32,14 +33,14 @@ export async function draw({ style: text, expected, ours, entry }) {
       const failure = new Promise((_, reject) => map.on("error", ({ error }) => reject(error)));
       failure.catch((error) => { trouble = error?.message ?? String(error); });
       // Some tests are about errors that MapLibre carries on after. Our map does not get that far yet.
-      const steps = finish(map, test, ours);
+      const steps = finish(map, test, ours, answer);
       await (ours ? Promise.race([steps, failure]) : steps);
-      return readMap(map, test);
+      return answer ? ask(map, style, test) : readMap(map, test);
     })();
     const late = new Promise((_, reject) => setTimeout(() => reject(new Error("took too long")), LIMIT));
     const got = await Promise.race([drawing, late]);
     if (missing.length > 0) throw new Missing(missing[0]);
-    const compared = await compare(got, expected, test);
+    const compared = answer ? compareAnswer(got, answer) : await compare(got, expected, test);
     if (compared.why && trouble) compared.why += `, after: ${trouble}`;
     return compared;
   } catch (error) {
@@ -65,12 +66,12 @@ function start(library, style, test, ours) {
     canvasContextAttributes: drawing });
 }
 
-async function finish(map, test, ours) {
+async function finish(map, test, ours, answer) {
   let idle = false;
   map.on("idle", () => { idle = true; });
   if (!ours) map.repaint = test.continuesRepaint ?? true;
   for (const [setting, name] of Object.entries(SWITCHES)) {
-    if (!test[setting]) continue;
+    if (!test[setting] || answer) continue; // They do not change what is in a place.
     if (!(name in map)) throw new Missing(`map.${name}`);
     if (setting !== "collisionDebug") map[name] = true;
   }
@@ -91,6 +92,14 @@ async function finish(map, test, ours) {
     else if (typeof map[name] === "function") map[name](...given);
     else throw new Missing(`${name}()`);
   }
+}
+
+function ask(map, { metadata }, test) {
+  if (!test.queryGeometry) return [];
+  return map.queryRenderedFeatures(test.queryGeometry, test.queryOptions ?? {}).map((feature) => {
+    const { layer, ...rest } = JSON.parse(JSON.stringify(feature.toJSON?.() ?? feature));
+    return metadata.skipLayerDelete ? { layer, ...rest } : rest;
+  });
 }
 
 /** The tests go on as if the style is there at once, so download it first. */

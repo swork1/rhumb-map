@@ -52,6 +52,28 @@ pub fn Camera.center(c: Camera) -> Center {
     Center { lon: (c.x - c.x.floor()) * 360.0 - 180.0, lat }
 }
 
+/// The place at a point of the screen. It can be in a copy of the world, so its longitude has no limits.
+pub fn Camera.place_at(c: Camera, x: f64, y: f64) -> Center { place_in_world(c.x + (x - c.width / 2.0) / c.world(), c.y + (y - c.height / 2.0) / c.world()) }
+
+/// Where a place is on the screen, or beside it.
+pub fn Camera.point_of(c: Camera, place: Center) -> (f64, f64) {
+    ((place.lon / 360.0 + 0.5 - c.x) * c.world() + c.width / 2.0, (north_to_south(place.lat) - c.y) * c.world() + c.height / 2.0)
+}
+
+/// How wide a tile is on the screen, and where its top left corner is.
+pub fn Camera.tile_at(c: Camera, spot: Spot) -> (f64, f64, f64) {
+    let side = c.world() / (1u64 << spot.z).to_f64()
+    (side, (spot.x.to_f64() * side + (spot.world.to_f64() - c.x) * c.world()) + c.width / 2.0, spot.y.to_f64() * side - c.y * c.world() + c.height / 2.0)
+}
+
+/// The place at a point of a tile, from 0 to 1.
+pub fn Spot.place_at(spot: Spot, x: f64, y: f64) -> Center {
+    let across = (1u64 << spot.z).to_f64()
+    place_in_world((spot.x.to_f64() + x) / across, (spot.y.to_f64() + y) / across)
+}
+
+priv fn place_in_world(x: f64, y: f64) -> Center { Center { lon: x * 360.0 - 180.0, lat: (PI * (1.0 - 2.0 * y)).sinh().atan() * 180.0 / PI } }
+
 /// The camera after the map moved over the screen by so many pixels.
 pub fn Camera.moved(c: Camera, right: f64, down: f64) -> Camera {
     let new = c

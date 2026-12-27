@@ -5,6 +5,11 @@ pub struct MapFile {
     url: str,
     source: source.Source,
     orders: Vec<OnItsWay>,
+    /// The tiles of which everything is here about the layers in `full_of`, by the key of their place.
+    full: std.Set<u64>,
+    full_of: Vec<str>,
+    /// Nothing was missing in the last drawing.
+    settled: bool,
     /// The tiles that were read, by the key of their place.
     tiles: std.Map<u64, Tile>,
     /// The last drawing that each of these was in, by the same keys.
@@ -80,7 +85,7 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, orders: [], tiles: std.Map.new(), used: std.Map.new() }
+    MapFile { url: from.url.clone(), source, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new() }
 }
 
 /// Reads the tile at a place, unless its shapes are ready. Returns false while parts of the file have to come first.
@@ -192,7 +197,13 @@ pub fn MapFile.order(mut file: MapFile, mut news: News, mut counter: u64) {
         file.orders.push(OnItsWay { number: counter, at })
         news.orders.push(Order { number: counter, url: file.url.clone(), start: at.start, end: at.end })
     }
-    if file.orders.len() == 0 { file.source.tidy() }
+}
+
+/// Lets go of what was read, when that is much, but never while tiles are on their way. What a page can ask about has to
+/// stay, so if it asks, this waits until there are other tiles to get.
+pub fn MapFile.make_room(mut file: MapFile, spots: Vec<camera.Spot>, asked: bool) {
+    if !file.settled || asked && !spots.any({ spot => !file.full.contains(place_of(spot).key()) }) { return }
+    if file.source.tidy() { file.full = std.Set.new() }
 }
 
 /// Makes all shapes again, with new numbers, when they are drawn next. For a graphics card that lost them.

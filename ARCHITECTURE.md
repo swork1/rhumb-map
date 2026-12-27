@@ -35,12 +35,13 @@ pkg/*   one job each: all the real work
 | Turning areas into triangles and edges for the graphics card | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
 | Turning points into squares for circles | `pkg/circle/` |
-| What a map remembers, how it moves, and what to draw next | `pkg/view/` |
+| How far a feature is from a point or a box | `pkg/hit/` |
+| What a map remembers, how it moves, and what to draw next. Which features are in a place is in `query.blood` | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |
 | A new way to draw | A step in `pkg/view/drawing.blood`, and what WebGL does for it in `web/drawing.js` |
 | A picture of one of our sample maps, compared with MapLibre's | `tests/samples/run.js` |
-| A render test from MapLibre | Nothing: `scripts/compat.sh` runs them all. One that we differ from on purpose goes in `tests/compat/different.txt`, with the reason |
+| A render or query test from MapLibre | Nothing: `scripts/compat.sh` runs them all. One that we differ from on purpose goes in `tests/compat/different.txt`, with the reason |
 | The answers of the expression tests in MapLibre's style spec | Nothing: `scripts/expressions.sh` checks them all. What we do not get right yet is in `tools/expressions/waiting.txt` |
 | A repository check | `scripts/guardrails.sh`, with a case in `scripts/guardrails_test.sh` |
 
