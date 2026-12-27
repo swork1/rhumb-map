@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Try Rhumb Map</title>
+<link rel="stylesheet" href="/web/rhumb-map.css">
 <style>
   html, body, #map { height: 100%; margin: 0 }
   #bar, #credit { position: absolute; font: 16px sans-serif; background: #fffd; padding: 8px; border-radius: 8px }
@@ -14,7 +15,7 @@
 <div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <span id="says"></span></div>
 <div id="credit">Town: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></div>
 <script type="module">
-  import { Map } from "/web/index.js";
+  import { Map, Popup } from "/web/index.js";
   const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
   const fill = (name, color, line) => ({ id: name, type: "fill", source: "map", "source-layer": name,
     paint: { "fill-color": color, ...(line && { "fill-outline-color": line }) } });
@@ -35,6 +36,15 @@
   }
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");
+
+  // Tapping on something says what it is.
+  map.on("click", ({ point, lngLat }) => {
+    const [found] = map.queryRenderedFeatures([[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]]);
+    if (!found) return;
+    const told = Object.entries(found.properties).map(([name, value]) => `${name}: ${value}`).join(", ");
+    new Popup().setLngLat(lngLat).setText(`${found.sourceLayer}. ${told}`).addTo(map);
+  });
+  map.once("idle", () => map.queryRenderedFeatures([0, 0])); // Then the details are here at the first tap.
 
   // How many pictures the map drew in the last second of this move, and the longest wait between two of them. A finger that
   // stays still also waits, but not for the map.
