@@ -8,9 +8,9 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { send, TYPES } from "./send.js";
 
 const WEB = fileURLToPath(new URL("../../web/", import.meta.url));
-const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm" };
 
 // The page asks for the next function, runs it, and sends back what it returned.
 const PAGE = `<!doctype html><meta charset="utf-8"><title>Test</title><style>body { margin: 0 }</style>
@@ -28,17 +28,6 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>Test</title><style>bod
     await fetch("/result", { method: "POST", body: JSON.stringify(result) });
   }
 </script>`;
-
-/** Sends a file, or the part of it that was asked for. An address that ends in `?whole` always gets the whole file. */
-function send(request, response, content) {
-  const bytes = Buffer.from(content);
-  const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range) ?? [];
-  if (from === undefined || request.url.endsWith("?whole")) return response.end(bytes);
-  if (Number(from) >= bytes.length) return response.writeHead(416).end();
-  const part = bytes.subarray(Number(from), Number(to) + 1);
-  const range = `bytes ${from}-${Number(from) + part.length - 1}/${bytes.length}`;
-  response.writeHead(206, { "content-range": range }).end(part);
-}
 
 function findBrowser() {
   const { BROWSER_PATH, PATH = "" } = process.env;
