@@ -17,7 +17,7 @@ package() { # name, version, hash
   local home=$dir/$1-$2
   if [ -d "$home" ]; then return; fi
   echo "Downloading $1 $2"
-  curl -fsSL --retry 3 -o "$tmp/$1.tgz" "https://registry.npmjs.org/$1/-/$1-$2.tgz"
+  curl -fsSL --retry 6 -o "$tmp/$1.tgz" "https://registry.npmjs.org/$1/-/$1-$2.tgz"
   echo "$3  $tmp/$1.tgz" | sha256sum -c --quiet || { echo "setup-maplibre: $1 does not match the pinned SHA-256." >&2; exit 1; }
   mkdir "$tmp/$1"
   tar xzf "$tmp/$1.tgz" -C "$tmp/$1"

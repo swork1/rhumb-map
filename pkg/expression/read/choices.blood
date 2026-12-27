@@ -1,0 +1,134 @@
+/// Expressions that choose one of their outputs.
+namespace expression
+
+/// The type that all outputs of a choice have to have: the wanted one, or else that of the first.
+priv struct Outputs {
+    type: Option<Type>,
+}
+
+priv fn outputs(c: Call) -> Outputs { Outputs { type: if c.want.to_owned() == Type.Any { .None } else { .Some(c.want.to_owned()) } } }
+
+priv fn Outputs.read(mut o: Outputs, c: Call, i: u64, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    let node = arg(c, i, o.type.clone() ?? .Any, .Check, mut scope)?
+    if o.type is .None { o.type = .Some(node.type.clone()) }
+    node
+}
+
+priv fn cases(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    if count(c) < 3 || count(c) % 2 == 0 { fail wrong(c, "needs conditions with their outputs, and an output for the rest") }
+    let o = outputs(c)
+    let args: Vec<Node> = []
+    for i in 1..=count(c) {
+        if i % 2 == 1 && i < count(c) { args.push(arg(c, i, .Flag, .Check, mut scope)?) } else { args.push(o.read(c, i, mut scope)?) }
+    }
+    Node { type: o.type ?? .Any, op: .Case, args }
+}
+
+priv fn matches(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    if count(c) < 4 || count(c) % 2 == 1 { fail wrong(c, "needs an input, labels with their outputs, and an output for the rest") }
+    let o = outputs(c)
+    let labels: Vec<Vec<Value>> = []
+    let seen: std.Set<str> = std.Set.new()
+    let type: Option<Type> = .None
+    let args: Vec<Node> = [arg(c, 1, .Any, .Loose, mut scope)?]
+    for i in 1..count(c) / 2 {
+        let at = 2 * i
+        let given = c.items[at].clone()
+        let list = if given is .List { items } { items.clone() } else { Vec.filled(1, given.clone()) }
+        if list.len() == 0 { fail wrong_at(c, at, "needs at least one label") }
+        for label in list {
+            let fine = match label {
+                .Text { .. } => true,
+                .Number { n } => n == n.trunc() && n.abs() <= 9007199254740991.0,
+                _ => false,
+            }
+            if !fine { fail wrong_at(c, at, "must be labels: text or whole numbers") }
+            let now = label.type_of()
+            if type is .Some(t) && t != now { fail wrong_at(c, at, "must be ${t.name()} like the labels before, not ${now.name()}") }
+            type = .Some(now)
+            if !seen.insert(label.to_text()) { fail wrong_at(c, at, "has a label that was there before") }
+        }
+        labels.push(list)
+        args.push(o.read(c, at + 1, mut scope)?)
+    }
+    args.push(o.read(c, count(c), mut scope)?)
+    let input = type ?? .Any
+    if args[0].type != .Any && !input.accepts(args[0].type) {
+        fail wrong_at(c, 1, "must be ${input.name()} like the labels, not ${args[0].type.name()}")
+    }
+    Node { type: o.type ?? .Any, op: .Match { labels }, args }
+}
+
+/// The first value that is not `null`.
+priv fn coalesce(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    need_count(c, 1, std.u64.MAX)?
+    let o = outputs(c)
+    let args: Vec<Node> = []
+    let open = false
+    for i in 1..=count(c) {
+        let node = arg(c, i, o.type.clone() ?? .Any, .Loose, mut scope)?
+        if o.type is .None { o.type = .Some(node.type.clone()) }
+        args.push(node)
+    }
+    // Of these it shows only at the end whether they fit, so whoever asked looks at that.
+    let type = o.type ?? .Any
+    for a in args { if !type.accepts(a.type) { open = true } }
+    Node { type: if open { Type.Any } else { type }, op: .Coalesce, args }
+}
+
+priv fn step(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    if count(c) < 2 || count(c) % 2 == 1 { fail wrong(c, "needs an input, an output, and stops with their outputs") }
+    let o = outputs(c)
+    let args: Vec<Node> = [arg(c, 1, .Number, .Check, mut scope)?, o.read(c, 2, mut scope)?]
+    let stops: Vec<f64> = []
+    for i in 1..count(c) / 2 {
+        add_stop(c, 2 * i + 1, mut stops)?
+        args.push(o.read(c, 2 * i + 2, mut scope)?)
+    }
+    Node { type: o.type ?? .Any, op: .Step { stops }, args }
+}
+
+priv fn add_stop(c: Call, i: u64, mut stops: Vec<f64>) fails { Wrong } {
+    let .Number { n } = c.items[i] else { fail wrong_at(c, i, "must be a number") }
+    if stops.len() > 0 && n <= stops[stops.len() - 1] { fail wrong_at(c, i, "must be more than the stop before") }
+    stops.push(n)
+}
+
+priv fn between(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    if count(c) < 4 || count(c) % 2 == 1 { fail wrong(c, "needs a kind, an input, and stops with their outputs") }
+    let curve = read_curve(c)?
+    let o = outputs(c)
+    let args: Vec<Node> = [arg(c, 2, .Number, .Check, mut scope)?]
+    let stops: Vec<f64> = []
+    for i in 1..count(c) / 2 {
+        add_stop(c, 2 * i + 1, mut stops)?
+        args.push(o.read(c, 2 * i + 2, mut scope)?)
+    }
+    let type = o.type ?? .Any
+    let mixes = match type {
+        .Number | .Color => true,
+        .List { of, length: .Some(_) } => of.get() == Type.Number,
+        _ => false,
+    }
+    if !mixes { fail wrong(c, "cannot go from one ${type.name()} to another") }
+    Node { type, op: .Between { curve, stops }, args }
+}
+
+priv fn read_curve(c: Call) -> Curve fails { Wrong } {
+    let .List { items } = c.items[1] else { fail wrong_at(c, 1, "must be a kind of interpolation") }
+    let numbers = [n for item in items if item is .Number { n }]
+    if items.len() == 0 { fail wrong_at(c, 1, "must be a kind of interpolation") }
+    match items[0].to_text() {
+        "linear" => .Exponential { base: 1.0 },
+        "exponential" => {
+            if items.len() < 2 || !(items[1] is .Number { .. }) { fail wrong_at(c, 1, "needs a number as its base") }
+            .Exponential { base: numbers[0] }
+        }
+        "cubic-bezier" => {
+            let inside = numbers.all({ n => n >= 0.0 && n <= 1.0 })
+            if items.len() != 5 || numbers.len() != 4 || !inside { fail wrong_at(c, 1, "needs four numbers from 0 to 1") }
+            .Bezier { x1: numbers[0], y1: numbers[1], x2: numbers[2], y2: numbers[3] }
+        }
+        _ => fail wrong_at(c, 1, "must be \"linear\", \"exponential\" or \"cubic-bezier\""),
+    }
+}

@@ -1,0 +1,104 @@
+/// What an expression works with: the properties of a feature, what a style says, and all that is worked out from them.
+namespace expression
+
+@derive(Eq)
+pub enum Value {
+    Null
+    Number { n: f64 }
+    Text { text: str }
+    Flag { on: bool }
+    Color { color: color.Color }
+    List { items: Vec<Value> }
+    /// `names[i]` belongs to `values[i]`.
+    Object { names: Vec<str>, values: Vec<Value> }
+}
+
+/// A value of this type, as an expression that says nothing about it has.
+pub fn Value.type_of(value: Value) -> Type {
+    match value {
+        .Null => .Null,
+        .Number { .. } => .Number,
+        .Text { .. } => .Text,
+        .Flag { .. } => .Flag,
+        .Color { .. } => .Color,
+        .Object { .. } => .Object,
+        .List { items } => {
+            let of = Type.Any
+            for i in 0..items.len() {
+                let next = items[i].type_of()
+                if i == 0 { of = next } else if of != next { of = .Any; break }
+            }
+            .List { of: Box.new(of), length: .Some(items.len()) }
+        }
+    }
+}
+
+pub fn Value.from_json(json: std.json.Value) -> Value {
+    match json {
+        .Null => .Null,
+        .Bool { value } => .Flag { on: value },
+        .Number { value } => .Number { n: number_of(value) },
+        .Str { value } => .Text { text: value.clone() },
+        .List { items } => .List { items: [Value.from_json(items[i]) for i in 0..items.len()] },
+        .Object { keys, values } => .Object {
+            names: [keys[i].clone() for i in 0..keys.len()], values: [Value.from_json(values[i]) for i in 0..values.len()],
+        },
+    }
+}
+
+/// JSON has no number that this cannot read, only some that are too large for it.
+priv fn number_of(n: std.json.Number) -> f64 { std.num.parse_f64(n.text) catch { std.Malformed { .. } => 0.0 } }
+
+/// What the object has under a name. When it is there twice, the last one counts.
+pub fn find(names: Vec<str>, values: Vec<Value>, name: str) -> Option<view Value> {
+    let i = names.len()
+    while i > 0 {
+        i -= 1
+        if names[i] == name { return .Some(values[i]) }
+    }
+    .None
+}
+
+/// The value as text, in the way of JavaScript. `null` gives no text.
+pub fn Value.to_text(value: Value) -> str {
+    match value {
+        .Null => "",
+        .Text { text } => text.clone(),
+        .Color { color: c } => {
+            let bytes = [number_text(Math.Round.of(part.to_f64() * 255.0)) for part in [c.r, c.g, c.b]]
+            "rgba(${std.text.join(bytes, ",")},${number_text(Math.Round.of(c.a.to_f64() * 1000.0) / 1000.0)})"
+        }
+        _ => value.to_json(),
+    }
+}
+
+pub fn Value.to_json(value: Value) -> str {
+    match value {
+        .Null => "null",
+        .Number { n } => number_text(n),
+        .Flag { on } => if on { "true" } else { "false" },
+        .Text { text } => std.json.encode(text),
+        .Color { .. } => std.json.encode(value.to_text()),
+        .List { items } => "[${std.text.join([item.to_json() for item in items], ",")}]",
+        .Object { names, values } => {
+            let parts = ["${std.json.encode(names[i])}:${values[i].to_json()}" for i in 0..names.len()]
+            "{${std.text.join(parts, ",")}}"
+        }
+    }
+}
+
+/// Whole numbers have no point.
+priv fn number_text(n: f64) -> str {
+    if n == 0.0 { return "0" }
+    if n.is_finite() && n.abs() < 9000000000000000.0 && n == n.trunc() { return "${n.to_i64()}" }
+    "$n"
+}
+
+/// About how much room it takes: its letters, and the values in it.
+pub fn Value.size(value: Value) -> u64 {
+    match value {
+        .Text { text } => 1 + text.len(),
+        .List { items } | .Object { values: items, .. } => items.fold(1, { sum, item => sum + item.size() }),
+        _ => 1,
+    }
+}

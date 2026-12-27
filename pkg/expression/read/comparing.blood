@@ -1,0 +1,70 @@
+/// Expressions that compare values, or look for one inside another.
+namespace expression
+
+priv fn compare(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    need_count(c, 2, 3)?
+    if count(c) == 3 { fail NotYet { what: "the expression \"collator\"" } }
+    let op = match c.name {
+        "==" => Op.Equal,
+        "!=" => Op.Unequal,
+        "<" => Op.Compare { order: .Less },
+        "<=" => Op.Compare { order: .LessOrEqual },
+        ">" => Op.Compare { order: .More },
+        _ => Op.Compare { order: .MoreOrEqual },
+    }
+    let sorts = op is .Compare { .. }
+    let args: Vec<Node> = [arg(c, 1, .Any, .Loose, mut scope)?, arg(c, 2, .Any, .Loose, mut scope)?]
+    for i in 0..2 {
+        let fine = match args[i].type {
+            .Number | .Text | .Any => true,
+            .Flag | .Null => !sorts,
+            _ => false,
+        }
+        if !fine { fail wrong_at(c, i + 1, "is ${args[i].type.name()}, which \"${c.name}\" cannot compare") }
+    }
+    let (left, right) = (args[0].type.clone(), args[1].type.clone())
+    if left != right && left != .Any && right != .Any { fail wrong(c, "cannot compare ${left.name()} with ${right.name()}") }
+    if sorts {
+        let b = args.pop() catch { _ => fail wrong(c, "has nothing to compare") }
+        let a = args.pop() catch { _ => fail wrong(c, "has nothing to compare") }
+        args = [fit(a, right, .Check, "${c.at}[1]")?, fit(b, left, .Check, "${c.at}[2]")?]
+    }
+    Node { type: .Flag, op, args }
+}
+
+priv fn is_simple(type: Type) -> bool { type is .Number | .Text | .Flag | .Null | .Any }
+priv fn has_inside(type: Type) -> bool { type is .Text | .Any | .List { .. } }
+
+priv fn look_inside(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    match c.name {
+        "at" => {
+            need_count(c, 2, 2)?
+            let list = Type.list(if c.want.to_owned() == Type.Any { Type.Any } else { c.want.to_owned() })
+            let args: Vec<Node> = [arg(c, 1, .Number, .Check, mut scope)?, arg(c, 2, list, .Check, mut scope)?]
+            let type = if args[1].type is .List { of, .. } { of.get().clone() } else { Type.Any }
+            Node { type, op: .At, args }
+        }
+        "length" => {
+            need_count(c, 1, 1)?
+            let node = arg(c, 1, .Any, .Loose, mut scope)?
+            if !has_inside(node.type) { fail wrong_at(c, 1, "must be text or a list, not ${node.type.name()}") }
+            Node { type: .Number, op: .Length, args: [node] }
+        }
+        "slice" => {
+            need_count(c, 2, 3)?
+            let args: Vec<Node> = [arg(c, 1, .Any, .Loose, mut scope)?]
+            if !has_inside(args[0].type) { fail wrong_at(c, 1, "must be text or a list, not ${args[0].type.name()}") }
+            for i in 2..=count(c) { args.push(arg(c, i, .Number, .Check, mut scope)?) }
+            let type = if args[0].type is .List { of, .. } { Type.List { of: of.clone(), length: .None } } else { args[0].type.clone() }
+            Node { type, op: .Slice, args }
+        }
+        _ => {
+            need_count(c, 2, if c.name == "in" { 2 } else { 3 })?
+            let args: Vec<Node> = [arg(c, 1, .Any, .Loose, mut scope)?, arg(c, 2, .Any, .Loose, mut scope)?]
+            if !is_simple(args[0].type) { fail wrong_at(c, 1, "must be a single value, not ${args[0].type.name()}") }
+            if c.name == "index-of" && !has_inside(args[1].type) { fail wrong_at(c, 2, "must be text or a list, not ${args[1].type.name()}") }
+            if count(c) == 3 { args.push(arg(c, 3, .Number, .Check, mut scope)?) }
+            if c.name == "in" { Node { type: .Flag, op: .In, args } } else { Node { type: .Number, op: .IndexOf, args } }
+        }
+    }
+}

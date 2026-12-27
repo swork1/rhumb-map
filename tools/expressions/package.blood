@@ -1,0 +1,7 @@
+/// Lets JavaScript work out an expression, to compare with the expected answers. `run.js` uses it.
+Package {
+    name: "expression_answers"
+    caps: []
+    deps: [Dep { name: "expression", caps: [] }]
+    ffi: Ffi { symbols: ["answer", "take_answer"] }
+}

@@ -1,0 +1,167 @@
+/// Works out expressions that were read.
+namespace expression
+
+/// The most letters and values that one value may be made of.
+priv const SIZE_MOST: u64 = 1000000
+
+/// What an expression is worked out for.
+@derive(Copy)
+priv struct Moment {
+    zoom: f64,
+    feature: Option<view Feature>,
+}
+
+/// `known` are the values of names. One that went wrong counts only when it is used.
+priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>) -> Value fails { NoValue } {
+    let args = node.args.view_of()
+    match node.op {
+        .Constant { value } => value.clone(),
+        .Var { number } => known[number].clone()?,
+        .Let => {
+            let last = args.len() - 1
+            let before = known.len()
+            let new = [try work_out(args[i], at, mut known) for i in 0..last]
+            for value in move new { known.push(value) }
+            let result = try work_out(args[last], at, mut known)
+            known.truncate(before)
+            result?
+        }
+        .Is => {
+            let value = Value.Null
+            for arg in args {
+                value = work_out(arg, at, mut known)?
+                if node.type.accepts(value.type_of()) { return value }
+            }
+            fail unfit(node.type, value)
+        }
+        .Zoom => .Number { n: at.zoom },
+        .Id => if at.feature is .Some(f) { f.id.clone() } else { .Null },
+        .Shape => .Text { text: if at.feature is .Some(f) { f.shape.name() } else { "Unknown" } },
+        .Properties => if at.feature is .Some(f) { .Object { names: f.names.clone(), values: f.values.clone() } } else { .Object { names: [], values: [] } },
+        .Get | .Has => {
+            let name = text(work_out(args[0], at, mut known)?)?
+            let found: Option<Value> = .None
+            if args.len() == 2 {
+                let .Object { names, values } = work_out(args[1], at, mut known)? else { fail NoValue { why: "needs an object to look in" } }
+                if find(names, values, name) is .Some(v) { found = .Some(v.to_owned()) }
+            } else if at.feature is .Some(f) {
+                if find(f.names, f.values, name) is .Some(v) { found = .Some(v.to_owned()) }
+            }
+            if node.op is .Has { .Flag { on: found is .Some(_) } } else { found ?? .Null }
+        }
+        .All | .Any => {
+            let stop = node.op is .Any
+            for arg in args { if flag(work_out(arg, at, mut known)?)? == stop { return .Flag { on: stop } } }
+            .Flag { on: !stop }
+        }
+        .Not => .Flag { on: !flag(work_out(args[0], at, mut known)?)? },
+        .Case => {
+            for i in 0..args.len() / 2 {
+                if flag(work_out(args[2 * i], at, mut known)?)? { return work_out(args[2 * i + 1], at, mut known)? }
+            }
+            work_out(args[args.len() - 1], at, mut known)?
+        }
+        .Coalesce => {
+            for arg in args {
+                let value = work_out(arg, at, mut known)?
+                if value != Value.Null { return value }
+            }
+            .Null
+        }
+        .Match { labels } => {
+            let input = work_out(args[0], at, mut known)?
+            for i in 0..labels.len() { if labels[i].contains(input) { return work_out(args[i + 1], at, mut known)? } }
+            work_out(args[args.len() - 1], at, mut known)?
+        }
+        .Step { stops } => {
+            let input = number_in(work_out(args[0], at, mut known)?)?
+            work_out(args[1 + passed(stops, input)], at, mut known)?
+        }
+        .Between { curve, stops } => {
+            let input = number_in(work_out(args[0], at, mut known)?)?
+            let after = passed(stops, input)
+            if after == 0 { return work_out(args[1], at, mut known)? }
+            if after == stops.len() { return work_out(args[after], at, mut known)? }
+            let part = curve.part(input, stops[after - 1], stops[after])
+            mix(work_out(args[after], at, mut known)?, work_out(args[after + 1], at, mut known)?, part)?
+        }
+        .Equal | .Unequal | .Compare { .. } => {
+            let a = work_out(args[0], at, mut known)?
+            let b = work_out(args[1], at, mut known)?
+            .Flag { on: match node.op { .Compare { order } => sorts(order, a, b)?, .Unequal => a != b, _ => a == b } }
+        }
+        .ToColor | .ToNumber => {
+            let failed = NoValue { why: "has no value" }
+            for arg in args {
+                let value = work_out(arg, at, mut known)?
+                let turned = if node.op is .ToColor { try to_color(value) } else { try to_number(value) }
+                match move turned { .Ok(v) => { return v }, .Err(e) => { failed = e } }
+            }
+            fail failed
+        }
+        // The rest need all of their arguments, whatever they are.
+        _ => {
+            let values = [work_out(arg, at, mut known)? for arg in args]
+            let result = calculate(node.op, values)?
+            // These can double what they get, so a few dozen of them inside each other could fill the memory.
+            if node.op is .Concat | .Join | .List && result.size() > SIZE_MOST { fail NoValue { why: "is too large" } }
+            result
+        }
+    }
+}
+
+priv fn Shape.name(shape: Shape) -> str {
+    match shape { .Unknown => "Unknown", .Point => "Point", .Line => "LineString", .Area => "Polygon" }
+}
+
+priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
+    match op {
+        .Add | .Times | .Minus | .Divide | .Rest | .Power | .Least | .Most => {
+            .Number { n: arithmetic(op, [number_in(v)? for v in values]) }
+        }
+        .Math { by } => .Number { n: by.of(number_in(values[0])?) },
+        .List => .List { items: values.clone() },
+        .Length | .At | .In | .IndexOf | .Slice => look(op, values)?,
+        .Split => .List { items: [Value.Text { text: part.clone() } for part in split(text(values[0])?, text(values[1])?)] },
+        .Join => {
+            let .List { items } = values[0] else { fail unfit(Type.list(.Text), values[0]) }
+            .Text { text: std.text.join([text(item)? for item in items], text(values[1])?) }
+        }
+        .Concat => .Text { text: std.text.join([v.to_text() for v in values], "") },
+        .Upper => .Text { text: std.text.upper(text(values[0])?) },
+        .Lower => .Text { text: std.text.lower(text(values[0])?) },
+        .TypeOf => .Text { text: values[0].type_of().name() },
+        .ToText => .Text { text: values[0].to_text() },
+        .ToFlag => .Flag { on: is_true(values[0]) },
+        .ToRgba => {
+            let .Color { color: c } = values[0] else { fail unfit(.Color, values[0]) }
+            .List { items: [Value.Number { n: n } for n in [c.r.to_f64() * 255.0, c.g.to_f64() * 255.0, c.b.to_f64() * 255.0, c.a.to_f64()]] }
+        }
+        .Rgba => rgba([number_in(v)? for v in values])?,
+        .Error => fail NoValue { why: text(values[0])? },
+        _ => fail NoValue { why: "cannot be worked out" },
+    }
+}
+
+priv fn unfit(want: Type, value: Value) -> NoValue { NoValue { why: "is ${value.type_of().name()}, not ${want.name()}" } }
+
+priv fn number_in(value: Value) -> f64 fails { NoValue } { if value is .Number { n } { n } else { fail unfit(.Number, value) } }
+priv fn flag(value: Value) -> bool fails { NoValue } { if value is .Flag { on } { on } else { fail unfit(.Flag, value) } }
+priv fn text(value: Value) -> str fails { NoValue } { if value is .Text { text: t } { t.clone() } else { fail unfit(.Text, value) } }
+
+/// How many stops are at or before `n`.
+priv fn passed(stops: Vec<f64>, n: f64) -> u64 {
+    let count: u64 = 0
+    while count < stops.len() && stops[count] <= n { count += 1 }
+    count
+}
+
+/// The order of numbers, or of texts.
+priv fn sorts(order: Order, a: Value, b: Value) -> bool fails { NoValue } {
+    let (less, same) = match (a, b) {
+        (.Number { n: x }, .Number { n: y }) => (x < y, x == y),
+        (.Text { text: x }, .Text { text: y }) => (x < y, x == y),
+        _ => fail NoValue { why: "cannot compare ${a.type_of().name()} with ${b.type_of().name()}" },
+    }
+    match order { .Less => less, .LessOrEqual => less || same, .More => !less && !same, .MoreOrEqual => !less }
+}

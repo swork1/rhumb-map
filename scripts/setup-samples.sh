@@ -12,7 +12,7 @@ tmp=$(mktemp -d .cache/tmp.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 echo "Downloading the sample maps"
 for line in "${SAMPLES_SHA256[@]}"; do
-  curl -fsSL --retry 3 -o "$tmp/${line##* }" "https://raw.githubusercontent.com/swork1/rhumb-tile/$RHUMB_TILE_COMMIT/samples/${line##* }"
+  curl -fsSL --retry 6 -o "$tmp/${line##* }" "https://raw.githubusercontent.com/swork1/rhumb-tile/$RHUMB_TILE_COMMIT/samples/${line##* }"
 done
 printf '%s\n' "${SAMPLES_SHA256[@]}" | (cd "$tmp" && sha256sum -c --quiet) || { echo "setup-samples: a sample does not match the pinned SHA-256." >&2; exit 1; }
 mkdir "$tmp/streets"

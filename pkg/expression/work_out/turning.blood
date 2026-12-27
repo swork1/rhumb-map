@@ -1,0 +1,52 @@
+/// Turning values into other types.
+namespace expression
+
+priv fn is_true(value: Value) -> bool {
+    match value {
+        .Null => false,
+        .Flag { on } => on,
+        .Number { n } => n != 0.0 && !n.is_nan(),
+        .Text { text } => text.len() > 0,
+        _ => true,
+    }
+}
+
+priv fn to_number(value: Value) -> Value fails { NoValue } {
+    let n = match value {
+        .Null => 0.0,
+        .Flag { on } => if on { 1.0 } else { 0.0 },
+        .Number { n } => n,
+        .Text { text } => {
+            let bare = text.trim()
+            if bare.len() == 0 { return .Number { n: 0.0 } }
+            std.num.parse_f64(bare) catch { _ => fail NoValue { why: "is \"$text\", which is not a number" } }
+        }
+        _ => fail unfit(.Number, value),
+    }
+    .Number { n }
+}
+
+priv fn to_color(value: Value) -> Value fails { NoValue } {
+    match value {
+        .Color { .. } => value.clone(),
+        .Text { text } => {
+            .Color { color: color.Color.from_css(text) catch { _ => fail NoValue { why: "is \"$text\", which is not a color" } } }
+        }
+        .List { items } => {
+            let parts = [n for item in items if item is .Number { n }]
+            if parts.len() != items.len() || parts.len() < 3 || parts.len() > 4 { fail NoValue { why: "needs three or four numbers for a color" } }
+            rgba(parts)?
+        }
+        _ => fail unfit(.Color, value),
+    }
+}
+
+/// Red, green and blue from 0 to 255, and maybe alpha from 0 to 1.
+priv fn rgba(parts: Vec<f64>) -> Value fails { NoValue } {
+    let a = if parts.len() == 4 { parts[3] } else { 1.0 }
+    let fine = parts[0..3].all({ n => n >= 0.0 && n <= 255.0 }) && a >= 0.0 && a <= 1.0
+    if !fine { fail NoValue { why: "needs red, green and blue from 0 to 255, and alpha from 0 to 1" } }
+    .Color { color: color.Color {
+        r: (parts[0] / 255.0).to_f32(), g: (parts[1] / 255.0).to_f32(), b: (parts[2] / 255.0).to_f32(), a: a.to_f32(),
+    } }
+}

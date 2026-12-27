@@ -1,0 +1,64 @@
+namespace expression
+
+priv fn read(text: str, want: Type) -> Expression fails { Wrong, NotYet, std.json.Bad } {
+    Expression.read(Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?), want)?
+}
+
+/// A trail, with some properties.
+priv fn trail() -> Feature {
+    Feature {
+        shape: .Line, id: .Number { n: 7.0 }, names: ["level", "name"],
+        values: [.Number { n: 3.0 }, .Text { text: "Ridge Path" }],
+    }
+}
+
+/// What an expression gives for the trail at zoom 10, as JSON, or why there is nothing.
+priv fn at_ten(text: str, want: Type) -> str fails { std.json.Bad } {
+    try { read(text, want)?.value(10.0, .Some(trail()))?.to_json() } catch {
+        Wrong { at, why } => "$at $why",
+        NotYet { what } => "not yet: $what",
+        NoValue { why } => why,
+        e => fail e,
+    }
+}
+
+test "an expression looks at the zoom and the feature" {
+    assert at_ten(r#"["interpolate", ["linear"], ["zoom"], 5, 1, 15, ["get", "level"]]"#, .Number)? == "2"
+    assert at_ten(r#"["match", ["get", "level"], [1, 2], "easy", 3, "hard", "unknown"]"#, .Text)? == "\"hard\""
+    assert at_ten(r#"["all", ["==", ["geometry-type"], "LineString"], ["has", "name"], ["==", ["id"], 7]]"#, .Flag)? == "true"
+}
+
+test "a mistake says where it is" {
+    assert at_ten(r#"["+", 1, ["*", 2, "x"]]"#, .Number)? == "[2][2] must be number, not string"
+    assert at_ten(r#"["step", ["zoom"], 1, 5, 2, 4, 3]"#, .Number)? == "[5] must be more than the stop before"
+    assert at_ten(r#"["gett", "x"]"#, .Any)? == "[0] is \"gett\", which is not the name of an expression"
+    assert at_ten(r#"["within", {}]"#, .Flag)? == "not yet: the expression \"within\""
+}
+
+test "a property of the wrong type gives nothing" {
+    assert at_ten(r#"["get", "name"]"#, .Number)? == "is string, not number"
+    assert at_ten(r#"["number", ["get", "name"], 4]"#, .Number)? == "4"
+}
+
+test "it says what it needs" {
+    let e = read(r#"["case", ["has", "a"], ["get", "b"], ["get", "a"]]"#, .Any)?
+    assert e.needs.names == ["a", "b"] && e.needs.feature && !e.needs.zoom && !e.needs.id && !e.needs.all
+    assert read(r#"["get", ["concat", "a", ["zoom"]]]"#, .Any)?.needs.all
+    let always = read(r#"["+", 1, 2]"#, .Number)?
+    assert always.always() is .Some(_) && !always.needs.feature
+}
+
+test "the zoom may be used in one place only" {
+    read(r#"["let", "a", 1, ["step", ["zoom"], 1, 5, ["var", "a"]]]"#, .Number)?.check_zoom()?
+    for text in [r#"["+", 1, ["zoom"]]"#, r#"["step", ["zoom"], 1, 5, ["step", ["zoom"], 1, 5, 2]]"#] {
+        assert (try read(text, .Number)?.check_zoom()).is_err()
+    }
+}
+
+test "names that double a value each time do not fill the memory" {
+    for doubled in [r#"["concat", ["var", "a"], ["var", "a"]]"#, r#"["semiliteral", [["var", "a"], ["var", "a"]]]"#] {
+        let text = "[\"length\", [\"concat\", [\"var\", \"a\"]]]"
+        for _ in 0..60 { text = "[\"let\", \"a\", $doubled, $text]" }
+        assert at_ten("[\"let\", \"a\", [\"get\", \"name\"], $text]", .Number)? == "is too large"
+    }
+}

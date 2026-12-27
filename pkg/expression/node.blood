@@ -1,0 +1,96 @@
+/// An expression after reading: a tree of steps to work out. Each says which type of value it gives.
+namespace expression
+
+pub struct Node {
+    type: Type,
+    op: Op,
+    args: Vec<Node>,
+}
+
+pub enum Op {
+    Constant { value: Value }
+    /// The value of a name that `Let` gave, counted from the outermost.
+    Var { number: u64 }
+    /// Gives names to the values of all arguments but the last, which it works out.
+    Let
+    /// The first argument that has the type of this node.
+    Is
+
+    Zoom
+    Get
+    Has
+    Id
+    Properties
+    /// Point, line or area.
+    Shape
+
+    All
+    Any
+    Not
+    Case
+    Coalesce
+    /// The labels of each output. The arguments are the input, these outputs, and the one for everything else.
+    Match { labels: Vec<Vec<Value>> }
+    Equal
+    Unequal
+    Compare { order: Order }
+    /// Where each output but the first begins. The arguments are the input, and the outputs.
+    Step { stops: Vec<f64> }
+    /// Where each output is reached. Between two of them they are mixed.
+    Between { curve: Curve, stops: Vec<f64> }
+
+    Add
+    Times
+    Minus
+    Divide
+    Rest
+    Power
+    Least
+    Most
+    Math { by: Math }
+
+    /// All arguments together.
+    List
+    Length
+    At
+    In
+    IndexOf
+    Slice
+    Split
+    Join
+    Concat
+    Upper
+    Lower
+
+    TypeOf
+    ToText
+    ToNumber
+    ToFlag
+    ToColor
+    ToRgba
+    Rgba
+    Error
+}
+
+@derive(Copy, Eq)
+pub enum Order { Less, LessOrEqual, More, MoreOrEqual }
+
+/// How fast the way from one stop to the next goes.
+@derive(Copy, Eq)
+pub enum Curve {
+    /// With base 1 it is always the same speed.
+    Exponential { base: f64 }
+    Bezier { x1: f64, y1: f64, x2: f64, y2: f64 }
+}
+
+@derive(Copy, Eq)
+pub enum Math { Abs, Ceil, Floor, Round, Sqrt, Ln, Log2, Log10, Sin, Cos, Tan, Asin, Acos, Atan }
+
+pub fn Node.constant(value: Value) -> Node { Node { type: value.type_of(), op: .Constant { value: value.clone() }, args: [] } }
+
+/// Whether this or anything in it does what `wanted` says.
+pub fn Node.uses(node: Node, wanted: Op -> bool) -> bool {
+    if wanted(node.op) { return true }
+    for arg in node.args { if arg.uses(wanted) { return true } }
+    false
+}

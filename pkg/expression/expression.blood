@@ -1,0 +1,121 @@
+/// Expressions: how a style works out a value from the zoom and from what a feature is.
+namespace expression
+
+pub struct Expression {
+    node: Node,
+    pub needs: Needs,
+}
+
+/// What it is worked out from.
+pub struct Needs {
+    pub zoom: bool,
+    /// Whether features can differ. If not, one value counts for all.
+    pub feature: bool,
+    pub id: bool,
+    /// The properties that it looks at.
+    pub names: Vec<str>,
+    /// It can look at any property.
+    pub all: bool,
+}
+
+/// The expression breaks a rule of the spec. `at` says where in it, such as `[2][1]`.
+@derive(Eq, Show)
+pub struct Wrong {
+    pub at: str,
+    pub why: str,
+}
+
+/// It may be right, but this part of the spec cannot be worked out yet.
+@derive(Eq, Show)
+pub struct NotYet { pub what: str }
+
+/// There is no value for this feature.
+@derive(Eq, Show)
+pub struct NoValue { pub why: str }
+
+@derive(Copy, Eq, Show)
+pub enum Shape { Unknown, Point, Line, Area }
+
+/// What an expression can know about a feature.
+pub struct Feature {
+    pub shape: Shape,
+    pub id: Value,
+    /// At least the properties in [[Needs.names]] that it has.
+    pub names: Vec<str>,
+    pub values: Vec<Value>,
+}
+
+/// Reads an expression that has to give a value of type `want`.
+pub fn Expression.read(json: Value, want: Type) -> Expression fails { Wrong, NotYet } {
+    if json is .Object { .. } { fail NotYet { what: "a function" } }
+    let scope = Scope { names: [], types: [] }
+    // Everything can be turned into text, so a style may leave that out here, but not deeper inside.
+    let node = read_node(json, want, if want == .Text { Fit.Convert } else { Fit.Check }, mut scope, "")?
+    Expression { needs: needs_of(node), node }
+}
+
+pub fn Expression.constant(value: Value) -> Expression {
+    let node = Node.constant(value)
+    Expression { needs: needs_of(node), node }
+}
+
+/// The value if it is always the same.
+pub fn Expression.always(e: Expression) -> Option<view Value> { if e.node.op is .Constant { value } { .Some(value) } else { .None } }
+
+/// Works it out. Without a feature, all that it asks about one is `null`.
+pub fn Expression.value(e: Expression, zoom: f64, feature: Option<view Feature>) -> Value fails { NoValue } {
+    let known: Vec<Result<Value, NoValue>> = []
+    work_out(e.node, Moment { zoom, feature }, mut known)?
+}
+
+/// Settings of a style may use the zoom only in one place: as the input of a `step` or `interpolate` that is not inside
+/// something else. Filters have no such rule.
+pub fn Expression.check_zoom(e: Expression) fails { Wrong } {
+    let count = count_zoom(e.node)
+    if count == 0 { return }
+    let main = e.node
+    if count > 1 || !leads_with_zoom(main) {
+        fail Wrong { at: "", why: "uses \"zoom\" more than once, or not as the input of a \"step\" or \"interpolate\" on the outside" }
+    }
+}
+
+priv fn count_zoom(node: Node) -> u64 {
+    let count: u64 = if node.op is .Zoom { 1 } else { 0 }
+    for arg in node.args { count += count_zoom(arg) }
+    count
+}
+
+priv fn leads_with_zoom(node: Node) -> bool {
+    match node.op {
+        .Step { .. } | .Between { .. } => node.args[0].op is .Zoom,
+        .Let => leads_with_zoom(node.args[node.args.len() - 1]),
+        .Coalesce | .Is | .ToText | .ToColor => node.args.any({ arg => leads_with_zoom(arg) }),
+        _ => false,
+    }
+}
+
+priv fn needs_of(node: Node) -> Needs {
+    let needs = Needs { zoom: false, feature: false, id: false, names: [], all: false }
+    needs.add(node)
+    needs
+}
+
+priv fn Needs.add(mut needs: Needs, node: Node) {
+    match node.op {
+        .Zoom => { needs.zoom = true }
+        .Shape => { needs.feature = true }
+        .Id => { needs.feature = true; needs.id = true }
+        .Properties => { needs.feature = true; needs.all = true }
+        .Get | .Has => {
+            // With a second argument it looks into that, and not into the feature.
+            if node.args.len() == 1 {
+                needs.feature = true
+                if node.args[0].op is .Constant { value: .Text { text } } {
+                    if !needs.names.contains(text) { needs.names.push(text.clone()) }
+                } else { needs.all = true }
+            }
+        }
+        _ => {}
+    }
+    for arg in node.args { needs.add(arg) }
+}
