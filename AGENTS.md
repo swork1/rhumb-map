@@ -9,7 +9,7 @@ Read only what the task needs.
 - **Where code goes:** [ARCHITECTURE.md](ARCHITECTURE.md).
 - **The map file:** [SPEC.md in Rhumb Tile](https://github.com/swork1/rhumb-tile/blob/main/SPEC.md). Section 13 says what a server answers.
 - **Writing Blood:** the [Blood skill](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/SKILL.md), [style guide](https://github.com/anomalyco/blood/blob/v0.0.24/docs/style.md), and [compiler errors and fixes](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/references/traps.md). Offline: `blood guide`.
-- **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`, and the packages in `package.lock`. `blood pkg lock` writes that file. `scripts/check.sh` runs every check. `scripts/build-wasm.sh` builds the WebAssembly.
+- **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`, and the packages in `package.lock`. `blood pkg lock` writes that file. `scripts/check.sh` runs every check. `scripts/build-wasm.sh` builds the WebAssembly. `scripts/try.sh` serves a page to try the map on.
 - **Picture tests:** `scripts/compat.sh` draws MapLibre's render tests and compares the pictures. The top of the script lists its options. `.cache/compat/report.html` shows what differs. `scripts/samples.sh` draws our sample maps with both libraries.
 - **Finding code:** `blood map` and `blood show`. Do not write file or function lists into docs.
 - **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).

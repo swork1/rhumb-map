@@ -22,7 +22,13 @@ This runs every check. The first time, it downloads the compiler:
 scripts/check.sh
 ```
 
-It works on Linux and on Windows, on an x86-64 computer with [Node.js](https://nodejs.org/) 20 or newer, and Chrome, Edge or Chromium:
+This shows two small maps in your browser, also on a phone in the same Wi-Fi:
+
+```sh
+scripts/try.sh
+```
+
+Both work on Linux and on Windows, on an x86-64 computer with [Node.js](https://nodejs.org/) 20 or newer, and Chrome, Edge or Chromium:
 
 | System | What it needs | Where to run it |
 | --- | --- | --- |
