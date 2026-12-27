@@ -36,6 +36,15 @@ jobs:
       - name: Check, lint, and test
         run: scripts/check.sh
 
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the pull request
+        run: git clone -q "$REPO_URL" . && git fetch -q origin "$HEAD_SHA" && git checkout -q --detach "$HEAD_SHA"
+      - name: Draw MapLibre's render tests, and fail if a listed one breaks
+        run: scripts/compat.sh --report
+
   windows:
     runs-on: windows-2025
     timeout-minutes: 20

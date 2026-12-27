@@ -59,7 +59,7 @@ priv fn read_layer(layer: std.json.Cursor, at: str, mut ids: std.Set<str>, mut s
     let max_zoom = 1000.0
     let hidden = false
     let paint: Option<std.json.Cursor> = .None
-    let extras: Vec<str> = []
+    let missing: Vec<str> = []
     let fields = layer
     while fields.next_field()? is .Some(field) {
         let value = field.value
@@ -71,14 +71,14 @@ priv fn read_layer(layer: std.json.Cursor, at: str, mut ids: std.Set<str>, mut s
             "maxzoom" => { max_zoom = number(value, "$at.maxzoom", 0.0, 24.0)? }
             "layout" => {
                 need_kind(value, .Object, "$at.layout", "an object")?
-                hidden = is_hidden(value, at)?
+                hidden = is_hidden(value, at, mut missing)?
             }
             "paint" => {
                 need_kind(value, .Object, "$at.paint", "an object")?
                 paint = .Some(value)
             }
             "metadata" | "source" | "source-layer" | "filter" => {}
-            _ => { extras.push(key.clone()) }
+            _ => { missing.push(key.clone()) }
         }
     }
     let .Some(name) = id else { fail BadStyle { at: at.clone(), why: "has no id" } }
@@ -89,12 +89,10 @@ priv fn read_layer(layer: std.json.Cursor, at: str, mut ids: std.Set<str>, mut s
     }
     if !is_layer_type(drawn_as) { fail BadStyle { at: "$at.type", why: "is \"$drawn_as\", which is not a type of layer" } }
     let look: Option<Look> = .None
-    let missing: Vec<str> = []
     if drawn_as == "background" { look = background(paint, at, mut missing)? } else { missing.push("type \"$drawn_as\"") }
     if hidden { return }
     for what in missing { style.unsupported.push("layer \"$name\": $what") }
-    for what in extras { style.unsupported.push("layer \"$name\": $what") }
-    if look is .Some(l) { style.layers.push(Layer { id: name, min_zoom, max_zoom, look: l }) }
+    if missing.len() == 0 && look is .Some(l) { style.layers.push(Layer { id: name, min_zoom, max_zoom, look: l }) }
 }
 
 priv fn is_layer_type(kind: str) -> bool {
@@ -107,8 +105,12 @@ priv fn is_layer_type(kind: str) -> bool {
     }
 }
 
-priv fn is_hidden(layout: std.json.Cursor, at: str) -> bool fails { BadStyle, std.json.Bad } {
+priv fn is_hidden(layout: std.json.Cursor, at: str, mut missing: Vec<str>) -> bool fails { BadStyle, std.json.Bad } {
     let .Some(visibility) = layout.get_field("visibility")? else { return false }
+    if visibility.kind()? == .Array {
+        missing.push("an expression for visibility")
+        return false
+    }
     let shown = words(visibility, "$at.layout.visibility")?
     if shown != "visible" && shown != "none" { fail BadStyle { at: "$at.layout.visibility", why: "must be \"visible\" or \"none\"" } }
     shown == "none"
