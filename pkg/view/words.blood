@@ -7,7 +7,7 @@ priv fn wanted_words(s: style.Symbol) -> Wanted { Wanted { source_layer: s.sourc
 priv fn needs_of_words(shade: style.Shade, layout: style.Layout) -> Option<expression.Needs> {
     let .Some(words) = layout.words else { return .None }
     let all = words.needs.clone()
-    if shade.by_feature is .Some(looks) { all.join(looks) }
+    if shade.by_feature is .Some(looks) { all.join(looks); all.feature = all.feature || looks.feature }
     if all.feature { .Some(all) } else { .None }
 }
 
@@ -23,24 +23,64 @@ pub fn MapFile.words_of(
     let count = if choice.looks is .Some(_) { groups.features.len() } else { 1 }
     for i in 0..count {
         let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
-        let pieces = pieces_of(words, zoom, feature, mut all, mut counter, mut waits)
+        let colors: Vec<color.Color> = []
+        let pieces = pieces_of(words, zoom, feature, mut all, mut counter, mut waits, mut colors)
         drawn.push(Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), pieces })
+        if i >= groups.features.len() { continue }
+        // The number of a color in this text becomes that of its group.
+        let first = groups.features.len()
+        for j in 0..drawn[i].pieces.len() { if drawn[i].pieces[j].group is .Some(n) { drawn[i].pieces[j].group = .Some(first + n) } }
+        for c in colors { groups.features.push(with_color(groups.features[i], c)) }
     }
     squares_of(layout, words.all_drawn, anchors, drawn)
 }
 
-/// The letters of a text, each at its place.
-priv fn pieces_of(words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut all: letters.Letters, mut counter: u64, mut waits: bool) -> Vec<symbol.Piece> {
-    let written = words.text.text_at(zoom, feature)
-    let text = match words.letters.word_at(zoom, feature) { "uppercase" => written.upper(), "lowercase" => written.lower(), _ => written }
-    let codes = [c.to_u64() for c in text.chars()]
-    let fonts = words.fonts.fonts_at(zoom, feature)
+/// A feature for letters that have a color of their own. It is in a property without a name, where data never has a color.
+priv fn with_color(feature: expression.Feature, c: color.Color) -> expression.Feature {
+    let new = feature.clone()
+    new.names.push("")
+    new.values.push(.Color { color: c })
+    new
+}
+
+priv fn own_color(feature: expression.Feature) -> Option<color.Color> {
+    if feature.values.len() > 0 && feature.values[feature.values.len() - 1] is .Color { color: c } { .Some(c) } else { .None }
+}
+
+/// Where the letters of a part of a text come from, and which of the colors in the text it has.
+priv struct Part {
+    fonts: str,
+    group: Option<u64>,
+}
+
+/// The letters of a text, each at its place. `colors` gets those that parts of the text have, and `Piece.group` is the number in there.
+priv fn pieces_of(
+    words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut all: letters.Letters, mut counter: u64, mut waits: bool,
+    mut colors: Vec<color.Color>,
+) -> Vec<symbol.Piece> {
+    let usual = words.fonts.fonts_at(zoom, feature)
+    let form = words.letters.word_at(zoom, feature)
     let here = true
-    // All that are missing are asked for at once.
-    for code in codes { if all.find(fonts, code, mut counter) == .NotYet { here = false } }
-    if !here { waits = true; return [] }
-    let advances: Vec<f64> = []
-    for code in codes { advances.push(if all.get(fonts, code) is .Some(letter) { letter.advance } else { 0.0 }) }
+    let parts: Vec<Part> = []
+    let text: Vec<symbol.Letter> = []
+    // For each letter, which part it is in.
+    let part_of: Vec<u64> = []
+    for section in words.text.sections_at(zoom, feature) {
+        let written = match form { "uppercase" => section.text.upper(), "lowercase" => section.text.lower(), _ => section.text.clone() }
+        let fonts = section.fonts.clone() ?? usual.clone()
+        let down = match section.align.clone() ?? "bottom" { "top" => 0.0f64, "center" => 0.5f64, _ => 1.0f64 }
+        for c in written.chars() {
+            let code = c.to_u64()
+            // All that are missing are asked for at once.
+            if all.find(fonts, code, mut counter) == .NotYet { here = false }
+            let advance = if all.get(fonts, code) is .Some(letter) { letter.advance } else { 0.0 }
+            text.push(symbol.Letter { code, advance, scale: section.scale ?? 1.0, down })
+            part_of.push(parts.len())
+        }
+        if section.color is .Some(c) { colors.push(c) }
+        parts.push(Part { fonts, group: if section.color is .Some(_) { .Some(colors.len() - 1) } else { .None } })
+    }
+    if !here { waits = true; colors = []; return [] }
     let align = words.align.word_at(zoom, feature)
     let (right, down) = align_of(align)
     let justify = match words.justify.word_at(zoom, feature) { "left" => 0.0f64, "right" => 1.0f64, "auto" => right, _ => 0.5f64 }
@@ -51,14 +91,15 @@ priv fn pieces_of(words: style.Words, zoom: f64, feature: Option<view expression
     let (beside, below) = words.offset.pair_at(zoom, feature)
     let offset = if words.away.is_given() { away_of(align, words.away.number_at(zoom, feature) * letters.SIZE) } else { (beside * letters.SIZE, below * letters.SIZE) }
     let pieces: Vec<symbol.Piece> = []
-    for put in symbol.lay_out(codes, advances, lines) {
-        let code = codes[put.letter]
-        let .Some(spot) = all.spot(fonts, code) else { continue }
-        let .Some(letter) = all.get(fonts, code) else { continue }
+    for put in symbol.lay_out(text, lines) {
+        let (code, scale) = (text[put.letter].code, text[put.letter].scale)
+        let part = parts[part_of[put.letter]].clone()
+        let .Some(spot) = all.spot(part.fonts, code) else { continue }
+        let .Some(letter) = all.get(part.fonts, code) else { continue }
         let border = letters.BORDER.to_f64()
         pieces.push(symbol.Piece {
-            left: spot.x.to_f64(), top: spot.y.to_f64(), width: spot.width.to_f64(), height: spot.height.to_f64(), ratio: letter.ratio,
-            at: (put.x + letter.left - border + offset.0, put.y - letter.top - border + offset.1),
+            left: spot.x.to_f64(), top: spot.y.to_f64(), width: spot.width.to_f64(), height: spot.height.to_f64(), ratio: letter.ratio / scale,
+            at: (put.x + (letter.left - border) * scale + offset.0, put.y - (letter.top + border) * scale + offset.1), group: part.group,
         })
     }
     pieces
@@ -83,7 +124,13 @@ pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, mut marks: Marks, sh
     let wanted = wanted_words(s)
     if shade.by_feature is .Some(needs) {
         view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom) { mut list, one =>
-            for n in looks_of_shade(shade, shade.size.number_at(zoom, .Some(one)) / letters.SIZE, zoom, .Some(one)) { list.push(n) }
+            let looks = looks_of_shade(shade, shade.size.number_at(zoom, .Some(one)) / letters.SIZE, zoom, .Some(one))
+            if own_color(one) is .Some(c) {
+                let shown = c.shown()
+                let own = times_alpha(color.Color { a: (shown.a.to_f64() * shade.opacity.number_at(zoom, .Some(one))).to_f32(), ..shown })
+                for i in 0..4 { looks[i] = own[i] }
+            }
+            for n in looks { list.push(n) }
         }
     }
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, .None) / letters.SIZE, zoom, .None)

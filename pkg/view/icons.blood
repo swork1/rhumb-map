@@ -33,7 +33,7 @@ pub fn MapFile.icons_of(
             let (beside, below) = layout.offset.pair_at(zoom, feature)
             let (width, height, ratio) = (at.width.to_f64(), at.height.to_f64(), image.traits.ratio)
             one.pieces.push(symbol.Piece {
-                left: at.x.to_f64(), top: at.y.to_f64(), width, height, ratio, at: (beside - right * width / ratio, below - down * height / ratio),
+                left: at.x.to_f64(), top: at.y.to_f64(), width, height, ratio, at: (beside - right * width / ratio, below - down * height / ratio), group: .None,
             })
         }
         all.push(one)

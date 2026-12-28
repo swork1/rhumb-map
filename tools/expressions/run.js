@@ -24,7 +24,7 @@ function ask(question) {
   return answer;
 }
 
-const PLAIN = ["number", "string", "boolean", "color", "resolvedImage"];
+const PLAIN = ["number", "string", "boolean", "color", "resolvedImage", "formatted"];
 /** The type that a setting of a style has, or undefined when we do not know that kind yet. */
 function typeOf(spec) {
   if (!spec) return null;

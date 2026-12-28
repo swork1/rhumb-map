@@ -77,12 +77,22 @@ priv fn type_of(value: expression.Value) -> expression.Type {
         "boolean" => .Flag,
         "color" => .Color,
         "resolvedImage" => .Image,
+        "formatted" => .Formatted,
         _ => .Any,
     }
 }
 
 /// JSON, with a color as the four numbers that go to the graphics card.
 priv fn written(value: expression.Value, images: expression.Value) -> str {
+    if value is .Formatted { sections } {
+        let parts: Vec<str> = []
+        for part in sections {
+            let image = if part.images.len() > 0 { written(.Image { names: part.images.clone() }, images) } else { "null" }
+            let shade = if part.color is .Some(c) { let s = c.shown(); "{\"r\":${s.r},\"g\":${s.g},\"b\":${s.b},\"a\":${s.a}}" } else { "null" }
+            parts.push("{\"text\":${std.json.encode(part.text)},\"image\":$image,\"scale\":${std.json.encode(part.scale)},\"fontStack\":${std.json.encode(part.fonts)},\"textColor\":$shade,\"verticalAlign\":${std.json.encode(part.align)}}")
+        }
+        return "{\"sections\":[${std.text.join(parts, ",")}]}"
+    }
     if value is .Image { names } {
         let there = if images is .List { items } { names.filter({ name => items.contains(expression.Value.Text { text: name.clone() }) }) } else { [] }
         return "{\"name\":${std.json.encode(if there.len() > 0 { there[0].clone() } else { names[0].clone() })},\"available\":${there.len() > 0}}"

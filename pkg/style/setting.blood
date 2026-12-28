@@ -34,8 +34,8 @@ pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }
 /// One of these words. The first counts when the style says nothing.
 pub fn Setting.word(words: Vec<str>) -> Setting { Setting { words: words.clone(), ..Setting.of(.Text { text: words[0].clone() }, 0.0, 0.0) } }
 
-/// Any text. Numbers and other values are turned into one.
-pub fn Setting.text() -> Setting { Setting.of(.Text { text: "" }, 0.0, 0.0) }
+/// Any text, of which the parts can look different.
+pub fn Setting.text() -> Setting { Setting.of(.Formatted { sections: [expression.Section.plain("")] }, 0.0, 0.0) }
 
 /// The names of fonts.
 pub fn Setting.fonts(names: Vec<str>) -> Setting { Setting.of(.List { items: [.Text { text: n.clone() } for n in names] }, 0.0, 0.0) }
@@ -85,7 +85,12 @@ pub fn Setting.word_at(s: Setting, zoom: f64, feature: Option<view expression.Fe
     if s.words.contains(word) { word } else { s.words[0].clone() }
 }
 
-pub fn Setting.text_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> str { s.value(zoom, feature).to_text() }
+pub fn Setting.sections_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> Vec<expression.Section> {
+    if s.value(zoom, feature) is .Formatted { sections } { sections } else { [] }
+}
+
+/// Whether some part of the text may have a color of its own.
+pub fn Setting.has_own_colors(s: Setting) -> bool { s.expression.has_own_colors() }
 
 /// The names of the fonts, with commas between them.
 pub fn Setting.fonts_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> str {
@@ -127,8 +132,9 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     }
     let read = try {
         let want = if fonts { expression.Type.list(.Text) } else if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
-        let e = if want == .Text && s.words.len() == 0 { expression.Expression.read_text(given)? } else if want == .Image { expression.Expression.read_with_tokens(given, want)? } else { expression.Expression.read(given, want)? }
+        let e = if want == .Image || want == .Formatted { expression.Expression.read_with_tokens(given, want)? } else { expression.Expression.read(given, want)? }
         if given is .List { .. } { e.check_zoom()? }
+        if e.has_images() { fail expression.NotYet { what: "an image in a text" } }
         e
     } catch {
         expression.Wrong { at: inside, why } => fail BadStyle { at: "$at$inside", why },

@@ -1,11 +1,13 @@
 namespace symbol
 
+priv fn letter(code: u64) -> Letter { Letter { code, advance: 10.0, scale: 1.0, down: 1.0 } }
+
 /// Each letter takes 10 pixels.
 priv fn laid(text: str, how: Lines) -> Vec<str> {
     let codes = [c.to_u64() for c in text.chars()]
     let lines: Vec<str> = []
     let y = -1.0e9
-    for p in lay_out(codes, [10.0f64 for c in codes], how) {
+    for p in lay_out([letter(c) for c in codes], how) {
         if p.y != y { lines.push("${p.x.to_i64()},${p.y.to_i64()}:"); y = p.y }
         let last = lines.len() - 1
         lines[last].push(text[p.letter..p.letter + 1])
@@ -40,6 +42,13 @@ test "a text lies around its place" {
 
 test "Chinese breaks between any two letters" {
     let codes: Vec<u64> = [0x4E00, 0x4E01, 0x4E02, 0x4E03]
-    let all = lay_out(codes, [10.0, 10.0, 10.0, 10.0], plain(20.0))
+    let all = lay_out([letter(c) for c in codes], plain(20.0))
     assert [p.y for p in all] == [-2.0, -2.0, 28.0, 28.0]
+}
+
+test "larger letters make their line higher, and the others stand beside them as they say" {
+    let large = Letter { scale: 2.0, ..letter(65) }
+    let all = lay_out([letter(65), large, Letter { down: 0.5, ..letter(65) }, Letter { down: 0.0, ..letter(65) }, letter(10), letter(65)], plain(1000.0))
+    assert [p.x for p in all] == [0.0, 10.0, 30.0, 40.0, 0.0]
+    assert [p.y for p in all] == [24.0, 0.0, 12.0, 0.0, 60.0]
 }

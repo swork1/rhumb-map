@@ -13,6 +13,8 @@ pub enum Value {
     Object { names: Vec<str>, values: Vec<Value> }
     /// The first of these images that is there, of at least one. An expression does not know which are.
     Image { names: Vec<str> }
+    /// A text of which the parts look different.
+    Formatted { sections: Vec<Section> }
 }
 
 /// A value of this type, as an expression that says nothing about it has.
@@ -25,6 +27,7 @@ pub fn Value.type_of(value: Value) -> Type {
         .Color { .. } => .Color,
         .Object { .. } => .Object,
         .Image { .. } => .Image,
+        .Formatted { .. } => .Formatted,
         .List { items } => {
             let of = Type.Any
             for i in 0..items.len() {
@@ -68,6 +71,7 @@ pub fn Value.to_text(value: Value) -> str {
         .Null => "",
         .Text { text } => text.clone(),
         .Image { names } => names[0].clone(),
+        .Formatted { sections } => std.text.join([part.text.clone() for part in sections], ""),
         .Color { color: exact } => {
             let c = exact.shown()
             let bytes = [number_text(Math.Round.of(part.to_f64() * 255.0)) for part in [c.r, c.g, c.b]]
@@ -83,7 +87,7 @@ pub fn Value.to_json(value: Value) -> str {
         .Number { n } => number_text(n),
         .Flag { on } => if on { "true" } else { "false" },
         .Text { text } => std.json.encode(text),
-        .Color { .. } | .Image { .. } => std.json.encode(value.to_text()),
+        .Color { .. } | .Image { .. } | .Formatted { .. } => std.json.encode(value.to_text()),
         .List { items } => "[${std.text.join([item.to_json() for item in items], ",")}]",
         .Object { names, values } => {
             let parts = ["${std.json.encode(names[i])}:${values[i].to_json()}" for i in 0..names.len()]
@@ -103,6 +107,7 @@ priv fn number_text(n: f64) -> str {
 pub fn Value.size(value: Value) -> u64 {
     match value {
         .Text { text } => 1 + text.len(),
+        .Formatted { sections } => sections.fold(1, { sum, part => sum + 1 + part.text.len() }),
         .List { items } | .Object { values: items, .. } => items.fold(1, { sum, item => sum + item.size() }),
         _ => 1,
     }

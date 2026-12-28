@@ -106,7 +106,7 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             let values = [work_out(arg, at, mut known)? for arg in args]
             let result = calculate(node.op, values)?
             // These can double what they get, so a few dozen of them inside each other could fill the memory.
-            if node.op is .Concat | .Join | .List && result.size() > SIZE_MOST { fail NoValue { why: "is too large" } }
+            if node.op is .Concat | .Join | .List | .Format { .. } && result.size() > SIZE_MOST { fail NoValue { why: "is too large" } }
             result
         }
     }
@@ -135,6 +135,8 @@ priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
         .TypeOf => .Text { text: values[0].type_of().name() },
         .ToText => .Text { text: values[0].to_text() },
         .ToImage => if values[0] is .Image { .. } { values[0].clone() } else { .Image { names: [values[0].to_text()] } },
+        .ToFormatted => if values[0] is .Formatted { .. } { values[0].clone() } else { .Formatted { sections: [Section.plain(values[0].to_text())] } },
+        .Format { roles } => sections_of(roles, values)?,
         .ToFlag => .Flag { on: is_true(values[0]) },
         .ToRgba => {
             let .Color { color: exact } = values[0] else { fail unfit(.Color, values[0]) }

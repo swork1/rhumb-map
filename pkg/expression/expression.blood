@@ -99,7 +99,7 @@ priv fn leads_with_zoom(node: Node) -> bool {
     match node.op {
         .Step { .. } | .Between { .. } => node.args[0].op is .Zoom,
         .Let => leads_with_zoom(node.args[node.args.len() - 1]),
-        .Coalesce | .Is | .Or | .ToText | .ToColor => node.args.any({ arg => leads_with_zoom(arg) }),
+        .Coalesce | .Is | .Or | .ToText | .ToColor | .ToFormatted => node.args.any({ arg => leads_with_zoom(arg) }),
         _ => false,
     }
 }
