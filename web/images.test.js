@@ -29,7 +29,7 @@ test("the icons of a style are there when the map has loaded", async () => {
     const one = { names: map.listImages(), end: { ...rest, width: data.width, height: data.height, pixels: [...data.data] }, none: map.getImage("x") };
     map.remove();
     const many = await open([{ id: "default", url: "/sharp" }, { id: "more", url: "/sharp?key=1" }], 2);
-    const names = many.listImages();
+    const names = many.listImages().sort(); // Either sheet can come first.
     many.setStyle({ version: 8, sources: {}, layers: [] });
     await many.once("idle");
     const later = many.listImages();
@@ -38,7 +38,7 @@ test("the icons of a style are there when the map has loaded", async () => {
   });
   assert.deepEqual(seen, {
     one: { names: ["red", "end"], end: { pixelRatio: 2, sdf: true, width: 2, height: 1, pixels: [0, 0, 255, 255, 0, 255, 0, 255] } },
-    names: ["red", "end", "more:red", "more:end"], later: [],
+    names: ["end", "more:end", "more:red", "red"], later: [],
   });
 });
 

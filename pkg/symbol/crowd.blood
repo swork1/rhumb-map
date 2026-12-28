@@ -41,15 +41,35 @@ pub fn Crowd.new(width: f64, height: f64) -> Crowd {
     Crowd { across, down, cells, boxes: [] }
 }
 
-/// Whether the icon and the words of a place show. Those that do take their room.
-pub fn Crowd.place(mut crowd: Crowd, icon: Option<Box>, icon_manners: Manners, words: Option<Box>, words_manners: Manners) -> (bool, bool) {
-    let icon_fits = icon is .Some(box) && crowd.has_room(box, icon_manners.touch)
-    let words_fit = words is .Some(box) && crowd.has_room(box, words_manners.touch)
-    let icon_shows = icon_fits && (words_fit || words is .None || words_manners.optional)
-    let words_show = words_fit && (icon_fits || icon is .None || icon_manners.optional)
-    if icon_shows && !icon_manners.ignored && icon is .Some(box) { crowd.take(box, icon_manners.touch) }
-    if words_show && !words_manners.ignored && words is .Some(box) { crowd.take(box, words_manners.touch) }
-    (icon_shows, words_show)
+/// What shows at a place, and on which side of it the words are: the number of their box.
+@derive(Copy, Eq, Show)
+pub struct Outcome {
+    pub icon: bool,
+    pub words: bool,
+    pub side: u64,
+}
+
+/// Finds room for the icon and the words of a place. The words have a box for each side that they can be on, and the first one with
+/// room counts, after the one that they are on now. An icon that goes around the words has as many. Those that show take their room.
+pub fn Crowd.place(mut crowd: Crowd, icon: [Box], icon_manners: Manners, words: [Box], words_manners: Manners, now: Option<u64>) -> Outcome {
+    let around = words.len() > 1 && icon.len() == words.len()
+    let side: Option<u64> = .None
+    if words.len() > 1 {
+        let order: Vec<u64> = if now is .Some(n) && n < words.len() { [n] } else { [] }
+        for i in 0..words.len() { order.push(i) }
+        for i in order {
+            if side is .None && crowd.has_room(words[i], .Never) && (!around || icon_manners.touch != .Never || crowd.has_room(icon[i], .Never)) { side = .Some(i) }
+        }
+    }
+    if side is .None { for i in 0..words.len() { if side is .None && crowd.has_room(words[i], words_manners.touch) { side = .Some(i) } } }
+    let words_fit = side is .Some(_)
+    let own = if around { side ?? 0 } else { 0 }
+    let icon_fits = icon.len() > 0 && crowd.has_room(icon[own], icon_manners.touch)
+    let icon_shows = icon_fits && (words_fit || words.len() == 0 || words_manners.optional)
+    let words_show = words_fit && (icon_fits || icon.len() == 0 || icon_manners.optional)
+    if icon_shows && !icon_manners.ignored { crowd.take(icon[own], icon_manners.touch) }
+    if words_show && !words_manners.ignored { crowd.take(words[side ?? 0], words_manners.touch) }
+    Outcome { icon: icon_shows, words: words_show, side: side ?? 0 }
 }
 
 priv fn Crowd.has_room(crowd: Crowd, box: Box, touch: Touch) -> bool {

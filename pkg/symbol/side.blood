@@ -1,0 +1,30 @@
+/// On which side of its place an icon or a text is. Lengths are in pixels of the page at a `text-size` of 24.
+namespace symbol
+
+/// How much of an icon or a text is to the left of its place, and above it. The word says which side of it is there, such as `top-left`.
+pub fn align_of(word: str) -> (f64, f64) {
+    let right = if word.ends_with("left") { 0.0f64 } else if word.ends_with("right") { 1.0f64 } else { 0.5f64 }
+    let down = if word.starts_with("top") { 0.0f64 } else if word.starts_with("bottom") { 1.0f64 } else { 0.5f64 }
+    (right, down)
+}
+
+/// How much room there is above and below the letters in their line. Offsets that keep a text away from its place count without it.
+priv const LINE_ROOM: f64 = 7.0
+
+/// An offset of this length to the side that the text is on.
+pub fn away_of(word: str, length: f64) -> (f64, f64) {
+    let far = std.num.max(length, 0.0)
+    let part = if word.contains("-") { far / (2.0f64).sqrt() } else { far }
+    far_of(word, (part, part))
+}
+
+/// An offset so far to the right or the left, and so far up or down, to the side that the text is on.
+pub fn far_of(word: str, far: (f64, f64)) -> (f64, f64) {
+    let right = if word.ends_with("left") { far.0.abs() } else if word.ends_with("right") { -far.0.abs() } else { 0.0f64 }
+    let down = if word.starts_with("top") { far.1.abs() } else if word.starts_with("bottom") { -far.1.abs() } else { 0.0f64 }
+    without_line_room(word, (right, down))
+}
+
+pub fn without_line_room(word: str, offset: (f64, f64)) -> (f64, f64) {
+    (offset.0, if word.starts_with("top") { offset.1 - LINE_ROOM } else if word.starts_with("bottom") { offset.1 + LINE_ROOM } else { offset.1 })
+}

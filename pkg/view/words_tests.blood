@@ -47,7 +47,7 @@ test "a file of letters that cannot be had is a problem, and then they are drawn
 }
 
 test "words lie beside their place, as the style says" {
-    assert away_of("left", 24.0) == (24.0, 0.0) && away_of("top", 24.0) == (0.0, 17.0) && away_of("bottom", -3.0) == (0.0, 7.0)
-    let (right, down) = away_of("bottom-right", 10.0)
+    assert symbol.away_of("left", 24.0) == (24.0, 0.0) && symbol.away_of("top", 24.0) == (0.0, 17.0) && symbol.away_of("bottom", -3.0) == (0.0, 7.0)
+    let (right, down) = symbol.away_of("bottom-right", 10.0)
     assert (right + 7.071).abs() < 0.001 && (down + 0.071).abs() < 0.001
 }

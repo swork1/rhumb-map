@@ -71,6 +71,10 @@ pub struct Words {
     pub offset: Setting,
     /// How far away from the place, to the side that `align` leaves free. It counts instead of the offset.
     pub away: Setting,
+    /// The sides to try, one after the other, until there is room. Without any, only the one that `align` says.
+    pub sides: Setting,
+    /// The same with an offset for each. It counts instead.
+    pub places: Setting,
     /// Whether all letters are large, or small.
     pub letters: Setting,
     pub manners: symbol.Manners,
@@ -88,5 +92,7 @@ pub fn Shade.has_halo(s: Shade) -> bool { !s.halo_width.is_always(0.0) && s.halo
 
 /// Whether its icons depend on the words.
 pub fn Layout.has_fit(layout: Layout) -> bool { layout.words is .Some(_) && layout.has_icons() && layout.fit.word_at(0.0, .None) != "none" }
+/// Whether the words can be on more than one side of their place.
+pub fn Words.has_sides(words: Words) -> bool { words.sides.is_given() || words.places.is_given() }
 pub fn Layout.has_images_in_words(layout: Layout) -> bool { layout.words is .Some(words) && words.text.has_images() }
 pub fn Layout.has_icons(layout: Layout) -> bool { layout.image.is_given() }
