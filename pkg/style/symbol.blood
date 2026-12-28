@@ -61,6 +61,10 @@ pub struct Layout {
     pub words: Option<Words>,
 }
 
+/// Where words lie: at a point, upright on a line, or with each letter turned as the line goes there.
+@derive(Copy, Eq, Show)
+pub enum Lying { AtPoint, OnLine, Bent }
+
 /// How words lie. Lengths are in sizes of the text.
 pub struct Words {
     pub text: Setting,
@@ -108,6 +112,11 @@ pub fn Layout.has_fit(layout: Layout) -> bool { layout.words is .Some(_) && layo
 pub fn Layout.has_lines(layout: Layout) -> bool { layout.placement.only_word() != .Some("point") }
 /// Whether it has icons and words along lines at this zoom.
 pub fn Layout.is_on_lines(layout: Layout, zoom: f64) -> bool { layout.placement.word_at(zoom, .None) != "point" }
+/// How words lie at this zoom.
+pub fn Layout.lying(layout: Layout, zoom: f64) -> Lying {
+    if !layout.is_on_lines(zoom) { return .AtPoint }
+    if layout.words is .Some(words) && words.aligned.word_at(zoom, .None) != "viewport" { .Bent } else { .OnLine }
+}
 /// Whether icons turn with their line.
 pub fn Layout.follows(layout: Layout, zoom: f64) -> bool { layout.is_on_lines(zoom) && layout.aligned.word_at(zoom, .None) != "viewport" }
 /// Whether the words can be on more than one side of their place.

@@ -2,12 +2,12 @@
 namespace view
 
 /// The places for the icons or words of a layer in a tile. Along lines, both get the same places, which depend on how long both are.
-pub fn MapFile.anchors_of(
+pub fn MapFile.places_of(
     file: MapFile, tile: u64, place: rhumb_tile.Place, w: Wanted, layout: style.Layout, choice: source.Choice, mut groups: source.Groups,
     mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
-) -> Vec<symbol.Anchor> {
+) -> symbol.Places {
     let zoom = choice.zoom
-    if !layout.is_on_lines(zoom) { return file.source.anchors(tile, place, w.source_layer, choice, mut groups) }
+    if !layout.is_on_lines(zoom) { return symbol.Places { anchors: file.source.anchors(tile, place, w.source_layer, choice, mut groups), lines: [] } }
     let routes = file.source.routes(tile, place, w.source_layer, choice, mut groups)
     let texts: Vec<str> = []
     let labels: Vec<Option<symbol.Label>> = []
@@ -18,7 +18,7 @@ pub fn MapFile.anchors_of(
             let colors: Vec<color.Color> = []
             scale = words.size.number_at(CLOSEST, feature) / letters.SIZE
             for section in words.text.sections_at(zoom, feature) { text = "$text${section.text}" }
-            if write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) { if !written.is_empty() { length = written.room.right - written.room.left } } else { waits = true }
+            if write(words, .OnLine, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) { if !written.is_empty() { length = written.room.right - written.room.left } } else { waits = true }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
         if name != "" && !used.any({ u => u.0 == name }) { used.push((name.clone(), stock.atlas.id_of(stock.images, name))) }
@@ -36,7 +36,7 @@ pub fn MapFile.anchors_of(
         side: TILE_WIDTH * larger, larger, spacing: if middle { .None } else { .Some(layout.spacing.number_at(zoom, .None)) },
         turn: if layout.words is .Some(words) { words.bend.number_at(zoom, .None) } else { 360.0 },
     }
-    symbol.anchors_along(if middle { routes } else { symbol.join_routes(routes, texts) }, labels, along)
+    symbol.places_along(if middle { routes } else { symbol.join_routes(routes, texts) }, labels, along)
 }
 
 /// How wide a tile is, in pixels of the page.

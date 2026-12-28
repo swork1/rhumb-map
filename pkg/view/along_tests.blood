@@ -20,3 +20,28 @@ test "an icon and a letter along a line have the same places" {
     let numbers = news.shapes[0].numbers
     assert numbers[2] > 0.0 && numbers[symbol.EACH + 2] < 0.0
 }
+
+test "the letters of a word along a line each have their place, and the word is not upside down" {
+    let v = View.new()
+    let data = r#"{"type": "LineString", "coordinates": [[120, 40], [-120, 40]]}"#
+    let layer = r#"{"id": "i", "type": "symbol", "source": "s", "layout": {"symbol-placement": "line-center", "text-field": "xy"}}"#
+    let _ = v.set_style("{\"version\": 8, \"center\": [0, 0], \"zoom\": 0, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [$layer]}")?
+    let _ = v.draw(512.0, 512.0)
+    let _ = draw_letters(mut v, v.take_news())
+    let steps = v.draw(512.0, 512.0).steps
+    let news = v.take_news()
+    assert news.shapes.len() == 1 && news.shapes[0].numbers.len() == 2 * 6 * symbol.EACH
+    // Each letter has a number of its own.
+    assert news.shapes[0].numbers[7] == 0.0 && news.shapes[0].numbers[6 * symbol.EACH + 7] == 1.0
+    // The line goes to the left, so the word goes against it: each letter turns twice by half a circle.
+    let first = table_start(steps)
+    let table = steps[first..first + 8].to_vec()
+    assert table[0] == 1.0 && table[1] == -5.0 && table[3] == 360.0
+    assert table[4] == 1.0 && table[5] == 5.0 && table[7] == 360.0
+}
+
+/// Where the values of the only table begin.
+priv fn table_start(steps: Vec<f32>) -> u64 {
+    for i in 0..steps.len() - 4 { if steps[i] == TABLE && steps[i + 2] < 0.0 && steps[i + 3] == 8.0 { return i + 4 } }
+    0
+}

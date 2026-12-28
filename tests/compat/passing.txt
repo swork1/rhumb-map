@@ -359,6 +359,7 @@ regressions/mapbox-gl-native#10849
 regressions/mapbox-gl-native#11451
 regressions/mapbox-gl-native#12812
 regressions/mapbox-gl-native#14402
+regressions/mapbox-gl-native#15139
 regressions/mapbox-gl-native#3292
 regressions/mapbox-gl-native#5701
 regressions/mapbox-gl-native#5754
@@ -549,6 +550,7 @@ sprites/array-default-only
 sprites/array-multiple
 symbol-geometry/linestring
 symbol-geometry/multilinestring
+symbol-geometry/multilinestring-merge
 symbol-geometry/multipoint
 symbol-geometry/multipolygon
 symbol-geometry/point
@@ -574,6 +576,7 @@ text-field/formatted-text-color
 text-field/formatted-text-color-overrides
 text-field/formatted-text-color-overrides-nested-expression
 text-field/formatted-vertical-align
+text-field/formatted-vertical-align-line
 text-field/formatted-within-step-zoom
 text-field/literal
 text-field/property-function
@@ -601,13 +604,22 @@ text-letter-spacing/zoom-and-property-function
 text-local-glyphs/no-glyphs
 text-max-width/force-double-newline
 text-max-width/force-newline
+text-max-width/force-newline-line
+text-max-width/force-newline-line-center
 text-max-width/ideographic-breaking
 text-max-width/ideographic-punctuation-breaking
 text-max-width/literal
 text-max-width/property-function
+text-max-width/zero-width-line-center-placement
+text-max-width/zero-width-line-placement
 text-max-width/zero-width-point-placement
 text-max-width/zoom-and-property-function
 text-no-cross-source-collision/default
+text-offset/line-doubling-back
+text-offset/line-sharp-inside
+text-offset/line-sharp-inside-center
+text-offset/line-sharp-outside
+text-offset/line-sharp-outside-center
 text-offset/property-function
 text-opacity/property-function
 text-overlap/always
@@ -625,6 +637,7 @@ text-size/camera-function-high-base
 text-size/camera-function-interval
 text-size/composite-expression
 text-size/composite-function
+text-size/composite-function-line-placement
 text-size/default
 text-size/function
 text-size/literal
@@ -647,6 +660,7 @@ text-variable-anchor/all-anchors-two-dimentional-offset-zero
 text-variable-anchor/icon-image
 text-variable-anchor/icon-image-all-anchors
 text-variable-anchor/text-allow-overlap
+text-writing-mode/line_label/latin
 visibility/background/none
 visibility/background/visible
 visibility/circle/none

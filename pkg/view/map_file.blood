@@ -93,7 +93,9 @@ priv struct Made {
     /// The places of its icons or words, as [[Squares]] says, and for each table which of them show, as the graphics card knows it.
     spots: Vec<Spot>,
     choices: Vec<Vec<Choice>>,
-    forms: u64,
+    bent: Vec<Option<symbol.Bent>>,
+    lines: Vec<symbol.Line>,
+    numbers: u64,
     showing: std.Map<u64, Vec<Shows>>,
 }
 
@@ -175,7 +177,7 @@ pub fn MapFile.load(
             if points == 0 { continue }
             tile.add(Made {
                 of: w.of.clone(), held: Held { number: own, triangles, edges: points - triangles }, size: 4 * shape.numbers.len(),
-                groups: groups.features, tables: std.Map.new(), runs: squares.runs.clone(), spots: squares.spots.clone(), choices: squares.choices.clone(), forms: squares.forms, showing: std.Map.new(),
+                groups: groups.features, tables: std.Map.new(), runs: squares.runs.clone(), spots: squares.spots.clone(), choices: squares.choices.clone(), bent: squares.bent.clone(), lines: squares.lines.clone(), numbers: squares.numbers, showing: std.Map.new(),
             })
             news.shapes.push(shape)
         }
