@@ -1,0 +1,65 @@
+namespace tiles
+
+test "tile URL expands all placeholders and TMS scheme" {
+    assert tile_url(["https://a/{z}/{x}/{y}{ratio}.png"], 2, 1, 1, .Xyz, 1.0) == "https://a/2/1/1.png"
+    let twice = "@2x"
+    assert tile_url(["https://a/{z}/{x}/{y}{ratio}.png"], 2, 1, 1, .Xyz, 2.0) == "https://a/2/1/1$twice.png"
+    assert tile_url(["https://a/{z}/{x}/{y}.png"], 2, 1, 1, .Tms, 1.0) == "https://a/2/1/2.png"
+    assert tile_url(["https://a/{quadkey}.png"], 3, 5, 3, .Xyz, 1.0) == "https://a/123.png"
+    assert tile_url(["https://a/{prefix}/{z}.png"], 4, 10, 15, .Xyz, 1.0) == "https://a/af/4.png"
+    let bbox = tile_url(["https://a?b={bbox-epsg-3857}"], 0, 0, 0, .Xyz, 1.0)
+    assert bbox.starts_with("https://a?b=-20037508.342789,-20037508.342789,20037508.342789,20037508.342789")
+    assert tile_url(["https://s0/{z}/{x}/{y}", "https://s1/{z}/{x}/{y}"], 1, 0, 1, .Xyz, 1.0) == "https://s1/1/0/1"
+}
+
+test "relative tile URLs resolve against the TileJSON URL" {
+    assert resolve_url("https://host.example/maps/v1/tile.json?k=1", "https://cdn.example/{z}/{x}/{y}.png") == "https://cdn.example/{z}/{x}/{y}.png"
+    assert resolve_url("https://host.example/maps/v1/tile.json", "//cdn.example/{z}/{x}/{y}.png") == "https://cdn.example/{z}/{x}/{y}.png"
+    assert resolve_url("https://host.example/maps/v1/tile.json", "/tiles/{z}/{x}/{y}.png") == "https://host.example/tiles/{z}/{x}/{y}.png"
+    assert resolve_url("https://host.example/maps/v1/tile.json", "{z}/{x}/{y}.png") == "https://host.example/maps/v1/{z}/{x}/{y}.png"
+    assert resolve_url("https://host.example/maps/v1/tile.json", "../img/{z}-{x}-{y}.png") == "https://host.example/maps/img/{z}-{x}-{y}.png"
+    assert resolve_url("/tilesets/sat.json", "sat/{z}/{x}/{y}.png") == "/tilesets/sat/{z}/{x}/{y}.png"
+    assert resolve_url("/tilesets/sat.json", "../tiles/{z}/{x}/{y}.png") == "/tiles/{z}/{x}/{y}.png"
+}
+
+test "zoom rounding and bounds filter covering tiles" {
+    assert covering_zoom(16.1, 256.0, 17) == .Some(17)
+    assert covering_zoom(15.0, 256.0, 17) == .Some(16)
+    assert covering_zoom(16.6, 512.0, 22) == .Some(17)
+    assert covering_zoom(20.0, 256.0, 17) == .Some(17)
+    let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 1.0, 512.0, 512.0)
+    assert cover(eye, 512.0, 0, 5, .None).len() == 4
+    assert cover(eye, 512.0, 2, 5, .None).len() == 0
+    // Bounds covering only the north-east quadrant.
+    let ne = cover(eye, 512.0, 0, 5, .Some([1.0, 1.0, 10.0, 10.0]))
+    assert ne.len() == 1 && ne[0].z == 1 && ne[0].x == 1 && ne[0].y == 0
+}
+
+test "TileJSON parses valid files and rejects bad ones" {
+    let ok = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["../{z}/{x}/{y}.png"], "minzoom": 2, "maxzoom": 10, "scheme": "tms", "tileSize": 256, "bounds": [-10, -5, 10, 5], "attribution": "Me"}"#), "https://a.example/dir/tiles.json")?
+    assert ok.tiles == ["https://a.example/{z}/{x}/{y}.png"]
+    assert ok.min_zoom == .Some(2) && ok.max_zoom == .Some(10)
+    assert ok.scheme == .Some(.Tms) && ok.tile_size == .Some(256.0)
+    assert ok.credit == .Some("Me")
+    let merged = merge(Spec { bounds: .Some([0.0, 0.0, 1.0, 1.0]), ..Spec.empty() }, ok)?
+    assert merged.bounds == .Some([0.0, 0.0, 1.0, 1.0])
+    assert merged.min_zoom == 2 && merged.scheme == .Tms
+
+    let far = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["a"], "maxzoom": 30, "bounds": [-180.001, -91, 181, 91]}"#), "/t.json")?
+    assert far.max_zoom == .Some(24) && far.bounds == .Some([-180.0, -90.0, 180.0, 90.0])
+
+    for bad in [
+        "not json",
+        "[]",
+        "{}",
+        r#"{"tiles": []}"#,
+        r#"{"tiles": [123]}"#,
+        r#"{"tiles": ["a"], "minzoom": 5, "maxzoom": 3}"#,
+        r#"{"tiles": ["a"], "scheme": "bad"}"#,
+        r#"{"tiles": ["a"], "bounds": [0, 1, 2]}"#,
+        r#"{"tiles": ["a"], "bounds": [0, 10, 1, 5]}"#,
+        r#"{"tiles": ["a"], "tileSize": 1}"#,
+    ] {
+        assert (try parse_tilejson(std.bytes.of_str(bad), "/t.json")).is_err()
+    }
+}

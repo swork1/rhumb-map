@@ -1,0 +1,45 @@
+namespace style
+
+test "raster source and layer read all settings and zoom expressions" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {
+        "sat": {"type": "raster", "tiles": ["/{z}/{x}/{y}.png"], "tileSize": 256, "minzoom": 1, "maxzoom": 14, "bounds": [-10, -5, 10, 5], "scheme": "tms", "attribution": "Sat"},
+        "tj": {"type": "raster", "url": "/sat.json", "bounds": [0, 0, 2, 2]}
+    }, "layers": [
+        {"id": "r", "type": "raster", "source": "sat", "paint": {
+            "raster-opacity": ["interpolate", ["linear"], ["zoom"], 0, 0.2, 10, 0.8],
+            "raster-hue-rotate": 90,
+            "raster-brightness-min": 0.1,
+            "raster-brightness-max": 0.9,
+            "raster-saturation": -0.5,
+            "raster-contrast": 0.25,
+            "raster-resampling": "nearest",
+            "raster-fade-duration": 0,
+            "raster-opacity-transition": {"duration": 0}
+        }}
+    ]}"#)?
+    assert s.unsupported.len() == 0
+    assert s.layers.len() == 1
+    let layer = s.layers[0].clone()
+    assert layer.source_layer() == ""
+    assert !layer.differs()
+    let .Raster { raster: r } = layer.look else { fail std.Malformed { at: 0 } }
+    assert (r.opacity.number_at(5.0, .None) - 0.5).abs() < 0.001
+    assert r.hue_rotate.number_at(5.0, .None) == 90.0
+    assert r.brightness_min.number_at(5.0, .None) == 0.1
+    assert r.brightness_max.number_at(5.0, .None) == 0.9
+    assert r.saturation.number_at(5.0, .None) == -0.5
+    assert r.contrast.number_at(5.0, .None) == 0.25
+    assert r.resampling.word_at(5.0, .None) == "nearest"
+    assert r.fade_duration.number_at(5.0, .None) == 0.0
+}
+
+test "unknown raster properties stay unsupported and bad raster sources fail" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"sat": {"type": "raster", "tiles": ["/{z}/{x}/{y}.png"]}},
+        "layers": [{"id": "r", "type": "raster", "source": "sat", "paint": {"resampling": "nearest", "raster-layer-blend": "multiply"}}]}"#)?
+    assert s.layers.len() == 0
+    assert s.unsupported == ["layer \"r\": resampling", "layer \"r\": raster-layer-blend"]
+    assert (try Style.from_json(r#"{"version": 8, "sources": {"sat": {"type": "raster"}}, "layers": []}"#)).is_err()
+    assert (try Style.from_json(r#"{"version": 8, "sources": {"sat": {"type": "raster", "tiles": ["a"], "scheme": "odd"}}, "layers": []}"#)).is_err()
+    assert (try Style.from_json(r#"{"version": 8, "sources": {"sat": {"type": "raster", "tiles": ["a"], "minzoom": 5, "maxzoom": 2}}, "layers": []}"#)).is_err()
+    assert (try Style.from_json(r#"{"version": 8, "sources": {"sat": {"type": "raster", "tiles": ["a"]}}, "layers": [{"id": "f", "type": "fill", "source": "sat"}]}"#)).is_err()
+}

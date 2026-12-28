@@ -1,0 +1,31 @@
+namespace view
+
+/// How many tables come before the first area with a pattern, and whether there is such an area.
+priv fn tables_and_pattern(steps: Vec<f32>) -> (u64, bool) {
+    let i: u64 = 5
+    let tables: u64 = 0
+    while i < steps.len() {
+        let step = steps[i]
+        if step == PATTERN_BY { return (tables, true) }
+        i += if step == TABLE { tables += 1; 4 + steps[i + 3].to_u64() } else if step == TILE { 18 } else if step == NO_TILES { 1 } else { return (tables, false) }
+    }
+    (tables, false)
+}
+
+test "patterns that differ by feature stay in line at the next whole zoom" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "center": [0, 0], "zoom": 1.2, "sources": {"s": {"type": "geojson", "maxzoom": 1, "data":
+        {"type": "Feature", "properties": {"p": "a"}, "geometry": {"type": "Polygon", "coordinates": [[[1, 1], [50, 1], [50, 50], [1, 50], [1, 1]]]}}}},
+        "layers": [{"id": "f", "type": "fill", "source": "s", "paint": {"fill-pattern": ["get", "p"]}}]}"#)?
+    let _ = v.image("add", "a", r#"{"width": 10, "height": 10}"#)?
+    let _ = v.draw(256.0, 256.0)
+    // By now the image has its place.
+    let _ = v.draw(256.0, 256.0)
+    assert tables_and_pattern(v.draw(256.0, 256.0).steps) == (0, true)
+    v.jump(.None, .Some(1.4))
+    assert tables_and_pattern(v.draw(256.0, 256.0).steps) == (0, true)
+    // The same tile is twice as large now, so the pattern starts elsewhere in it.
+    v.jump(.None, .Some(2.0))
+    let (tables, there) = tables_and_pattern(v.draw(256.0, 256.0).steps)
+    assert tables > 0 && there
+}

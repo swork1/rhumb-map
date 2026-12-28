@@ -59,6 +59,9 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
         "line" => {
             look = read_line(paint, layout, from, known, at, mut missing, mut style)?
         }
+        "raster" => {
+            look = read_raster(paint, layout, from, known, at, mut missing, mut style)?
+        }
         _ => { missing.push("type \"$drawn_as\"") }
     }
     if hidden { return (name, .None) }

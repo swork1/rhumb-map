@@ -28,7 +28,7 @@ priv const DASHES: f32 = 12.0
 /// The next step has these dashes: how many pixels of the page a tile has where they are measured.
 priv const DASHED: f32 = 13.0
 /// The next lines are moved sideways: 1 when the offset is in the table of looks, else 0, then the offset in pixels of the page.
-priv const OFFSET: f32 = 22.0
+priv const OFFSET: f32 = 23.0
 
 /// WebGL keeps marks from 1 to 255.
 priv const MARK_MOST: u64 = 255
@@ -63,6 +63,13 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     let shown: Vec<Vec<Shown>> = []
     let tiles: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
+        if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            r.evict(view.drawings, mut view.news)
+            view.files[i].raster = .Some(r)
+            shown.push([])
+            tiles.push([])
+            continue
+        }
         let now = view.files[i].shown(eye)
         view.files[i].let_go_of_old(view.clock, mut view.news)
         let with_symbols = view.files[i].tiles_with_symbols(now, view.clock, view.stock)
@@ -95,7 +102,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
                 if f.pattern is .Some(p) {
                     if f.by_feature is .Some(needs) {
                         let stock = std.mem.replace(mut view.stock, Stock.new())
-                        view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom(), stock.images.version) { mut list, spot, one =>
+                        view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom(), stock.images.version * 32 + eye.zoom().floor().to_u64()) { mut list, spot, one =>
                             for n in fill_pattern_table(f, p, eye.zoom(), spot, one, mut stock) { list.push(n) }
                         }
                         view.stock = stock
@@ -149,6 +156,14 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
             }
+            .Raster { raster: r } => {
+                clear = false
+                if std.mem.take(mut view.files[r.source].raster) is .Some(src) {
+                    // While the map moves, pictures stay exactly under the lines. At rest they are sharp.
+                    src.draw_layer(mut d.steps, r, if view.motion.moving { eye } else { eye.on_pixels() }, view.clock, view.drawings, mut view.fading)
+                    view.files[r.source].raster = .Some(src)
+                }
+            }
         }
     }
     view.tell_missing()
@@ -168,7 +183,20 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
     let complete = true
     let .Some(s) = view.style else { return true }
     for i in 0..view.files.len() {
-        if !view.shows(i, eye.zoom()) { continue }
+        if !view.shows(i, eye.zoom()) {
+            if std.mem.take(mut view.files[i].raster) is .Some(r) {
+                r.cancel_pending(mut view.news)
+                view.files[i].raster = .Some(r)
+            }
+            continue
+        }
+        if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            let settled = r.load(eye, view.ratio, mut view.news, mut view.counter)
+            view.files[i].raster = .Some(r)
+            view.files[i].settled = settled
+            if !settled { complete = false }
+            continue
+        }
         let wanted = view.wanted(i)
         let spots = view.files[i].spots(eye)
         view.files[i].make_room(spots, view.asked)
@@ -197,7 +225,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
     if view.style is .Some(s) {
         for layer in s.layers {
             let (from, wanted, looks, measured, offset) = match layer.look {
-                .Background { .. } => { continue }
+                .Background { .. } | .Raster { .. } => { continue }
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),

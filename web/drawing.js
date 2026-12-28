@@ -1,263 +1,11 @@
 // Follows the drawing steps from the WebAssembly with WebGL. `pkg/view/drawing.blood` says what each step means.
 
-import { Atlas, SQUARE, SQUARE_PLACE } from "./atlas.js";
+import { Atlas } from "./atlas.js";
+import {
+  ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SQUARES, SQUARES_BY, TABLE, TILE, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+} from "./shaders.js";
 
-const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, OFFSET, PATTERN, PATTERN_BY, LINE_PAT] = Array.from({ length: 25 }, (_, i) => i + 1);
-const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
-
-// With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
-const GIVEN = `
-#ifdef BY
-  uniform highp sampler2D table;
-  in vec2 group;
-  flat out highp vec4 color;
-  flat out highp vec4 sizes;
-  #ifdef PAT
-    const int STEP = 4;
-  #elif defined(SHIFT)
-    const int STEP = 3;
-  #else
-    const int STEP = 2;
-  #endif
-  highp vec4 look(int i) { int at = int(group.x) * STEP + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
-#else
-  uniform vec4 sizes;
-#endif
-`;
-// Wrapped bilinear sample from a sub-image inside the icon atlas, with no border seams or bleeding.
-const SAMPLE = `
-uniform sampler2D atlas;
-vec4 samplePat(vec4 rect, vec2 at) {
-  if (rect.z <= 0.0 || rect.w <= 0.0) return vec4(0);
-  vec2 sz = rect.zw, p = mod(at, sz) - 0.5, i = floor(p), f = p - i;
-  ivec2 hi = ivec2(sz) - 1, o = ivec2(rect.xy);
-  ivec2 a = o + clamp(ivec2(mod(i, sz)), ivec2(0), hi), b = o + clamp(ivec2(mod(i + 1.0, sz)), ivec2(0), hi);
-  return mix(mix(texelFetch(atlas, a, 0), texelFetch(atlas, ivec2(b.x, a.y), 0), f.x),
-    mix(texelFetch(atlas, ivec2(a.x, b.y), 0), texelFetch(atlas, b, 0), f.x), f.y);
-}`;
-const TAKEN = `
-#ifdef BY
-  flat in highp vec4 color;
-  flat in highp vec4 sizes;
-#else
-  uniform vec4 color;
-  uniform highp vec4 sizes;
-#endif
-`;
-const LOOK = `
-#ifdef BY
-  color = look(BY);
-  sizes = look(1);
-#endif
-`;
-const PLACE = `
-uniform mat4 matrix;
-uniform vec2 size;
-${GIVEN}
-in vec2 point;
-out highp vec2 exact;
-void main() {
-${LOOK}
-  gl_Position = matrix * vec4(point, 0, 1);
-  exact = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * size;
-}`;
-const PLAIN = `
-precision mediump float;
-${TAKEN}
-out vec4 result;
-void main() { result = color; }`;
-// WebGL draws lines with hard steps. A pixel gets fainter the further its middle is from the exact line.
-const SOFT = `
-precision highp float;
-${TAKEN}
-in vec2 exact;
-out vec4 result;
-void main() { result = color * (1.0 - smoothstep(0.0, 1.0, distance(exact, gl_FragCoord.xy))); }`;
-
-const PAT_PLACE = `
-uniform mat4 matrix;
-uniform vec2 scale;
-in vec2 point;
-#ifdef BY
-  uniform highp sampler2D table;
-  in vec2 group;
-  highp vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
-#else
-  uniform vec4 looks[3];
-  vec4 look(int i) { return looks[i]; }
-#endif
-flat out highp vec4 rect, tint;
-flat out highp float imgRatio;
-out highp vec2 at;
-void main() {
-  rect = look(0); vec4 place = look(1); tint = look(2); imgRatio = place.z;
-  gl_Position = matrix * vec4(point, 0, 1);
-  at = (place.xy + point * scale) * abs(place.z);
-}`;
-const PAT_PAINT = `
-precision highp float;
-${SAMPLE}
-flat in vec4 rect, tint;
-flat in float imgRatio;
-in vec2 at;
-out vec4 result;
-void main() {
-  vec4 found = samplePat(rect, at);
-  result = imgRatio < 0.0 ? tint * smoothstep(-0.84 / max(abs(imgRatio), 1e-6), 0.84 / max(abs(imgRatio), 1e-6), (found.a - 0.75) * 8.0) : found * tint.a;
-}`;
-
-// `looks` is the color, the color of the edge, then the radius, the blur, and how wide the edge is. Lengths are in parts of the
-// whole circle with its edge, which reaches from the middle to 1.
-const SPOT = `
-uniform mat4 matrix;
-uniform vec2 size;
-uniform float ratio;
-in vec2 point;
-in vec2 beside;
-#ifdef BY
-  uniform highp sampler2D table;
-  in vec2 group;
-  vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
-#else
-  uniform vec4 looks[3];
-  vec4 look(int i) { return looks[i]; }
-#endif
-out highp vec2 away;
-flat out highp vec4 color;
-flat out highp vec4 edge;
-flat out highp vec2 soft; // how much fades out, and where the edge starts
-void main() {
-  color = look(0);
-  edge = look(1);
-  vec4 sizes = look(2);
-  float reach = max(sizes.x + sizes.z, 1e-6);
-  soft = vec2(max(sizes.y, 1.0 / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
-  gl_Position = matrix * vec4(point, 0, 1);
-  gl_Position.xy += beside * vec2(1, -1) * reach * 2.0 * ratio / size * gl_Position.w;
-  away = beside;
-}`;
-const CIRCLE = `
-precision highp float;
-in vec2 away;
-flat in vec4 color;
-flat in vec4 edge;
-flat in vec2 soft;
-out vec4 result;
-void main() {
-  float from = length(away);
-  float inside = 1.0 - smoothstep(1.0 - soft.x, 1.0, from);
-  result = inside * mix(color, edge, soft.y > 1.0 ? 0.0 : smoothstep(soft.y - soft.x, soft.y, from));
-}`;
-
-// `sizes` is how far a line goes to each side, how far the gap in it goes, the blur, and the width that dashes count in, in pixels of the page. A line goes
-// on for half a pixel of the screen, and fades out over a whole one.
-const BESIDE = `
-uniform mat4 matrix;
-uniform vec2 size;
-uniform float ratio;
-${GIVEN}
-in vec2 point;
-in vec2 beside;
-in vec2 around;
-out highp vec2 away;
-#if defined(DASH) || defined(PAT)
-  #ifndef BY
-    in vec2 group;
-  #endif
-  uniform float measure;
-  out highp float along;
-#endif
-#if defined(PAT) && defined(BY)
-  flat out highp vec4 rect;
-#endif
-#ifdef SHIFT
-  in vec2 shift;
-  #ifndef BY
-    uniform float offset;
-  #endif
-#endif
-void main() {
-${LOOK}
-#if defined(PAT) && defined(BY)
-  rect = look(3);
-#endif
-  float reach = sizes.x + 0.5 / ratio;
-  gl_Position = matrix * vec4(point, 0, 1);
-#ifdef SHIFT
-  gl_Position.xy += shift * vec2(1, -1) * (
-  #ifdef BY
-    look(2).x
-  #else
-    offset
-  #endif
-  ) * 2.0 * ratio / size * gl_Position.w;
-#endif
-  gl_Position.xy += beside * vec2(1, -1) * reach * 2.0 * ratio / size * gl_Position.w;
-  away = around * reach;
-#if defined(DASH) || defined(PAT)
-  along = group.y * measure;
-#endif
-}`;
-const LINE = `
-precision highp float;
-${TAKEN}
-uniform float ratio;
-in vec2 away;
-out vec4 result;
-#ifdef PAT
-  ${SAMPLE}
-  in float along;
-  #ifdef BY
-    flat in vec4 rect;
-  #else
-    uniform vec4 rect;
-  #endif
-#endif
-#ifdef DASH
-  in float along;
-  uniform vec3 pattern; // its length, 1 for round ends, and how many dashes
-  uniform vec2 dashes[64];
-  // How much of a pixel is in a dash. All in widths of the line, and beyond is how far it is past the end of a dash.
-  float dash(float across) {
-    float at = mod(along / sizes.w, pattern.x);
-    float inside = -1e6;
-    for (int i = 0; i < int(pattern.z); i++) {
-      float beyond = max(dashes[i].x - at, at - dashes[i].y);
-      inside = max(inside, pattern.y > 0.0 ? 0.5 - length(vec2(max(beyond, 0.0), across / 2.0)) : -beyond);
-    }
-    return smoothstep(-1.0, 1.0, inside * sizes.w * ratio);
-  }
-#endif
-void main() {
-  float from = length(away);
-  float soft = sizes.z + 1.0 / ratio;
-  float inner = sizes.y > 0.0 ? sizes.y + 0.5 / ratio : 0.0;
-  float outer = sizes.x + 0.5 / ratio;
-  float alpha = clamp(min(from - inner + soft, outer - from) / soft, 0.0, 1.0);
-#ifdef PAT
-  float width = max(2.0 * sizes.x, 1e-6);
-  float u = mod(along / (width * rect.z / max(rect.w, 1.0)), 1.0) * (rect.z + 2.0) - 1.0;
-  float v = (0.5 - away.y / width) * rect.w;
-  result = samplePat(rect, vec2(clamp(u, 0.5, rect.z - 0.5), clamp(v, 0.5, rect.w - 0.5))) * color.a * alpha;
-#else
-  result = color * alpha;
-#endif
-#ifdef DASH
-  if (sizes.w > 0.0) result *= dash(away.y / outer);
-#endif
-}`;
-
-const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
-const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "scale", "rect"];
-// What each step draws with: the two parts of its program, and what is defined for them.
-const PROGRAMS = {
-  [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
-  [TRIANGLES_BY]: [PLACE, PLAIN, "BY 0"], [EDGES_BY]: [PLACE, SOFT, "BY 1"], [LINES_BY]: [BESIDE, LINE, "BY 0"],
-  [CIRCLES]: [SPOT, CIRCLE], [CIRCLES_BY]: [SPOT, CIRCLE, "BY 0"],
-  [SQUARES]: [SQUARE_PLACE, SQUARE], [SQUARES_BY]: [SQUARE_PLACE, SQUARE, "BY 0"],
-  [PATTERN]: [PAT_PLACE, PAT_PAINT], [PATTERN_BY]: [PAT_PLACE, PAT_PAINT, "BY 0"],
-};
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const WHOLE_SCREEN = new Float32Array([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
 
@@ -270,6 +18,7 @@ export class Drawing {
   #square;
   #atlases;
   #shapes = new Map(); // number of a shape to where its points are, and its tables
+  #rasters = new Map();
 
   constructor(gl) {
     this.#gl = gl;
@@ -293,9 +42,29 @@ export class Drawing {
     this.#shapes.delete(number);
   }
 
+  /** Uploads a decoded raster tile bitmap to a texture. */
+  addRaster(number, bitmap) {
+    const gl = this.#gl;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+    this.#rasters.set(number, texture);
+  }
+
+  dropRaster(number) {
+    const texture = this.#rasters.get(number);
+    if (!texture) return;
+    this.#gl.deleteTexture(texture);
+    this.#rasters.delete(number);
+  }
+
   /** Lets go of all shapes. */
   forget() {
     for (const number of this.#shapes.keys()) this.drop(number);
+    for (const number of this.#rasters.keys()) this.dropRaster(number);
   }
 
   /** `ratio` is how many pixels of the canvas there are for one of the page. `pictures` are those of the page, by number. */
@@ -384,6 +153,19 @@ export class Drawing {
         const [by, m] = take(2);
         measure = m;
         linePat = by ? true : take(6);
+      } else if (step === RASTER) {
+        const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
+        const rect = take(4);
+        const matrix = take(16);
+        const texture = this.#rasters.get(id);
+        if (!texture) continue;
+        gl.disable(gl.STENCIL_TEST);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -414,7 +196,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, shown }) {
+  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, shown, opacity, adjust, contrast, rect }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -440,6 +222,13 @@ export class Drawing {
       gl.uniform2fv(places.time, this.#time);
     }
     if (color) gl.uniform4fv(places.color, color);
+    if (rect) gl.uniform4fv(places.rect, rect);
+    if (opacity !== undefined) {
+      gl.uniform1i(places.atlas, 0);
+      gl.uniform1f(places.opacity, opacity);
+      gl.uniform4fv(places.adjust, adjust);
+      gl.uniform1f(places.contrast, contrast);
+    }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);

@@ -45,6 +45,7 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
     let extra: Option<str> = .None
     let credit = ""
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at)? }
+    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at)? }
     let fields = source
     while fields.next_field()? is .Some(field) {
         let key = field.key_str()?
@@ -63,7 +64,7 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None }, text: "", missing }
+    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None }, text: "", missing }
 }
 
 /// Whether the address ends in `.rhumb`, before any `?` or `#`.
@@ -80,6 +81,7 @@ priv fn check_source(from: From, known: Vec<KnownSource>, at: str, mut missing: 
     for one in known {
         if one.source.id != id { continue }
         if one.missing != "" { missing.push(one.missing.clone()); return }
+        if one.source.raster is .Some(_) { fail BadStyle { at: "$at.source", why: "is a raster source" } }
         if from.layer is .None && one.source.geojson is .None { fail BadStyle { at: at.clone(), why: "has no source-layer" } }
         return
     }
