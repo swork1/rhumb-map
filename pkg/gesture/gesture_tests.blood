@@ -8,7 +8,7 @@ priv fn rest(mut g: Gesture, from: f64) -> Move {
         if !g.is_going_on() { return sum }
         time += 16.0
         let m = g.step(time)
-        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y }
+        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y, turn: sum.turn + m.turn, in_middle: m.in_middle }
     }
     sum
 }
@@ -98,4 +98,49 @@ test "fingers that were lost or never came down do nothing" {
     let _ = g.moved(1, 90.0, 0.0, 20.0)
     g.up(1, 21.0, true)
     assert !g.is_going_on() && !g.is_dragging()
+}
+
+/// A place on a circle of 100 pixels around 200, 200, so many degrees clockwise from the right.
+priv fn on_circle(degrees: f64) -> (f64, f64) { (200.0 + 100.0 * (degrees * PI / 180.0).cos(), 200.0 + 100.0 * (degrees * PI / 180.0).sin()) }
+
+/// Turns two fingers around each other, and adds up how far the map turns.
+priv fn twist(mut g: Gesture, from: i64, to: i64) -> f64 {
+    let sum = 0.0f64
+    let step: i64 = if to > from { 1 } else { -1 }
+    let at = from
+    while at != to {
+        at += step
+        for (id, more) in [(1i64, 0.0f64), (2, 180.0)] { let (x, y) = on_circle(at.to_f64() + more); sum += g.moved(id, x, y, 0.0).turn }
+    }
+    sum
+}
+
+test "two fingers turn the map with them, once they mean it" {
+    let g = Gesture.new()
+    for (id, at) in [(1i64, 0.0f64), (2, 180.0)] { let (x, y) = on_circle(at); g.down(id, x, y, 0.0) }
+    assert twist(mut g, 0, 7) == 0.0 && !g.is_turning()
+    // From about 8.6 degrees on it turns, over the place where angles start again too.
+    let turn = twist(mut g, 7, 200)
+    assert g.is_turning() && turn < -190.0 && turn > -193.0
+    assert twist(mut g, 200, 190) > 9.0
+    g.up(2, 0.0, false)
+    assert !g.is_turning()
+    let still = Gesture.new()
+    still.let_twist(false)
+    for (id, at) in [(1i64, 0.0f64), (2, 180.0)] { let (x, y) = on_circle(at); still.down(id, x, y, 0.0) }
+    assert twist(mut still, 0, 90) == 0.0 && !still.is_turning()
+}
+
+test "the mouse turns the map without dragging it, and a turn can go on softly" {
+    let g = Gesture.new()
+    g.turn_down(1, 100.0, 100.0)
+    assert g.moved(1, 102.0, 100.0, 0.0) == Move.none() && !g.is_turning()
+    assert g.moved(1, 110.0, 100.0, 0.0).turn == 0.0 && g.is_turning() && !g.is_dragging()
+    let m = g.moved(1, 120.0, 130.0, 0.0)
+    assert near(m.turn, 8.0) && m.in_middle && m.right == 0.0 && m.down == 0.0
+    g.up(1, 0.0, false)
+    assert !g.is_turning() && !g.is_going_on()
+    g.turn_by(-5.0)
+    assert g.is_turning()
+    assert near(rest(mut g, 0.0).turn, -5.0) && !g.is_turning()
 }

@@ -65,6 +65,24 @@ test("buttons zoom by one, and stop at the limits", async () => {
   assert.deepEqual(seen, [[5, false, false], [6, true, false], [5, false, false], [4, false, false], [4.5, false, true], [4.5, 6]]);
 });
 
+test("the compass shows where north is, and puts it on top", async () => {
+  const seen = await run(async ({ map, container, still, NavigationControl }) => {
+    const control = new NavigationControl({ showZoom: false });
+    map.addControl(control);
+    const [compass, ...others] = container.querySelectorAll(".mapboxgl-ctrl-group button");
+    const seen = [others.length, compass.firstChild.style.transform];
+    map.setBearing(0);
+    map.setBearing(90);
+    seen.push(compass.firstChild.style.transform);
+    compass.click();
+    await still();
+    map.removeControl(control);
+    map.addControl(new NavigationControl({ showCompass: false }));
+    return [...seen, map.getBearing(), container.querySelectorAll(".mapboxgl-ctrl-compass").length];
+  }, { bearing: 30 });
+  assert.deepEqual(seen, [0, "rotate(-30deg)", "rotate(-90deg)", 0, 0]);
+});
+
 test("the scale tells a round length, and is that long", async () => {
   const seen = await run(({ map, container, ScaleControl }) => {
     const scale = new ScaleControl();
