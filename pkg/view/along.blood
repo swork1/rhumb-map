@@ -1,0 +1,52 @@
+/// Icons and words along lines.
+namespace view
+
+/// The places for the icons or words of a layer in a tile. Along lines, both get the same places, which depend on how long both are.
+pub fn MapFile.anchors_of(
+    file: MapFile, tile: u64, place: rhumb_tile.Place, w: Wanted, layout: style.Layout, choice: source.Choice, mut groups: source.Groups,
+    mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
+) -> Vec<symbol.Anchor> {
+    let zoom = choice.zoom
+    if !layout.is_on_lines(zoom) { return file.source.anchors(tile, place, w.source_layer, choice, mut groups) }
+    let routes = file.source.routes(tile, place, w.source_layer, choice, mut groups)
+    let texts: Vec<str> = []
+    let labels: Vec<Option<symbol.Label>> = []
+    for i in 0..(if choice.looks is .Some(_) { groups.features.len() } else { 1 }) {
+        let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
+        let (text, length, scale) = ("", 0.0f64, USUAL / letters.SIZE)
+        if layout.words is .Some(words) {
+            let colors: Vec<color.Color> = []
+            scale = words.size.number_at(CLOSEST, feature) / letters.SIZE
+            for section in words.text.sections_at(zoom, feature) { text = "$text${section.text}" }
+            if write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) { if !written.is_empty() { length = written.room.right - written.room.left } } else { waits = true }
+        }
+        let name = icon_of(layout, stock.images, zoom, feature)
+        if name != "" && !used.any({ u => u.0 == name }) { used.push((name.clone(), stock.atlas.id_of(stock.images, name))) }
+        let shows = length > 0.0
+        if stock.images.find(name) is .Some(image) {
+            shows = true
+            length = std.num.max(length, image.part.width.to_f64() / image.traits.ratio)
+        }
+        labels.push(if shows { .Some(symbol.Label { text: text.clone(), length, scale }) } else { .None })
+        texts.push(text)
+    }
+    let middle = layout.placement.word_at(zoom, .None) == "line-center"
+    let larger = (2.0f64).pow(zoom - place.z.to_f64())
+    let along = symbol.Along {
+        side: TILE_WIDTH * larger, larger, spacing: if middle { .None } else { .Some(layout.spacing.number_at(zoom, .None)) },
+        turn: if layout.words is .Some(words) { words.bend.number_at(zoom, .None) } else { 360.0 },
+    }
+    symbol.anchors_along(if middle { routes } else { symbol.join_routes(routes, texts) }, labels, along)
+}
+
+/// How wide a tile is, in pixels of the page.
+priv const TILE_WIDTH: f64 = 512.0
+/// The room along a line is for words as large as at this zoom, so that they still fit when the map comes closer.
+priv const CLOSEST: f64 = 18.0
+/// The size of words that have none.
+priv const USUAL: f64 = 16.0
+
+/// Turns places as icons need it: with their line, but not upside down if the style says so.
+priv fn turned(anchors: Vec<symbol.Anchor>, follows: bool, upright: bool) -> Vec<symbol.Anchor> {
+    [symbol.Anchor { turn: if !follows { 0.0 } else if upright && (a.turn > 90.0 || a.turn < -90.0) { a.turn + 180.0 } else { a.turn }, ..a } for a in anchors]
+}

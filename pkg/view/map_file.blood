@@ -207,18 +207,18 @@ pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64
 /// Whether its shapes are different at another zoom.
 pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
     if w.filter is .Some(n) && s.filters[n].expression.needs.zoom { return true }
-    if w.kind is .Icons { layout } { return s.layouts[layout].needs.zoom }
-    w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.needs.zoom || words.text.has_images() && words.size.needs().zoom)
+    if w.kind is .Icons { layout } { return s.layouts[layout].needs.zoom || s.layouts[layout].has_lines() }
+    w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.needs.zoom || s.layouts[layout].has_lines() || words.text.has_images() && words.size.needs().zoom)
 }
 
-/// Whether it has words, or icons that go around some.
+/// Whether it has words, or icons that depend on some.
 priv fn Wanted.needs_letters(w: Wanted, s: style.Style) -> bool {
-    match w.kind { .Icons { layout } => s.layouts[layout].has_fit(), _ => w.words_layout() is .Some(_) }
+    match w.kind { .Icons { layout } => s.layouts[layout].has_fit() || s.layouts[layout].has_lines() && s.layouts[layout].words is .Some(_), _ => w.words_layout() is .Some(_) }
 }
 
-/// Whether it has icons, or words that may have images in them.
+/// Whether it has icons, or words that depend on images.
 priv fn Wanted.needs_images(w: Wanted, s: style.Style) -> bool {
-    w.kind is .Icons { .. } || w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && words.text.has_images()
+    w.kind is .Icons { .. } || w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.text.has_images() || s.layouts[layout].has_lines() && s.layouts[layout].has_icons())
 }
 
 priv fn Wanted.words_layout(w: Wanted) -> Option<u64> {

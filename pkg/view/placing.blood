@@ -11,6 +11,8 @@ pub struct Spot {
     sort: f64,
     /// The number of its group of features, which says where it can be.
     group: u64,
+    /// In degrees, clockwise.
+    turn: f64,
 }
 
 /// Whether an icon or words show, and which of their choices they have.
@@ -159,7 +161,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, groups: Vec<Group>, s: style.Symbo
 priv fn Half.boxes_at(half: Half, i: u64, side: f64, left: f64, top: f64) -> Vec<symbol.Box> {
     if i >= half.spots.len() { return [] }
     let spot = half.spots[i]
-    [c.box.moved((left + spot.x * side, top + spot.y * side)) for c in half.choices[spot.group]]
+    [c.box.turned(spot.turn).moved((left + spot.x * side, top + spot.y * side)) for c in half.choices[spot.group]]
 }
 
 /// Fills the table of a shape, unless the graphics card has the same already. Each form of an icon or

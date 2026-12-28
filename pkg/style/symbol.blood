@@ -42,6 +42,13 @@ pub struct Layout {
     pub fit: Setting,
     /// How much room it leaves around them then: above, on the right, below and on the left.
     pub fit_room: Setting,
+    /// Where its features have icons and words: "point", "line" or "line-center".
+    pub placement: Setting,
+    /// How far it is from one to the next along a line.
+    pub spacing: Setting,
+    /// Whether icons turn with their line, and whether they turn around when they would be upside down.
+    pub aligned: Setting,
+    pub upright: Setting,
     /// Those with more of this are drawn later.
     pub sort: Option<Setting>,
     /// Those further down are drawn later.
@@ -77,6 +84,11 @@ pub struct Words {
     pub places: Setting,
     /// Whether all letters are large, or small.
     pub letters: Setting,
+    /// Whether they follow their line, and whether they turn around when they would be upside down.
+    pub aligned: Setting,
+    pub upright: Setting,
+    /// How many degrees their line may turn under them.
+    pub bend: Setting,
     pub manners: symbol.Manners,
     /// How much more room words need around them, in pixels of the page.
     pub padding: Setting,
@@ -92,6 +104,12 @@ pub fn Shade.has_halo(s: Shade) -> bool { !s.halo_width.is_always(0.0) && s.halo
 
 /// Whether its icons depend on the words.
 pub fn Layout.has_fit(layout: Layout) -> bool { layout.words is .Some(_) && layout.has_icons() && layout.fit.word_at(0.0, .None) != "none" }
+/// Whether it has icons and words along lines at some zoom.
+pub fn Layout.has_lines(layout: Layout) -> bool { layout.placement.only_word() != .Some("point") }
+/// Whether it has icons and words along lines at this zoom.
+pub fn Layout.is_on_lines(layout: Layout, zoom: f64) -> bool { layout.placement.word_at(zoom, .None) != "point" }
+/// Whether icons turn with their line.
+pub fn Layout.follows(layout: Layout, zoom: f64) -> bool { layout.is_on_lines(zoom) && layout.aligned.word_at(zoom, .None) != "viewport" }
 /// Whether the words can be on more than one side of their place.
 pub fn Words.has_sides(words: Words) -> bool { words.sides.is_given() || words.places.is_given() }
 pub fn Layout.has_images_in_words(layout: Layout) -> bool { layout.words is .Some(words) && words.text.has_images() }

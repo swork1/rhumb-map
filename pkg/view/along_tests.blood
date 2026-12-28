@@ -1,0 +1,22 @@
+namespace view
+
+test "an icon and a letter along a line have the same places" {
+    let v = View.new()
+    let data = r#"{"type": "LineString", "coordinates": [[120, 40], [-120, 40]]}"#
+    let layout = r#"{"symbol-placement": "line", "symbol-spacing": 100, "icon-image": "a", "text-field": "x", "text-rotation-alignment": "viewport", "icon-allow-overlap": true, "text-allow-overlap": true}"#
+    let layer = "{\"id\": \"i\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": $layout}"
+    let _ = v.set_style("{\"version\": 8, \"center\": [0, 0], \"zoom\": 0, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [$layer]}")?
+    let _ = v.image("add", "a", SMALL)?
+    let _ = v.draw(512.0, 512.0)
+    let asked = draw_letters(mut v, v.take_news())
+    assert asked == ["x"]
+    let _ = v.draw(512.0, 512.0)
+    let news = v.take_news()
+    assert news.shapes.len() == 2
+    let first = places(News { shapes: [news.shapes[0].clone()], ..News.new() })
+    assert first.len() == 4
+    for s in news.shapes { assert places(News { shapes: [s.clone()], ..News.new() }) == first }
+    // The line goes to the left, so the icon is upside down.
+    let numbers = news.shapes[0].numbers
+    assert numbers[2] > 0.0 && numbers[symbol.EACH + 2] < 0.0
+}

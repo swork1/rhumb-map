@@ -1,0 +1,66 @@
+namespace symbol
+
+priv fn route(points: Vec<(f64, f64)>, group: u64) -> Route { Route { points: points.clone(), group, feature: group } }
+
+priv fn label(text: str, length: f64) -> Option<Label> { .Some(Label { text: text.clone(), length, scale: 1.0 }) }
+
+/// The places of a tile with 512 pixels.
+priv fn places(points: Vec<(f64, f64)>, length: f64, spacing: Option<f64>, turn: f64) -> Vec<(i64, i64, i64)> {
+    let found = anchors_along([route(points, 0)], [label("a", length)], Along { side: 512.0, larger: 1.0, spacing, turn })
+    [((a.x * 512.0).round().to_i64(), (a.y * 512.0).round().to_i64(), a.turn.round().to_i64()) for a in found]
+}
+
+test "places along a line are apart, and the label fits before the first and after the last" {
+    let line: Vec<(f64, f64)> = [(0.125, 0.5), (0.875, 0.5)]
+    assert places(line, 40.0, .Some(100.0), 45.0) == [(132, 256, 0), (232, 256, 0), (332, 256, 0)]
+    // Long labels are further apart.
+    assert places(line, 100.0, .Some(100.0), 45.0) == [(162, 256, 0), (287, 256, 0)]
+    // When it only fits in the middle, it goes there.
+    assert places([(0.5, 0.25), (0.5, 0.5)], 120.0, .Some(1000.0), 45.0) == [(256, 192, 90)]
+    assert places([(0.5, 0.25), (0.5, 0.5)], 130.0, .Some(1000.0), 45.0).len() == 0
+    assert places(line, 40.0, .None, 45.0) == [(256, 256, 0)]
+}
+
+test "a line that comes from another tile begins at the side of this one" {
+    assert places([(-0.5, 0.5), (1.5, 0.5)], 40.0, .Some(128.0), 45.0) == [(64, 256, 0), (192, 256, 0), (320, 256, 0), (448, 256, 0)]
+    assert inside([(-0.5, 0.5), (0.5, 0.5), (0.5, 1.5), (0.75, 1.5), (0.75, 0.5)]) == [[(0.0, 0.5), (0.5, 0.5), (0.5, 1.0)], [(0.75, 1.0), (0.75, 0.5)]]
+    assert inside([(2.0, 2.0), (3.0, 3.0)]).len() == 0
+}
+
+test "words do not go around a sharp corner" {
+    let corner: Vec<(f64, f64)> = [(0.25, 0.25), (0.5, 0.25), (0.5, 0.5)]
+    assert places(corner, 60.0, .None, 45.0).len() == 0
+    assert places(corner, 60.0, .None, 90.0) == [(256, 128, 90)]
+}
+
+test "pieces with the same text become one line" {
+    let a = route([(0.1, 0.1), (0.2, 0.1)], 0)
+    let b = route([(0.3, 0.1), (0.4, 0.1)], 0)
+    let between = route([(0.2, 0.1), (0.3, 0.1)], 1)
+    let joined = join_routes([a.clone(), b.clone(), between.clone()], ["Road", "Road"])
+    assert joined.len() == 1 && joined[0].group == 0
+    assert joined[0].points == [(0.1, 0.1), (0.2, 0.1), (0.3, 0.1), (0.4, 0.1)]
+    assert join_routes([a.clone(), b.clone(), between.clone()], ["Road", "Street"]).len() == 3
+    assert join_routes([a, b, between], ["", ""]).len() == 3
+    // Two halves of a ring.
+    let ring = join_routes([route([(0.1, 0.1), (0.2, 0.1)], 0), route([(0.2, 0.1), (0.2, 0.2), (0.1, 0.1)], 0)], ["Ring"])
+    assert ring.len() == 1 && ring[0].points.len() == 4
+}
+
+test "the same words are not close to each other" {
+    let lines: Vec<Route> = [route([(0.1, 0.5), (0.9, 0.5)], 0), route([(0.1, 0.51), (0.9, 0.51)], 1)]
+    let how = Along { side: 512.0, larger: 1.0, spacing: .Some(1000.0), turn: 45.0 }
+    assert anchors_along(lines, [label("a", 10.0), label("a", 10.0)], how).len() == 1
+    assert anchors_along(lines, [label("a", 10.0), label("b", 10.0)], how).len() == 2
+    assert anchors_along(lines, [label("", 10.0), label("", 10.0)], how).len() == 2
+}
+
+test "the outline of an area goes around clockwise, whichever way the file has it" {
+    let clockwise: Vec<(i64, i64)> = [(100, 500), (100, 100), (500, 100)]
+    let other: Vec<(i64, i64)> = [(100, 500), (500, 100), (100, 100)]
+    for points in [clockwise, other] {
+        let found: Vec<Route> = []
+        add_routes(mut found, layer(3, [(.Outline, points.clone())]), [.Some(0)])
+        assert found.len() == 1 && found[0].points == [(0.1, 0.5), (0.1, 0.1), (0.5, 0.1), (0.1, 0.5)]
+    }
+}

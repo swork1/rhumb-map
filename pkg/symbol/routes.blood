@@ -1,0 +1,116 @@
+/// The lines that icons and words go along.
+namespace symbol
+
+/// A line, or the outline of an area, with the tile from 0 to 1.
+pub struct Route {
+    pub points: Vec<(f64, f64)>,
+    /// Which group its feature is in.
+    pub group: u64,
+    /// Counts the features that have places.
+    pub feature: u64,
+}
+
+/// Adds the lines in a layer. `groups` says for each feature which group it is in, or `.None` to leave it out.
+pub fn add_routes(mut routes: Vec<Route>, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
+    let extent = layer.extent.to_f64()
+    let shapes = layer.shapes
+    for number in 0..shapes.features.len() {
+        let .Some(group) = groups[number] else { continue }
+        let feature = shapes.features[number]
+        for i in feature.parts.start..feature.parts.end {
+            let part = shapes.parts[i]
+            let points: Vec<(f64, f64)> = []
+            for p in shapes.points_of(part) { add_point(mut points, (p.x.to_f64() / extent, p.y.to_f64() / extent)) }
+            if part.closed && points.len() > 0 {
+                add_point(mut points, points[0])
+                // As in vector tiles, an outline goes around clockwise, and a hole the other way.
+                if feature.kind == rhumb_tile.AREA && (area_of(points) < 0.0) == (part.role == .Outline) { points.reverse() }
+            }
+            if points.len() > 1 { routes.push(Route { points, group, feature: number }) }
+        }
+    }
+}
+
+/// Twice the area inside a ring. It is more than 0 when it goes around clockwise.
+priv fn area_of(points: Vec<(f64, f64)>) -> f64 {
+    let sum: f64 = 0.0
+    for i in 1..points.len() { sum += points[i - 1].0 * points[i].1 - points[i].0 * points[i - 1].1 }
+    sum
+}
+
+/// Adds a point, unless it is where the last one is.
+priv fn add_point(mut points: Vec<(f64, f64)>, p: (f64, f64)) { if points.len() == 0 || points[points.len() - 1] != p { points.push(p) } }
+
+/// Joins lines with the same text that begin where another one ends. Maps often cut a road into many pieces, which are too short for
+/// its name. `texts` has the text of each group. The joined line has the group of the one that came first.
+pub fn join_routes(routes: Vec<Route>, texts: Vec<str>) -> Vec<Route> {
+    let joined: Vec<Option<Route>> = []
+    // Which of them begins, or ends, at a place with a text.
+    let starts: std.Map<str, u64> = std.Map.new()
+    let ends: std.Map<str, u64> = std.Map.new()
+    for r in routes {
+        let text = texts[r.group].clone()
+        if text == "" { joined.push(.Some(r.clone())); continue }
+        let (start, end) = (key_of(text, r.points[0]), key_of(text, r.points[r.points.len() - 1]))
+        let before = ends.remove(start)
+        let after = starts.remove(end)
+        let points = r.points.clone()
+        let (at, group, feature) = (joined.len(), r.group, r.feature)
+        // A line that both begins and ends at this one closes a ring, and is only taken once.
+        if after is .Some(i) && before != after && joined[i] is .Some(next) {
+            for j in 1..next.points.len() { points.push(next.points[j]) }
+            at = i
+            group = next.group
+            feature = next.feature
+        } else if after is .Some(i) && before == after { starts.insert(end, i) }
+        if before is .Some(i) && joined[i] is .Some(last) {
+            let all = last.points.clone()
+            for j in 1..points.len() { all.push(points[j]) }
+            points = all
+            group = last.group
+            feature = last.feature
+            // The place of the other one is not needed any more.
+            if at < joined.len() { joined[at] = .None }
+            at = i
+        }
+        starts.insert(key_of(text, points[0]), at)
+        ends.insert(key_of(text, points[points.len() - 1]), at)
+        let one = Option<Route>.Some(Route { points, group, feature })
+        if at == joined.len() { joined.push(one) } else { joined[at] = one }
+    }
+    [r.clone() for one in joined if one is .Some(r)]
+}
+
+priv fn key_of(text: str, at: (f64, f64)) -> str { "${at.0} ${at.1} $text" }
+
+/// The parts of a line that are in the tile. Where it was cut off, they begin or end exactly at the side of the tile.
+pub fn inside(points: Vec<(f64, f64)>) -> Vec<Vec<(f64, f64)>> {
+    let parts: Vec<Vec<(f64, f64)>> = []
+    let now: Vec<(f64, f64)> = []
+    for i in 1..points.len() {
+        let (a, b) = (points[i - 1], points[i])
+        let (from, to) = (0.0f64, 1.0f64)
+        for (start, way) in [(a.0, b.0 - a.0), (a.1, b.1 - a.1)] {
+            if way == 0.0 { if start < 0.0 || start > 1.0 { to = -1.0 }; continue }
+            let (first, last) = (-start / way, (1.0 - start) / way)
+            from = std.num.max(from, std.num.min(first, last))
+            to = std.num.min(to, std.num.max(first, last))
+        }
+        if from > to { if now.len() > 1 { parts.push(now) }; now = []; continue }
+        if from > 0.0 { if now.len() > 1 { parts.push(now) }; now = [] }
+        add_point(mut now, between(a, b, from))
+        add_point(mut now, between(a, b, to))
+        if to < 1.0 { if now.len() > 1 { parts.push(now) }; now = [] }
+    }
+    if now.len() > 1 { parts.push(now) }
+    parts
+}
+
+/// The place that is so much of the way from one to the other. A place at the side of the tile is exactly there.
+priv fn between(a: (f64, f64), b: (f64, f64), part: f64) -> (f64, f64) {
+    if part == 0.0 { return a }
+    if part == 1.0 { return b }
+    (at_side(a.0 + (b.0 - a.0) * part), at_side(a.1 + (b.1 - a.1) * part))
+}
+
+priv fn at_side(n: f64) -> f64 { if n < 1e-9 { 0.0 } else if n > 1.0 - 1e-9 { 1.0 } else { n } }
