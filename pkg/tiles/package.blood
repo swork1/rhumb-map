@@ -1,0 +1,8 @@
+/// Tile addresses, TileJSON metadata, and which tiles cover a view.
+Package {
+    name: "tiles"
+    caps: []
+    deps: [
+        Dep { name: "camera", caps: [] }
+    ]
+}

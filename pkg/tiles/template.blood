@@ -1,0 +1,190 @@
+/// Tile URL templates, relative address resolution, and which tiles cover a view.
+namespace tiles
+
+/// Half the circumference of the Earth in Web Mercator meters (EPSG:3857).
+priv const WORLD_HALF: f64 = 20037508.342789244
+priv const HEX: str = "0123456789abcdef"
+
+@derive(Copy, Eq, Show)
+pub enum Scheme {
+    Xyz
+    Tms
+}
+
+/// Unique key for a tile coordinate, ignoring world copy.
+pub fn tile_key(z: u64, x: u64, y: u64) -> u64 {
+    (z << 50) | ((x & 0x1ffffff) << 25) | (y & 0x1ffffff)
+}
+
+/// Builds the address of a tile from a list of templates.
+pub fn tile_url(templates: [str], z: u64, x: u64, y: u64, scheme: Scheme, ratio: f64) -> str {
+    if templates.len() == 0 { return "" }
+    let tpl = templates[(x + y) % templates.len()]
+    let row = if scheme == .Tms && z <= 30 { ((1u64 << z) - 1) - y } else { y }
+    let out = tpl.clone()
+    if out.contains("{z}") { out = out.replace("{z}", "$z") }
+    if out.contains("{x}") { out = out.replace("{x}", "$x") }
+    if out.contains("{y}") { out = out.replace("{y}", "$row") }
+    if out.contains("{quadkey}") { out = out.replace("{quadkey}", quadkey(z, x, y)) }
+    if out.contains("{bbox-epsg-3857}") { out = out.replace("{bbox-epsg-3857}", bbox_3857(z, x, y)) }
+    if out.contains("{ratio}") { out = out.replace("{ratio}", if ratio > 1.0 { "@2x" } else { "" }) }
+    if out.contains("{prefix}") { out = out.replace("{prefix}", prefix_of(x, y)) }
+    out
+}
+
+priv fn quadkey(z: u64, x: u64, y: u64) -> str {
+    let digits: Vec<str> = []
+    for step in 0..z {
+        let shift = z - 1 - step
+        let mask: u64 = if shift < 64 { 1u64 << shift } else { 0 }
+        let digit: u64 = 0
+        if (x & mask) != 0 { digit += 1 }
+        if (y & mask) != 0 { digit += 2 }
+        digits.push("$digit")
+    }
+    std.text.join(digits, "")
+}
+
+priv fn bbox_3857(z: u64, x: u64, y: u64) -> str {
+    let count = (1u64 << std.num.min(z, 30)).to_f64()
+    let step = 2.0 * WORLD_HALF / count
+    let min_x = -WORLD_HALF + x.to_f64() * step
+    let max_x = min_x + step
+    let max_y = WORLD_HALF - y.to_f64() * step
+    let min_y = max_y - step
+    "${fmt_coord(min_x)},${fmt_coord(min_y)},${fmt_coord(max_x)},${fmt_coord(max_y)}"
+}
+
+priv fn fmt_coord(v: f64) -> str {
+    // Keep enough precision for EPSG:3857 meters at high zoom without trailing noise.
+    if v == 0.0 { return "0" }
+    let rounded = (v * 1e6).round() / 1e6
+    if rounded == rounded.trunc() && rounded.abs() < 1e15 { return "${rounded.to_i64()}" }
+    "$rounded"
+}
+
+priv fn prefix_of(x: u64, y: u64) -> str {
+    let a = x % 16
+    let b = y % 16
+    "${HEX[a..a + 1]}${HEX[b..b + 1]}"
+}
+
+/// Resolves `target` against `base`, such as a tile template from a TileJSON file.
+pub fn resolve_url(base: str, target: str) -> str {
+    if target == "" || base == "" || has_scheme(target) { return target.clone() }
+    if target.starts_with("//") {
+        let scheme = scheme_of(base)
+        return if scheme == "" { target.clone() } else { "$scheme$target" }
+    }
+    if target.starts_with("/") {
+        return "${origin_of(base)}$target"
+    }
+    let dir = dir_of(base)
+    let origin = origin_of(base)
+    let rel = if origin != "" && dir.starts_with(origin) { dir[origin.len()..dir.len()].clone() } else { dir.clone() }
+    let parts = split_path(rel)
+    let tail_start = query_or_hash(target)
+    let tail = target[tail_start..target.len()].clone()
+    let target_path = target[0..tail_start].clone()
+    for seg in target_path.split("/") {
+        if seg == "" || seg == "." { continue }
+        if seg == ".." {
+            if parts.len() > 0 && parts[parts.len() - 1] != ".." { let _ = parts.try_pop() }
+            else if origin == "" { parts.push("..") }
+        } else {
+            parts.push(seg.clone())
+        }
+    }
+    let joined = std.text.join(parts, "/")
+    if origin != "" { "$origin/$joined$tail" }
+    else if rel.starts_with("/") { "/$joined$tail" }
+    else { "$joined$tail" }
+}
+
+priv fn has_scheme(url: str) -> bool {
+    let bytes = std.bytes.of_str(url)
+    if bytes.len() == 0 || !is_alpha(bytes[0]) { return false }
+    for i in 1..bytes.len() {
+        let b = bytes[i]
+        if b == ':' { return true }
+        if b == '/' || b == '?' || b == '#' { return false }
+        if !is_alpha(b) && !is_digit(b) && b != '+' && b != '-' && b != '.' { return false }
+    }
+    false
+}
+
+priv fn is_alpha(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+priv fn scheme_of(url: str) -> str {
+    let bytes = std.bytes.of_str(url)
+    for i in 0..bytes.len() {
+        if bytes[i] == ':' { return url[0..i + 1].clone() }
+        if bytes[i] == '/' || bytes[i] == '?' || bytes[i] == '#' { return "" }
+    }
+    ""
+}
+
+/// Returns `scheme://host[:port]` when `url` has an authority, else empty.
+priv fn origin_of(url: str) -> str {
+    let bytes = std.bytes.of_str(url)
+    for i in 0..bytes.len() {
+        if bytes[i] == ':' && i + 2 < bytes.len() && bytes[i + 1] == '/' && bytes[i + 2] == '/' {
+            let end = bytes.len()
+            for j in (i + 3)..bytes.len() {
+                if bytes[j] == '/' || bytes[j] == '?' || bytes[j] == '#' { end = j; break }
+            }
+            return url[0..end].clone()
+        }
+        if bytes[i] == '/' || bytes[i] == '?' || bytes[i] == '#' { return "" }
+    }
+    ""
+}
+
+priv fn dir_of(url: str) -> str {
+    let end = query_or_hash(url)
+    let bytes = std.bytes.of_str(url)
+    let slash: Option<u64> = .None
+    for i in 0..end { if bytes[i] == '/' { slash = .Some(i) } }
+    if slash is .Some(i) { url[0..i + 1].clone() } else { "" }
+}
+
+priv fn query_or_hash(url: str) -> u64 {
+    let bytes = std.bytes.of_str(url)
+    for i in 0..bytes.len() { if bytes[i] == '?' || bytes[i] == '#' { return i } }
+    bytes.len()
+}
+
+priv fn split_path(path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for seg in path.split("/") { if seg != "" && seg != "." { out.push(seg.clone()) } }
+    out
+}
+
+/// The tile zoom for a camera zoom and source tile size, rounded as raster tiles expect.
+pub fn covering_zoom(zoom: f64, tile_size: f64, max_zoom: u64) -> Option<u64> {
+    if !(tile_size > 0.0) { return .None }
+    let z = (zoom + (512.0 / tile_size).log2()).round()
+    if z < 0.0 { return .Some(0) }
+    .Some(std.num.min(z.to_u64(), max_zoom))
+}
+
+/// The tiles that cover `eye` for a source with this tile size, zoom range and optional `[w, s, e, n]` bounds.
+pub fn cover(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
+    let .Some(z) = covering_zoom(eye.zoom(), tile_size, max_zoom) else { return [] }
+    if z < min_zoom { return [] }
+    let box = bounds.map({ move b => camera.box_of(b) })
+    let spots = eye.spots_of(z)
+    let .Some(b) = box else { return spots }
+    [s for s in spots if spot_in_bounds(s, b)]
+}
+
+priv fn spot_in_bounds(s: camera.Spot, b: [f64; 4]) -> bool {
+    let side = 1.0 / (1u64 << std.num.min(s.z, 30)).to_f64()
+    let x0 = s.x.to_f64() * side
+    let x1 = x0 + side
+    let y0 = s.y.to_f64() * side
+    let y1 = y0 + side
+    if y1 <= b[1] || y0 >= b[3] { return false }
+    if b[0] <= b[2] { x1 > b[0] && x0 < b[2] } else { x1 > b[0] || x0 < b[2] }
+}

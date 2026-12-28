@@ -11,7 +11,7 @@
   button { font: inherit; padding: 8px 12px }
 </style>
 <div id="map"></div>
-<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <span id="says"></span></div>
+<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <span id="says"></span></div>
 <script type="module">
   import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
   const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
@@ -22,11 +22,17 @@
   const words = (id, name, size, color, layout) => ({ id, type: "symbol", source: "map", "source-layer": name,
     layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": size, ...layout },
     paint: { "text-color": color, "text-halo-color": "#fff", "text-halo-width": 1.5 } });
+  // The town on satellite pictures of another server.
+  const photos = { type: "raster", tileSize: 256, maxzoom: 19, attribution: "Esri, Maxar, Earthstar Geographics",
+    tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"] };
   const places = {
     streets: { attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>', center: [-109.547, 38.572], zoom: 14, layers: [back("#f8f4ec"), fill("landuse", "#e8e0cc"), fill("park", "#b9dca8"),
       fill("building", "#c9baaa", "#a09080"), line("sides", "transportation", "#b09a80", 6), line("roads", "transportation", "#fff", 4),
       words("shops", "poi", 12, "#7a4a20"), words("names", "transportation_name", 13, "#444", { "symbol-placement": "line" }),
       words("towns", "place", 20, "#222")] },
+    photos: { file: "streets", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>', center: [-109.547, 38.572], zoom: 14,
+      layers: [{ id: "photos", type: "raster", source: "photos" }, line("roads", "transportation", "#fff8", 2),
+        words("names", "transportation_name", 13, "#222", { "symbol-placement": "line" }), words("towns", "place", 20, "#222")] },
     island: { center: [-61.875, 27.7], zoom: 1, layers: [back("#a5c9e8"), fill("land", "#efe9dc"), fill("water", "#7fb0d8"),
       fill("parks", "#a8d0a0"), line("trails", "trails", "#c05020", 3)] },
   };
@@ -35,9 +41,9 @@
   map.addControl(new NavigationControl()).addControl(new FullscreenControl())
     .addControl(new GeolocateControl({ trackUserLocation: true })).addControl(new ScaleControl());
   function show(name) {
-    const { attribution = "", center, zoom, layers } = places[name];
+    const { file = name, attribution = "", center, zoom, layers } = places[name];
     map.jumpTo({ center, zoom });
-    map.setStyle({ version: 8, sources: { map: { type: "vector", url: `/samples/${name}.rhumb`, attribution } }, layers });
+    map.setStyle({ version: 8, sources: { map: { type: "vector", url: `/samples/${file}.rhumb`, attribution }, ...(name === "photos" && { photos }) }, layers });
   }
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");

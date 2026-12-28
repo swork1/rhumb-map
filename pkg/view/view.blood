@@ -45,6 +45,8 @@ pub struct News {
     pub gone: Vec<u64>,
     /// Pictures that are not needed any more.
     pub gone_pictures: Vec<u64>,
+    /// Downloads that are not needed any more.
+    pub cancel: Vec<u64>,
     /// The names of images that the style needs and nobody has.
     pub missing_images: Vec<str>,
     /// What the map has that cannot be drawn right yet, in words for people.
@@ -61,6 +63,8 @@ pub struct Order {
     pub end: u64,
     /// It is a picture. The page keeps that itself, and says its size to [[View.give_picture]].
     pub picture: bool,
+    /// It is a raster tile picture, uploaded straight to a texture instead of kept for icons.
+    pub raster: bool,
     /// Nothing to download, but a letter to draw in this font, for [[View.give_letter]].
     pub letter: str,
     pub font: str,
@@ -78,7 +82,7 @@ pub fn View.new() -> View {
     View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
 }
 
-pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], unsupported: [], problems: [] } }
+pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.
@@ -89,9 +93,12 @@ pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadSt
     if view.center is .None && new.center is .Some((lon, lat)) { view.center = .Some(camera.Center { lon, lat }) }
     // Pictures stay until the page hears that they are gone.
     let gone = std.mem.take(mut view.news.gone_pictures)
+    let cancel = std.mem.take(mut view.news.cancel)
     for sheet in view.sheets { if sheet.picture is .Here { number } { gone.push(number) } }
+    for i in 0..view.files.len() { view.files[i].drop_raster(mut gone, mut cancel) }
     view.news = News.new()
     view.news.gone_pictures = gone
+    view.news.cancel = cancel
     view.stock.images.drop_leaving()
     view.stock.missing = []
     view.stock.letters = letters.Letters.new(letters.From { url: new.glyphs.clone(), everything: view.fonts.everything.clone(), ideographs: view.fonts.ideographs.clone() })
@@ -120,4 +127,6 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
 }
 
 /// An order for a whole file, or for a part of it.
-pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, letter: "", font: "" } }
+pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, letter: "", font: "" } }
+/// An order for a raster tile picture.
+pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, letter: "", font: "" } }

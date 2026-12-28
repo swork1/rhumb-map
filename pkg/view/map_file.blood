@@ -4,6 +4,7 @@ namespace view
 pub struct MapFile {
     url: str,
     source: source.Source,
+    raster: Option<RasterSource>,
     orders: Vec<OnItsWay>,
     /// The tiles of which everything is here about the layers in `full_of`, by the key of their place.
     full: std.Set<u64>,
@@ -108,13 +109,14 @@ priv struct Made {
 }
 
 pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
+    let raster = if from.raster is .Some(spec) { Option<RasterSource>.Some(RasterSource.new(spec)) } else { Option<RasterSource>.None }
     let source = if from.geojson is .Some(g) { source.Source.from_geojson(g.options.clone()) } else { source.Source.new() }
     if from.geojson is .Some(g) && g.text != "" {
         try { source.read(std.bytes.of_str(g.text))? } catch {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
+    MapFile { url: from.url.clone(), source, raster, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
 }
 
 /// Reads the tile at a place, unless its shapes are ready. Returns false while parts of the file have to come first.
@@ -286,7 +288,14 @@ pub fn MapFile.make_room(mut file: MapFile, spots: Vec<camera.Spot>, asked: bool
 
 /// Makes all shapes again, with new numbers, when they are drawn next. For a graphics card that lost them.
 pub fn View.renew_shapes(mut view: View) {
-    for i in 0..view.files.len() { view.files[i].tiles = std.Map.new() }
+    let gone = std.mem.take(mut view.news.gone_pictures)
+    let cancel = std.mem.take(mut view.news.cancel)
+    for i in 0..view.files.len() {
+        view.files[i].tiles = std.Map.new()
+        view.files[i].drop_raster(mut gone, mut cancel)
+    }
+    view.news.gone_pictures = gone
+    view.news.cancel = cancel
     view.news.shapes = []
     view.stock.atlas.renew()
     view.stock.letters.renew()
@@ -322,6 +331,11 @@ pub fn MapFile.held(file: MapFile, place: rhumb_tile.Place, wanted: Wanted) -> O
 pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) {
     if view.give_sheet(number, bytes) || view.give_letters(number, bytes) { return }
     for i in 0..view.files.len() {
+        if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            let hit = r.give_meta(number, bytes, mut view.news) || r.give_nothing(number)
+            view.files[i].raster = .Some(r)
+            if hit { return }
+        }
         let .Some(at) = view.files[i].settle(number) else { continue }
         let had_data = view.files[i].source.zooms() is .Some(_)
         try { view.files[i].source.give(at, whole, move bytes)? } catch {
@@ -337,6 +351,11 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
 pub fn View.refuse(mut view: View, number: u64, why: str) {
     if view.refuse_sheet(number, why) || view.refuse_letters(number, why) { return }
     for i in 0..view.files.len() {
+        if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            let hit = r.refuse(number, why, mut view.news)
+            view.files[i].raster = .Some(r)
+            if hit { return }
+        }
         let .Some(at) = view.files[i].settle(number) else { continue }
         view.files[i].source.refuse(at)
         view.news.problems.push("${view.files[i].url}: $why")

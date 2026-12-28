@@ -64,6 +64,13 @@ pub fn View.give_picture(mut view: View, number: u64, width: u64, height: u64) {
         view.finish_sheet(i)
         return
     }
+    for i in 0..view.files.len() {
+        if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            let hit = r.give_picture(number, view.clock.now)
+            view.files[i].raster = .Some(r)
+            if hit { return }
+        }
+    }
     // It was for something that is not needed any more.
     view.news.gone_pictures.push(number)
 }

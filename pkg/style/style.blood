@@ -46,6 +46,8 @@ pub struct Source {
     pub credit: str,
     /// Nothing for a map file.
     pub geojson: Option<GeoJson>,
+    /// Nothing unless it is a raster tile source.
+    pub raster: Option<tiles.Spec>,
 }
 
 @derive(Copy, Eq, Show)
@@ -87,6 +89,20 @@ pub enum Look {
     Line { line: Line }
     Circle { circle: Circle }
     Symbol { symbol: Symbol }
+    Raster { raster: Raster }
+}
+
+/// Picture tiles such as satellite imagery.
+pub struct Raster {
+    pub source: u64,
+    pub opacity: Setting,
+    pub hue_rotate: Setting,
+    pub brightness_min: Setting,
+    pub brightness_max: Setting,
+    pub saturation: Setting,
+    pub contrast: Setting,
+    pub resampling: Setting,
+    pub fade_duration: Setting,
 }
 
 /// One color over the whole map.
@@ -196,13 +212,14 @@ pub fn Layer.source(layer: Layer) -> Option<u64> {
         .Line { line: l } => .Some(l.source),
         .Circle { circle: c } => .Some(c.source),
         .Symbol { symbol: s } => .Some(s.source),
+        .Raster { raster: r } => .Some(r.source),
     }
 }
 
 /// Which of the style's filters it has.
 pub fn Layer.filter(layer: Layer) -> Option<u64> {
     match layer.look {
-        .Background { .. } => .None,
+        .Background { .. } | .Raster { .. } => .None,
         .Fill { fill: f } => f.filter,
         .Line { line: l } => l.filter,
         .Circle { circle: c } => c.filter,
@@ -213,7 +230,7 @@ pub fn Layer.filter(layer: Layer) -> Option<u64> {
 /// In which layer of the source's tiles its features are.
 pub fn Layer.source_layer(layer: Layer) -> str {
     match layer.look {
-        .Background { .. } => "",
+        .Background { .. } | .Raster { .. } => "",
         .Fill { fill: f } => f.source_layer.clone(),
         .Line { line: l } => l.source_layer.clone(),
         .Circle { circle: c } => c.source_layer.clone(),
@@ -224,7 +241,7 @@ pub fn Layer.source_layer(layer: Layer) -> str {
 /// Whether any of its looks differ by feature.
 pub fn Layer.differs(layer: Layer) -> bool {
     match layer.look {
-        .Background { .. } => false,
+        .Background { .. } | .Raster { .. } => false,
         .Fill { fill: f } => f.by_feature is .Some(_),
         .Line { line: l } => l.by_feature is .Some(_),
         .Circle { circle: c } => c.by_feature is .Some(_),
