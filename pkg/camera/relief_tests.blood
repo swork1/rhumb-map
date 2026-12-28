@@ -1,0 +1,49 @@
+namespace camera
+
+/// Where WebGL draws a point of the matrix: right, up, and how deep, each from -1 to 1.
+priv fn drawn(m: [f32; 16], x: f64, y: f64, z: f64) -> (f64, f64, f64) {
+    let all = [0.0f64, 0.0, 0.0, 0.0]
+    for i in 0..4u64 { all[i] = m[i].to_f64() * x + m[4 + i].to_f64() * y + m[8 + i].to_f64() * z + m[12 + i].to_f64() }
+    (all[0] / all[3], all[1] / all[3], all[2] / all[3])
+}
+
+test "high ground is higher up on a tilted screen, and nearer" {
+    let relief = Relief { base: 1000.0, low: 0.0, high: 3000.0, times: 2.0 }
+    let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 12.0, 500.0, 400.0).tilted(60.0).on_ground(relief)
+    // A pixel is about 13.5 meters there, and the ground is twice as high.
+    let meter = eye.rise()
+    assert (meter * 13.51 - 2.0).abs() < 0.01
+    let spot = eye.spots(0, 22)[0]
+    let (x, y) = eye.tile_at(spot).back(250.0, 200.0)
+    let m = eye.matrix_on_ground(spot)
+    let (right, up, deep) = drawn(m, x, y, 1000.0)
+    assert right.abs() < 0.0001 && up.abs() < 0.0001 && deep > -1.0 && deep < 1.0
+    let (_, higher, nearer) = drawn(m, x, y, 1100.0)
+    let rise = 100.0 * meter
+    assert (higher - rise * (60.0f64 * PI / 180.0).sin() / 200.0 / (1.0 - rise * 0.5 / 600.0)).abs() < 0.0001
+    assert nearer < deep
+    // From straight above it stays where it is.
+    let above = eye.tilted(0.0)
+    let (_, still, _) = drawn(above.matrix_on_ground(spot), x, y, 1100.0)
+    assert still.abs() < 0.0001
+}
+
+test "tiles beside the screen are drawn when their hills reach into it" {
+    let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 12.0, 500.0, 400.0).tilted(60.0)
+    let flat = eye.spots(0, 22)
+    let same = eye.on_ground(Relief { base: 500.0, low: 500.0, high: 500.0, times: 1.0 }).spots(0, 22)
+    for s in flat { assert same.contains(s) }
+    let hilly = eye.on_ground(Relief { base: 500.0, low: 0.0, high: 3000.0, times: 1.0 }).spots(0, 22)
+    for s in flat { assert hilly.contains(s) }
+    assert hilly.len() > flat.len() && hilly.len() < 3 * flat.len()
+    // Mountains that are higher than the eye do no harm.
+    assert eye.on_ground(Relief { base: 0.0, low: 0.0, high: 8000.0, times: 1000.0 }).spots(0, 22).len() <= HILLY_MOST
+}
+
+test "a camera over a tile sees only that" {
+    let spot = Spot { z: 3, x: 5, y: 2, world: 0 }
+    let eye = Camera.over(spot, 3.5)
+    let m = eye.matrix(spot)
+    assert drawn(m, 0.0, 0.0, 0.0).0 == -1.0 && drawn(m, 1.0, 1.0, 0.0).1 == -1.0
+    assert eye.zoom() == 3.5
+}

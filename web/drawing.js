@@ -1,9 +1,10 @@
 // Follows the drawing steps from the WebAssembly with WebGL. `pkg/view/drawing.blood` says what each step means.
 
 import { Atlas } from "./atlas.js";
+import { Ground } from "./ground.js";
 import {
-  ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+  ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -20,11 +21,14 @@ export class Drawing {
   #atlases;
   #shapes = new Map(); // number of a shape to where its points are, and its tables
   #rasters = new Map();
+  #ground;
+  #room; // how many pixels there are to draw on, to the right and down
 
   constructor(gl) {
     this.#gl = gl;
     this.#atlases = [new Atlas(gl), new Atlas(gl, true)];
     this.#square = this.#points(2, WHOLE);
+    this.#ground = new Ground(gl);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
   }
@@ -96,7 +100,10 @@ export class Drawing {
     const gl = this.#gl;
     this.#ratio = ratio;
     this.#tilt = [1, 0];
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    const screen = this.#room = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+    gl.viewport(0, 0, ...screen);
+    let picture; // of the ground, which is being drawn
+    let tilt; // of the screen
     let at = 0;
     let measure; // for dashes or line-pattern in the next step
     let offset; // for line-offset in the next step
@@ -106,7 +113,7 @@ export class Drawing {
       const [step] = take(1);
       if (step === CLEAR) {
         gl.clearColor(...take(4));
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       } else if (step === COVER) {
         gl.disable(gl.STENCIL_TEST);
         this.#draw(COVER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { color: take(4), matrix: WHOLE_SCREEN });
@@ -189,6 +196,22 @@ export class Drawing {
         const [by, m] = take(2);
         measure = m;
         linePat = by ? true : take(6);
+      } else if (step === PICTURE) {
+        const [number, side, ratio] = take(3);
+        picture = this.#ground.begin(side, this.#rasters.get(number)?.texture);
+        this.#rasters.set(number, { texture: picture, small: true });
+        this.#room = [side, side];
+        this.#ratio = ratio;
+        tilt = this.#tilt;
+        this.#tilt = [1, 0];
+      } else if (step === PICTURE_DONE) {
+        this.#ground.end(picture);
+        this.#room = screen;
+        this.#ratio = ratio;
+        this.#tilt = tilt;
+      } else if (step === DRAPE) {
+        const [number, net, order, count, points] = take(5);
+        this.#ground.drape(this.#rasters.get(number).texture, this.#shapes.get(net), this.#shapes.get(order), count, points, take(16));
       } else if (step === RASTER) {
         const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
         const rect = take(4);
@@ -242,7 +265,7 @@ export class Drawing {
     gl.useProgram(program);
     gl.bindVertexArray(list);
     gl.uniformMatrix4fv(places.matrix, false, matrix);
-    gl.uniform2f(places.size, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform2fv(places.size, this.#room);
     gl.uniform1f(places.ratio, this.#ratio);
     gl.uniform2fv(places.tilt, this.#tilt);
     if (patAtlas || pat) {

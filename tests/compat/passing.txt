@@ -390,6 +390,7 @@ line-opacity/literal
 line-opacity/overlap
 line-opacity/property-function
 line-opacity/step-curve
+line-opacity/terrain
 line-pattern/3x-on-2x-add-image
 line-pattern/data-driven-width
 line-pattern/literal

@@ -121,3 +121,18 @@ test "the tile above stands in for one that is not there, but not for an empty o
     // Nothing for the empty one, so three pictures of 29 numbers each, after the color of the background.
     assert d.steps.len() == 5 + 3 * 29
 }
+
+test "a screen that needs many tiles does not lose them again" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "zoom": 4, "sources": {"r": {"type": "raster", "tileSize": 256, "tiles": ["/t/{z}/{x}/{y}.png"]}},
+        "layers": [{"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 0}}]}"#)?
+    let _ = v.draw(3000.0, 2000.0)
+    let orders = v.take_news().orders
+    assert orders.len() > 80
+    for o in orders { v.give_picture(o.number, 256, 256) }
+    for _ in 0..3 {
+        assert v.draw(3000.0, 2000.0).complete
+        let news = v.take_news()
+        assert news.orders.len() == 0 && news.gone_pictures.len() == 0
+    }
+}

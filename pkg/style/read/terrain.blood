@@ -71,6 +71,5 @@ pub fn Style.put_terrain(mut style: Style, move new: Option<Terrain>) {
     let from = if new is .Some(t) { t.source.clone() } else { "" }
     let before = if style.terrain is .Some(t) { t.source.clone() } else { "" }
     if from != before || (new is .Some(_)) != (style.terrain is .Some(_)) { style.terrain_is_new = true }
-    if new is .Some(_) { style.unsupported.push("terrain") }
     style.terrain = new
 }
