@@ -27,7 +27,7 @@ pub fn Camera.fit(area: Bounds, padding: Padding, offset: (f64, f64), zoom_most:
     let wide = (area.east - area.west) / 360.0
     // It goes over the line where the days begin.
     if wide < 0.0 { wide += 1.0 }
-    let c = Camera { x: area.west / 360.0 + 0.5 + wide / 2.0, y: (top + bottom) / 2.0, zoom: 0.0, width, height, bearing: 0.0, cos: 1.0, sin: 0.0 }.facing(bearing)
+    let c = Camera { x: area.west / 360.0 + 0.5 + wide / 2.0, y: (top + bottom) / 2.0, zoom: 0.0, width, height, bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0 }.facing(bearing)
     let (east, south) = (std.num.max(wide, 0.0), (bottom - top).abs())
     let larger = std.num.min(across / ((east * c.cos.abs() + south * c.sin.abs()) * TILE), down / ((east * c.sin.abs() + south * c.cos.abs()) * TILE))
     c.zoom = within(larger.log2(), 0.0, std.num.min(zoom_most, ZOOM_MOST))

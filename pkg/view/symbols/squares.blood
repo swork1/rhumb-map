@@ -6,7 +6,7 @@ priv const ATLAS: f32 = 16.0
 /// Puts a piece of a picture in the atlas of icons: the picture, where the piece is in it, its width and height, and where it goes.
 priv const PUT: f32 = 17.0
 /// Icons, or words: the shape, the first corner, how many corners, the mark, which atlas, which parts of them, the table
-/// that says which show, the cosine and sine of how far they turn with the map, the looks, and the matrix. The parts are 0 for all, 1 for only the halos, and 2 for only what is inside. The mark is 0 when nothing is cut off. The looks are the color, the color of the halo, then the size, the width of the
+/// that says which show, the cosine and sine of how far they turn with the map, 1 when they lie on a tilted map, the looks, and the matrix. The parts are 0 for all, 1 for only the halos, and 2 for only what is inside. The mark is 0 when nothing is cut off. The looks are the color, the color of the halo, then the size, the width of the
 /// halo, its blur, and a number: 1 for icons that have no colors of their own and for letters, 2 for icons of which each pixel is
 /// one of the screen, and 0 for others. For icons with colors, only the last number of the color counts, which says how clear they are.
 priv const SQUARES: f32 = 18.0
@@ -136,6 +136,8 @@ priv struct Paint {
     halos_first: bool,
     /// Whether they turn with the map.
     with_map: bool,
+    /// Whether they lie on a tilted map.
+    lies: bool,
     /// The number of the layer if its looks are in a table.
     layer: Option<u64>,
     looks: [f32; 12],
@@ -145,7 +147,7 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
     let (right, down) = shift_of(shade.translate, eye)
     let sorted: Vec<(f64, u64, Vec<f32>)> = []
     let (cos, up) = if paint.with_map { eye.on_screen(1.0, 0.0) } else { (1.0f64, 0.0f64) }
-    let turn = [cos.to_f32(), (-up).to_f32()]
+    let turn = [cos.to_f32(), (-up).to_f32(), if paint.lies { 1.0f32 } else { 0.0 }]
     for tile in shown {
         let place = place_of(tile.from)
         let .Some(held) = file.held(place, wanted) else { continue }
@@ -165,11 +167,11 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
     for (_, _, one) in sorted { for n in one { steps.push(n) } }
 }
 
-priv fn add_run(mut steps: Vec<f32>, r: Ready, first: u64, count: u64, paint: Paint, turn: [f32; 2]) {
+priv fn add_run(mut steps: Vec<f32>, r: Ready, first: u64, count: u64, paint: Paint, turn: [f32; 3]) {
     for part in [0.0f32, 1.0, 2.0] {
         if (part == 0.0) == paint.halos_first { continue }
         let what = if paint.layer is .Some(_) { SQUARES_BY } else { SQUARES }
-        for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32(), paint.atlas, part, table_of(paint.of, r.world).to_f32(), turn[0], turn[1]] { steps.push(n) }
+        for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32(), paint.atlas, part, table_of(paint.of, r.world).to_f32(), turn[0], turn[1], turn[2]] { steps.push(n) }
         if paint.layer is .Some(layer) { steps.push(layer.to_f32()) } else { for n in paint.looks { steps.push(n) } }
         for n in r.matrix { steps.push(n) }
     }

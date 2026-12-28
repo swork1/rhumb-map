@@ -29,10 +29,10 @@ priv const NEAR: f64 = 0.000001
 /// Goes there without a detour. If the zoom changes, one place stays where it is on the screen.
 pub fn Travel.straight(from: Camera, to: Camera) -> Travel { Travel { from, to: to.near(from), flight: .None, around: .None } }
 
-/// Zooms and turns around a point of the screen.
-pub fn Travel.around(from: Camera, zoom: f64, bearing: f64, x: f64, y: f64) -> Travel {
+/// Zooms, turns and tilts around a point of the screen.
+pub fn Travel.around(from: Camera, zoom: f64, bearing: f64, pitch: f64, x: f64, y: f64) -> Travel {
     let place = from.spot_at(x, y)
-    let to = from.zoomed(zoom, x, y).facing(bearing).holding(place, x, y)
+    let to = from.zoomed(zoom, x, y).facing(bearing).tilted(pitch).holding(place, x, y)
     Travel { from, to: to.near(from), flight: .None, around: .Some((place, (x, y))) }
 }
 
@@ -66,6 +66,9 @@ pub fn Travel.zooms(t: Travel) -> bool { t.from.zoom != t.to.zoom || t.flight is
 /// Whether another direction comes on top on the way.
 pub fn Travel.turns(t: Travel) -> bool { t.from.bearing != t.to.bearing }
 
+/// Whether the map tilts on the way.
+pub fn Travel.tilts(t: Travel) -> bool { t.from.pitch != t.to.pitch }
+
 pub fn Travel.goal(t: Travel) -> Camera { t.to }
 
 /// Where it is after a part of the way, from 0 to 1. An own easing of the page can go beyond both.
@@ -74,6 +77,7 @@ pub fn Travel.at(t: Travel, part: f64) -> Camera {
     // The shorter way around.
     let turn = t.to.bearing - t.from.bearing
     let new = t.from.facing(t.from.bearing + (turn - 360.0 * (turn / 360.0).round()) * part)
+    if t.tilts() { new = new.tilted(t.from.pitch + (t.to.pitch - t.from.pitch) * part) }
     if t.flight is .Some(f) {
         let s = part * f.length
         let (across, larger) = if f.u1 == 0.0 { (part, (-f.rho * s).exp()) } else {

@@ -11,7 +11,7 @@ wasm.__wasm_call_ctors?.();
 const memory = new Memory(wasm);
 
 // In the order of `pkg/view/motion.blood`.
-const EVENTS = ["movestart", "zoomstart", "rotatestart", "dragstart", "move", "zoom", "rotate", "drag", "dragend", "zoomend", "rotateend", "moveend"];
+const EVENTS = ["movestart", "zoomstart", "rotatestart", "pitchstart", "dragstart", "move", "zoom", "rotate", "pitch", "drag", "dragend", "zoomend", "rotateend", "pitchend", "moveend"];
 const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 
 /** The part of one map that is in the WebAssembly. */
@@ -29,9 +29,9 @@ export class Engine {
     this.#map = undefined;
   }
 
-  /** Goes to a place and a zoom, with a direction on top. Without one of them, it stays as it is, or as the style says. Returns the events. */
-  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN) {
-    return events(wasm.map_jump(this.#map, lng, lat, zoom, bearing));
+  /** Goes to a place and a zoom, with a direction on top and tilted by so much. Without one of them, it stays as it is, or as the style says. Returns the events. */
+  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN, pitch = NaN) {
+    return events(wasm.map_jump(this.#map, lng, lat, zoom, bearing, pitch));
   }
 
   limitZoom(least = NaN, most = NaN) {
@@ -39,6 +39,8 @@ export class Engine {
   }
 
   setTurning(snap, twists) { wasm.map_set_turning(this.#map, snap, twists ? 1 : 0); }
+
+  limitPitch(least = NaN, most = NaN) { wasm.map_limit_pitch(this.#map, least, most); }
 
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {
@@ -72,9 +74,9 @@ export class Engine {
     return events(wasm.map_go_on(this.#map, time, width, height));
   }
 
-  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing]` */
+  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch]` */
   where({ width, height }) {
-    return memory.doubles(7, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return memory.doubles(10, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */

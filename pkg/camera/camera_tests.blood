@@ -102,3 +102,51 @@ test "the tiles of a turned map cover the screen, and all of them touch it" {
         }
     }
 }
+
+test "a tilted map is smaller further up, and finds places back" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0).facing(35.0).tilted(60.0)
+    assert near(c.point_of(c.center()).0, 400.0) && near(c.point_of(c.center()).1, 300.0)
+    for (x, y) in [(0.0f64, 0.0f64), (700.0, 100.0), (100.0, 590.0)] {
+        let place = c.place_at(x, y)
+        for eye in [c, c.dragged(30.0, 50.0, x + 30.0, y + 50.0), c.turned(-120.0, x, y), c.zoomed(7.5, x, y)] {
+            let (right, down) = eye.point_of(place)
+            assert (near(right, x) && near(down, y)) || (near(right, x + 30.0) && near(down, y + 50.0))
+        }
+    }
+    let spot = c.spots(0, 14)[0]
+    let frame = c.tile_at(spot)
+    let (x, y) = frame.at(0.25, 0.75)
+    let back = frame.back(x, y)
+    assert near(back.0, 0.25) && near(back.1, 0.75)
+    let (top, bottom) = (frame.back(400.0, 50.0), frame.back(400.0, 550.0))
+    assert frame.scale_at(top.0, top.1) < 0.7 && frame.scale_at(bottom.0, bottom.1) > 1.3
+}
+
+priv fn times(m: [f32; 16], row: u64, x: f64, y: f64) -> f64 { m[row].to_f64() * x + m[row + 4].to_f64() * y + m[row + 12].to_f64() }
+
+test "WebGL draws a tilted tile where the page finds it" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0).facing(35.0).tilted(50.0)
+    for spot in c.spots(0, 14) {
+        let m = c.shifted(c.matrix(spot), 0.0, 0.0)
+        for (x, y) in [(0.5f64, 0.5f64), (0.2, 0.9)] {
+            let away = times(m, 3, x, y)
+            if away < 0.1 { continue }
+            let (right, down) = c.tile_at(spot).at(x, y)
+            assert ((times(m, 0, x, y) / away + 1.0) * 400.0 - right).abs() < 0.01 && ((1.0 - times(m, 1, x, y) / away) * 300.0 - down).abs() < 0.01
+        }
+    }
+}
+
+test "the tiles of a tilted map cover the screen up to the horizon" {
+    for (bearing, pitch) in [(0.0f64, 60.0f64), (30.0, 45.0), (135.0, 60.0), (-100.0, 85.0)] {
+        let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 6.3, 400.0, 900.0).facing(bearing).tilted(pitch)
+        let frames = [c.tile_at(s) for s in c.spots(0, 14)]
+        assert frames.len() < if pitch > 60.0 { 80 } else { 16 }
+        for i in 0..5 {
+            for j in 0..10 {
+                let (x, y) = (i.to_f64() * 100.0, j.to_f64() * 100.0)
+                assert frames.any({ f => let (across, down) = f.back(x, y); across > -0.000001 && down > -0.000001 && across < 1.000001 && down < 1.000001 })
+            }
+        }
+    }
+}

@@ -85,10 +85,10 @@ pub fn map_remove(map: u64) { std.hot.box_drop<Held>(map) }
 /// Goes to a place, in degrees. What is not a number stays as it is, or as the style says. Returns what happened, as in
 /// `pkg/view/motion.blood`.
 @export("map_jump")
-pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64) -> u32 {
+pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let center = if lon == lon && lat == lat { Option<camera.Center>.Some(camera.Center { lon, lat }) } else { Option<camera.Center>.None }
-        held.view.jump(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None }, if bearing - bearing == 0.0 { Option<f64>.Some(bearing) } else { Option<f64>.None })
+        held.view.jump(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None }, if bearing - bearing == 0.0 { Option<f64>.Some(bearing) } else { Option<f64>.None }, if pitch == pitch { Option<f64>.Some(pitch) } else { Option<f64>.None })
         held.view.tell()
     }
 }
@@ -138,6 +138,12 @@ pub fn map_limit_zoom(map: u64, least: f64, most: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_zoom(least, most) }
 }
 
+/// How far the map can be tilted, in degrees. What is not a number stays as it is.
+@export("map_limit_pitch")
+pub fn map_limit_pitch(map: u64, least: f64, most: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_pitch(least, most) }
+}
+
 /// How close to north the map goes to north when it is let go, in degrees, and whether two fingers may turn it: 1, or 0.
 @export("map_set_turning")
 pub fn map_set_turning(map: u64, snap: f64, twists: u32) {
@@ -175,16 +181,17 @@ pub fn map_go_on(map: u64, time: f64, width: f64, height: f64) -> u32 {
     }
 }
 
-/// Writes where the map looks: degrees east, degrees north, the zoom, its two limits, the zoom that it is on its way to, and
-/// which way is up.
+/// Writes where the map looks: degrees east, degrees north, the zoom, its two limits, the zoom that it is on its way to,
+/// which way is up, how far it is tilted, and the two limits of that.
 @export("map_where")
 pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
     let center = eye.center()
     let (least, most) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
+    let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing()]
-    for i in 0..std.num.min(out.len(), 7) { out[i] = parts[i] }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest]
+    for i in 0..std.num.min(out.len(), 10) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

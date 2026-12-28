@@ -57,11 +57,11 @@ test "areas that cannot be drawn yet are left out, and their source is not used"
 }
 
 test "a tilted map only matters when there are shapes on it" {
-    let back = r#"{"version": 8, "sources": {}, "pitch": 40, "layers": [{"id": "a", "type": "background"}]}"#
+    let back = r#"{"version": 8, "sources": {}, "roll": 40, "layers": [{"id": "a", "type": "background"}]}"#
     assert Style.from_json(back)?.unsupported.len() == 0
-    let land = r#"{"version": 8, "sources": {"s": {"type": "vector", "url": "/a.rhumb"}}, "bearing": 90, "pitch": 40, "layers": [
+    let land = r#"{"version": 8, "sources": {"s": {"type": "vector", "url": "/a.rhumb"}}, "bearing": 90, "roll": 40, "layers": [
         {"id": "a", "type": "fill", "source": "s", "source-layer": "land"}]}"#
-    assert Style.from_json(land)?.unsupported == ["pitch"]
+    assert Style.from_json(land)?.unsupported == ["roll"]
 }
 
 test "areas without a source or a layer of it are a mistake" {

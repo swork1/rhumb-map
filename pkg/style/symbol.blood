@@ -49,6 +49,8 @@ pub struct Layout {
     /// Whether icons turn with their line, and whether they turn around when they would be upside down.
     pub aligned: Setting,
     pub upright: Setting,
+    /// Whether icons lie on a tilted map.
+    pub lies: Setting,
     /// Those with more of this are drawn later.
     pub sort: Option<Setting>,
     /// Those further down are drawn later.
@@ -91,6 +93,8 @@ pub struct Words {
     /// Whether they follow their line, and whether they turn around when they would be upside down.
     pub aligned: Setting,
     pub upright: Setting,
+    /// Whether they lie on a tilted map.
+    pub lies: Setting,
     /// Whether their letters are next to each other or below each other: "horizontal" or "vertical", in the order in which to try them.
     pub directions: Setting,
     /// How many degrees their line may turn under them.
@@ -125,6 +129,13 @@ pub fn Layout.follows(layout: Layout, zoom: f64) -> bool { layout.is_on_lines(zo
 pub fn Layout.icons_turn(layout: Layout, zoom: f64) -> bool { layout.follows(zoom) || layout.aligned.word_at(zoom, .None) == "map" }
 /// Whether words at points turn with the map. Those that follow a line do so by themselves.
 pub fn Layout.words_turn(layout: Layout, zoom: f64) -> bool { layout.words is .Some(words) && !layout.is_on_lines(zoom) && words.aligned.word_at(zoom, .None) == "map" }
+/// Whether icons lie on a tilted map, instead of facing the screen.
+pub fn Layout.icons_lie(layout: Layout, zoom: f64) -> bool { match layout.lies.word_at(zoom, .None) { "auto" => layout.icons_turn(zoom), word => word == "map" } }
+/// The same for words.
+pub fn Layout.words_lie(layout: Layout, zoom: f64) -> bool {
+    let .Some(words) = layout.words else { return false }
+    match words.lies.word_at(zoom, .None) { "auto" => words.aligned.word_at(zoom, .None) != "viewport-glyph" && (layout.words_turn(zoom) || layout.lying(zoom) == .Bent), word => word == "map" }
+}
 /// Whether the words can be on more than one side of their place.
 pub fn Words.has_sides(words: Words) -> bool { words.sides.is_given() || words.places.is_given() }
 pub fn Layout.has_images_in_words(layout: Layout) -> bool { layout.words is .Some(words) && words.text.has_images() }

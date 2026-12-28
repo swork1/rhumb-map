@@ -104,7 +104,7 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
     let layout = Layout {
         text: text.clone(), image: Setting.image(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY),
         offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), fit: Setting.word(["none", "width", "height", "both"]).for_all(), fit_room: Setting.sides().for_all(), placement: Setting.word(["point", "line", "line-center"]).for_all(), spacing: Setting.number(250.0, 1.0, std.f64.INFINITY).for_all(),
-        aligned: Setting.word(["auto", "map", "viewport"]).for_all(), upright: Setting.flag(false), sort: .None, by_height: false, manners: overlap().manners(), padding: Setting.padding(2.0), needs: Setting.black().needs(), words: .None,
+        aligned: Setting.word(["auto", "map", "viewport"]).for_all(), upright: Setting.flag(false), lies: Setting.word(["auto", "map", "viewport"]).for_all(), sort: .None, by_height: false, manners: overlap().manners(), padding: Setting.padding(2.0), needs: Setting.black().needs(), words: .None,
     }
     let place = "$at.layout"
     let words = Words.new()
@@ -144,8 +144,8 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                 "symbol-spacing" => layout.spacing.read(value, place, key, mut missing)?,
                 "icon-rotation-alignment" => layout.aligned.read(value, place, key, mut missing)?,
                 "icon-keep-upright" => layout.upright.read(value, place, key, mut missing)?,
-                // The tilt matters only on a map that is tilted.
-                "visibility" | "symbol-avoid-edges" | "icon-pitch-alignment" => {}
+                "icon-pitch-alignment" => layout.lies.read(value, place, key, mut missing)?,
+                "visibility" | "symbol-avoid-edges" => {}
                 "icon-text-fit" => layout.fit.read(value, place, key, mut missing)?,
                 "icon-text-fit-padding" => layout.fit_room.read(value, place, key, mut missing)?,
                 _ => {
@@ -159,12 +159,12 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
     words.manners = words_over.manners()
     let touches = [layout.manners, words.manners].any({ m => m.touch != .Never || m.ignored })
     layout.by_height = match order.word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => layout.sort is .None && touches }
-    layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align, layout.size, layout.padding, layout.placement, layout.spacing, layout.aligned, layout.upright])
+    layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align, layout.size, layout.padding, layout.placement, layout.spacing, layout.aligned, layout.upright, layout.lies])
     if layout.sort is .Some(s) { layout.needs.join(s.needs()) }
     // A text that cannot be read yet looks empty.
     if !words.text.is_empty() || missing_words.any({ what => what.ends_with("for text-field") }) {
         for what in missing_words { missing.push(what.clone()) }
-        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.sides, words.places, words.letters, words.size, words.padding, words.aligned, words.upright, words.bend, words.directions])
+        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.sides, words.places, words.letters, words.size, words.padding, words.aligned, words.upright, words.lies, words.bend, words.directions])
         if layout.sort is .Some(s) { words.needs.join(s.needs()) }
         if layout.has_lines() {
             // Both have the same places, which depend on how long both are.
@@ -188,7 +188,7 @@ pub fn Words.new() -> Words {
         most: Setting.number(10.0, 0.0, SYMBOL_MOST), height: Setting.number(1.2, -SYMBOL_MOST, SYMBOL_MOST), spacing: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
         justify: Setting.word(["center", "left", "right", "auto"]), align: Setting.word([a.clone() for a in ANCHORS]),
         turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY), offset: Setting.pair(), away: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
-        sides: Setting.some([a.clone() for a in ANCHORS]).for_all(), places: Setting.places(), letters: Setting.word(["none", "uppercase", "lowercase"]), aligned: Setting.word(["auto", "map", "viewport", "viewport-glyph"]).for_all(), upright: Setting.flag(true),
+        sides: Setting.some([a.clone() for a in ANCHORS]).for_all(), places: Setting.places(), letters: Setting.word(["none", "uppercase", "lowercase"]), aligned: Setting.word(["auto", "map", "viewport", "viewport-glyph"]).for_all(), upright: Setting.flag(true), lies: Setting.word(["auto", "map", "viewport"]).for_all(),
         directions: Setting.some(["horizontal", "vertical"]).for_all(), bend: Setting.number(45.0, -std.f64.INFINITY, std.f64.INFINITY).for_all(), manners: overlap().manners(), padding: Setting.number(2.0, 0.0, SYMBOL_MOST).for_all(), needs: Setting.black().needs(),
     }
 }
@@ -214,8 +214,7 @@ pub fn Words.read(mut w: Words, value: std.json.Cursor, place: str, key: str, mu
         "text-keep-upright" => w.upright.read(value, place, key, mut missing)?,
         "text-writing-mode" => w.directions.read(value, place, key, mut missing)?,
         "text-max-angle" => w.bend.read(value, place, key, mut missing)?,
-        // It matters only on a map that is tilted.
-        "text-pitch-alignment" => {}
+        "text-pitch-alignment" => w.lies.read(value, place, key, mut missing)?,
         _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
     }
 }

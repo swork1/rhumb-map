@@ -22,6 +22,8 @@ priv fn read_circle(
     let edge = Setting.black()
     let edge_opacity = Setting.number(1.0, 0.0, 1.0)
     let edge_width = Setting.number(0.0, 0.0, RADIUS_MOST)
+    let lies = Setting.word(["viewport", "map"]).for_all()
+    let shrinks = Setting.word(["map", "viewport"]).for_all()
     let translate = Shift.none()
     let place = "$at.paint"
     if paint is .Some(object) {
@@ -39,8 +41,8 @@ priv fn read_circle(
                 "circle-stroke-opacity" => edge_opacity.read(value, place, key, mut missing)?,
                 "circle-stroke-width" => edge_width.read(value, place, key, mut missing)?,
                 "circle-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
-                // They make no difference on a map that is not tilted.
-                "circle-pitch-scale" | "circle-pitch-alignment" => {}
+                "circle-pitch-scale" => shrinks.read(value, place, key, mut missing)?,
+                "circle-pitch-alignment" => lies.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
                 _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
             }
@@ -57,6 +59,6 @@ priv fn read_circle(
     let by_feature = needs_of([shade, opacity, radius, blur, edge, edge_opacity, edge_width])
     .Some(.Circle { circle: Circle {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        color: shade, opacity, radius, blur, edge, edge_opacity, edge_width, by_feature, translate,
+        color: shade, opacity, radius, blur, edge, edge_opacity, edge_width, by_feature, lies, shrinks, translate,
     } })
 }

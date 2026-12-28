@@ -40,8 +40,9 @@ pub struct Spot {
     pub after: u64,
     /// How wide the tile is.
     pub side: f64,
-    /// The cosine and sine of how far the map is turned.
-    pub turn: (f64, f64),
+    /// How far to the right and how far down one pixel to the east and one to the south go.
+    pub right: (f64, f64),
+    pub down: (f64, f64),
 }
 
 /// Where a letter is, from the place of its text, and how far it is turned, in degrees clockwise.
@@ -90,7 +91,7 @@ priv fn is_here(p: (f64, f64)) -> bool { p.0.abs() < 0.001 && p.1.abs() < 0.001 
 /// A point of the line, from the place.
 priv fn Line.point(line: Line, s: Spot, i: u64) -> (f64, f64) {
     let (x, y) = ((line.points[i].0 - s.at.0) * s.side, (line.points[i].1 - s.at.1) * s.side)
-    (x * s.turn.0 + y * s.turn.1, y * s.turn.0 - x * s.turn.1)
+    (x * s.right.0 + y * s.right.1, x * s.down.0 + y * s.down.1)
 }
 
 /// Straight to the right of who goes along the line after its point `i`. It is as long as 1.

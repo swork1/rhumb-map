@@ -4,7 +4,7 @@ import { SQUARE, SQUARE_PLACE } from "./atlas.js";
 
 /** The numbers of the steps, as `pkg/view/drawing.blood` has them. */
 export const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT] = Array.from({ length: 27 }, (_, i) => i + 1);
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT] = Array.from({ length: 28 }, (_, i) => i + 1);
 export const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
@@ -52,16 +52,20 @@ const LOOK = `
   sizes = look(1);
 #endif
 `;
+// Where something is that is so many pixels of the page to the right and down on the map, as seen from another place on it.
+export const ON_MAP = `
+uniform vec2 tilt; // How much lower the map gets when it is tilted, and how much nearer a pixel further down is.
+vec4 onMap(vec2 by) { return vec4(vec2(by.x, -by.y * tilt.x) * 2.0 * ratio / size, 0, -by.y * tilt.y); }`;
 const PLACE = `
 uniform mat4 matrix;
 uniform vec2 size;
 ${GIVEN}
 in vec2 point;
-out highp vec2 exact;
+out highp vec3 exact; // The place on the screen times how far away it is, and that, because WebGL mixes both as on the map.
 void main() {
 ${LOOK}
   gl_Position = matrix * vec4(point, 0, 1);
-  exact = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * size;
+  exact = vec3((gl_Position.xy + gl_Position.w) * 0.5 * size, gl_Position.w);
 }`;
 const PLAIN = `
 precision mediump float;
@@ -72,9 +76,9 @@ void main() { result = color; }`;
 const SOFT = `
 precision highp float;
 ${TAKEN}
-in vec2 exact;
+in vec3 exact;
 out vec4 result;
-void main() { result = color * (1.0 - smoothstep(0.0, 1.0, distance(exact, gl_FragCoord.xy))); }`;
+void main() { result = color * (1.0 - smoothstep(0.0, 1.0, distance(exact.xy / exact.z, gl_FragCoord.xy))); }`;
 
 const PAT_PLACE = `
 uniform mat4 matrix;
@@ -114,6 +118,7 @@ const SPOT = `
 uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
+${ON_MAP}
 in vec2 point;
 in vec2 beside;
 #ifdef BY
@@ -133,9 +138,13 @@ void main() {
   edge = look(1);
   vec4 sizes = look(2);
   float reach = max(sizes.x + sizes.z, 1e-6);
-  soft = vec2(max(sizes.y, 1.0 / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
   gl_Position = matrix * vec4(point, 0, 1);
-  gl_Position.xy += beside * vec2(1, -1) * reach * 2.0 * ratio / size * gl_Position.w;
+  // The last of the sizes says how it lies on a tilted map: 1 for flat on it, and 2 more for as large everywhere.
+  bool lies = mod(sizes.w, 2.0) == 1.0;
+  float larger = sizes.w >= 2.0 ? gl_Position.w : 1.0;
+  soft = vec2(max(sizes.y, gl_Position.w / larger / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
+  if (lies) gl_Position += onMap(beside * reach * larger);
+  else gl_Position.xy += beside * vec2(1, -1) * reach * larger * 2.0 * ratio / size;
   away = beside;
 }`;
 const CIRCLE = `
@@ -159,9 +168,11 @@ uniform vec2 size;
 uniform float ratio;
 ${GIVEN}
 in vec2 point;
+uniform vec2 tilt; // How much lower the map gets when it is tilted, and how much nearer a pixel further down is.
 in vec2 beside;
 in vec2 around;
 out highp vec2 away;
+out highp float fine; // how many pixels of the screen go across one of the page there
 #if defined(DASH) || defined(PAT)
   #ifndef BY
     in vec2 group;
@@ -178,25 +189,33 @@ out highp vec2 away;
     uniform float offset;
   #endif
 #endif
-// To the side of a line as it goes on the turned map, for pixels of the page.
-vec2 onScreen(vec2 side) { return mat2(matrix) * side / length(matrix[0].xy * size) * 2.0 * ratio; }
+// How wide the tile is in pixels of the page, before the map is tilted.
+float width() { return sqrt(abs(determinant(mat2(matrix))) * size.x * size.y / tilt.x) / 2.0 / ratio; }
+// So many pixels to the side of a line, on the map.
+vec4 aside(vec2 side) { return matrix * vec4(side / width(), 0, 0); }
 void main() {
 ${LOOK}
 #if defined(PAT) && defined(BY)
   rect = look(3);
 #endif
-  float reach = sizes.x + 0.5 / ratio;
   gl_Position = matrix * vec4(point, 0, 1);
+  fine = ratio;
+  if (tilt.y != 0.0) {
+    float near = max(gl_Position.w, 0.01), side = length(beside);
+    vec4 one = aside(side > 0.0 ? beside / side : vec2(1, 0));
+    fine = max(length((one.xy - gl_Position.xy / near * one.w) / near * size) / 2.0, ratio * 0.02);
+  }
+  float reach = sizes.x + 0.5 / fine;
 #ifdef SHIFT
-  gl_Position.xy += onScreen(shift) * (
+  gl_Position += aside(shift) * (
   #ifdef BY
     look(2).x
   #else
     offset
   #endif
-  ) * gl_Position.w;
+  );
 #endif
-  gl_Position.xy += onScreen(beside) * reach * gl_Position.w;
+  gl_Position += aside(beside) * reach;
   away = around * reach;
 #if defined(DASH) || defined(PAT)
   along = group.y * measure;
@@ -205,7 +224,7 @@ ${LOOK}
 const LINE = `
 precision highp float;
 ${TAKEN}
-uniform float ratio;
+in float fine;
 in vec2 away;
 out vec4 result;
 #ifdef PAT
@@ -229,14 +248,14 @@ out vec4 result;
       float beyond = max(dashes[i].x - at, at - dashes[i].y);
       inside = max(inside, pattern.y > 0.0 ? 0.5 - length(vec2(max(beyond, 0.0), across / 2.0)) : -beyond);
     }
-    return smoothstep(-1.0, 1.0, inside * sizes.w * ratio);
+    return smoothstep(-1.0, 1.0, inside * sizes.w * fine);
   }
 #endif
 void main() {
   float from = length(away);
-  float soft = sizes.z + 1.0 / ratio;
-  float inner = sizes.y > 0.0 ? sizes.y + 0.5 / ratio : 0.0;
-  float outer = sizes.x + 0.5 / ratio;
+  float soft = sizes.z + 1.0 / fine;
+  float inner = sizes.y > 0.0 ? sizes.y + 0.5 / fine : 0.0;
+  float outer = sizes.x + 0.5 / fine;
   float alpha = clamp(min(from - inner + soft, outer - from) / soft, 0.0, 1.0);
 #ifdef PAT
   float width = max(2.0 * sizes.x, 1e-6);
@@ -285,7 +304,7 @@ void main() {
 }`;
 
 export const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
-export const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "turn", "scale", "rect", "opacity",
+export const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "turn", "tilt", "scale", "rect", "opacity",
   "adjust", "contrast"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 export const PROGRAMS = {

@@ -3,7 +3,7 @@
 import { Atlas } from "./atlas.js";
 import {
   ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -15,6 +15,7 @@ export class Drawing {
   #dashes; // of the next lines
   #time; // of the next icons and words
   #ratio;
+  #tilt; // how much lower the map gets when it is tilted, and how much nearer a pixel further down is
   #square;
   #atlases;
   #shapes = new Map(); // number of a shape to where its points are, and its tables
@@ -67,11 +68,20 @@ export class Drawing {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
-    this.#rasters.set(number, texture);
+    this.#rasters.set(number, { texture, small: false });
+  }
+
+  /** Makes the smaller copies of a picture. Most graphics cards can also use them in one direction only. */
+  #addSmall(raster) {
+    const gl = this.#gl;
+    gl.generateMipmap(gl.TEXTURE_2D);
+    const sides = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (sides) gl.texParameterf(gl.TEXTURE_2D, sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    raster.small = true;
   }
 
   dropRaster(number) {
-    this.#gl.deleteTexture(this.#rasters.get(number) ?? null); // Without one, this does nothing.
+    this.#gl.deleteTexture(this.#rasters.get(number)?.texture ?? null); // Without one, this does nothing.
     this.#rasters.delete(number);
   }
 
@@ -85,6 +95,7 @@ export class Drawing {
   follow(steps, ratio, pictures) {
     const gl = this.#gl;
     this.#ratio = ratio;
+    this.#tilt = [1, 0];
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     let at = 0;
     let measure; // for dashes or line-pattern in the next step
@@ -135,7 +146,7 @@ export class Drawing {
         this.#draw(step, shape, number < 0 ? gl.TRIANGLE_STRIP : gl.TRIANGLES, first, count, { looks, scale: raw ? raw.subarray(4, 6) : take(2), matrix: take(16), patAtlas: true });
       } else if (step === SQUARES || step === SQUARES_BY) {
         const [number, first, count, mark, atlas, parts, shown] = take(7);
-        const turn = take(2);
+        const turn = take(3);
         this.#stayInside(mark);
         const shape = this.#shapes.get(number);
         if (step === SQUARES_BY) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(take(1)[0]));
@@ -162,6 +173,8 @@ export class Drawing {
         gl.bindVertexArray(shape.list);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shape.turns);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(take(count)), gl.DYNAMIC_DRAW);
+      } else if (step === TILT) {
+        this.#tilt = take(2);
       } else if (step === TIME) {
         this.#time = take(2);
       } else if (step === DASHES) {
@@ -180,13 +193,16 @@ export class Drawing {
         const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
         const rect = take(4);
         const matrix = take(16);
-        const texture = this.#rasters.get(id);
-        if (!texture) continue;
+        const raster = this.#rasters.get(id);
+        if (!raster) continue;
         gl.disable(gl.STENCIL_TEST);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.bindTexture(gl.TEXTURE_2D, raster.texture);
         const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        // What is far away on a tilted map comes from smaller copies of the picture, or it would flicker.
+        const far = filter === gl.LINEAR && this.#tilt[1] !== 0;
+        if (far && !raster.small) this.#addSmall(raster);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, far ? gl.LINEAR_MIPMAP_LINEAR : filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
       } else {
@@ -228,6 +244,7 @@ export class Drawing {
     gl.uniformMatrix4fv(places.matrix, false, matrix);
     gl.uniform2f(places.size, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1f(places.ratio, this.#ratio);
+    gl.uniform2fv(places.tilt, this.#tilt);
     if (patAtlas || pat) {
       this.#atlases[0].bind();
       gl.activeTexture(gl.TEXTURE0);
@@ -242,7 +259,7 @@ export class Drawing {
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(places.atlas, 1);
       gl.uniform1i(places.parts, parts);
-      gl.uniform2fv(places.turn, turn);
+      gl.uniform3fv(places.turn, turn);
       gl.uniform2fv(places.time, this.#time);
     }
     if (color) gl.uniform4fv(places.color, color);

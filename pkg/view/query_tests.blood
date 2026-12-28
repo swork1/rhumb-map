@@ -110,7 +110,7 @@ test "the word on top is found first" {
 test "on a turned map, everything is found where it is drawn" {
     let v = View.new()
     let _ = v.set_style(SHAPES)?
-    v.jump(.None, .None, .Some(90.0))
+    v.jump(.None, .None, .Some(90.0), .None)
     let _ = steps(mut v)
     // The line goes east, which is up.
     for (box, wanted) in [("256, 180, 256, 180", "2"), ("330, 256, 330, 256", ""), ("290, 240, 290, 240", "1"), ("250, 150, 260, 160", "2")] {
@@ -123,4 +123,19 @@ test "on a turned map, everything is found where it is drawn" {
         std.test.assert_eq(anchor, asked(mut v, "{\"box\": [$there], \"layers\": [\"lines\"]}")?, "2")
         std.test.assert_eq(anchor, asked(mut v, "{\"box\": [$not], \"layers\": [\"lines\"]}")?, "")
     }
+}
+
+test "on a tilted map, everything is found where it is drawn" {
+    let v = View.new()
+    let _ = v.set_style(SHAPES)?
+    v.jump(.None, .None, .None, .Some(60.0))
+    let _ = steps(mut v)
+    let eye = v.camera(512.0, 512.0)
+    let (x, y) = eye.point_of(camera.Center { lon: 0.0, lat: 28.0 })
+    // The area ends further down than on a flat map, where it would be at 214.
+    assert y > 234.0 && asked(mut v, "{\"box\": [$x, $y, $x, $y]}")? == "1"
+    assert asked(mut v, "{\"box\": [$x, ${y - 4.0}, $x, ${y - 4.0}]}")? == ""
+    // The circle still faces the screen, and the line is as wide as before here.
+    assert asked(mut v, r#"{"box": [256, 242, 256, 242], "layers": ["dots"]}"#)? == "3"
+    assert asked(mut v, r#"{"box": [300, 257, 300, 257], "layers": ["lines"]}"#)? == "2"
 }
