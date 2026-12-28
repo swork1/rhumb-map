@@ -150,3 +150,16 @@ test "the tiles of a tilted map cover the screen up to the horizon" {
         }
     }
 }
+
+test "the horizon is lower on a steeper map, and further from close by" {
+    let level = Camera.new(Center { lon: 0.0, lat: 0.0 }, 12.0, 500.0, 400.0)
+    assert level.horizon() is .None
+    let last = std.f64.INFINITY
+    for pitch in [50.0f64, 60.0, 70.0, 80.0, 85.0] {
+        let .Some((begin, end, behind)) = level.tilted(pitch).horizon() else { assert false; return }
+        assert end < last && begin <= end && end - begin <= 1.0 && behind == 0.85
+        last = end
+    }
+    let .Some((_, _, close)) = Camera.new(Center { lon: 0.0, lat: 0.0 }, 20.0, 500.0, 400.0).tilted(85.0).horizon() else { assert false; return }
+    assert close > 0.98 && close < 1.0
+}

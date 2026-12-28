@@ -41,18 +41,18 @@
   // The same over hills, with heights of another server.
   const heights = { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 12, tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"],
     attribution: '<a href="https://mapterhorn.com/attribution">Mapterhorn</a>' };
-  places.hills = { ...places.photos, zoom: 13, pitch: 60, bearing: 130, terrain: { source: "heights", exaggeration: 1.5 } };
+  places.hills = { ...places.photos, zoom: 13, pitch: 60, bearing: 130, terrain: { source: "heights", exaggeration: 1.5 }, sky: {} };
   // The style, tiles, icons and letters of another server.
   places.world = { center: places.streets.center, zoom: 12,
     style: "https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer/resources/styles/root.json" };
   const says = document.getElementById("says");
-  const map = new Map({ container: "map", center: places.streets.center, zoom: places.streets.zoom });
+  const map = new Map({ container: "map", center: places.streets.center, zoom: places.streets.zoom, maxPitch: 85 });
   map.addControl(new NavigationControl()).addControl(new FullscreenControl())
     .addControl(new GeolocateControl({ trackUserLocation: true })).addControl(new ScaleControl());
   function show(name) {
-    const { file = name, attribution = "", center, zoom, pitch = 0, bearing = 0, layers, terrain, style } = places[name];
+    const { file = name, attribution = "", center, zoom, pitch = 0, bearing = 0, layers, terrain, sky, style } = places[name];
     map.jumpTo({ center, zoom, pitch, bearing });
-    map.setStyle(style ?? { version: 8, sources: { map: { type: "vector", url: `/samples/${file}.rhumb`, attribution }, ...(layers[0].id === "photos" && { photos }), ...(terrain && { heights }) }, layers, terrain });
+    map.setStyle(style ?? { version: 8, sources: { map: { type: "vector", url: `/samples/${file}.rhumb`, attribution }, ...(layers[0].id === "photos" && { photos }), ...(terrain && { heights }) }, layers, terrain, sky });
   }
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");

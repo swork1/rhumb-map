@@ -25,9 +25,11 @@ pub fn Camera.on_ground(c: Camera, relief: Relief) -> Camera { Camera { relief, 
 /// How many pixels of the page a meter up is drawn, in the middle of the screen.
 pub fn Camera.rise(c: Camera) -> f64 {
     if c.relief.times == 0.0 { return 0.0 }
-    // The map shows everything larger further from the equator.
-    c.relief.times * c.world() / AROUND * (PI * (1.0 - 2.0 * c.y)).cosh()
+    c.relief.times * c.pixels_of_meter()
 }
+
+/// The map shows everything larger further from the equator.
+pub fn Camera.pixels_of_meter(c: Camera) -> f64 { c.world() / AROUND * (PI * (1.0 - 2.0 * c.y)).cosh() }
 
 /// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.
 priv fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {

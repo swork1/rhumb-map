@@ -1,0 +1,16 @@
+namespace style
+
+test "a sky has the usual colors, and can change" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {}, "layers": [], "sky": {"fog-ground-blend": 0.25, "atmosphere-blend": 0.5}}"#)?
+    let .Some(sky) = s.sky else { fail std.Malformed { at: 0 } }
+    assert (sky.color.color_at(3.0, .None).r * 255.0).round() == 136.0 && sky.fog.color_at(3.0, .None).b == 1.0
+    assert sky.fog_from.number_at(3.0, .None) == 0.25 && sky.blend.number_at(3.0, .None) == 0.8 && s.unsupported.len() == 0
+    let _ = s.change(r#"["setSky", {"sky-horizon-blend": ["interpolate", ["linear"], ["zoom"], 0, 0, 10, 1]}]"#)?
+    let .Some(new) = s.sky else { fail std.Malformed { at: 0 } }
+    assert new.blend.number_at(5.0, .None) == 0.5 && new.fog_from.number_at(5.0, .None) == 0.5
+    assert s.to_json().contains("sky-horizon-blend") && !s.to_json().contains("atmosphere-blend")
+    let _ = s.change(r#"["setSky", null]"#)?
+    assert s.sky is .None && !s.to_json().contains("\"sky\"")
+    let refused = try { let _ = s.change(r#"["setSky", 5]"#)?; "" } catch { BadStyle { at, .. } => at }
+    assert refused == "sky"
+}

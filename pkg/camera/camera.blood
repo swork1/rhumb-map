@@ -14,6 +14,9 @@ priv const AWAY: f64 = 1.5
 priv const FAR: f64 = 32.0
 /// What is behind the eye counts as this near.
 priv const NEAREST: f64 = 0.01
+/// This much of what is below the horizon of endless ground belongs to the sky at most, and how many meters it takes to lose all.
+priv const LOST: f64 = 0.15
+priv const SEEN: f64 = 680.0
 pub const PITCH_MOST: f64 = 85.0
 
 @derive(Copy, Eq, Show)
@@ -140,6 +143,20 @@ pub fn Camera.under(c: Camera, x: f64, y: f64) -> (f64, f64) {
     let distance = c.up / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
     (right * distance, (1.0 - distance) / c.lean_of())
 }
+
+/// Where the sky begins, and where flat ground ends, in pixels above the middle of the screen. Ground without end would go a little
+/// higher, but there is too much of it to see anything. The last number says how far away the ground ends: the part of the way
+/// from the eye that is behind the middle of the screen. High mountains can be seen from further. Nothing without a tilt.
+pub fn Camera.horizon(c: Camera) -> Option<(f64, f64, f64)> {
+    if c.pitch == 0.0 { return .None }
+    let endless = c.height * AWAY * c.up / c.lean
+    let lost = std.num.min(endless / (SEEN * c.pixels_of_meter()), LOST)
+    let end = endless * (1.0 - lost)
+    let higher = (c.relief.high - c.relief.low) * c.rise() / (c.height * AWAY * c.up)
+    .Some((std.num.max(end - 1.0, endless * (1.0 - LOST)), end, 1.0 - lost / (1.0 + higher)))
+}
+
+pub fn Camera.tall(c: Camera) -> f64 { c.height }
 
 /// The camera with another direction on top, and the same place at point `x`, `y` of the screen.
 pub fn Camera.turned(c: Camera, bearing: f64, x: f64, y: f64) -> Camera { c.facing(bearing).holding(c.spot_at(x, y), x, y) }

@@ -96,6 +96,9 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     if view.last_layers.len() > 0 { for n in [TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks.new()
     let clear = true
+    // It lies over flat ground, but under icons, words and circles.
+    let has_sky = s.terrain is .Some(_)
+    if has_sky { add_sky(mut d.steps, s, eye, false) }
     // The layers that lie on hills, if there are any.
     let on_hills: Vec<u64> = []
     for i in 0..s.layers.len() {
@@ -117,6 +120,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
             .Circle { circle: c } => {
                 clear = false
+                if !has_sky { has_sky = true; add_sky(mut d.steps, s, eye, true) }
                 if c.by_feature is .Some(needs) {
                     view.files[c.source].fill_tables(mut d.steps, shown[c.source], wanted_circles(c), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
                         for n in looks_of_circles(c, eye.zoom(), .Some(one)) { list.push(n) }
@@ -126,6 +130,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
             .Symbol { symbol } => {
                 clear = false
+                if !has_sky { has_sky = true; add_sky(mut d.steps, s, eye, true) }
                 let from = tiles[symbol.source]
                 let layout = s.layouts[symbol.layout]
                 for old in [true, false] {
@@ -144,6 +149,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
         }
     }
+    if !has_sky { add_sky(mut d.steps, s, eye, true) }
     if on_hills.len() > 0 { view.drape(mut d.steps, s, on_hills, shown, eye) }
     // Only now is it known which pictures are needed.
     for i in 0..view.files.len() {
