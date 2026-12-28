@@ -35,6 +35,58 @@ for (const [owner, name, called] of PARTS) {
   };
 }
 
+/** Finds out how long the graphics card needs for each picture, where the browser tells it. That is known only some pictures later. */
+class Graphics {
+  #gl;
+  #asks; // what the browser calls this
+  #open = [];
+  #drawn = 0;
+  #times = [];
+  #triangles = [];
+  /** How much of each piece of ground to draw, to find out what that costs. */
+  part = 1;
+
+  constructor(gl) {
+    this.#gl = gl;
+    this.#asks = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    const [draw, follow, self] = [gl.drawElements, Drawing.prototype.follow, this];
+    gl.drawElements = function (kind, all, ...rest) {
+      const count = all > 90000 ? 3 * Math.floor(all * self.part / 3) : all;
+      self.#drawn += count / 3;
+      return draw.call(gl, kind, count, ...rest);
+    };
+    Drawing.prototype.follow = function (...given) {
+      self.#collect();
+      self.#drawn = 0;
+      // At most this many at a time, or asking would slow it down.
+      const query = self.#asks && self.#open.length < 8 ? gl.createQuery() : undefined;
+      if (query) gl.beginQuery(self.#asks.TIME_ELAPSED_EXT, query);
+      try { return follow.apply(this, given); } finally {
+        if (query) { gl.endQuery(self.#asks.TIME_ELAPSED_EXT); self.#open.push(query); }
+        self.#triangles.push(self.#drawn);
+      }
+    };
+  }
+
+  #collect() {
+    const gl = this.#gl;
+    const isWrong = this.#asks && gl.getParameter(this.#asks.GPU_DISJOINT_EXT);
+    while (this.#open.length > 0 && gl.getQueryParameter(this.#open[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const query = this.#open.shift();
+      if (!isWrong) this.#times.push(gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6);
+      gl.deleteQuery(query);
+    }
+  }
+
+  clear() { [this.#times, this.#triangles] = [[], []]; }
+
+  /** In milliseconds, and in triangles. Nothing for what is not known. */
+  report() {
+    const at = (list, part) => { const all = list.toSorted((a, b) => a - b); return all.length ? Math.round(100 * all[Math.floor(part * (all.length - 1))]) / 100 : undefined; };
+    return { graphics: at(this.#times, 0.5), graphics_1_in_20: at(this.#times, 0.95), triangles: at(this.#triangles, 0.5), triangles_most: at(this.#triangles, 1) };
+  }
+}
+
 /** Starts to watch a map. `show` gets each new summary, in words. */
 export function watch(map, canvas, show) {
   let pictures = [];
@@ -42,6 +94,7 @@ export function watch(map, canvas, show) {
   let moving = false;
   map.on("movestart", () => { moving = true; });
   map.on("moveend", () => { moving = false; });
+  const graphics = new Graphics(map.getCanvas().getContext("webgl2"));
   const pen = canvas.getContext("2d");
 
   function each(now) {
@@ -71,12 +124,12 @@ export function watch(map, canvas, show) {
     });
     pen.fillStyle = "#000";
     pen.fillRect(0, height - 16.7, width, 1);
-    if (pictures.length % 30 === 0) show(inWords(report(pictures)));
+    if (pictures.length % 30 === 0) show(inWords({ ...report(pictures), ...graphics.report() }));
   }
 
   async function test() {
     const start = map.getZoom();
-    pictures = [];
+    clear();
     for (const change of [4, -5, 5, -4]) {
       const end = new Promise((done) => map.once("moveend", done));
       map.easeTo({ zoom: map.getZoom() + change, duration: 2500 });
@@ -87,13 +140,57 @@ export function watch(map, canvas, show) {
     return send();
   }
 
+  /** Turns the map in several ways of drawing, to find out what the graphics card is busy with. `show` goes to a place of the page. */
+  async function compare(go) {
+    const kept = [];
+    const ratio = devicePixelRatio;
+    const settle = () => map.loaded() ? undefined : Promise.race([new Promise((done) => map.once("idle", done)), new Promise((done) => setTimeout(done, 10000))]);
+    const turn = async (duration) => {
+      const end = new Promise((done) => map.once("moveend", done));
+      map.easeTo({ bearing: map.getBearing() + 90, duration, easing: (part) => part });
+      await end;
+    };
+    for (const { name, place, pitch, sky = null, pixels = 1, part = 1 } of [
+      { name: "flat", place: "photos", pitch: 0 },
+      { name: "tilted", place: "photos", pitch: 60 },
+      { name: "hills", place: "hills", pitch: 60 },
+      { name: "hills, sky", place: "hills", pitch: 60, sky: {} },
+      { name: "hills, half the pixels", place: "hills", pitch: 60, pixels: 0.5 },
+      { name: "hills, half the triangles", place: "hills", pitch: 60, part: 0.5 },
+      { name: "hills, steep", place: "hills", pitch: 80, sky: {} },
+      { name: "flat again", place: "photos", pitch: 0 },
+    ]) {
+      show(`${name} ...`);
+      go(place);
+      map.jumpTo({ pitch });
+      Object.defineProperty(window, "devicePixelRatio", { value: ratio * Math.sqrt(pixels), configurable: true });
+      map.resize();
+      graphics.part = part;
+      await settle();
+      map.setSky(sky ?? undefined);
+      await turn(1500); // Loads what is around.
+      await settle();
+      clear();
+      await turn(2500);
+      kept.push({ name, ...report(pictures), ...graphics.report() });
+    }
+    delete window.devicePixelRatio;
+    graphics.part = 1;
+    map.resize();
+    clear();
+    show(kept.map(({ name, usual, graphics: time }) => `${name}: ${usual} ms${time === undefined ? "" : `, graphics ${time}`}`).join(" | "));
+    await fetch("/speed", { method: "POST", body: JSON.stringify({ compared: kept, screen: [innerWidth, innerHeight, ratio], browser: navigator.userAgent }) }).catch(() => {});
+    return kept;
+  }
+
   async function send() {
-    const told = { ...report(pictures), pictures: pictures.slice(-1500), screen: [innerWidth, innerHeight, devicePixelRatio], browser: navigator.userAgent };
+    const told = { ...report(pictures), ...graphics.report(), pictures: pictures.slice(-1500), screen: [innerWidth, innerHeight, devicePixelRatio], browser: navigator.userAgent };
     show(inWords(told));
     await fetch("/speed", { method: "POST", body: JSON.stringify(told) }).catch(() => {});
     return told;
   }
-  return { test, send, clear() { pictures = []; } };
+  function clear() { pictures = []; graphics.clear(); }
+  return { test, compare, send, clear };
 }
 
 const total = (busy) => Object.values(busy).reduce((sum, time) => sum + time, 0);
@@ -107,7 +204,7 @@ function report(pictures) {
   return { count: pictures.length, usual: at(0.5), one_in_20: at(0.95), one_in_100: at(0.99), worst: at(1), slow: slow.length, causes, worst_ones: slow.slice(0, 8) };
 }
 
-function inWords({ count, usual, one_in_20, worst, slow, causes }) {
+function inWords({ count, usual, one_in_20, worst, slow, causes, graphics }) {
   const main = Object.entries(causes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([part, time]) => `${part} ${Math.round(time)} ms`).join(", ");
-  return `${count} pictures: usually ${usual} ms, 1 in 20 over ${one_in_20}, worst ${worst}. ${slow} were slow${main ? `: ${main}` : ""}`;
+  return `${count} pictures: usually ${usual} ms, 1 in 20 over ${one_in_20}, worst ${worst}. ${slow} were slow${main ? `: ${main}` : ""}${graphics === undefined ? "" : `. Graphics card: ${graphics} ms`}`;
 }
