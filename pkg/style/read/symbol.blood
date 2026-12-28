@@ -43,8 +43,15 @@ priv fn read_symbol(
         if icons.by_feature is .Some(looks) { all.join(looks) }
         icons.by_feature = .Some(all)
     }
-    if style.layouts[number].words is .Some(w) { words.size = w.size.clone() }
+    let own_colors = false
+    if style.layouts[number].words is .Some(w) { words.size = w.size.clone(); own_colors = w.text.has_own_colors() }
     words.by_feature = words.needs()
+    if own_colors && words.by_feature is .None {
+        // Only what is by feature can differ within a word.
+        let all = all_needs([words.color, words.opacity, words.halo, words.halo_width, words.halo_blur, words.size])
+        all.feature = true
+        words.by_feature = .Some(all)
+    }
     .Some(.Symbol { symbol: Symbol {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, layout: number, icons,
         words: if has_words { .Some(words) } else { .None },

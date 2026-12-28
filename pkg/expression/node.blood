@@ -70,6 +70,9 @@ pub enum Op {
     ToFlag
     ToColor
     ToImage
+    ToFormatted
+    /// What each argument is.
+    Format { roles: Vec<Role> }
     ToRgba
     Rgba
     Error

@@ -1,0 +1,113 @@
+/// Texts of which the parts look different, as `format` makes them.
+namespace expression
+
+/// A part of a text. What it says nothing about is as in the rest of the layer.
+@derive(Eq)
+pub struct Section {
+    pub text: str,
+    /// Instead of a text: the first of these images that is there.
+    pub images: Vec<str>,
+    /// How many times as large as the rest.
+    pub scale: Option<f64>,
+    /// The names of its fonts, with commas between them.
+    pub fonts: Option<str>,
+    pub color: Option<color.Color>,
+    /// Where it is in a line with larger parts: "top", "center" or "bottom".
+    pub align: Option<str>,
+}
+
+/// What an argument of `format` is.
+@derive(Copy, Eq)
+priv enum Role {
+    /// A text or an image. This starts a new part, and the others are about the last one.
+    Content
+    Scale
+    Fonts
+    Color
+    Align
+}
+
+pub fn Section.plain(text: str) -> Section { Section { text: text.clone(), images: [], scale: .None, fonts: .None, color: .None, align: .None } }
+
+/// Whether some part of it may have a color of its own.
+pub fn Expression.has_own_colors(e: Expression) -> bool {
+    e.node.uses({ op => match op {
+        .Format { roles } => roles.contains(Role.Color),
+        .Constant { value: .Formatted { sections } } => sections.any({ s => s.color is .Some(_) }),
+        _ => false,
+    } })
+}
+
+/// Whether some part of it may be an image.
+pub fn Expression.has_images(e: Expression) -> bool { has_image_parts(e.node) }
+
+priv fn has_image_parts(node: Node) -> bool {
+    if node.op is .Constant { value: .Formatted { sections } } { return sections.any({ s => s.images.len() > 0 }) }
+    if node.op is .Format { .. } && node.args.any({ arg => arg.type == .Image }) { return true }
+    node.args.any({ arg => has_image_parts(arg) })
+}
+
+priv fn format(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    let args: Vec<Node> = []
+    let roles: Vec<Role> = []
+    for i in 1..c.items.len() {
+        if c.items[i] is .Object { names, values } {
+            if i == 1 { fail wrong_at(c, 1, "must be a text or an image") }
+            for j in 0..names.len() {
+                let (role, want) = match names[j] {
+                    "font-scale" => (Role.Scale, Type.Number),
+                    "text-font" => (Role.Fonts, Type.list(.Text)),
+                    "text-color" => (Role.Color, Type.Color),
+                    "vertical-align" => (Role.Align, Type.Text),
+                    _ => { continue }
+                }
+                if values[j] is .Null { continue }
+                let at = "${c.at}[$i].${names[j]}"
+                let node = read_node(values[j], want, .Check, mut scope, at)?
+                if role == .Align && node.op is .Constant { value } && !is_align(value.to_text()) { fail Wrong { at, why: "must be \"bottom\", \"center\" or \"top\"" } }
+                args.push(node)
+                roles.push(role)
+            }
+            continue
+        }
+        let node = arg(c, i, .Any, .Loose, mut scope)?
+        match node.type {
+            .Text | .Any | .Null | .Image => {}
+            _ => fail wrong_at(c, i, "must be a text or an image, not ${node.type.name()}"),
+        }
+        args.push(node)
+        roles.push(.Content)
+    }
+    if args.len() == 0 { fail wrong(c, "needs at least one text") }
+    Node { type: .Formatted, op: .Format { roles }, args }
+}
+
+priv fn is_align(word: str) -> bool { word == "bottom" || word == "center" || word == "top" }
+
+priv fn sections_of(roles: Vec<Role>, values: Vec<Value>) -> Value fails { NoValue } {
+    let sections: Vec<Section> = []
+    for i in 0..values.len() {
+        let value = values[i]
+        if roles[i] == .Content {
+            let new = Section.plain("")
+            if value is .Image { names } { new.images = names.clone() } else { new.text = value.to_text() }
+            sections.push(new)
+            continue
+        }
+        let last = sections.len() - 1
+        match roles[i] {
+            .Scale => { sections[last].scale = .Some(number_in(value)?) }
+            .Fonts => {
+                let .List { items } = value else { fail unfit(Type.list(.Text), value) }
+                sections[last].fonts = .Some(std.text.join([text(item)? for item in items], ","))
+            }
+            .Color => { if value is .Color { color: c } { sections[last].color = .Some(c) } }
+            _ => {
+                let word = text(value)?
+                if !is_align(word) { fail NoValue { why: "is \"$word\", not \"bottom\", \"center\" or \"top\"" } }
+                sections[last].align = .Some(word)
+            }
+        }
+    }
+    .Formatted { sections }
+}

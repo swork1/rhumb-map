@@ -51,6 +51,7 @@ priv fn read_any(json: Value, want: Type, mut scope: Scope, at: str) -> Node fai
         "interpolate-oklab" => between(c, .Some(.Oklab), mut scope)?,
         "interpolate-oklch" => between(c, .Some(.Oklch), mut scope)?,
         "==" | "!=" | "<" | "<=" | ">" | ">=" => compare(c, mut scope)?,
+        "format" => format(c, mut scope)?,
         "in" | "index-of" | "length" | "slice" | "at" => look_inside(c, mut scope)?,
         _ => plain(c, mut scope)?,
     }
@@ -95,6 +96,10 @@ priv fn fit(move node: Node, want: Type, how: Fit, at: str) -> Node fails { Wron
         .Color if open || node.type == .Text => {
             if how == .Loose { return node }
             return Node { type: .Color, op: .ToColor, args: [node] }
+        }
+        .Formatted if open || node.type == .Text => {
+            if how == .Loose { return node }
+            return Node { type: .Formatted, op: .ToFormatted, args: [node] }
         }
         .Image if open || node.type == .Text => {
             if how == .Loose { return node }

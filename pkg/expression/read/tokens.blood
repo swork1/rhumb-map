@@ -13,17 +13,14 @@ pub fn Expression.read_with_tokens(json: Value, want: Type) -> Expression fails 
     Expression { needs: needs_of(node), node }
 }
 
-/// Reads a setting that is a text, which can also be made of any other value.
-pub fn Expression.read_text(json: Value) -> Expression fails { Wrong, NotYet } {
-    let e = Expression.read_with_tokens(json, .Any)?
-    if e.node.type == .Text { return e }
-    let node = Node { type: .Text, op: .ToText, args: [e.node] }
-    Expression { needs: needs_of(node), node }
-}
-
 priv fn with_tokens(node: Node) -> Node {
     match node.op {
         .Constant { value: .Text { text } } => if text.contains("{") { filled(text) } else { node.clone() },
+        .Constant { value: .Formatted { sections } } => {
+            // More parts than one come only from an expression.
+            if sections.len() != 1 || !sections[0].text.contains("{") { return node.clone() }
+            Node { type: .Formatted, op: .ToFormatted, args: [filled(sections[0].text)] }
+        }
         .Constant { value: .Image { names } } => {
             let name = names[0].clone()
             if name.contains("{") { Node { type: .Image, op: .ToImage, args: [filled(name)] } } else { node.clone() }

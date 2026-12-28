@@ -11,6 +11,8 @@ pub enum Type {
     Object
     /// The name of an image.
     Image
+    /// A text of which the parts look different.
+    Formatted
     /// It shows only when it is worked out, as for a property of a feature.
     Any
     /// Nothing ever comes out.
@@ -42,6 +44,7 @@ pub fn Type.name(type: Type) -> str {
         .Color => "color",
         .Object => "object",
         .Image => "resolvedImage",
+        .Formatted => "formatted",
         .Any => "value",
         .Never => "error",
         .List { of, length } => {

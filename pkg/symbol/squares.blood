@@ -14,6 +14,8 @@ pub struct Piece {
     pub ratio: f64,
     /// Where its top left corner is, in pixels of the page to the right of its place and below it.
     pub at: (f64, f64),
+    /// The number of a group with other looks than the rest of the word.
+    pub group: Option<u64>,
 }
 
 /// How many numbers there are for each corner.
@@ -35,7 +37,7 @@ pub fn add_pieces(mut corners: Vec<f32>, at: Anchor, number: u64, turn: f64, pie
             let y = down * (piece.height + 2.0) - 1.0
             let beside = x / piece.ratio + piece.at.0
             let below = y / piece.ratio + piece.at.1
-            for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos, piece.left + x, piece.top + y, at.group.to_f64(), number.to_f64()] {
+            for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos, piece.left + x, piece.top + y, (piece.group ?? at.group).to_f64(), number.to_f64()] {
                 corners.push(n.to_f32())
             }
         }

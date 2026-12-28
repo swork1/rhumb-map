@@ -36,6 +36,7 @@ test "what is wrong or missing in a symbol layer is said" {
         (r#"{"icon-image": "a", "icon-overlap": "never", "icon-allow-overlap": true}"#, "{}", touch),
         (r#"{"text-field": "a"}"#, "{}", "layer \"i\": leaving out words that touch others"),
         (r#"{"text-field": "a", "text-overlap": "always", "text-writing-mode": ["vertical"]}"#, "{}", "layer \"i\": text-writing-mode"),
+        (r#"{"text-field": ["format", ["image", "a"]], "text-overlap": "always"}"#, "{}", "layer \"i\": an image in a text for text-field"),
         (r#"{"text-field": "", "text-writing-mode": ["vertical"]}"#, "{}", ""),
         (r#"{"text-field": "a", "text-overlap": "always", "icon-text-fit": "both"}"#, "{}", "layer \"i\": icon-text-fit"),
         (r#"{"symbol-placement": "line"}"#, "{}", "layer \"i\": symbol-placement"),
@@ -71,7 +72,7 @@ test "words have a text, fonts and looks of their own" {
     let .Some(words) = layout.words else { fail std.Malformed { at: 0 } }
     let .Some(shade) = look.words else { fail std.Malformed { at: 0 } }
     let five = expression.Feature { shape: .Point, id: .Null, names: ["n"], values: [.Number { n: 5.0 }] }
-    assert words.text.text_at(3.0, .Some(five)) == "5" && words.text.text_at(3.0, .None) == ""
+    assert words.text.sections_at(3.0, .Some(five)) == [expression.Section.plain("5")] && words.text.sections_at(3.0, .None) == [expression.Section.plain("")]
     assert words.fonts.fonts_at(3.0, .None) == "A,B" && words.all_drawn
     assert words.needs.names == ["n"] && shade.has_halo() && !look.icons.has_halo()
     assert shade.size.number_at(3.0, .None) == 12.0
