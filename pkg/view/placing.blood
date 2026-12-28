@@ -135,6 +135,18 @@ priv fn MapFile.sort_turned(mut file: MapFile, mut steps: Vec<f32>, from: camera
 /// Which place is drawn after so many others.
 priv fn drawn_at(made: Made, i: u64) -> u64 { if i < made.order.len() { made.order[i] } else { i } }
 
+/// Labels of a tile that is higher on the screen take their room first. Dragging the map does not change the order, so labels at the
+/// edge between two tiles do not take turns.
+pub fn from_the_top(tiles: Vec<Shown>, eye: camera.Camera) -> Vec<Shown> {
+    let all: Vec<((u64, f64, f64), Shown)> = []
+    for tile in tiles {
+        let (x, y) = eye.on_screen(tile.from.x.to_f64() + tile.from.world.to_f64() * (1u64 << tile.from.z).to_f64(), tile.from.y.to_f64())
+        all.push(((tile.from.z, y, x), tile))
+    }
+    all.sort_by({ (a: ((u64, f64, f64), Shown), b: ((u64, f64, f64), Shown)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
+    [tile for (_, tile) in all]
+}
+
 /// The groups of all tiles. `drawn` says that the last drawing had this layer.
 priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, s: style.Symbol, of: style.Layer, drawn: bool) -> Vec<Group> {
     let all: Vec<Group> = []

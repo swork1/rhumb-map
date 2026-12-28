@@ -106,3 +106,21 @@ test "the word on top is found first" {
     assert asked(mut v, r#"{"box": [400, 256, 400, 256]}"#)? == "2 3"
     assert asked(mut v, r#"{"box": [380, 256, 380, 256]}"#)? == ""
 }
+
+test "on a turned map, everything is found where it is drawn" {
+    let v = View.new()
+    let _ = v.set_style(SHAPES)?
+    v.jump(.None, .None, .Some(90.0))
+    let _ = steps(mut v)
+    // The line goes east, which is up.
+    for (box, wanted) in [("256, 180, 256, 180", "2"), ("330, 256, 330, 256", ""), ("290, 240, 290, 240", "1"), ("250, 150, 260, 160", "2")] {
+        std.test.assert_eq(box, asked(mut v, "{\"box\": [$box]}")?, wanted.clone())
+    }
+    // 50 pixels down on the screen, or south on the map, which is to the right.
+    for (anchor, there, not) in [("viewport", "256, 290, 256, 290", "306, 160, 306, 160"), ("map", "306, 160, 306, 160", "256, 180, 256, 180")] {
+        for change in ["\"line-translate\", [0, 50]", "\"line-translate-anchor\", \"$anchor\""] { let _ = v.change("[\"setPaintProperty\", \"lines\", $change]")? }
+        let _ = steps(mut v)
+        std.test.assert_eq(anchor, asked(mut v, "{\"box\": [$there], \"layers\": [\"lines\"]}")?, "2")
+        std.test.assert_eq(anchor, asked(mut v, "{\"box\": [$not], \"layers\": [\"lines\"]}")?, "")
+    }
+}

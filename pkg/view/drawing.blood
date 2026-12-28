@@ -84,7 +84,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         }
         let now = view.files[i].shown(eye)
         view.files[i].let_go_of_old(view.clock, mut view.news)
-        let with_symbols = view.files[i].tiles_with_symbols(now, view.clock, view.stock)
+        let with_symbols = from_the_top(view.files[i].tiles_with_symbols(now, view.clock, view.stock), eye)
         view.files[i].let_go(with_symbols, view.drawings, KEEP, mut view.news)
         shown.push(now)
         tiles.push(with_symbols)

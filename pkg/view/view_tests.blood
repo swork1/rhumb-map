@@ -196,3 +196,24 @@ test "the credits of sources that are used are told once" {
     let _ = v.change(r#"["removeLayer", "1"]"#)?
     assert v.credits() == r#"["Two"]"#
 }
+
+test "a turn tells its start and its end, also when it goes on for a while" {
+    let v = View.new()
+    v.jump(.None, .Some(3.0), .None)
+    let _ = v.tell()
+    v.jump(.None, .None, .Some(400.0))
+    assert v.tell() == MOVE_START | ROTATE_START | MOVE | ROTATE | ROTATE_END | MOVE_END
+    assert (v.camera(512.0, 512.0).bearing() - 40.0).abs() < 0.000001
+}
+
+test "dragging the map does not change which tile gives its labels room first" {
+    let tiles: Vec<Shown> = []
+    for (x, y) in [(1u64, 1u64), (0, 0), (1, 0), (0, 1)] { let s = camera.Spot { z: 1, x, y, world: 0 }; tiles.push(Shown { area: s, from: s }) }
+    for (bearing, wanted) in [(0.0f64, [(0u64, 0u64), (1, 0), (0, 1), (1, 1)]), (90.0, [(1, 1), (1, 0), (0, 1), (0, 0)])] {
+        for lon in [-90.0f64, 90.0] {
+            let eye = camera.Camera.new(camera.Center { lon, lat: 0.0 }, 1.0, 512.0, 512.0).facing(bearing)
+            let order = [(t.from.x, t.from.y) for t in from_the_top(tiles, eye)]
+            if bearing == 0.0 { assert order == wanted } else { assert order[0].0 == 1 && order[1].0 == 1 && order[2].0 == 0 && order[3].0 == 0 }
+        }
+    }
+}
