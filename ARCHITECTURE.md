@@ -17,7 +17,7 @@ pkg/*   one job each: all the real work
 - A package may use others in `pkg/`, but never in a circle, and never `wasm/`.
 - Packages declare `caps: []`, so the compiler stops them from touching files or the network. Work out what is needed, and let `web/` get it.
 - All maps on a page share one copy of the WebAssembly: browsers run out of room after about a hundred copies. JavaScript holds a number that stands for the map in there, and gives it back when the map is removed.
-- Only the shapes of vector tiles from a server are made in another thread, with a WebAssembly of its own. It remembers nothing: a job has the whole tile in it. If the browser starts no thread, the map makes them itself, a little in each picture.
+- Only the shapes of vector tiles from a server are made in another thread, with a WebAssembly of its own. It remembers nothing: a job has the whole tile in it. `web/uploads.js` sends what it made to the graphics card in parts, and only then the map hears of it. If the browser starts no thread, the map makes them itself, a little in each picture.
 - Blood decides what is drawn and in which order, as a list of numbers. JavaScript only follows it. The browser downloads what the news after each drawing asks for, and then draws again.
 - What a style asks for is drawn right, or it is left out and named in a warning. It is never drawn wrong without a word.
 - `wasm/` turns bytes and numbers into calls to the packages. It makes no decisions.

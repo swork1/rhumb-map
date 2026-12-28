@@ -33,6 +33,16 @@ export class Drawing {
     this.#shapes.set(number, this.#points(each, points));
   }
 
+  /** The same with room for so many numbers, which `fill` brings a part at a time. */
+  open(number, each, length) {
+    this.#shapes.set(number, this.#points(each, 4 * length));
+  }
+
+  fill(number, from, points) {
+    this.#gl.bindBuffer(this.#gl.ARRAY_BUFFER, this.#shapes.get(number).buffer);
+    this.#gl.bufferSubData(this.#gl.ARRAY_BUFFER, 4 * from, points);
+  }
+
   /** Lets go of a shape. */
   drop(number) {
     const { buffer, list, tables } = this.#shapes.get(number);
@@ -55,9 +65,7 @@ export class Drawing {
   }
 
   dropRaster(number) {
-    const texture = this.#rasters.get(number);
-    if (!texture) return;
-    this.#gl.deleteTexture(texture);
+    this.#gl.deleteTexture(this.#rasters.get(number) ?? null); // Without one, this does nothing.
     this.#rasters.delete(number);
   }
 

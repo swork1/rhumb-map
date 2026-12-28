@@ -26,7 +26,7 @@ priv struct News {
     /// For each job for another thread its number, and how many bytes `map_job` gives for it.
     jobs: Vec<NewJob>,
     /// For each new shape its number, how many numbers a point has, and how many numbers `map_shape` gives for it. They come before the next drawing.
-    /// When that is 0, they came from another thread.
+    /// When that is 0, they came from another thread, and are on the graphics card already.
     shapes: Vec<NewShape>,
     /// The numbers of shapes that are not needed any more.
     gone: Vec<u64>,
@@ -346,8 +346,8 @@ pub fn map_job(map: u64, job: u64, mut out: [u8]) {
     let _ = std.slice.copy_bytes(mut out, bytes)
 }
 
-/// Brings what `job_answer` said of a job. Returns 1 when the page has to keep the numbers of its shapes until the news has them, or says
-/// that they are gone.
+/// Brings what `job_answer` said of a job. The graphics card has its shapes already. Returns 0 when nobody
+/// needs them any more. Otherwise the news says when they are gone.
 @export("map_give_job")
 pub fn map_give_job(map: u64, job: u64, answer: [u8]) -> u32 {
     // `job_answer` writes only what can be read.

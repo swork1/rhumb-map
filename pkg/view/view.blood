@@ -46,7 +46,7 @@ pub struct News {
     pub orders: Vec<Order>,
     /// Shapes to have made in another thread.
     pub jobs: Vec<Job>,
-    /// Shapes that are ready for the graphics card. Those without numbers were made in another thread, and the page has them.
+    /// Shapes that are ready for the graphics card. Those without numbers were made in another thread, and are there already.
     pub shapes: Vec<Shape>,
     /// Shapes that are not needed any more.
     pub gone: Vec<u64>,

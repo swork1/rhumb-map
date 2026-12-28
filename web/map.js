@@ -14,6 +14,7 @@ import { drawLetter } from "./letters.js";
 import { loadPicture, Pictures, pixelsOf, readPicture } from "./pictures.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
+import { Uploads } from "./uploads.js";
 import { readFit, readTrip } from "./trip.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
@@ -33,6 +34,7 @@ export class Map extends Evented {
   #turn; // the last call of setStyle
   #downloads = new Downloads();
   #pictures = new Pictures();
+  #uploads;
   #loads = new Downloads(); // of `loadImage`
   #frame = 0; // the next drawing that the browser will do
   #styled = false;
@@ -70,10 +72,12 @@ export class Map extends Evented {
     this.#holder.className = "mapboxgl-canvas-container";
     this.#container.append(this.#holder);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer });
+    this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (event) => event.preventDefault());
     this.#canvas.element.addEventListener("webglcontextrestored", () => {
       this.#canvas.restore();
       this.#engine.renewShapes();
+      this.#uploads.forget();
       this.triggerRepaint();
     });
     this.#fit();
@@ -253,7 +257,7 @@ export class Map extends Evented {
       const { error, unsupported } = this.#engine.setStyle(json, typeof style === "string" ? style : "");
       if (error) throw new Error(`cannot use this style: ${error}`);
       this.#canvas.forgetShapes();
-      this.#engine.forgetShapes();
+      this.#uploads.forget();
       unsupported.forEach(warn);
     } catch (error) {
       if (turn === this.#turn) this.fire("error", { error });
@@ -430,6 +434,13 @@ export class Map extends Evented {
     this.triggerRepaint();
   }
 
+  async #work({ number, job }) {
+    const done = await this.#engine.work(job);
+    if (this.#removed) return;
+    if (done) this.#uploads.add(number, done);
+    this.triggerRepaint();
+  }
+
   /** Of the map, in pixels of the page. */
   #size() { return this.#room; }
 
@@ -459,6 +470,7 @@ export class Map extends Evented {
     if (this.#removed) return;
     if (this.#moving) this.triggerRepaint();
     // A map that moves has to keep up with the screen, and shows larger or smaller tiles for a moment.
+    if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
     if (this.#engine.isFading()) this.triggerRepaint();
@@ -469,7 +481,7 @@ export class Map extends Evented {
     for (const number of gone_pictures) { this.#pictures.drop(number); this.#canvas.dropRaster(number); }
     this.#canvas.draw(steps, this.#pictures);
     this.#complete = complete;
-    for (const job of jobs) this.#engine.work(job).then(() => this.triggerRepaint());
+    for (const job of jobs) this.#work(job);
     for (const order of downloads) {
       if (!order.letter) this.#bring(order);
       else {

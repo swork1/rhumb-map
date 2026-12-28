@@ -44,6 +44,8 @@ export class Canvas {
 
   get ratio() { return this.#ratio; }
   addShape(number, each, points) { this.#drawing.add(number, each, points); }
+  openShape(number, each, length) { this.#drawing.open(number, each, length); }
+  fillShape(number, from, points) { this.#drawing.fill(number, from, points); }
   dropShape(number) { this.#drawing.drop(number); }
   addRaster(number, bitmap) { if (!this.#gl.isContextLost()) this.#drawing.addRaster(number, bitmap); }
   dropRaster(number) { this.#drawing.dropRaster(number); }
