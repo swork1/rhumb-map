@@ -21,6 +21,8 @@ pub struct Style {
     free_layouts: Vec<u64>,
     /// Where the map starts, unless the page says so.
     pub zoom: Option<f64>,
+    /// Which way is up, in degrees clockwise from north.
+    pub bearing: Option<f64>,
     /// In degrees: how far east, then how far north.
     pub center: Option<(f64, f64)>,
     pub sprites: Vec<Sprite>,
@@ -129,8 +131,7 @@ pub struct Fill {
     outline: Option<Setting>,
     /// What its colors need, if they differ by feature.
     pub by_feature: Option<expression.Needs>,
-    /// How far it is moved to the right and down, in pixels of the page.
-    pub translate: Setting,
+    pub translate: Shift,
 }
 
 /// Lines, and the outlines of areas. Lengths are in pixels of the page.
@@ -153,9 +154,17 @@ pub struct Line {
     pub dashes: Option<Setting>,
     /// What its color and sizes need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
-    /// How far it is moved to the right and down, in pixels of the page.
-    pub translate: Setting,
+    pub translate: Shift,
 }
+
+/// How far something is moved to the right and down, in pixels of the page.
+pub struct Shift {
+    pub by: Setting,
+    /// Whether it goes there on the "map", which can be turned, or on the "viewport".
+    pub anchor: Setting,
+}
+
+pub fn Shift.none() -> Shift { Shift { by: Setting.pair().for_all(), anchor: Setting.word(["map", "viewport"]).for_all() } }
 
 /// Circles at points. Lengths are in pixels of the page.
 pub struct Circle {
@@ -173,8 +182,7 @@ pub struct Circle {
     pub edge_width: Setting,
     /// What all these need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
-    /// How far it is moved to the right and down, in pixels of the page.
-    pub translate: Setting,
+    pub translate: Shift,
 }
 
 pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom, .None) }

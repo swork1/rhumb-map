@@ -74,7 +74,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     }
                     continue
                 }
-                let (right, down) = moved_by(layer, eye.zoom())
+                let (right, down) = moved_by(layer, eye)
                 let box = hit.Box { left: q.box.left - right, top: q.box.top - down, right: q.box.right - right, bottom: q.box.bottom - down }
                 let target = Target.of(box, shown, eye, layer.look is .Circle { .. })
                 let .Some(at) = target else { continue }
@@ -155,25 +155,31 @@ priv fn all_of(wanted: Vec<Making>) -> Vec<source.Question> {
     all
 }
 
-/// The box of the question, with a tile from 0 to 1.
+/// The box of the question on the screen, and where a tile is there.
 priv struct Target {
     box: hit.Box,
-    /// How wide the tile is, in pixels of the page.
-    side: f64,
+    frame: camera.Frame,
 }
 
 /// `.None` when nothing of the tile is in the box. `free` things also reach out of their tile.
 priv fn Target.of(box: hit.Box, shown: Shown, eye: camera.Camera, free: bool) -> Option<Target> {
     let inside = box
     if !free {
-        let (side, left, top) = eye.tile_at(shown.area)
-        let .Some(both) = box.within(hit.Box { left, top, right: left + side, bottom: top + side }) else { return .None }
+        let area = eye.tile_at(shown.area)
+        let corners = [area.at(x, y) for (x, y) in [(0.0f64, 0.0f64), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]]
+        let around = hit.Box.between(corners[0], corners[3])
+        for (x, y) in corners { around = hit.Box { left: std.num.min(around.left, x), top: std.num.min(around.top, y), right: std.num.max(around.right, x), bottom: std.num.max(around.bottom, y) } }
+        let .Some(both) = box.within(around) else { return .None }
         // What is right on the border is in the next tile.
-        if both.left >= left + side || both.top >= top + side { return .None }
+        if both.left >= around.right || both.top >= around.bottom { return .None }
+        if both.left == both.right && both.top == both.bottom {
+            let (x, y) = area.back(both.left, both.top)
+            if x < 0.0 || y < 0.0 || x >= 1.0 || y >= 1.0 { return .None }
+        }
+        // The box around a turned tile is larger than the tile. What is found beside it is also in the next one.
         inside = both
     }
-    let (side, left, top) = eye.tile_at(shown.from)
-    .Some(Target { box: hit.Box { left: (inside.left - left) / side, top: (inside.top - top) / side, right: (inside.right - left) / side, bottom: (inside.bottom - top) / side }, side })
+    .Some(Target { box: inside, frame: eye.tile_at(shown.from) })
 }
 
 /// How far a feature is from the box, in pixels of the page. `.None` when it is not drawn by the layer, or too far away.
@@ -184,7 +190,9 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
     for i in feature.parts.start..feature.parts.end {
         let part = tile.shapes.parts[i]
         if part.role == .LeftOut && layer.look is .Fill { .. } { continue }
-        parts.push(([(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in tile.shapes.points_of(part)], part.role == .Hole))
+        // Those outside of the tile are in the next one too.
+        let points = [p for p in tile.shapes.points_of(part) if layer.look is .Circle { .. } == false || p.x >= 0 && p.y >= 0 && p.x.to_f64() < extent && p.y.to_f64() < extent]
+        parts.push(([t.frame.at(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in points], part.role == .Hole))
     }
     let far = hit.FAR
     match layer.look {
@@ -198,7 +206,7 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
         .Line { line: l } => {
             if feature.kind != rhumb_tile.POINT {
                 if l.offset.needs().feature { return .Some(0.0) }
-                let by = l.offset.number_at(zoom, .None) / t.side
+                let by = l.offset.number_at(zoom, .None)
                 for (part, hole) in parts {
                     let kind = if closed { Option<bool>.Some(hole) } else { Option<bool>.None }
                     let moved = if by != 0.0 { line.offset_points(part, closed, kind, by) } else { part }
@@ -206,10 +214,8 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
                 }
             }
         }
-        // Those outside of the tile are in the next one too.
-        .Circle { .. } => { for (part, _) in parts { for p in part { if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < 1.0 && p.1 < 1.0 { far = std.num.min(far, t.box.to_point(p)) } } } }
+        .Circle { .. } => { for (part, _) in parts { for p in part { far = std.num.min(far, t.box.to_point(p)) } } }
     }
-    far = far * t.side
     if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) }) { .Some(far) } else { .None }
 }
 
@@ -217,24 +223,23 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
 priv fn Target.offset_distance(t: Target, h: source.Hit, offset: f64) -> f64 {
     let extent = h.extent.to_f64()
     let closed = h.shapes.features[0].kind == rhumb_tile.AREA
-    let by = offset / t.side
     let far = hit.FAR
     for part in h.shapes.parts {
-        let points = [(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in h.shapes.points_of(part)]
+        let points = [t.frame.at(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in h.shapes.points_of(part)]
         let kind = if closed { Option<bool>.Some(part.role == .Hole) } else { Option<bool>.None }
-        let moved = if by != 0.0 { line.offset_points(points, closed, kind, by) } else { points }
+        let moved = if offset != 0.0 { line.offset_points(points, closed, kind, offset) } else { points }
         far = std.num.min(far, t.box.to_line(moved, closed))
     }
-    far * t.side
+    far
 }
 
 /// How far a layer is moved to the right and down. For icons and words, that is in their room.
-priv fn moved_by(layer: style.Layer, zoom: f64) -> (f64, f64) {
+priv fn moved_by(layer: style.Layer, eye: camera.Camera) -> (f64, f64) {
     match layer.look {
         .Background { .. } | .Symbol { .. } | .Raster { .. } => (0.0, 0.0),
-        .Fill { fill: f } => f.translate.pair_at(zoom, .None),
-        .Line { line: l } => l.translate.pair_at(zoom, .None),
-        .Circle { circle: c } => c.translate.pair_at(zoom, .None),
+        .Fill { fill: f } => shift_of(f.translate, eye),
+        .Line { line: l } => shift_of(l.translate, eye),
+        .Circle { circle: c } => shift_of(c.translate, eye),
     }
 }
 

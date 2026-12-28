@@ -20,7 +20,7 @@ pub struct Shade {
     pub halo_width: Setting,
     pub halo_blur: Setting,
     pub opacity: Setting,
-    pub translate: Setting,
+    pub translate: Shift,
     /// How many times as large as it is for icons, and how many pixels high for words.
     pub size: Setting,
     /// What all these need, if any of them differs by feature. For icons, also what the layout needs.
@@ -121,6 +121,10 @@ pub fn Layout.lying(layout: Layout, zoom: f64) -> Lying {
 }
 /// Whether icons turn with their line.
 pub fn Layout.follows(layout: Layout, zoom: f64) -> bool { layout.is_on_lines(zoom) && layout.aligned.word_at(zoom, .None) != "viewport" }
+/// Whether icons turn with the map.
+pub fn Layout.icons_turn(layout: Layout, zoom: f64) -> bool { layout.follows(zoom) || layout.aligned.word_at(zoom, .None) == "map" }
+/// Whether words at points turn with the map. Those that follow a line do so by themselves.
+pub fn Layout.words_turn(layout: Layout, zoom: f64) -> bool { layout.words is .Some(words) && !layout.is_on_lines(zoom) && words.aligned.word_at(zoom, .None) == "map" }
 /// Whether the words can be on more than one side of their place.
 pub fn Words.has_sides(words: Words) -> bool { words.sides.is_given() || words.places.is_given() }
 pub fn Layout.has_images_in_words(layout: Layout) -> bool { layout.words is .Some(words) && words.text.has_images() }

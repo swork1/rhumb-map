@@ -2,22 +2,22 @@ namespace view
 
 test "what comes gets clearer, and goes back from there when it turns around" {
     let clock = Clock { now: 1000.0, lasts: 300.0 }
-    let one = clock.next(HIDDEN, true, 2, 0.0, false)
+    let one = clock.next(HIDDEN, true, 2, (0.0, 0.0), false)
     assert one.on && one.choice == 2 && clock.strength(one) == 0.0 && clock.is_fading(one)
     clock.now = 1100.0
     assert (clock.strength(one) - 1.0 / 3.0).abs() < 0.001
-    let same = clock.next(one, true, 1, 0.0, false)
+    let same = clock.next(one, true, 1, (0.0, 0.0), false)
     assert same.since == one.since && same.choice == 1
-    let going = clock.next(one, false, 0, 0.0, false)
+    let going = clock.next(one, false, 0, (0.0, 0.0), false)
     assert !going.on && going.choice == 2 && (clock.strength(going) - 1.0 / 3.0).abs() < 0.001 && going.mark() < 0.0
     clock.now = 1150.0
     assert (clock.strength(going) - 1.0 / 6.0).abs() < 0.001
     clock.now = 1201.0
-    assert clock.next(going, false, 0, 0.0, false) == HIDDEN && !clock.is_fading(going)
+    assert clock.next(going, false, 0, (0.0, 0.0), false) == HIDDEN && !clock.is_fading(going)
     // Without fading, everything is there or gone at once.
     let still = Clock { now: 1.0, lasts: 0.0 }
-    let shown = still.next(HIDDEN, true, 0, 0.0, false)
-    assert still.strength(shown) == 1.0 && !still.is_fading(shown) && still.next(shown, false, 0, 0.0, false) == HIDDEN
+    let shown = still.next(HIDDEN, true, 0, (0.0, 0.0), false)
+    assert still.strength(shown) == 1.0 && !still.is_fading(shown) && still.next(shown, false, 0, (0.0, 0.0), false) == HIDDEN
 }
 
 /// A map with one word at a place, on a screen of the size of a tile at zoom 0.

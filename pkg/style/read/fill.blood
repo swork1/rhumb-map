@@ -19,7 +19,7 @@ priv fn read_fill(
     let pattern = Setting.image()
     let patterned = false
     let soft = Setting.flag(true)
-    let translate = Setting.pair().for_all()
+    let translate = Shift.none()
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
@@ -27,7 +27,7 @@ priv fn read_fill(
             let value = field.value
             let key = field.key_str()?
             match key {
-                "fill-translate" => translate.read(value, place, key, mut missing)?,
+                "fill-translate" => translate.by.read(value, place, key, mut missing)?,
                 "fill-color" => shade.read(value, place, key, mut missing)?,
                 "fill-outline-color" => {
                     lined = value.kind()? != .Null
@@ -39,8 +39,7 @@ priv fn read_fill(
                     pattern.read(value, place, key, mut missing)?
                 }
                 "fill-antialias" => soft.read(value, place, key, mut missing)?,
-                // It only says from where `fill-translate` counts.
-                "fill-translate-anchor" => {}
+                "fill-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
                 _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
             }

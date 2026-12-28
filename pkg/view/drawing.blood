@@ -101,7 +101,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         match s.layers[i].look {
             .Background { background: b } => {
                 if b.pattern is .Some(p) {
-                    if add_background_pattern(mut d.steps, b, p, eye, width, height, mut view.stock) { clear = false }
+                    if add_background_pattern(mut d.steps, b, p, eye, mut view.stock) { clear = false }
                     continue
                 }
                 let c = b.color_at(eye.zoom())
@@ -165,7 +165,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 let layout = s.layouts[symbol.layout]
                 for old in [true, false] {
                     view.draw_icons(mut d.steps, from, symbol, layout, s.layers[i], old, eye)
-                    view.draw_words(mut d.steps, from, symbol, s.layers[i], old, eye)
+                    view.draw_words(mut d.steps, from, symbol, layout, s.layers[i], old, eye)
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
             }
@@ -361,7 +361,7 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let inside = f.color_at(eye.zoom(), .None)
     let outline = f.edges_at(eye.zoom(), .None)
     let differs = f.by_feature is .Some(_)
-    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), f.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
         let held = r.held
         if differs {
             if held.triangles > 0 { add_points_by(mut list, TRIANGLES_BY, r, 0, held.triangles, layer) }
@@ -385,7 +385,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let dashed = dashes is .Some(_)
     let shifted = l.has_offset()
     if l.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
+        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
             if dashed { add_dashed(mut list, r, zoom) }
             if shifted { list.push(OFFSET); list.push(1.0); list.push(0.0) }
             add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
@@ -396,7 +396,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     if shade.a <= 0.0 { return }
     let sizes = sizes_of(l, zoom, .None)
     let offset = l.offset.number_at(zoom, .None).to_f32()
-    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
         if dashed { add_dashed(mut list, r, zoom) }
         if shifted { list.push(OFFSET); list.push(0.0); list.push(offset) }
         add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)

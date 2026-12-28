@@ -3,7 +3,7 @@
 import { Atlas } from "./atlas.js";
 import {
   ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SQUARES, SQUARES_BY, TABLE, TILE, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -135,11 +135,12 @@ export class Drawing {
         this.#draw(step, shape, number < 0 ? gl.TRIANGLE_STRIP : gl.TRIANGLES, first, count, { looks, scale: raw ? raw.subarray(4, 6) : take(2), matrix: take(16), patAtlas: true });
       } else if (step === SQUARES || step === SQUARES_BY) {
         const [number, first, count, mark, atlas, parts, shown] = take(7);
+        const turn = take(2);
         this.#stayInside(mark);
         const shape = this.#shapes.get(number);
         if (step === SQUARES_BY) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(take(1)[0]));
         const looks = step === SQUARES ? take(12) : undefined;
-        this.#draw(step, shape, gl.TRIANGLES, first, count, { looks, matrix: take(16), atlas: this.#atlases[atlas], parts, shown: shape.tables.get(shown) });
+        this.#draw(step, shape, gl.TRIANGLES, first, count, { looks, matrix: take(16), atlas: this.#atlases[atlas], parts, turn, shown: shape.tables.get(shown) });
       } else if (step === CIRCLES) {
         const [shape, first, count, mark] = take(4);
         this.#stayInside(mark);
@@ -153,6 +154,14 @@ export class Drawing {
       } else if (step === PUT_LETTER) {
         const [x, y, width, height] = take(4);
         this.#atlases[1].putLetter(x, y, width, height, take(width * height));
+      } else if (step === SORT) {
+        const [number, count] = take(2);
+        const shape = this.#shapes.get(number);
+        shape.turns ??= gl.createBuffer();
+        shape.wide = true;
+        gl.bindVertexArray(shape.list);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shape.turns);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(take(count)), gl.DYNAMIC_DRAW);
       } else if (step === TIME) {
         this.#time = take(2);
       } else if (step === DASHES) {
@@ -210,7 +219,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, shown, opacity, adjust, contrast, rect }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -233,6 +242,7 @@ export class Drawing {
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(places.atlas, 1);
       gl.uniform1i(places.parts, parts);
+      gl.uniform2fv(places.turn, turn);
       gl.uniform2fv(places.time, this.#time);
     }
     if (color) gl.uniform4fv(places.color, color);

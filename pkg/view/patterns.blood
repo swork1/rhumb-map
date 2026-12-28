@@ -38,24 +38,22 @@ priv fn tint_of(image: images.Image, color: color.Color, opacity: f64) -> [f32; 
 }
 
 priv fn add_background_pattern(
-    mut steps: Vec<f32>, b: style.Background, p: style.Setting, eye: camera.Camera, width: f64, height: f64, mut stock: Stock,
+    mut steps: Vec<f32>, b: style.Background, p: style.Setting, eye: camera.Camera, mut stock: Stock,
 ) -> bool {
     let zoom = eye.zoom()
     let opacity = b.opacity_at(zoom)
     if opacity <= 0.0 { return false }
     let .Some((slot, image)) = pick_pattern(p, zoom, .None, mut stock) else { return false }
-    let scale = std.f64.pow(2.0, zoom - zoom.floor())
-    let (ox, oy) = eye.origin_px()
-    let (sw, sh) = (width / scale, height / scale)
+    let cover = eye.cover()
     let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
     let tint = tint_of(image, b.color_at(zoom), opacity)
     for n in [
         PATTERN, -1.0, 0.0, 4.0, 0.0,
         slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
-        sw.to_f32(), (-sh).to_f32(), wrap_mod(ox, dw).to_f32(), (wrap_mod(oy, dh) + sh).to_f32(),
+        cover.size.0.to_f32(), cover.size.1.to_f32(), wrap_mod(cover.origin.0, dw).to_f32(), wrap_mod(cover.origin.1, dh).to_f32(),
         signed_ratio(image), tint[0], tint[1], tint[2], tint[3],
-        2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, -1.0, 0.0, 1.0,
     ] { steps.push(n) }
+    for n in cover.matrix { steps.push(n) }
     true
 }
 
@@ -71,7 +69,7 @@ priv fn add_fill_pattern(
 ) {
     let zoom = eye.zoom()
     if f.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), f.translate.pair_at(zoom, .None), eye) { mut list, r =>
+        ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
             if r.held.triangles == 0 { return }
             let tile_z = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
             for n in [PATTERN_BY, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(), layer.to_f32(), tile_z, tile_z] { list.push(n) }
@@ -84,7 +82,7 @@ priv fn add_fill_pattern(
     let .Some((slot, image)) = pick_pattern(p, zoom, .None, mut stock) else { return }
     let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
     let tint = tint_of(image, f.color_at(zoom, .None), opacity)
-    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), f.translate.pair_at(zoom, .None), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
         if r.held.triangles == 0 { return }
         let (tile_z, ox, oy) = tile_origin_px(r.place, r.world, zoom)
         for n in [
@@ -115,7 +113,7 @@ priv fn add_line_pattern(
     let zoom = eye.zoom()
     let shifted = l.has_offset()
     if l.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(zoom, .None), eye) { mut list, r =>
+        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
             let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
             for n in [LINE_PAT, 1.0, measure] { list.push(n) }
             if shifted { list.push(OFFSET); list.push(1.0); list.push(0.0) }
@@ -130,7 +128,7 @@ priv fn add_line_pattern(
     let sizes = sizes_of(l, zoom, .None)
     let offset = l.offset.number_at(zoom, .None).to_f32()
     let (dw, dh) = ((slot.width.to_f64() / image.traits.ratio).to_f32(), (slot.height.to_f64() / image.traits.ratio).to_f32())
-    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(zoom, .None), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
         let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
         for n in [LINE_PAT, 0.0, measure, slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(), dw, dh] { list.push(n) }
         if shifted { list.push(OFFSET); list.push(0.0); list.push(offset) }

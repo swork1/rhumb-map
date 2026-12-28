@@ -19,15 +19,17 @@ pub struct Padding {
     pub left: f64,
 }
 
-/// The closest camera that shows all of an area, with its middle moved by `offset`. `.None` when the padding leaves no room.
-pub fn Camera.fit(area: Bounds, padding: Padding, offset: (f64, f64), zoom_most: f64, width: f64, height: f64) -> Option<Camera> {
+/// The closest camera with this direction on top that shows all of an area, with its middle moved by `offset`. `.None` when the padding leaves no room.
+pub fn Camera.fit(area: Bounds, padding: Padding, offset: (f64, f64), zoom_most: f64, bearing: f64, width: f64, height: f64) -> Option<Camera> {
     let (across, down) = (width - padding.left - padding.right, height - padding.top - padding.bottom)
     if !(across > 0.0 && down > 0.0) { return .None }
     let (top, bottom) = (north_to_south(area.north), north_to_south(area.south))
     let wide = (area.east - area.west) / 360.0
     // It goes over the line where the days begin.
     if wide < 0.0 { wide += 1.0 }
-    let larger = std.num.min(across / (std.num.max(wide, 0.0) * TILE), down / ((bottom - top).abs() * TILE))
-    let c = Camera { x: area.west / 360.0 + 0.5 + wide / 2.0, y: (top + bottom) / 2.0, zoom: within(larger.log2(), 0.0, std.num.min(zoom_most, ZOOM_MOST)), width, height }
+    let c = Camera { x: area.west / 360.0 + 0.5 + wide / 2.0, y: (top + bottom) / 2.0, zoom: 0.0, width, height, bearing: 0.0, cos: 1.0, sin: 0.0 }.facing(bearing)
+    let (east, south) = (std.num.max(wide, 0.0), (bottom - top).abs())
+    let larger = std.num.min(across / ((east * c.cos.abs() + south * c.sin.abs()) * TILE), down / ((east * c.sin.abs() + south * c.cos.abs()) * TILE))
+    c.zoom = within(larger.log2(), 0.0, std.num.min(zoom_most, ZOOM_MOST))
     .Some(c.moved((padding.left - padding.right) / 2.0 + offset.0, (padding.top - padding.bottom) / 2.0 + offset.1))
 }

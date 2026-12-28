@@ -15,14 +15,16 @@ export class Moves extends Evented {
   #size;
   #changed;
   #isRemoved;
+  #snap; // how close to north is as good as north, in degrees
 
   /** `size` gives the size of the map in pixels of the page, and `changed` gets the names of what happened. */
-  constructor(engine, { size, changed, isRemoved }) {
+  constructor(engine, { size, changed, isRemoved, snap }) {
     super();
     this.#engine = engine;
     this.#size = size;
     this.#changed = changed;
     this.#isRemoved = isRemoved;
+    this.#snap = snap;
   }
 
   getCenter() { return new LngLat(...this.#engine.where(this.#size()).slice(0, 2)); }
@@ -32,8 +34,9 @@ export class Moves extends Evented {
   setMinZoom(zoom) { return this.#limitZoom(zoom ?? 0, undefined); }
   setMaxZoom(zoom) { return this.#limitZoom(undefined, zoom ?? 22); }
 
-  // The map lies flat with north on top for now.
-  getBearing() { return 0; }
+  /** Which way is up on the screen: from -180 to 180 degrees, clockwise from north. */
+  getBearing() { return this.#engine.where(this.#size())[6]; }
+  // The map lies flat for now.
   getPitch() { return 0; }
 
   /** Moves smoothly. `web/trip.js` lists the options. */
@@ -46,6 +49,12 @@ export class Moves extends Evented {
   zoomIn(options) { return this.zoomTo(this.#engine.where(this.#size())[5] + 1, options); }
   zoomOut(options) { return this.zoomTo(this.#engine.where(this.#size())[5] - 1, options); }
 
+  /** Turns smoothly, until this direction is on top. */
+  rotateTo(bearing, options) { return this.easeTo({ ...options, bearing }); }
+  resetNorth(options) { return this.rotateTo(0, { duration: 1000, ...options }); }
+  /** Puts north on top if that is close. */
+  snapToNorth(options) { return Math.abs(this.getBearing()) < this.#snap ? this.resetNorth(options) : this; }
+
   /** Shows what is so many pixels to the right and down. */
   panBy(by, options) {
     const [right, down] = pointOf(by);
@@ -53,22 +62,22 @@ export class Moves extends Evented {
   }
 
   /** Goes to where all of an area can be seen. */
-  fitBounds(area, { linear = false, padding, offset, maxZoom, ...rest } = {}) {
-    const camera = this.cameraForBounds(area, { padding, offset, maxZoom });
+  fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, ...rest } = {}) {
+    const camera = this.cameraForBounds(area, { padding, offset, maxZoom, bearing });
     return camera ? this.#go(!linear, { ...rest, ...camera }) : this;
   }
 
-  /** The `{ center, zoom }` to see all of an area, or `undefined` when the padding leaves no room for it. */
+  /** The `{ center, zoom, bearing }` to see all of an area, or `undefined` when the padding leaves no room for it. */
   cameraForBounds(area, options) {
     const found = this.#engine.fit(readFit(area, options), this.#size());
-    if (found) return { center: new LngLat(found[0], found[1]), zoom: found[2] };
+    if (found) return { center: new LngLat(found[0], found[1]), zoom: found[2], bearing: options?.bearing ?? 0 };
     console.warn("Rhumb Map: the padding leaves no room for the area");
   }
 
-  /** The area that can be seen. */
+  /** The area that can be seen. On a turned map, that is a larger one around it. */
   getBounds() {
     const { width, height } = this.#size();
-    return new LngLatBounds(this.unproject([0, height]), this.unproject([width, 0]));
+    return [[0, 0], [width, 0], [0, height], [width, height]].reduce((all, corner) => all.extend(this.unproject(corner)), new LngLatBounds());
   }
 
   /** The map stays where it is now. */
@@ -79,6 +88,7 @@ export class Moves extends Evented {
 
   setCenter(center) { return this.jumpTo({ center }); }
   setZoom(zoom) { return this.jumpTo({ zoom }); }
+  setBearing(bearing) { return this.jumpTo({ bearing }); }
 
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
@@ -108,10 +118,10 @@ export class Moves extends Evented {
   }
 
   /** Goes to a place at once. */
-  jumpTo({ center, zoom, ...rest }) {
+  jumpTo({ center, zoom, bearing, ...rest }) {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
-    const events = this.#engine.jump(center && LngLat.convert(center), zoom);
+    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing);
     this.triggerRepaint();
     this.#changed(events);
     return this;

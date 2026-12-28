@@ -6,6 +6,7 @@ export const SQUARE_PLACE = `
 uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
+uniform vec2 turn; // The cosine and sine of how far they turn with the map.
 in vec2 point;
 in vec2 beside;
 in vec2 around;
@@ -31,9 +32,9 @@ void main() {
   gl_Position = matrix * vec4(point, 0, 1);
   int number = int(group.y);
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
-  float turn = radians(own.w);
-  vec2 turned = vec2(beside.x * cos(turn) - beside.y * sin(turn), beside.x * sin(turn) + beside.y * cos(turn));
-  gl_Position.xy += (turned + own.yz) * vec2(1, -1) * sizes.x * 2.0 * ratio / size * gl_Position.w;
+  float over = radians(own.w);
+  vec2 away = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over)) + own.yz;
+  gl_Position.xy += vec2(away.x * turn.x + away.y * turn.y, away.x * turn.y - away.y * turn.x) * sizes.x * 2.0 * ratio / size * gl_Position.w;
   place = around;
   strength = time.y > 0.0 ? clamp((time.x - abs(own.x)) / time.y, 0.0, 1.0) : 1.0;
   if (own.x < 0.0) strength = 1.0 - strength;

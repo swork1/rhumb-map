@@ -25,7 +25,7 @@ priv fn read_line(
     let blur = Setting.number(0.0, 0.0, WIDTH_MOST)
     let offset = Setting.number(0.0, -WIDTH_MOST, WIDTH_MOST)
     let dashes = Setting.numbers()
-    let translate = Setting.pair().for_all()
+    let translate = Shift.none()
     let dashed = false
     let place = "$at.paint"
     if paint is .Some(object) {
@@ -34,7 +34,7 @@ priv fn read_line(
             let value = field.value
             let key = field.key_str()?
             match key {
-                "line-translate" => translate.read(value, place, key, mut missing)?,
+                "line-translate" => translate.by.read(value, place, key, mut missing)?,
                 "line-color" => shade.read(value, place, key, mut missing)?,
                 "line-opacity" => opacity.read(value, place, key, mut missing)?,
                 "line-pattern" => {
@@ -51,8 +51,7 @@ priv fn read_line(
                     if dashes.expression.needs.feature { missing.push("a value that differs by feature for $key") }
                     if dashes.numbers_at(0.0).len() > line.DASHES_MOST { missing.push("more than ${line.DASHES_MOST} numbers for $key") }
                 }
-                // It only says from where `line-translate` counts.
-                "line-translate-anchor" => {}
+                "line-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
                 _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
             }

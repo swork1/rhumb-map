@@ -4,12 +4,13 @@
 namespace view
 
 /// Whether an icon or words show, and which of their choices they have. For words that follow a line, that is what [[number_of]] says,
-/// and their letters are elsewhere at each zoom.
+/// and their letters are elsewhere at each zoom and bearing.
 @derive(Copy, Eq, Show)
 pub struct Shows {
     pub on: bool,
     pub choice: u64,
-    pub zoom: f64,
+    /// The zoom and the bearing for which the table is right. 0 for what does not depend on them.
+    pub seen: (f64, f64),
     /// When it began to come, or to go if it is not on. 0 when there is nothing of it to see.
     pub since: f64,
 }
@@ -17,7 +18,7 @@ pub struct Shows {
 /// What the table says of it.
 pub fn Shows.mark(s: Shows) -> f64 { if s.on { s.since } else { -s.since } }
 
-pub const HIDDEN: Shows = Shows { on: false, choice: 0, zoom: 0.0, since: 0.0 }
+pub const HIDDEN: Shows = Shows { on: false, choice: 0, seen: (0.0, 0.0), since: 0.0 }
 
 /// The time of a drawing, and how long it takes to come or go, in milliseconds.
 @derive(Copy)
@@ -36,14 +37,14 @@ pub fn Clock.strength(clock: Clock, s: Shows) -> f64 {
 pub fn Clock.is_fading(clock: Clock, s: Shows) -> bool { s.since > 0.0 && clock.now - s.since < clock.lasts }
 
 /// What it is in this drawing. What turns around halfway goes back from there. With `at_once` it does not fade.
-pub fn Clock.next(clock: Clock, before: Shows, on: bool, choice: u64, zoom: f64, at_once: bool) -> Shows {
+pub fn Clock.next(clock: Clock, before: Shows, on: bool, choice: u64, seen: (f64, f64), at_once: bool) -> Shows {
     let strength = clock.strength(before)
     if on {
         let since = if before.on { before.since } else if at_once { clock.now - clock.lasts } else { clock.now - strength * clock.lasts }
-        return Shows { on, choice, zoom, since }
+        return Shows { on, choice, seen, since }
     }
     if at_once || strength == 0.0 || clock.lasts == 0.0 { return HIDDEN }
-    Shows { on, choice: before.choice, zoom, since: if before.on { clock.now - (1.0 - strength) * clock.lasts } else { before.since } }
+    Shows { on, choice: before.choice, seen, since: if before.on { clock.now - (1.0 - strength) * clock.lasts } else { before.since } }
 }
 
 /// The time goes on. It never goes back, and is always more than fading takes, so that nothing began at 0.

@@ -6,7 +6,7 @@ import { LngLat } from "./lng_lat.js";
 import { ANCHORS, classes, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
 
-const OPTIONS = { element: undefined, anchor: undefined, offset: [0, 0], color: "#3b82c4", scale: 1, draggable: false, clickTolerance: 3, rotation: 0,
+const OPTIONS = { element: undefined, anchor: undefined, offset: [0, 0], color: "#3b82c4", scale: 1, draggable: false, clickTolerance: 3, rotation: 0, rotationAlignment: "auto",
   className: "" };
 const PIN = { width: 26, height: 36 };
 
@@ -107,6 +107,10 @@ export class Marker extends Evented {
   /** In degrees, clockwise. */
   setRotation(degrees = 0) { return this.#set("rotation", degrees); }
 
+  getRotationAlignment() { return this.#options.rotationAlignment; }
+  /** On the "map" it turns with it. On the "viewport", or with "auto", it does not. */
+  setRotationAlignment(alignment = "auto") { return this.#set("rotationAlignment", alignment); }
+
   addClassName(name) { this.#box.classList.add(...classes(name)); return this; }
   removeClassName(name) { this.#box.classList.remove(...classes(name)); return this; }
   toggleClassName(name) { return this.#box.classList.toggle(name); }
@@ -121,7 +125,8 @@ export class Marker extends Evented {
     if (!this.#map || !this.#place) return this;
     const { place, point } = locate(this.#map, this.#place);
     this.#place = place;
-    const { offset, anchor, rotation } = this.#options;
+    const { offset, anchor, rotationAlignment } = this.#options;
+    const rotation = this.#options.rotation - (rotationAlignment === "map" ? this.#map.getBearing() : 0);
     const [right, down] = pointOf(offset);
     moveTo(this.#box, "mapboxgl-marker", anchor, point.x + right, point.y + down, rotation ? ` rotate(${rotation}deg)` : "");
     if (this.#popup?.isOpen() && this.#popup.getLngLat() !== place) this.#popup.setLngLat(place);

@@ -22,10 +22,10 @@ test "patterns that differ by feature stay in line at the next whole zoom" {
     // By now the image has its place.
     let _ = v.draw(256.0, 256.0)
     assert tables_and_pattern(v.draw(256.0, 256.0).steps) == (0, true)
-    v.jump(.None, .Some(1.4))
+    v.jump(.None, .Some(1.4), .None)
     assert tables_and_pattern(v.draw(256.0, 256.0).steps) == (0, true)
     // The same tile is twice as large now, so the pattern starts elsewhere in it.
-    v.jump(.None, .Some(2.0))
+    v.jump(.None, .Some(2.0), .None)
     let (tables, there) = tables_and_pattern(v.draw(256.0, 256.0).steps)
     assert tables > 0 && there
 }

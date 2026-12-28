@@ -46,7 +46,8 @@ priv const CLOSEST: f64 = 18.0
 /// The size of words that have none.
 priv const USUAL: f64 = 16.0
 
-/// Turns places as icons need it: with their line, but not upside down if the style says so.
-priv fn turned(anchors: Vec<symbol.Anchor>, follows: bool, upright: bool) -> Vec<symbol.Anchor> {
-    [symbol.Anchor { turn: if !follows { 0.0 } else if upright && (a.turn > 90.0 || a.turn < -90.0) { a.turn + 180.0 } else { a.turn }, ..a } for a in anchors]
-}
+/// Turns places with their line, or not at all.
+priv fn turned(anchors: Vec<symbol.Anchor>, follows: bool) -> Vec<symbol.Anchor> { [symbol.Anchor { turn: if follows { a.turn } else { 0.0 }, ..a } for a in anchors] }
+
+/// Whether what is turned by so many degrees is upside down.
+priv fn is_upside_down(turn: f64) -> bool { (turn - 360.0 * (turn / 360.0).round()).abs() > 90.0 }

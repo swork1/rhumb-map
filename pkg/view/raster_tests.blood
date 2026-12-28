@@ -20,7 +20,7 @@ test "raster tiles load, cancel when moved away, and handle 404 without retrying
     assert orders.len() == 4
     assert orders[0].raster && orders[0].picture
     // Zoom out: old z=1 orders are cancelled and z=0 is requested.
-    v.jump(.None, .Some(0.0))
+    v.jump(.None, .Some(0.0), .None)
     assert !v.draw(512.0, 512.0).complete
     let news = v.take_news()
     assert news.cancel.len() == 4
@@ -31,9 +31,9 @@ test "raster tiles load, cancel when moved away, and handle 404 without retrying
     let after = v.take_news()
     assert after.orders.len() == 0 && after.problems.len() == 1
     // After looking elsewhere, it is asked for again.
-    v.jump(.None, .Some(1.0))
+    v.jump(.None, .Some(1.0), .None)
     let _ = v.draw(512.0, 512.0)
-    v.jump(.None, .Some(0.0))
+    v.jump(.None, .Some(0.0), .None)
     let _ = v.draw(512.0, 512.0)
     assert v.take_news().orders.any({ o => o.url == "/t/0/0/0.png" })
 }
@@ -71,7 +71,7 @@ test "raster fallback uses loaded parent, fades in new tile, and evicts unused L
     let _ = v.draw(512.0, 512.0)
     let _ = v.take_news()
     // Zoom to 1: before z=1 arrives, parent z=0 stands in (4 sub-rect draws).
-    v.jump(.None, .Some(1.0))
+    v.jump(.None, .Some(1.0), .None)
     let d1 = v.draw(512.0, 512.0)
     assert !d1.complete
     let steps1 = d1.steps

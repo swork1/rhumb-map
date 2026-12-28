@@ -22,7 +22,33 @@ pub struct Camera {
     zoom: f64,
     width: f64,
     height: f64,
+    /// Which way is up on the screen, in degrees clockwise from north, and its cosine and sine.
+    bearing: f64,
+    cos: f64,
+    sin: f64,
 }
+
+/// Where a tile is on the screen: its top left corner, how wide it is, and how it is turned.
+@derive(Copy)
+pub struct Frame {
+    pub side: f64,
+    left: f64,
+    top: f64,
+    cos: f64,
+    sin: f64,
+}
+
+/// The point of the screen for a point of the tile, from 0 to 1.
+pub fn Frame.at(f: Frame, x: f64, y: f64) -> (f64, f64) { (f.left + (x * f.cos + y * f.sin) * f.side, f.top + (y * f.cos - x * f.sin) * f.side) }
+
+/// The point of the tile for a point of the screen.
+pub fn Frame.back(f: Frame, x: f64, y: f64) -> (f64, f64) {
+    let (right, down) = ((x - f.left) / f.side, (y - f.top) / f.side)
+    (right * f.cos - down * f.sin, right * f.sin + down * f.cos)
+}
+
+/// The same for a direction instead of a point, as long as before.
+pub fn Frame.turn(f: Frame, x: f64, y: f64) -> (f64, f64) { (x * f.cos + y * f.sin, y * f.cos - x * f.sin) }
 
 /// A tile on the screen. `world` counts copies of the world: 0 is the usual one, 1 the one to the east of it.
 @derive(Copy, Eq, Show)
@@ -33,12 +59,48 @@ pub struct Spot {
     pub world: i64,
 }
 
-/// A camera that never shows what is north or south of the world. If the screen is taller than the world, it goes closer.
+/// A camera with north on top that never shows what is north or south of the world. If the screen is taller than the world, it goes closer.
 pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height }
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, bearing: 0.0, cos: 1.0, sin: 0.0 }
     c.stay_in_world()
     c
 }
+
+/// The same camera with this direction on top. What it shows keeps its size, so it may show what is north or south of the world.
+pub fn Camera.facing(c: Camera, bearing: f64) -> Camera {
+    let angle = bearing - 360.0 * (bearing / 360.0).round()
+    // Exactly right for the four main directions, so that their pictures stay sharp.
+    let (cos, sin) = if angle == 0.0 { (1.0f64, 0.0f64) } else if angle == 90.0 { (0.0f64, 1.0f64) } else if angle == -90.0 { (0.0f64, -1.0f64) } else if angle.abs() == 180.0 { (-1.0f64, 0.0f64) }
+        else { ((angle * PI / 180.0).cos(), (angle * PI / 180.0).sin()) }
+    Camera { bearing: if angle == -180.0 { 180.0 } else { angle }, cos, sin, ..c }
+}
+
+/// The camera with another direction on top, and the same place at point `x`, `y` of the screen.
+pub fn Camera.turned(c: Camera, bearing: f64, x: f64, y: f64) -> Camera { c.facing(bearing).holding(c.spot_at(x, y), x, y) }
+
+/// The camera moved so that a place of the world is at a point of the screen.
+pub fn Camera.holding(c: Camera, place: (f64, f64), x: f64, y: f64) -> Camera {
+    let (east, south) = c.on_map(x - c.width / 2.0, y - c.height / 2.0)
+    let new = c
+    new.x = place.0 - east / c.world()
+    new.y = place.1 - south / c.world()
+    new.stay_in_world()
+    new
+}
+
+/// The place of the world at a point of the screen, from 0 to 1 in the usual copy of the world.
+pub fn Camera.spot_at(c: Camera, x: f64, y: f64) -> (f64, f64) {
+    let (east, south) = c.on_map(x - c.width / 2.0, y - c.height / 2.0)
+    (c.x + east / c.world(), c.y + south / c.world())
+}
+
+/// From -180 to 180 degrees, clockwise from north.
+pub fn Camera.bearing(c: Camera) -> f64 { c.bearing }
+
+/// How far something is to the right and down on the screen that goes so far east and south on the map.
+pub fn Camera.on_screen(c: Camera, east: f64, south: f64) -> (f64, f64) { (east * c.cos + south * c.sin, south * c.cos - east * c.sin) }
+/// The other way around.
+priv fn Camera.on_map(c: Camera, right: f64, down: f64) -> (f64, f64) { (right * c.cos - down * c.sin, right * c.sin + down * c.cos) }
 
 pub fn Camera.stay_in_world(mut c: Camera) {
     if c.world() < c.height { c.zoom = (c.height / TILE).log2() }
@@ -53,17 +115,18 @@ pub fn Camera.center(c: Camera) -> Center {
 }
 
 /// The place at a point of the screen. It can be in a copy of the world, so its longitude has no limits.
-pub fn Camera.place_at(c: Camera, x: f64, y: f64) -> Center { place_in_world(c.x + (x - c.width / 2.0) / c.world(), c.y + (y - c.height / 2.0) / c.world()) }
+pub fn Camera.place_at(c: Camera, x: f64, y: f64) -> Center { let (east, south) = c.spot_at(x, y); place_in_world(east, south) }
 
 /// Where a place is on the screen, or beside it.
 pub fn Camera.point_of(c: Camera, place: Center) -> (f64, f64) {
-    ((place.lon / 360.0 + 0.5 - c.x) * c.world() + c.width / 2.0, (north_to_south(place.lat) - c.y) * c.world() + c.height / 2.0)
+    let (right, down) = c.on_screen((place.lon / 360.0 + 0.5 - c.x) * c.world(), (north_to_south(place.lat) - c.y) * c.world())
+    (right + c.width / 2.0, down + c.height / 2.0)
 }
 
-/// How wide a tile is on the screen, and where its top left corner is.
-pub fn Camera.tile_at(c: Camera, spot: Spot) -> (f64, f64, f64) {
+pub fn Camera.tile_at(c: Camera, spot: Spot) -> Frame {
     let side = c.world() / (1u64 << spot.z).to_f64()
-    (side, (spot.x.to_f64() * side + (spot.world.to_f64() - c.x) * c.world()) + c.width / 2.0, spot.y.to_f64() * side - c.y * c.world() + c.height / 2.0)
+    let (right, down) = c.on_screen(spot.x.to_f64() * side + (spot.world.to_f64() - c.x) * c.world(), spot.y.to_f64() * side - c.y * c.world())
+    Frame { side, left: right + c.width / 2.0, top: down + c.height / 2.0, cos: c.cos, sin: c.sin }
 }
 
 /// The place at a point of a tile, from 0 to 1.
@@ -77,8 +140,9 @@ priv fn place_in_world(x: f64, y: f64) -> Center { Center { lon: x * 360.0 - 180
 /// The camera after the map moved over the screen by so many pixels.
 pub fn Camera.moved(c: Camera, right: f64, down: f64) -> Camera {
     let new = c
-    new.x -= right / c.world()
-    new.y -= down / c.world()
+    let (east, south) = c.on_map(right, down)
+    new.x -= east / c.world()
+    new.y -= south / c.world()
     new.stay_in_world()
     new
 }
@@ -89,8 +153,9 @@ pub fn Camera.zoomed(c: Camera, zoom: f64, x: f64, y: f64) -> Camera {
     new.zoom = within(zoom, 0.0, ZOOM_MOST)
     new.stay_in_world()
     let change = 1.0 / c.world() - 1.0 / new.world()
-    new.x = c.x + (x - c.width / 2.0) * change
-    new.y = c.y + (y - c.height / 2.0) * change
+    let (east, south) = c.on_map(x - c.width / 2.0, y - c.height / 2.0)
+    new.x = c.x + east * change
+    new.y = c.y + south * change
     new.stay_in_world()
     new
 }
@@ -103,11 +168,26 @@ priv fn north_to_south(lat: f64) -> f64 {
 
 pub fn Camera.zoom(c: Camera) -> f64 { c.zoom }
 
-/// Where the top-left of the screen is in world pixels at the whole zoom below `zoom`.
-pub fn Camera.origin_px(c: Camera) -> (f64, f64) {
-    let world_z = TILE * std.f64.pow(2.0, c.zoom.floor())
-    ((c.x - c.width / 2.0 / c.world()) * world_z, (c.y - c.height / 2.0 / c.world()) * world_z)
+/// A box with north on top that covers the screen.
+pub struct Cover {
+    /// Its top left corner in pixels of the world at the whole zoom below `zoom`, and its width and height in those.
+    pub origin: (f64, f64),
+    pub size: (f64, f64),
+    /// Moves a point of it, from 0 to 1, to where WebGL draws it.
+    pub matrix: [f32; 16],
 }
+
+pub fn Camera.cover(c: Camera) -> Cover {
+    let world_z = TILE * std.f64.pow(2.0, c.zoom.floor())
+    let (width, height) = c.reach()
+    Cover {
+        origin: ((c.x - width / 2.0 / c.world()) * world_z, (c.y - height / 2.0 / c.world()) * world_z),
+        size: (width / c.world() * world_z, height / c.world() * world_z), matrix: c.matrix_of(-width / 2.0, -height / 2.0, width, height),
+    }
+}
+
+/// How wide and high a box with north on top is that covers the screen, in pixels of the page.
+priv fn Camera.reach(c: Camera) -> (f64, f64) { (c.width * c.cos.abs() + c.height * c.sin.abs(), c.width * c.sin.abs() + c.height * c.cos.abs()) }
 
 /// How wide the world is, in pixels of the page.
 pub fn Camera.world(c: Camera) -> f64 { TILE * (2.0f64).pow(c.zoom) }
@@ -125,8 +205,11 @@ pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
     if c.width <= 0.0 || c.height <= 0.0 { return [] }
     let across: u64 = 1 << z
     let side = across.to_f64()
-    let half_width = c.width / 2.0 / c.world()
-    let half_height = c.height / 2.0 / c.world()
+    let (width, height) = c.reach()
+    let half_width = width / 2.0 / c.world()
+    let half_height = height / 2.0 / c.world()
+    // How far a corner of a tile is from its middle on the turned screen.
+    let corner = c.world() / side / 2.0 * (c.cos.abs() + c.sin.abs())
     let left = ((c.x - half_width) * side).floor().to_i64()
     let right = ((c.x + half_width) * side).ceil().to_i64()
     let top = within(((c.y - half_height) * side).floor(), 0.0, side - 1.0).to_u64()
@@ -138,6 +221,10 @@ pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
             let world = if column >= 0 { column / n } else { -((n - 1 - column) / n) }
             let dx = column.to_f64() + 0.5 - c.x * side
             let dy = y.to_f64() + 0.5 - c.y * side
+            if c.bearing != 0.0 {
+                let (right, down) = c.on_screen(dx * c.world() / side, dy * c.world() / side)
+                if right.abs() >= c.width / 2.0 + corner || down.abs() >= c.height / 2.0 + corner { continue }
+            }
             found.push((dx * dx + dy * dy, Spot { z, x: (column - world * n).to_u64(), y, world }))
         }
     }
@@ -149,15 +236,19 @@ pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
 /// order that WebGL wants, one column after another.
 pub fn Camera.matrix(c: Camera, spot: Spot) -> [f32; 16] {
     let side = 1.0 / (1u64 << spot.z).to_f64()
-    let across = 2.0 * c.world() / c.width
-    let down = 2.0 * c.world() / c.height
-    let x = ((spot.x.to_f64() * side + spot.world.to_f64()) - c.x) * across
-    let y = (c.y - spot.y.to_f64() * side) * down
+    let world = c.world()
+    c.matrix_of(((spot.x.to_f64() * side + spot.world.to_f64()) - c.x) * world, (spot.y.to_f64() * side - c.y) * world, side * world, side * world)
+}
+
+/// The same for a box that begins so far east and south of the middle, in pixels of the page.
+priv fn Camera.matrix_of(c: Camera, east: f64, south: f64, width: f64, height: f64) -> [f32; 16] {
+    let (x, y) = c.on_screen(east, south)
+    let (across, down) = (2.0 / c.width, 2.0 / c.height)
     [
-        (side * across).to_f32(), 0.0, 0.0, 0.0,
-        0.0, (-side * down).to_f32(), 0.0, 0.0,
+        (width * c.cos * across).to_f32(), (width * c.sin * down).to_f32(), 0.0, 0.0,
+        (height * c.sin * across).to_f32(), (-height * c.cos * down).to_f32(), 0.0, 0.0,
         0.0, 0.0, 1.0, 0.0,
-        x.to_f32(), y.to_f32(), 0.0, 1.0,
+        (x * across).to_f32(), (-y * down).to_f32(), 0.0, 1.0,
     ]
 }
 

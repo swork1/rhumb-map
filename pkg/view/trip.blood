@@ -10,6 +10,7 @@ pub struct Trip {
     pub lng: Option<f64>,
     pub lat: Option<f64>,
     pub zoom: Option<f64>,
+    pub bearing: Option<f64>,
     /// Where the place comes, in pixels from the middle of the screen.
     pub right: f64,
     pub down: f64,
@@ -41,18 +42,19 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
     view.stop()
     let from = view.camera(width, height)
     let zoom = view.motion.within_limits(trip.zoom ?? from.zoom())
-    let to = if trip.around_lng is .Some(lon) && trip.around_lat is .Some(lat) {
+    let bearing = trip.bearing ?? from.bearing()
+    let travel = if trip.around_lng is .Some(lon) && trip.around_lat is .Some(lat) {
         let (x, y) = from.point_of(camera.Center { lon, lat })
-        from.zoomed(zoom, x, y)
+        camera.Travel.around(from, zoom, bearing, x, y)
     } else {
         let here = from.center()
-        camera.Camera.new(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height).moved(trip.right, trip.down)
+        let to = camera.Camera.new(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height).facing(bearing).moved(trip.right, trip.down)
+        if trip.fly { camera.Travel.flight(from, to, trip.curve, trip.peak) } else { camera.Travel.straight(from, to) }
     }
-    let travel = if trip.fly { camera.Travel.flight(from, to, trip.curve, trip.peak) } else { camera.Travel.straight(from, to) }
     let duration = trip.duration ?? if trip.fly { 1000.0 * travel.length() / trip.speed } else { EASE_TIME }
     if trip.duration_most is .Some(most) && duration > most { duration = 0.0 }
     if !(duration > 0.0) {
-        view.look(to)
+        view.look(travel.goal())
         return
     }
     view.motion.going = .Some(Going { travel, duration, easing: trip.easing.clone(), start: .None })
@@ -86,6 +88,8 @@ pub fn View.go_further(mut view: View, time: f64) {
 priv fn View.look(mut view: View, eye: camera.Camera) {
     view.motion.moved = true
     if view.zoom != .Some(eye.zoom()) { view.motion.zoomed = true }
+    if view.bearing != .Some(eye.bearing()) { view.motion.rotated = true }
     view.center = .Some(eye.center())
+    view.bearing = .Some(eye.bearing())
     view.zoom = .Some(eye.zoom())
 }
