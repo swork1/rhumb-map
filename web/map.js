@@ -28,6 +28,7 @@ export class Map extends Evented {
   #canvas;
   #container;
   #holder;
+  #room; // the size of the map, in pixels of the page
   #sizes;
   #turn; // the last call of setStyle
   #downloads = new Downloads();
@@ -428,12 +429,12 @@ export class Map extends Evented {
   }
 
   /** Of the map, in pixels of the page. */
-  #size() {
-    return { width: this.#container.clientWidth, height: this.#container.clientHeight };
-  }
+  #size() { return this.#room; }
 
   #fit() {
-    const { width, height } = this.#size();
+    // Asking the browser takes long after the page changed, so only do that when the size may be another.
+    const { clientWidth: width, clientHeight: height } = this.#container;
+    this.#room = { width, height };
     this.#canvas.resize(width, height);
   }
 
@@ -455,6 +456,8 @@ export class Map extends Evented {
     this.#tell(this.#engine.goOn(time, size));
     if (this.#removed) return;
     if (this.#moving) this.triggerRepaint();
+    // A map that moves has to keep up with the screen, and shows larger or smaller tiles for a moment.
+    if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
     if (this.#engine.isFading()) this.triggerRepaint();
     const { downloads, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();

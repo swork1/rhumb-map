@@ -24,6 +24,7 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
         if view.files[i].raster is .Some(_) { continue }
         let wanted = view.wanted(i)
         view.files[i].keep_only(wanted, mut view.news)
+        view.files[i].wish(wanted)
     }
     done?
 }
@@ -42,6 +43,7 @@ pub fn MapFile.change_data(mut file: MapFile, from: style.Source, mut news: News
 
 pub fn MapFile.drop_tiles(mut file: MapFile, mut news: News) {
     file.remember([])
+    file.forget_half(mut news)
     for key in file.tiles.keys() {
         let .Some(tile) = file.tiles.remove(key) else { continue }
         for m in tile.made { news.gone.push(m.held.number) }
@@ -49,14 +51,22 @@ pub fn MapFile.drop_tiles(mut file: MapFile, mut news: News) {
     file.used = std.Map.new()
 }
 
+/// Says what the style makes of each tile from now on.
+pub fn MapFile.wish(mut file: MapFile, wanted: Vec<Making>) {
+    file.wanted = wanted.clone()
+    file.wishes += 1
+}
+
 /// Lets go of all shapes that no layer draws any more.
 pub fn MapFile.keep_only(mut file: MapFile, wanted: Vec<Making>, mut news: News) {
     file.remember(wanted)
     for key in file.tiles.keys() {
         let .Some(old) = file.tiles.remove(key) else { continue }
-        let tile = Tile { done: [], made: [], size: 0, zoom: old.zoom, images: old.images.clone(), images_version: old.images_version, waits: old.waits, letters_seen: old.letters_seen }
+        let tile = Tile { done: [], wishes: 0, made: [], size: 0, zoom: old.zoom, images: old.images.clone(), images_version: old.images_version, waits: old.waits, letters_seen: old.letters_seen }
         for d in old.done { if wanted.any({ w => w.of == d.of }) { tile.done.push(d.clone()) } }
-        for m in old.made { if wanted.any({ w => w.of == m.of }) { tile.add(m) } else { news.gone.push(m.held.number) } }
+        let made = std.mem.take(mut old.made)
+        made.reverse()
+        while made.try_pop() is .Some(m) { if wanted.any({ w => w.of == m.of }) { tile.add(move m) } else { news.gone.push(m.held.number) } }
         file.tiles.insert(key, tile)
     }
 }

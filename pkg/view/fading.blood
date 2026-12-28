@@ -142,7 +142,8 @@ pub fn MapFile.let_go_of_old(mut file: MapFile, clock: Clock, mut news: News) {
         let .Some(tile) = file.tiles.remove(key) else { continue }
         let made = std.mem.take(mut tile.made)
         tile.size = 0
-        for m in made { if m.of.old && !can_be_seen(m, clock) { news.gone.push(m.held.number) } else { tile.add(m) } }
+        made.reverse()
+        while made.try_pop() is .Some(m) { if m.of.old && !can_be_seen(m, clock) { news.gone.push(m.held.number) } else { tile.add(move m) } }
         file.tiles.insert(key, tile)
     }
 }
