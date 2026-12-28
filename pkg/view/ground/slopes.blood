@@ -1,0 +1,103 @@
+/// The heights under what stands on hills: icons, words and circles. The graphics card gets those of a tile as a table, and finding room for
+/// words uses the same numbers.
+namespace view
+
+/// The heights of a tile: their number, how many there are on a side, and those of [[Ground.net]].
+priv const HEIGHTS: f32 = 33.0
+/// What follows stands on these heights: their number, or 0 for flat ground, and into how many parts they split each side.
+priv const STAND: f32 = 34.0
+/// How far around a place the ground says how steep it is there, in pixels of the page.
+priv const AROUND_PLACE: f64 = 24.0
+
+/// The heights in a tile of a source.
+pub struct Slopes {
+    number: u64,
+    from: From,
+    /// Those of [[Ground.net]].
+    all: Vec<f32>,
+    used: u64,
+}
+
+/// Makes sure that the graphics card has the heights under everything that stands on the ground.
+pub fn View.find_slopes(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Shown>>, tiles: Vec<Vec<Shown>>, zoom: f64) {
+    let .Some(g) = std.mem.take(mut view.ground) else { return }
+    g.made = 0
+    if view.style is .Some(s) {
+        for layer in s.layers {
+            if !layer.stands() || !layer.shows(zoom) { continue }
+            let .Some(from) = layer.source() else { continue }
+            for tile in if layer.look is .Symbol { .. } { tiles[from] } else { shown[from] } {
+                if view.files[from].has_shapes([tile], layer) { view.find_slopes_of(mut steps, mut g, tile.from) }
+            }
+        }
+    }
+    for key in g.slopes.keys() {
+        if g.slopes.get_view(key) is .Some(old) && old.used == view.drawings { continue }
+        if g.slopes.remove(key) is .Some(old) { view.news.gone_pictures.push(old.number) }
+    }
+    view.ground = .Some(g)
+}
+
+priv fn View.find_slopes_of(mut view: View, mut steps: Vec<f32>, mut g: Ground, spot: camera.Spot) {
+    let key = tiles.tile_key(spot.z, spot.x, spot.y)
+    let from = g.under(spot)
+    let number: u64 = 0
+    if g.slopes.remove(key) is .Some(old) {
+        // The rest waits for the next drawing.
+        let waits = view.motion.moving && g.made >= NETS_MOST
+        if old.used == view.drawings || old.from == from && from != .Parts || waits {
+            if old.from != from && waits { view.fading = true }
+            old.used = view.drawings
+            g.slopes.insert(key, old)
+            return
+        }
+        number = old.number
+    }
+    if number == 0 { view.counter += 1; number = view.counter }
+    g.made += 1
+    let all = g.net(spot, from)
+    for n in [HEIGHTS, number.to_f32(), POINTS.to_f32()] { steps.push(n) }
+    for n in all { steps.push(n) }
+    g.slopes.insert(key, Slopes { number, from, all, used: view.drawings })
+}
+
+/// Says on which heights the shapes of a tile stand, which come next.
+priv fn stand_on(mut steps: Vec<f32>, ground: Option<Ground>, spot: camera.Spot) {
+    let .Some(g) = ground else { return }
+    let number = if g.slopes.get_view(tiles.tile_key(spot.z, spot.x, spot.y)) is .Some(slopes) { slopes.number } else { 0 }
+    for n in [STAND, number.to_f32(), PARTS.to_f32()] { steps.push(n) }
+}
+
+/// The height at a point of the tile, from 0 to 1. The shaders in `web/shaders.js` do the same.
+pub fn Slopes.at(s: Slopes, x: f64, y: f64) -> f64 {
+    let (right, down) = (inside(x) * PARTS.to_f64(), inside(y) * PARTS.to_f64())
+    let (i, j) = (std.num.min(right.to_u64(), PARTS - 1), std.num.min(down.to_u64(), PARTS - 1))
+    let (across, along) = (right - i.to_f64(), down - j.to_f64())
+    // The first point of each row, and the first row, hang down.
+    let first = (j + 1) * POINTS + i + 1
+    let above = s.all[first].to_f64() * (1.0 - across) + s.all[first + 1].to_f64() * across
+    let below = s.all[first + POINTS].to_f64() * (1.0 - across) + s.all[first + POINTS + 1].to_f64() * across
+    above * (1.0 - along) + below * along
+}
+
+priv fn inside(x: f64) -> f64 { if x > 0.0 { std.num.min(x, 1.0) } else { 0.0 } }
+
+/// The tile for what stands at a point of it.
+priv fn standing_at(frame: camera.Frame, slopes: Option<view Slopes>, x: f64, y: f64) -> camera.Frame {
+    let .Some(s) = slopes else { return frame }
+    let by = std.num.min(std.num.max(AROUND_PLACE / frame.side, 1.0 / PARTS.to_f64()), 0.25)
+    let (left, right, top, bottom) = (inside(x - by), inside(x + by), inside(y - by), inside(y + by))
+    frame.on(s.at(x, y), ((s.at(right, y) - s.at(left, y)) / (right - left), (s.at(x, bottom) - s.at(x, top)) / (bottom - top)))
+}
+
+priv fn slopes_of(ground: Option<Ground>, spot: camera.Spot) -> Option<view Slopes> {
+    if ground is .Some(g) { g.slopes.get_view(tiles.tile_key(spot.z, spot.x, spot.y)) } else { .None }
+}
+
+/// Whether a mountain is in front of a point of a tile, which is on the screen.
+priv fn is_behind_hills(ground: Option<Ground>, frame: camera.Frame, x: f64, y: f64, eye: camera.Camera) -> bool {
+    let .Some(g) = ground else { return false }
+    let (right, down) = frame.at(x, y)
+    if right < 0.0 || down < 0.0 || right > eye.width || down > eye.height { return false }
+    frame.is_hidden(x, y) { east, south => g.meters_at(east, south) }
+}

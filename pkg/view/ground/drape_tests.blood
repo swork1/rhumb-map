@@ -55,12 +55,18 @@ test "the net is as high as the ground, and hangs down at its edges" {
     for n in order_of_net() { assert n.to_u64() < net.len() }
 }
 
-test "words on hills are left out, and named once" {
+test "tiles that new heights bring into view are asked for at once" {
     let v = View.new()
-    let _ = v.set_style(r#"{"version": 8, "sources": {"t": {"type": "raster-dem", "tiles": ["/h"]}, "g": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}},
-        "terrain": {"source": "t"}, "layers": [{"id": "c", "type": "circle", "source": "g"}]}"#)?
-    let _ = v.draw(64.0, 64.0)
-    assert v.take_news().unsupported == ["icons, words and circles on terrain"]
-    let _ = v.draw(64.0, 64.0)
-    assert v.take_news().unsupported.len() == 0
+    let _ = v.set_style(r#"{"version": 8, "zoom": 15, "pitch": 60, "center": [35.38, 31.55], "sources": {"t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 12, "encoding": "terrarium"},
+        "g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "terrain": {"source": "t"}, "layers": [{"id": "c", "type": "fill", "source": "g"}]}"#)?
+    let _ = v.draw(128.0, 128.0)
+    for i in 0..20u64 {
+        let orders = v.take_news().orders
+        if orders.len() == 0 { assert i > 0; break }
+        for o in orders { v.give_heights(o.number, 8, 8, plain(8, 1000 + o.number * 100)) }
+        let _ = v.prepare(128.0, 128.0)
+        let d = v.draw_after(0, 128.0, 128.0)
+        // The page draws again only when something comes.
+        assert d.complete || v.news.orders.len() > 0
+    }
 }

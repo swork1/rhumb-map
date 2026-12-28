@@ -1,4 +1,4 @@
-/// Lays the map over hills. The flat layers of a tile are drawn into a picture, which stays until something in it changes. The graphics
+/// Lays the map over hills. The layers that lie on it of a tile are drawn into a picture, which stays until something in it changes. The graphics
 /// card then draws that over a net of points, each as high as the ground is there.
 namespace view
 
@@ -119,16 +119,11 @@ priv fn net_of(side: f64, meters: |f64, f64| -> f64) -> Vec<f32> {
     all
 }
 
-/// Draws these layers over the ground. They are flat, and nothing else is between them.
+/// Draws the layers that lie on the ground.
 pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, eye: camera.Camera) {
     let .Some(g) = std.mem.take(mut view.ground) else { return }
     if !view.motion.moving || (eye.zoom() - g.zoom).abs() > ZOOM_LATE { g.zoom = eye.zoom() }
     let zoom = g.zoom
-    g.made = 0
-    if !g.told && layers.any({ i => s.layers[i].look is .Symbol { .. } || s.layers[i].look is .Circle { .. } }) {
-        g.told = true
-        view.news.unsupported.push("icons, words and circles on terrain")
-    }
     let before = steps.len()
     for i in layers { if s.layers[i].source() is .Some(from) { view.fill_tables_of(mut steps, s.layers[i], shown[from], zoom) } }
     // The looks of features can be in any picture.
@@ -200,9 +195,12 @@ pub fn View.make_net(mut view: View, mut g: Ground, area: camera.Spot, key: u64)
         if view.motion.moving && g.made >= NETS_MOST { view.fading = true; return }
         view.news.gone.push(old.number)
     }
+    // What stands on this tile may have needed the same heights.
+    let known: Option<Vec<f32>> = .None
+    if g.slopes.get_view(key) is .Some(slopes) && slopes.from == from && slopes.used == view.drawings { known = .Some(slopes.all.clone()) }
     g.made += 1
     view.counter += 1
-    view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: g.net(area, from), order: [] })
+    view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: known ?? g.net(area, from), order: [] })
     g.nets.insert(key, Net { number: view.counter, from })
 }
 
@@ -236,6 +234,7 @@ priv fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
 /// Lets go of everything that the graphics card has.
 pub fn Ground.drop_all(mut g: Ground, mut news: News) {
     for key in g.used.keys() { g.drop_tile(key, mut news) }
+    for key in g.slopes.keys() { if g.slopes.remove(key) is .Some(old) { news.gone_pictures.push(old.number) } }
     if g.order != 0 { news.gone.push(g.order) }
     g.order = 0
 }
@@ -245,5 +244,6 @@ pub fn Ground.renew(mut g: Ground) {
     g.used = std.Map.new()
     g.pictures = std.Map.new()
     g.nets = std.Map.new()
+    g.slopes = std.Map.new()
     g.order = 0
 }

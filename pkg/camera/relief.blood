@@ -31,6 +31,54 @@ pub fn Camera.rise(c: Camera) -> f64 {
 /// The map shows everything larger further from the equator.
 pub fn Camera.pixels_of_meter(c: Camera) -> f64 { c.world() / AROUND * (PI * (1.0 - 2.0 * c.y)).cosh() }
 
+/// How much nearer a pixel further up is.
+pub fn Camera.nearer_up(c: Camera) -> f64 { if c.height > 0.0 { c.up / (c.height * AWAY) } else { 0.0 } }
+
+/// Whether the map before it is tilted looks the same as on the screen.
+pub fn Camera.is_even(c: Camera) -> bool { c.pitch == 0.0 && c.relief.times == 0.0 }
+
+/// The tile for what stands on the ground at one place in it, which is so many meters high there. `climb` is how many meters higher the
+/// ground gets from the left side of the tile to the right one, and from the top to the bottom, if it goes on as around the place.
+pub fn Frame.on(f: Frame, meters: f64, climb: (f64, f64)) -> Frame {
+    let (right, down) = f.turn(climb.0 * f.rise / f.side, climb.1 * f.rise / f.side)
+    Frame { higher: (meters - f.eye.relief.base) * f.rise, climb: (right, down), ..f }
+}
+
+/// Ground that is nearer to something than this part of the way to the eye does not hide it. So what is right behind the edge of a hill does not
+/// come and go. The shader for circles has the same number.
+priv const CLOSE: f64 = 0.03
+/// How the rest of the way is searched, in pixels of the page: the first step, how much longer each one is than the last, and how many there are
+/// at most. Ground that is only so much higher than that way hides nothing.
+priv const STEP_FIRST: f64 = 8.0
+priv const STEP_MORE: f64 = 1.05
+priv const STEPS_MOST: u64 = 96
+priv const OVER: f64 = 2.0
+
+/// Whether higher ground is between the eye and what stands at a point of the tile. `meters` says how high a place of the world is.
+pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f64>) -> bool {
+    let c = f.eye
+    let (rise, world) = (f.rise, c.world())
+    if rise == 0.0 { return false }
+    let (right, down) = f.turn(x * f.side, y * f.side)
+    let at = (f.left + right, f.top + down)
+    // From there to the eye.
+    let way = (-at.0, c.height * AWAY * c.lean - at.1)
+    let up = c.height * AWAY * c.up - f.higher
+    let long = way.0.hypot(way.1)
+    let most = (c.relief.high - c.relief.base) * rise - f.higher
+    if most <= 0.0 || up <= 0.0 { return false }
+    let end = std.num.min(most / up, 1.0) * long
+    let (gone, step) = (std.num.max(CLOSE * long, STEP_FIRST), STEP_FIRST)
+    for _ in 0..STEPS_MOST {
+        if gone >= end { return false }
+        let (east, south) = c.on_map(at.0 + way.0 * gone / long, at.1 + way.1 * gone / long)
+        if meters(c.x + east / world, c.y + south / world) is .Some(found) && (found - c.relief.base) * rise > f.higher + up * gone / long + OVER { return true }
+        step *= STEP_MORE
+        gone += step
+    }
+    false
+}
+
 /// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.
 priv fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
     let (right, down) = (x - c.width / 2.0, y - c.height / 2.0)
@@ -106,8 +154,10 @@ pub fn Sight.hides(s: Sight, x: f64, y: f64, half: f64) -> bool {
 }
 
 /// Like [[Camera.matrix]], for points that also have a height in meters. WebGL then knows what is in front of what.
-pub fn Camera.matrix_on_ground(c: Camera, spot: Spot) -> [f32; 16] {
-    let new = c.matrix(spot)
+pub fn Camera.matrix_on_ground(c: Camera, spot: Spot) -> [f32; 16] { c.with_heights(c.matrix(spot)) }
+
+pub fn Camera.with_heights(c: Camera, matrix: [f32; 16]) -> [f32; 16] {
+    let new = matrix
     let rise = c.rise()
     let (above, nearer) = (2.0 * rise * c.lean / c.height, -rise * c.up / (c.height * AWAY))
     new[9] = above.to_f32()

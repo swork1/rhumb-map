@@ -59,7 +59,8 @@ pub struct Outcome {
 
 /// Finds room for the icon and the words of a place. The words have an area for each side that they can be on, and the first one with
 /// room counts, after the one that they are on now. An icon that goes around the words has as many. Those that show take their room.
-pub fn Crowd.place(mut crowd: Crowd, icon: [Area], icon_manners: Manners, words: [Area], words_manners: Manners, now: Option<u64>) -> Outcome {
+/// `is_hidden` says whether something else hides the place. It takes long, so it is only asked when there is room.
+pub fn Crowd.place(mut crowd: Crowd, icon: [Area], icon_manners: Manners, words: [Area], words_manners: Manners, now: Option<u64>, is_hidden: || -> bool) -> Outcome {
     let around = words.len() > 1 && icon.len() == words.len()
     let side: Option<u64> = .None
     if words.len() > 1 {
@@ -75,6 +76,7 @@ pub fn Crowd.place(mut crowd: Crowd, icon: [Area], icon_manners: Manners, words:
     let icon_fits = icon.len() > 0 && crowd.has_room(icon[own], icon_manners.touch)
     let icon_shows = icon_fits && (words_fit || words.len() == 0 || words_manners.optional)
     let words_show = words_fit && (icon_fits || icon.len() == 0 || icon_manners.optional)
+    if (icon_shows || words_show) && is_hidden() { return Outcome { icon: false, words: false, side: side ?? 0 } }
     if icon_shows && !icon_manners.ignored { crowd.take(icon[own], icon_manners.touch) }
     if words_show && !words_manners.ignored { crowd.take(words[side ?? 0], words_manners.touch) }
     Outcome { icon: icon_shows, words: words_show, side: side ?? 0 }

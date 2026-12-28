@@ -68,6 +68,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         if view.stock.letters.atlas.start != start { view.emptied = view.drawings }
     }
     let complete = view.load(eye, steps) && sheets_here
+    eye = view.camera(width, height)
     view.tell_missing()
     if view.stock.letters.take_joined() { view.news.unsupported.push("words in Arabic, Hebrew, Hindi and scripts like these, of which the letters are not joined or in the right order") }
     for o in view.stock.letters.take_orders() {
@@ -92,6 +93,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         tiles.push(with_symbols)
     }
     let .Some(s) = view.style else { return d }
+    view.find_slopes(mut d.steps, shown, tiles, eye.zoom())
     view.place_symbols(mut d.steps, shown, tiles, eye)
     if view.last_layers.len() > 0 { for n in [TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks.new()
@@ -99,12 +101,11 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     // It lies over flat ground, but under icons, words and circles.
     let has_sky = s.terrain is .Some(_)
     if has_sky { add_sky(mut d.steps, s, eye, false) }
-    // The layers that lie on hills, if there are any.
-    let on_hills: Vec<u64> = []
+    if s.terrain is .Some(_) { view.drape(mut d.steps, s, [i for i in 0..s.layers.len() if s.layers[i].shows(eye.zoom()) && !s.layers[i].stands()], shown, eye) }
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
-        if s.terrain is .Some(_) { on_hills.push(i); continue }
+        if s.terrain is .Some(_) && !s.layers[i].stands() { continue }
         if s.layers[i].source() is .Some(from) && view.files[from].raster is .None && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
             .Background { background: b } => {
@@ -126,7 +127,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                         for n in looks_of_circles(c, eye.zoom(), .Some(one)) { list.push(n) }
                     }
                 }
-                add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, number, eye)
+                add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, number, view.ground, eye)
             }
             .Symbol { symbol } => {
                 clear = false
@@ -150,7 +151,6 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         }
     }
     if !has_sky { add_sky(mut d.steps, s, eye, true) }
-    if on_hills.len() > 0 { view.drape(mut d.steps, s, on_hills, shown, eye) }
     // Only now is it known which pictures are needed.
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) { r.evict(view.drawings, mut view.news); view.files[i].raster = .Some(r) }
@@ -168,8 +168,9 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
 }
 
 /// Reads the tiles that can be seen, as far as they are here. Returns whether they all are.
-priv fn View.load(mut view: View, eye: camera.Camera, steps: u64) -> bool {
+priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
     let complete = true
+    let eye = from
     let .Some(s) = view.style else { return true }
     let by = Maker {
         stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0, sends: view.sends, away: view.away,
@@ -177,6 +178,8 @@ priv fn View.load(mut view: View, eye: camera.Camera, steps: u64) -> bool {
     if std.mem.take(mut view.ground) is .Some(g) {
         let times = if s.terrain is .Some(t) { t.exaggeration.number_at(eye.zoom(), .None) } else { 1.0 }
         if !g.load(eye, times, view.ratio, view.drawings, mut by.news, mut by.counter) { complete = false }
+        // New heights can bring other tiles into view.
+        eye = eye.on_ground(g.relief(eye, times))
         view.ground = .Some(g)
     }
     for i in 0..view.files.len() {

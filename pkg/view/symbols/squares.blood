@@ -143,7 +143,7 @@ priv struct Paint {
     looks: [f32; 12],
 }
 
-priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: style.Symbol, wanted: Wanted, shade: style.Shade, paint: Paint, eye: camera.Camera) {
+priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: style.Symbol, wanted: Wanted, shade: style.Shade, paint: Paint, ground: Option<Ground>, eye: camera.Camera) {
     let (right, down) = shift_of(shade.translate, eye)
     let sorted: Vec<(f64, u64, Vec<f32>)> = []
     let (cos, up) = if paint.with_map { eye.on_screen(1.0, 0.0) } else { (1.0f64, 0.0f64) }
@@ -152,12 +152,14 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
         let place = place_of(tile.from)
         let .Some(held) = file.held(place, wanted) else { continue }
         // They may reach into the next tile, so nothing is cut off.
-        let free = Ready { place, world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix: eye.shifted(eye.matrix(tile.from), right, down) }
+        let flat = eye.shifted(eye.matrix(tile.from), right, down)
+        let free = Ready { place, world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix: if ground is .Some(_) { eye.with_heights(flat) } else { flat } }
         let runs = file.runs(place, wanted)
-        if runs.len() == 0 { add_run(mut steps, free, 0, held.triangles, paint, turn); continue }
+        if runs.len() == 0 { stand_on(mut steps, ground, tile.from); add_run(mut steps, free, 0, held.triangles, paint, turn); continue }
         let first: u64 = 0
         for (key, end) in runs {
             let one: Vec<f32> = []
+            stand_on(mut one, ground, tile.from)
             add_run(mut one, free, first, end - first, paint, turn)
             sorted.push((key, sorted.len(), one))
             first = end

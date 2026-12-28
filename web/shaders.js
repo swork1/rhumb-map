@@ -1,11 +1,11 @@
 // What the graphics card runs for each drawing step.
 
-import { SQUARE, SQUARE_PLACE } from "./atlas.js";
+import { SQUARE, square_place } from "./atlas.js";
 import { SKY_PAINT } from "./sky.js";
 
 /** The numbers of the steps, as `pkg/view/drawing.blood` has them. */
 export const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY] = Array.from({ length: 32 }, (_, i) => i + 1);
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY, HEIGHTS, STAND] = Array.from({ length: 34 }, (_, i) => i + 1);
 export const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
@@ -57,6 +57,33 @@ const LOOK = `
 export const ON_MAP = `
 uniform vec2 tilt; // How much lower the map gets when it is tilted, and how much nearer a pixel further down is.
 vec4 onMap(vec2 by) { return vec4(vec2(by.x, -by.y * tilt.x) * 2.0 * ratio / size, 0, -by.y * tilt.y); }`;
+// How high the ground is at a place of the tile in meters, as `pkg/view/ground/slopes.blood` has it. Beyond the tile it goes on as before.
+export const STANDS = `
+uniform highp sampler2D heights;
+uniform float split; // into how many parts the heights split each side, or 0 for flat ground
+float height_in(vec2 at) {
+  vec2 from = min(floor(at), split - 1.0), part = at - from;
+  ivec2 i = ivec2(from) + 1;
+  vec2 rows = mix(vec2(texelFetch(heights, i, 0).r, texelFetch(heights, i + ivec2(0, 1), 0).r), vec2(texelFetch(heights, i + ivec2(1, 0), 0).r, texelFetch(heights, i + 1, 0).r), part.x);
+  return mix(rows.x, rows.y, part.y);
+}
+float height_at(vec2 place) {
+  if (split == 0.0) return 0.0;
+  vec2 at = clamp(place, 0.0, 1.0) * split, over = place * split - at;
+  float height = height_in(at), far = length(over);
+  return far == 0.0 ? height : height + (height - height_in(clamp(at - over / far * 8.0, 0.0, split))) * far / 8.0;
+}
+// How far on the tile it is to so many pixels of the page to the right and down.
+vec2 on_tile(vec2 by) {
+  vec2 scale = size / 2.0 / ratio * vec2(1, -1.0 / tilt.x), x = matrix[0].xy * scale, y = matrix[1].xy * scale;
+  return vec2(dot(by, x), dot(by, y)) / dot(x, x);
+}
+// Where something is that is so many pixels to the right and down of a place on the ground, and lies on that too.
+vec4 on_ground(vec4 from, vec2 place, vec2 by) {
+  from += onMap(by);
+  return split == 0.0 ? from : from + matrix[2] * (height_at(place + on_tile(by)) - height_at(place));
+}`;
+const SQUARE_PLACE = square_place(ON_MAP + STANDS);
 const PLACE = `
 uniform mat4 matrix;
 uniform vec2 size;
@@ -120,6 +147,7 @@ uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
 ${ON_MAP}
+${STANDS}
 in vec2 point;
 in vec2 beside;
 #ifdef BY
@@ -139,13 +167,17 @@ void main() {
   edge = look(1);
   vec4 sizes = look(2);
   float reach = max(sizes.x + sizes.z, 1e-6);
-  gl_Position = matrix * vec4(point, 0, 1);
+  gl_Position = matrix * vec4(point, height_at(point), 1);
+  // All of it is hidden where its middle is, but not by the ground in front of its lower half.
+  float far = gl_Position.w, less = min(2.0 * reach * far * far * tilt.y / tilt.x + 0.03 * far, far / 2.0);
+  float deep = (gl_Position.z - less) / (far - less);
   // The last of the sizes says how it lies on a tilted map: 1 for flat on it, and 2 more for as large everywhere.
   bool lies = mod(sizes.w, 2.0) == 1.0;
   float larger = sizes.w >= 2.0 ? gl_Position.w : 1.0;
   soft = vec2(max(sizes.y, gl_Position.w / larger / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
-  if (lies) gl_Position += onMap(beside * reach * larger);
+  if (lies) gl_Position = on_ground(gl_Position, point, beside * reach * larger);
   else gl_Position.xy += beside * vec2(1, -1) * reach * larger * 2.0 * ratio / size;
+  if (split != 0.0) gl_Position.z = deep * gl_Position.w;
   away = beside;
 }`;
 const CIRCLE = `
@@ -306,7 +338,7 @@ void main() {
 
 export const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
 export const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "turn", "tilt", "scale", "rect", "opacity",
-  "adjust", "contrast", "colors", "marks", "from", "over"];
+  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 export const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],

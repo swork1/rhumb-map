@@ -284,6 +284,9 @@ pub fn Layer.filter(layer: Layer) -> Option<u64> {
 }
 
 /// In which layer of the source's tiles its features are.
+/// Whether what it draws stands on hills. Other layers lie on them.
+pub fn Layer.stands(layer: Layer) -> bool { layer.look is .Symbol { .. } || layer.look is .Circle { .. } }
+
 pub fn Layer.source_layer(layer: Layer) -> str {
     match layer.look {
         .Background { .. } | .Raster { .. } => "",
