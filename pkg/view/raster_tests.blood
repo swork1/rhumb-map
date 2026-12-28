@@ -1,0 +1,96 @@
+namespace view
+
+priv const RASTER_STYLE: str = r#"{"version": 8, "zoom": 1, "sources": {
+    "r": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"], "minzoom": 0, "maxzoom": 1}
+}, "layers": [
+    {"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 0}}
+]}"#
+
+priv const TILEJSON_STYLE: str = r#"{"version": 8, "zoom": 0, "sources": {
+    "r": {"type": "raster", "url": "/maps/sat.json", "bounds": [-180, -85, 180, 85]}
+}, "layers": [
+    {"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 0}}
+]}"#
+
+test "raster tiles load, cancel when moved away, and handle 404 without retrying" {
+    let v = View.new()
+    assert v.set_style(RASTER_STYLE)?.len() == 0
+    assert !v.draw(512.0, 512.0).complete
+    let orders = v.take_news().orders
+    assert orders.len() == 4
+    assert orders[0].raster && orders[0].picture
+    // Zoom out: old z=1 orders are cancelled and z=0 is requested.
+    v.jump(.None, .Some(0.0))
+    assert !v.draw(512.0, 512.0).complete
+    let news = v.take_news()
+    assert news.cancel.len() == 4
+    assert news.orders.len() == 1 && news.orders[0].url == "/t/0/0/0.png"
+    // A 404 marks the tile missing and lets the map finish loading without retrying.
+    v.refuse(news.orders[0].number, "404")
+    assert v.draw(512.0, 512.0).complete
+    let after = v.take_news()
+    assert after.orders.len() == 0 && after.problems.len() == 1
+}
+
+test "TileJSON resolves relative URLs, merges inline bounds, and reports bad JSON" {
+    let v = View.new()
+    let _ = v.set_style(TILEJSON_STYLE)?
+    assert !v.draw(512.0, 512.0).complete
+    let first = v.take_news().orders
+    assert first.len() == 1 && first[0].url == "/maps/sat.json" && !first[0].raster
+    v.give(first[0].number, true, std.slice.to_vec(std.bytes.of_str(r#"{"tiles": ["{z}/{x}/{y}.png"], "attribution": "Earth"}"#)))
+    assert !v.draw(512.0, 512.0).complete
+    assert v.credits() == r#"["Earth"]"#
+    let tile_orders = v.take_news().orders
+    assert tile_orders.len() == 1 && tile_orders[0].url == "/maps/0/0/0.png" && tile_orders[0].raster
+
+    let bad = View.new()
+    let _ = bad.set_style(TILEJSON_STYLE)?
+    let _ = bad.draw(512.0, 512.0)
+    let id = bad.take_news().orders[0].number
+    bad.give(id, true, std.slice.to_vec(std.bytes.of_str("not json")))
+    assert bad.draw(512.0, 512.0).complete
+    assert bad.take_news().problems.len() == 1
+}
+
+test "raster fallback uses loaded parent, fades in new tile, and evicts unused LRU textures" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "zoom": 0, "sources": {"r": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"], "maxzoom": 4}},
+        "layers": [{"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 200}}]}"#)?
+    let _ = v.draw(512.0, 512.0)
+    let root = v.take_news().orders[0].number
+    v.tick(10.0)
+    v.give_picture(root, 256, 256)
+    v.tick(300.0)
+    let _ = v.draw(512.0, 512.0)
+    let _ = v.take_news()
+    // Zoom to 1: before z=1 arrives, parent z=0 stands in (4 sub-rect draws).
+    v.jump(.None, .Some(1.0))
+    let d1 = v.draw(512.0, 512.0)
+    assert !d1.complete
+    let steps1 = d1.steps
+    assert steps1[0] == CLEAR && steps1[5] == RASTER && steps1[6] == root.to_f32()
+    // Deliver one child; midway through fade, fading flag is true and both parent & child emit.
+    let child = v.take_news().orders[0].number
+    v.give_picture(child, 256, 256)
+    v.tick(400.0)
+    let d2 = v.draw(512.0, 512.0)
+    let _ = d2
+    assert v.fading
+    // After fade finishes, fading stops.
+    v.tick(700.0)
+    let _ = v.draw(512.0, 512.0)
+    assert !v.fading
+
+    // Evict unused tiles past RASTER_KEEP.
+    let news = News.new()
+    let src = RasterSource.new(tiles.Spec { tiles: ["/t/{z}/{x}/{y}.png"], ..tiles.Spec.empty() })
+    for i in 0..(RASTER_KEEP + 5) {
+        let key = tiles.tile_key(4, i, 0)
+        src.tiles.insert(key, RasterTile { spot: camera.Spot { z: 4, x: i, y: 0, world: 0 }, texture: 100 + i, loaded_at: 1.0 })
+        src.used.insert(key, i + 1)
+    }
+    src.evict(999, mut news)
+    assert news.gone_pictures.len() == 5
+    assert news.gone_pictures == [100, 101, 102, 103, 104]
+}

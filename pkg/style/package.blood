@@ -2,5 +2,5 @@
 Package {
     name: "style"
     caps: []
-    deps: [Dep { name: "color", caps: [] }, Dep { name: "expression", caps: [] }, Dep { name: "geojson", caps: [] }, Dep { name: "line", caps: [] }, Dep { name: "symbol", caps: [] }]
+    deps: [Dep { name: "color", caps: [] }, Dep { name: "expression", caps: [] }, Dep { name: "geojson", caps: [] }, Dep { name: "line", caps: [] }, Dep { name: "symbol", caps: [] }, Dep { name: "tiles", caps: [] }]
 }

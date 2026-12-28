@@ -4,25 +4,35 @@ const MOST = 64 * 1024 * 1024; // bytes of a file that comes whole
 
 export class Downloads {
   #stop = new AbortController();
+  #each = new Map();
 
   /** Stops what is on its way. Nothing is heard of it any more. */
   stop() {
     this.#stop.abort();
+    for (const one of this.#each.values()) one.abort();
+    this.#each.clear();
     this.#stop = new AbortController();
+  }
+
+  /** Stops one download by its order number. */
+  cancel(number) {
+    this.#each.get(number)?.abort();
+    this.#each.delete(number);
   }
 
   /** The text of a file, or `undefined` when it was stopped. */
   text(url) {
-    return this.#get(url, {}, async (answer) => {
+    return this.#get(url, {}, undefined, async (answer) => {
       if (!answer.ok) throw new Error(`cannot download the style ${url}: ${answer.status}`);
       return answer.text();
     });
   }
 
   /** Bytes `start` up to `end` of a file, or all of it when `end` is 0, or `whole` when the server sent all of it. `undefined` when it was stopped. */
-  part(url, start, end) {
-    return this.#get(url, end ? { headers: { Range: `bytes=${start}-${end - 1}` } } : {}, async (answer) => {
+  part(url, start, end, number) {
+    return this.#get(url, end ? { headers: { Range: `bytes=${start}-${end - 1}` } } : {}, number, async (answer) => {
       if (!answer.ok) throw new Error(`the server answered ${answer.status}`);
+      if (answer.status === 204) return { whole: true, empty: true, bytes: new Uint8Array() };
       const whole = answer.status !== 206;
       if (whole && answer.headers.get("content-length") > MOST) {
         answer.body?.cancel();
@@ -32,14 +42,18 @@ export class Downloads {
     });
   }
 
-  async #get(url, options, read) {
-    const { signal } = this.#stop;
+  async #get(url, options, number, read) {
+    const own = number === undefined ? undefined : new AbortController();
+    if (own) this.#each.set(number, own);
+    const { signal } = own ?? this.#stop;
     try {
       const result = await read(await fetch(url, { ...options, signal }));
       return signal.aborted ? undefined : result;
     } catch (error) {
       if (signal.aborted) return undefined;
       throw error;
+    } finally {
+      if (own) this.#each.delete(number);
     }
   }
 }

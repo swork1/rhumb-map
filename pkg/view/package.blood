@@ -16,6 +16,7 @@ Package {
         Dep { name: "source", caps: [] }
         Dep { name: "style", caps: [] }
         Dep { name: "symbol", caps: [] }
+        Dep { name: "tiles", caps: [] }
         Dep { name: "rhumb_tile", source: .Git { url: "https://github.com/swork1/rhumb-tile", tag: "v0.1.0", path: "reader" }, caps: [] }
     ]
 }

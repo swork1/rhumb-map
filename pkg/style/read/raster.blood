@@ -1,0 +1,127 @@
+/// Sources and layers of type `raster`: picture tiles such as satellite imagery.
+namespace style
+
+priv fn read_raster_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let spec = tiles.Spec.empty()
+    let missing: Vec<str> = []
+    let fields = source
+    while fields.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        if key == "type" || key == "volatile" { continue }
+        if value.kind()? == .Null { continue }
+        match key {
+            "url" => { spec.url = words(value, "$at.url")? }
+            "tiles" => {
+                need_kind(value, .Array, "$at.tiles", "a list")?
+                let list = value
+                while list.next_elem()? is .Some(one) { spec.tiles.push(words(one, "$at.tiles")?) }
+            }
+            "tileSize" => {
+                let size = number(value, "$at.tileSize", 1.0, 4096.0)?
+                spec.tile_size = .Some(size)
+            }
+            "minzoom" => { spec.min_zoom = .Some(number(value, "$at.minzoom", 0.0, 24.0)?.floor().to_u64()) }
+            "maxzoom" => { spec.max_zoom = .Some(number(value, "$at.maxzoom", 0.0, 24.0)?.floor().to_u64()) }
+            "bounds" => {
+                need_kind(value, .Array, "$at.bounds", "four numbers")?
+                let list = value
+                let nums: Vec<f64> = []
+                while list.next_elem()? is .Some(one) { nums.push(number(one, "$at.bounds", -180.0, 180.0)?) }
+                if nums.len() != 4 { fail BadStyle { at: "$at.bounds", why: "must be four numbers" } }
+                let (w, s, e, n) = (nums[0], nums[1], nums[2], nums[3])
+                if s < -90.0 || s > 90.0 || n < -90.0 || n > 90.0 || s > n {
+                    fail BadStyle { at: "$at.bounds", why: "must be within -90 to 90 latitude with south <= north" }
+                }
+                spec.bounds = .Some([w, s, e, n])
+            }
+            "scheme" => {
+                let word = words(value, "$at.scheme")?
+                spec.scheme = .Some(match word {
+                    "xyz" => tiles.Scheme.Xyz,
+                    "tms" => tiles.Scheme.Tms,
+                    _ => fail BadStyle { at: "$at.scheme", why: "must be \"xyz\" or \"tms\"" },
+                })
+            }
+            "attribution" => { spec.credit = .Some(words(value, "$at.attribution")?) }
+            _ => { missing.push("$key of a source") }
+        }
+    }
+    if spec.url == "" && spec.tiles.len() == 0 {
+        fail BadStyle { at: at.clone(), why: "must have url or tiles" }
+    }
+    if spec.min_zoom is .Some(lo) && spec.max_zoom is .Some(hi) && lo > hi {
+        fail BadStyle { at: "$at.minzoom", why: "is above maxzoom" }
+    }
+    let credit = spec.credit.clone() ?? ""
+    let url = spec.url.clone()
+    KnownSource {
+        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec) },
+        text: "",
+        missing: if missing.len() > 0 { missing[0].clone() } else { "" },
+    }
+}
+
+priv fn read_raster(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    check_raster_source(from, known, at, mut missing)?
+    if from.filter is .Some(_) { missing.push("filter for raster") }
+    let r = Raster {
+        source: 0,
+        opacity: Setting.number(1.0, 0.0, 1.0).for_all(),
+        hue_rotate: Setting.number(0.0, -1000000.0, 1000000.0).for_all(),
+        brightness_min: Setting.number(0.0, 0.0, 1.0).for_all(),
+        brightness_max: Setting.number(1.0, 0.0, 1.0).for_all(),
+        saturation: Setting.number(0.0, -1.0, 1.0).for_all(),
+        contrast: Setting.number(0.0, -1.0, 1.0).for_all(),
+        resampling: Setting.word(["linear", "nearest"]).for_all(),
+        fade_duration: Setting.number(300.0, 0.0, 1000000.0).for_all(),
+    }
+    let place = "$at.paint"
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "raster-opacity" => r.opacity.read(value, place, key, mut missing)?,
+                "raster-hue-rotate" => r.hue_rotate.read(value, place, key, mut missing)?,
+                "raster-brightness-min" => r.brightness_min.read(value, place, key, mut missing)?,
+                "raster-brightness-max" => r.brightness_max.read(value, place, key, mut missing)?,
+                "raster-saturation" => r.saturation.read(value, place, key, mut missing)?,
+                "raster-contrast" => r.contrast.read(value, place, key, mut missing)?,
+                "raster-resampling" => r.resampling.read(value, place, key, mut missing)?,
+                "raster-fade-duration" => r.fade_duration.read(value, place, key, mut missing)?,
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    if layout is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let key = field.key_str()?
+            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        }
+    }
+    if missing.len() > 0 { return .None }
+    r.source = style.use_source(from, known)?
+    .Some(.Raster { raster: r })
+}
+
+priv fn check_raster_source(from: From, known: Vec<KnownSource>, at: str, mut missing: Vec<str>) fails { BadStyle } {
+    let .Some(id) = from.source else { fail BadStyle { at: at.clone(), why: "has no source" } }
+    for one in known {
+        if one.source.id != id { continue }
+        if one.missing != "" { missing.push(one.missing.clone()); return }
+        if one.source.raster is .None { fail BadStyle { at: "$at.source", why: "must be a raster source" } }
+        return
+    }
+    fail BadStyle { at: "$at.source", why: "is \"$id\", which is not in sources" }
+}

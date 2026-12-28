@@ -7,7 +7,8 @@ pub fn View.credits(view: View) -> str {
     let all: Vec<str> = []
     for i in 0..s.sources.len() {
         if !s.layers.any({ layer => layer.source() == .Some(i) }) { continue }
-        let credit = if s.sources[i].credit != "" { s.sources[i].credit.clone() } else { view.files[i].source.credit() ?? "" }
+        let own = if view.files[i].raster is .Some(r) { r.credit() } else { view.files[i].source.credit() }
+        let credit = if s.sources[i].credit != "" { s.sources[i].credit.clone() } else { own ?? "" }
         if credit != "" && !all.contains(credit) { all.push(credit) }
     }
     std.json.encode(all)

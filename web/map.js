@@ -396,12 +396,24 @@ export class Map extends Evented {
   }
 
   /** Downloads a part of a map file, and draws again with it. */
-  async #bring({ number, url, start, end, picture }) {
+  async #bring({ number, url, start, end, picture, raster }) {
     try {
-      const part = await this.#downloads.part(url, start, end);
+      const part = await this.#downloads.part(url, start, end, number);
       if (!part) return;
       if (!picture) this.#engine.give(number, part.whole, part.bytes);
-      else {
+      else if (raster) {
+        if (part.empty) { this.#engine.refuse(number, ""); this.triggerRepaint(); return; }
+        const bitmap = await createImageBitmap(new Blob([part.bytes]));
+        const { width, height } = bitmap;
+        try {
+          if (this.#removed) return;
+          if (!(width > 0 && height > 0 && width <= 8192 && height <= 8192)) throw new Error(`a tile of ${width} by ${height} pixels cannot be used`);
+          this.#canvas.addRaster(number, bitmap);
+        } finally {
+          bitmap.close();
+        }
+        this.#engine.givePicture(number, { width, height });
+      } else {
         const pixels = await readPicture(part.bytes);
         if (this.#removed) return;
         this.#pictures.add(number, pixels);
@@ -444,10 +456,11 @@ export class Map extends Evented {
     if (this.#moving) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
     if (this.#engine.isFading()) this.triggerRepaint();
-    const { downloads, shapes, gone, gone_pictures, missing_images, unsupported, problems } = this.#engine.news();
+    const { downloads, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
+    for (const number of cancel) this.#downloads.cancel(number);
     for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
     for (const number of gone) this.#canvas.dropShape(number);
-    for (const number of gone_pictures) this.#pictures.drop(number);
+    for (const number of gone_pictures) { this.#pictures.drop(number); this.#canvas.dropRaster(number); }
     this.#canvas.draw(steps, this.#pictures);
     this.#complete = complete;
     for (const order of downloads) {

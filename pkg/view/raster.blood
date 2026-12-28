@@ -1,0 +1,293 @@
+/// Raster tile sources: TileJSON loading, tile fetching, cancellation, caching, fallbacks and drawing steps.
+namespace view
+
+/// Number of unused raster tile pictures kept on the graphics card per source.
+priv const RASTER_KEEP: u64 = 64
+/// Step opcode for drawing one raster tile quad (`web/drawing.js` follows it).
+priv const RASTER: f32 = 22.0
+priv const RASTER_PI: f64 = 3.141592653589793
+/// How many zooms deeper to search for child tiles standing in for a missing tile.
+priv const RASTER_DEEPER: u64 = 2
+
+pub struct RasterSource {
+    inline: tiles.Spec,
+    info: Option<tiles.SourceInfo>,
+    meta_order: Option<u64>,
+    failed: bool,
+    tiles: std.Map<u64, RasterTile>,
+    used: std.Map<u64, u64>,
+    loading: std.Map<u64, u64>,
+    missing: std.Set<u64>,
+}
+
+@derive(Copy)
+pub struct RasterTile {
+    spot: camera.Spot,
+    texture: u64,
+    loaded_at: f64,
+}
+
+pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
+    let info = if spec.tiles.len() > 0 { Option<tiles.SourceInfo>.Some(tiles.inline_info(spec)) } else { Option<tiles.SourceInfo>.None }
+    RasterSource {
+        inline: spec.clone(),
+        info,
+        meta_order: .None,
+        failed: false,
+        tiles: std.Map.new(),
+        used: std.Map.new(),
+        loading: std.Map.new(),
+        missing: std.Set.new(),
+    }
+}
+
+pub fn RasterSource.credit(r: RasterSource) -> Option<str> {
+    if r.info is .Some(info) && info.credit != "" { .Some(info.credit.clone()) } else { .None }
+}
+
+pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spot> {
+    let .Some(info) = r.info else { return [] }
+    tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
+}
+
+/// Asks for TileJSON or visible tile pictures, cancelling downloads no longer needed. Returns whether nothing is pending.
+pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mut news: News, mut counter: u64) -> bool {
+    if r.failed { return true }
+    let .Some(info) = r.info else {
+        if r.meta_order is .None {
+            counter += 1
+            r.meta_order = .Some(counter)
+            news.orders.push(Order.download(counter, r.inline.url, 0, 0, false))
+        }
+        return false
+    }
+    let spots = tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
+    let wanted = std.Set<u64>.new()
+    for s in spots { let _ = wanted.insert(tiles.tile_key(s.z, s.x, s.y)) }
+    for key in r.loading.keys() {
+        if wanted.contains(key) { continue }
+        if r.loading.remove(key) is .Some(number) { news.cancel.push(number) }
+    }
+    for s in spots {
+        let key = tiles.tile_key(s.z, s.x, s.y)
+        if r.tiles.contains(key) || r.loading.contains(key) || r.missing.contains(key) { continue }
+        let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, ratio)
+        counter += 1
+        r.loading.insert(key, counter)
+        news.orders.push(Order.raster(counter, url))
+    }
+    r.loading.len() == 0
+}
+
+/// Cancels in-flight tile downloads while keeping cached textures for when the layer shows again.
+pub fn RasterSource.cancel_pending(mut r: RasterSource, mut news: News) {
+    for key in r.loading.keys() {
+        if r.loading.remove(key) is .Some(number) { news.cancel.push(number) }
+    }
+}
+
+/// Cancels all pending downloads and marks all uploaded textures to be freed.
+pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cancel: Vec<u64>) {
+    if std.mem.take(mut r.meta_order) is .Some(number) { cancel.push(number) }
+    for key in r.loading.keys() {
+        if r.loading.remove(key) is .Some(number) { cancel.push(number) }
+    }
+    for key in r.tiles.keys() {
+        if r.tiles.remove(key) is .Some(tile) { gone.push(tile.texture) }
+    }
+    r.used = std.Map.new()
+    r.missing = std.Set.new()
+}
+
+pub fn MapFile.drop_raster(mut file: MapFile, mut gone: Vec<u64>, mut cancel: Vec<u64>) {
+    if std.mem.take(mut file.raster) is .Some(r) {
+        r.drop_into(mut gone, mut cancel)
+        file.raster = .Some(r)
+    }
+}
+
+pub fn RasterSource.give_meta(mut r: RasterSource, number: u64, bytes: [u8], mut news: News) -> bool {
+    if r.meta_order != .Some(number) { return false }
+    r.meta_order = .None
+    try {
+        let fetched = tiles.parse_tilejson(bytes, r.inline.url)?
+        r.info = .Some(tiles.merge(r.inline, fetched)?)
+    } catch {
+        tiles.BadTileJson { why } => {
+            r.failed = true
+            news.problems.push("${r.inline.url}: $why")
+        }
+    }
+    true
+}
+
+pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f64) -> bool {
+    for key in r.loading.keys() {
+        if r.loading.get_cloned(key) != .Some(number) { continue }
+        let _ = r.loading.remove(key)
+        let spot = spot_from_key(key)
+        r.tiles.insert(key, RasterTile { spot, texture: number, loaded_at })
+        return true
+    }
+    false
+}
+
+pub fn RasterSource.refuse(mut r: RasterSource, number: u64, why: str, mut news: News) -> bool {
+    if r.meta_order == .Some(number) {
+        r.meta_order = .None
+        r.failed = true
+        news.problems.push("${r.inline.url}: $why")
+        return true
+    }
+    for key in r.loading.keys() {
+        if r.loading.get_cloned(key) != .Some(number) { continue }
+        let _ = r.loading.remove(key)
+        let _ = r.missing.insert(key)
+        let spot = spot_from_key(key)
+        if why != "" { news.problems.push("tile ${spot.z}/${spot.x}/${spot.y}: $why") }
+        return true
+    }
+    false
+}
+
+/// Drops least-recently-used textures that were not drawn in `now`, keeping at most `RASTER_KEEP` unused.
+pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
+    let unused: Vec<(u64, u64)> = []
+    for key in r.tiles.keys() {
+        let used = r.used.get_cloned(key) ?? 0
+        if used == now { continue }
+        unused.push((used, key))
+    }
+    if unused.len() <= RASTER_KEEP { return }
+    unused.sort()
+    let drop_count = unused.len() - RASTER_KEEP
+    for i in 0..drop_count {
+        let key = unused[i].1
+        if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }
+        let _ = r.used.remove(key)
+    }
+}
+
+/// Draws all visible tiles of a raster layer, using loaded parents or children where a tile is missing or fading in.
+pub fn RasterSource.draw_layer(
+    mut r: RasterSource,
+    mut steps: Vec<f32>,
+    layer: style.Raster,
+    eye: camera.Camera,
+    clock: Clock,
+    drawings: u64,
+    mut fading: bool,
+) {
+    let zoom = eye.zoom()
+    let opacity = layer.opacity.number_at(zoom, .None)
+    let fade_ms = layer.fade_duration.number_at(zoom, .None)
+    let hue = (layer.hue_rotate.number_at(zoom, .None) * RASTER_PI / 180.0).to_f32()
+    let bmin = layer.brightness_min.number_at(zoom, .None).to_f32()
+    let bmax = layer.brightness_max.number_at(zoom, .None).to_f32()
+    let sat = layer.saturation.number_at(zoom, .None).to_f32()
+    let con = layer.contrast.number_at(zoom, .None).to_f32()
+    let nearest = if layer.resampling.word_at(zoom, .None) == "nearest" { 1.0f32 } else { 0.0 }
+    let look = [hue, bmin, bmax, sat, con, nearest]
+    for spot in r.spots(eye) {
+        let key = tiles.tile_key(spot.z, spot.x, spot.y)
+        if r.tiles.get_view(key) is .Some(tile) {
+            r.used.insert(key, drawings)
+            let fade = if fade_ms <= 0.0 { 1.0 } else {
+                std.num.min(std.num.max((clock.now - tile.loaded_at) / fade_ms, 0.0), 1.0)
+            }
+            if opacity <= 0.0 { continue }
+            if fade < 1.0 {
+                fading = true
+                r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
+            }
+            emit_raster(mut steps, tile.texture, (opacity * fade).to_f32(), look, [0.0, 0.0, 1.0, 1.0], raster_matrix(eye, spot))
+        } else if opacity > 0.0 {
+            r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
+        }
+    }
+}
+
+priv fn RasterSource.draw_fallback(
+    mut r: RasterSource,
+    mut steps: Vec<f32>,
+    spot: camera.Spot,
+    eye: camera.Camera,
+    opacity: f64,
+    look: [f32; 6],
+    drawings: u64,
+) {
+    let above = spot
+    while above.z > 0 {
+        above = camera.Spot { z: above.z - 1, x: above.x / 2, y: above.y / 2, world: spot.world }
+        let key = tiles.tile_key(above.z, above.x, above.y)
+        if r.tiles.get_view(key) is .Some(parent) {
+            r.used.insert(key, drawings)
+            emit_raster(mut steps, parent.texture, opacity.to_f32(), look, uv_rect(spot, above), raster_matrix(eye, spot))
+            return
+        }
+    }
+    r.draw_children(mut steps, spot, RASTER_DEEPER, eye, opacity, look, drawings)
+}
+
+priv fn RasterSource.draw_children(
+    mut r: RasterSource,
+    mut steps: Vec<f32>,
+    spot: camera.Spot,
+    deeper: u64,
+    eye: camera.Camera,
+    opacity: f64,
+    look: [f32; 6],
+    drawings: u64,
+) {
+    if deeper == 0 || spot.z >= 30 { return }
+    for i in 0..4u64 {
+        let child = camera.Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }
+        let key = tiles.tile_key(child.z, child.x, child.y)
+        if r.tiles.get_view(key) is .Some(tile) {
+            r.used.insert(key, drawings)
+            emit_raster(mut steps, tile.texture, opacity.to_f32(), look, [0.0, 0.0, 1.0, 1.0], raster_matrix(eye, child))
+        } else {
+            r.draw_children(mut steps, child, deeper - 1, eye, opacity, look, drawings)
+        }
+    }
+}
+
+priv fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
+    let dz = std.num.min(area.z - from.z, 30)
+    let scale = 1.0 / (1u64 << dz).to_f64()
+    let u0 = (area.x - (from.x << dz)).to_f64() * scale
+    let v0 = (area.y - (from.y << dz)).to_f64() * scale
+    [u0.to_f32(), v0.to_f32(), (u0 + scale).to_f32(), (v0 + scale).to_f32()]
+}
+
+priv fn emit_raster(mut steps: Vec<f32>, texture: u64, opacity: f32, look: [f32; 6], uv: [f32; 4], matrix: [f32; 16]) {
+    steps.push(RASTER)
+    steps.push(texture.to_f32())
+    steps.push(opacity)
+    for n in look { steps.push(n) }
+    for n in uv { steps.push(n) }
+    for n in matrix { steps.push(n) }
+}
+
+priv fn spot_from_key(key: u64) -> camera.Spot {
+    camera.Spot { z: key >> 50, x: (key >> 25) & 0x1ffffff, y: key & 0x1ffffff, world: 0 }
+}
+
+/// Tile matrix with the viewport center snapped to an integer logical pixel so raster texels align sharply.
+priv fn raster_matrix(eye: camera.Camera, spot: camera.Spot) -> [f32; 16] {
+    let m = eye.matrix(spot)
+    let world = eye.world()
+    let (ox, oy) = eye.point_of(eye.center())
+    let center = eye.center()
+    let cx = (center.lon / 360.0 + 0.5) * world
+    let cy = mercator_y(center.lat) * world
+    let dx = cx - cx.round()
+    let dy = cy - cy.round()
+    if ox <= 0.0 || oy <= 0.0 { return m }
+    eye.shifted(m, dx, dy)
+}
+
+priv fn mercator_y(lat: f64) -> f64 {
+    let angle = std.num.max(-85.0511287798066, std.num.min(85.0511287798066, lat)) * RASTER_PI / 180.0
+    0.5 - (RASTER_PI / 4.0 + angle / 2.0).tan().ln() / (2.0 * RASTER_PI)
+}

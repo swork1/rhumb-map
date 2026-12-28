@@ -1,0 +1,156 @@
+/// Reads TileJSON metadata and merges it with inline source settings.
+namespace tiles
+
+@derive(Eq, Show)
+pub struct BadTileJson {
+    pub why: str,
+}
+
+/// Optional source fields from a style or a TileJSON document.
+pub struct Spec {
+    pub url: str,
+    pub tiles: Vec<str>,
+    pub min_zoom: Option<u64>,
+    pub max_zoom: Option<u64>,
+    pub bounds: Option<[f64; 4]>,
+    pub scheme: Option<Scheme>,
+    pub tile_size: Option<f64>,
+    pub credit: Option<str>,
+}
+
+/// Resolved settings ready to fetch tiles.
+pub struct SourceInfo {
+    pub tiles: Vec<str>,
+    pub min_zoom: u64,
+    pub max_zoom: u64,
+    pub bounds: Option<[f64; 4]>,
+    pub scheme: Scheme,
+    pub tile_size: f64,
+    pub credit: str,
+}
+
+pub fn Spec.empty() -> Spec {
+    Spec { url: "", tiles: [], min_zoom: .None, max_zoom: .None, bounds: .None, scheme: .None, tile_size: .None, credit: .None }
+}
+
+/// Parses a TileJSON document, resolving relative tile addresses against `base_url`.
+pub fn parse_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson } {
+    try { read_tilejson(bytes, base_url)? } catch {
+        BadTileJson { why } => fail BadTileJson { why },
+        e => fail BadTileJson { why: "is not valid TileJSON: ${e.format()}" },
+    }
+}
+
+priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, std.json.Bad } {
+    let whole = std.json.Cursor.new(bytes)
+    whole.skip_value()?
+    if !whole.at_end() { fail BadTileJson { why: "has something after the TileJSON object" } }
+    let root = std.json.Cursor.new(bytes)
+    if root.kind()? != .Object { fail BadTileJson { why: "TileJSON must be an object" } }
+    let spec = Spec.empty()
+    let fields = root
+    while fields.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        let value = field.value
+        if value.kind()? == .Null { continue }
+        match key {
+            "tiles" => {
+                if value.kind()? != .Array { fail BadTileJson { why: "TileJSON tiles must be a list" } }
+                let list = value
+                while list.next_elem()? is .Some(one) {
+                    if one.kind()? != .Str { fail BadTileJson { why: "TileJSON tiles must be strings" } }
+                    spec.tiles.push(resolve_url(base_url, one.as_str()?))
+                }
+            }
+            "minzoom" => { spec.min_zoom = .Some(read_zoom(value, "minzoom")?) }
+            "maxzoom" => { spec.max_zoom = .Some(read_zoom(value, "maxzoom")?) }
+            "bounds" => { spec.bounds = .Some(read_bounds(value)?) }
+            "scheme" => { spec.scheme = .Some(read_scheme(value)?) }
+            "tileSize" => { spec.tile_size = .Some(read_tile_size(value)?) }
+            "attribution" => {
+                if value.kind()? != .Str { fail BadTileJson { why: "TileJSON attribution must be text" } }
+                spec.credit = .Some(value.as_str()?)
+            }
+            _ => {}
+        }
+    }
+    if spec.tiles.len() == 0 { fail BadTileJson { why: "TileJSON has no tiles" } }
+    if spec.min_zoom is .Some(lo) && spec.max_zoom is .Some(hi) && lo > hi {
+        fail BadTileJson { why: "TileJSON minzoom is above maxzoom" }
+    }
+    spec
+}
+
+priv fn read_zoom(value: std.json.Cursor, name: str) -> u64 fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
+    let n = value.as_f64()?
+    if !(n >= 0.0 && n <= 24.0) { fail BadTileJson { why: "TileJSON $name must be from 0 to 24" } }
+    n.floor().to_u64()
+}
+
+priv fn read_tile_size(value: std.json.Cursor) -> f64 fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON tileSize must be a number" } }
+    let n = value.as_f64()?
+    if !(n > 0.0 && n <= 4096.0) { fail BadTileJson { why: "TileJSON tileSize must be from 1 to 4096" } }
+    n
+}
+
+priv fn read_scheme(value: std.json.Cursor) -> Scheme fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Str { fail BadTileJson { why: "TileJSON scheme must be \"xyz\" or \"tms\"" } }
+    match value.as_str()? {
+        "xyz" => Scheme.Xyz,
+        "tms" => Scheme.Tms,
+        _ => fail BadTileJson { why: "TileJSON scheme must be \"xyz\" or \"tms\"" },
+    }
+}
+
+priv fn read_bounds(value: std.json.Cursor) -> [f64; 4] fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Array { fail BadTileJson { why: "TileJSON bounds must be four numbers" } }
+    let list = value
+    let nums: Vec<f64> = []
+    while list.next_elem()? is .Some(one) {
+        if one.kind()? != .Number { fail BadTileJson { why: "TileJSON bounds must be four numbers" } }
+        let n = one.as_f64()?
+        if !(n == n && n.abs() < 1e9) { fail BadTileJson { why: "TileJSON bounds must be finite numbers" } }
+        nums.push(n)
+    }
+    if nums.len() != 4 { fail BadTileJson { why: "TileJSON bounds must be four numbers" } }
+    let (w, s, e, n) = (nums[0], nums[1], nums[2], nums[3])
+    if w < -180.0 || w > 180.0 || e < -180.0 || e > 180.0 || s < -90.0 || s > 90.0 || n < -90.0 || n > 90.0 || s > n {
+        fail BadTileJson { why: "TileJSON bounds are out of range" }
+    }
+    [w, s, e, n]
+}
+
+/// Resolves an inline spec that already contains tile templates.
+pub fn inline_info(spec: Spec) -> SourceInfo {
+    let min_zoom = spec.min_zoom ?? 0
+    let max_zoom = spec.max_zoom ?? 22
+    SourceInfo {
+        tiles: spec.tiles.clone(),
+        min_zoom: std.num.min(min_zoom, max_zoom),
+        max_zoom,
+        bounds: spec.bounds,
+        scheme: spec.scheme ?? .Xyz,
+        tile_size: spec.tile_size ?? 512.0,
+        credit: spec.credit.clone() ?? "",
+    }
+}
+
+/// Merges inline source fields over a fetched TileJSON spec. Inline values take priority.
+pub fn merge(inline: Spec, fetched: Spec) -> SourceInfo fails { BadTileJson } {
+    let templates = if inline.tiles.len() > 0 { inline.tiles.clone() } else { fetched.tiles.clone() }
+    if templates.len() == 0 { fail BadTileJson { why: "no tile addresses" } }
+    let min_zoom = inline.min_zoom ?? fetched.min_zoom ?? 0
+    let max_zoom = inline.max_zoom ?? fetched.max_zoom ?? 22
+    if min_zoom > max_zoom { fail BadTileJson { why: "minzoom is above maxzoom" } }
+    SourceInfo {
+        tiles: templates,
+        min_zoom,
+        max_zoom,
+        bounds: if inline.bounds is .Some(b) { .Some(b) } else { fetched.bounds },
+        scheme: inline.scheme ?? fetched.scheme ?? .Xyz,
+        tile_size: inline.tile_size ?? fetched.tile_size ?? 512.0,
+        credit: inline.credit.clone() ?? fetched.credit.clone() ?? "",
+    }
+}

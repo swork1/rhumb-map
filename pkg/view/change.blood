@@ -13,12 +13,14 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
         else if change == .Data { view.files[i].change_data(s.sources[i], mut view.news) }
         else {
             view.files[i].drop_tiles(mut view.news)
+            view.files[i].drop_raster(mut view.news.gone_pictures, mut view.news.cancel)
             view.files[i] = MapFile.new(s.sources[i], mut view.news)
         }
         s.sources[i].forget_data()
     }
     view.style = .Some(s)
     for i in 0..view.files.len() {
+        if view.files[i].raster is .Some(_) { continue }
         let wanted = view.wanted(i)
         view.files[i].keep_only(wanted, mut view.news)
     }

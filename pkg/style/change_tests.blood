@@ -2,7 +2,7 @@ namespace style
 
 /// Three lines, of which the last is hidden, and a source that nothing uses.
 priv fn three() -> Style fails { BadStyle } {
-    Style.from_json(r#"{"version": 8, "name": "x", "sources": {"s": {"type": "geojson", "data": {"type": "Point"}}, "t": {"type": "raster"}}, "layers": [
+    Style.from_json(r#"{"version": 8, "name": "x", "sources": {"s": {"type": "geojson", "data": {"type": "Point"}}, "t": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"]}}, "layers": [
         {"id": "a", "type": "line", "source": "s"}, {"id": "b", "type": "line", "source": "s", "filter": ["has", "n"]},
         {"id": "c", "type": "line", "source": "s", "layout": {"visibility": "none"}}]}"#)?
 }

@@ -3,7 +3,7 @@
 import { Atlas, SQUARE, SQUARE_PLACE } from "./atlas.js";
 
 const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME] = Array.from({ length: 21 }, (_, i) => i + 1);
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER] = Array.from({ length: 22 }, (_, i) => i + 1);
 const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two or three.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places. `BY` says which has the color.
@@ -160,14 +160,48 @@ void main() {
 #endif
 }`;
 
+const RASTER_PLACE = `
+uniform mat4 matrix;
+uniform vec4 rect;
+in vec2 point;
+out highp vec2 place;
+void main() {
+  gl_Position = matrix * vec4(point, 0, 1);
+  place = mix(rect.xy, rect.zw, point);
+}`;
+const RASTER_PAINT = `
+precision highp float;
+uniform sampler2D atlas;
+uniform float opacity;
+uniform vec4 adjust; // hue (rad), bmin, bmax, sat
+uniform float contrast;
+in vec2 place;
+out vec4 result;
+void main() {
+  vec4 c = texture(atlas, place);
+  vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+  if (adjust.x != 0.0) {
+    float co = cos(adjust.x), si = sin(adjust.x);
+    vec3 k = vec3(sqrt(1.0 / 3.0));
+    rgb = rgb * co + cross(k, rgb) * si + k * dot(k, rgb) * (1.0 - co);
+  }
+  float sat = adjust.w > 0.0 ? 1.0 - 1.0 / (1.001 - adjust.w) : -adjust.w;
+  rgb += ((rgb.r + rgb.g + rgb.b) / 3.0 - rgb) * sat;
+  rgb = contrast > 0.0 ? (rgb - 0.5) / max(1.0 - contrast, 1e-6) + 0.5 : (rgb - 0.5) * (1.0 + contrast) + 0.5;
+  rgb = mix(vec3(adjust.y), vec3(adjust.z), clamp(rgb, 0.0, 1.0));
+  float a = c.a * opacity;
+  result = vec4(rgb * a, a);
+}`;
+
 const INPUTS = ["point", "beside", "around", "group"]; // Two numbers for each. The last has the group, and how far along a line it is.
-const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time"];
+const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "rect", "opacity", "adjust", "contrast"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
   [TRIANGLES_BY]: [PLACE, PLAIN, "BY 0"], [EDGES_BY]: [PLACE, SOFT, "BY 1"], [LINES_BY]: [BESIDE, LINE, "BY 0"],
   [CIRCLES]: [SPOT, CIRCLE], [CIRCLES_BY]: [SPOT, CIRCLE, "BY 0"],
   [SQUARES]: [SQUARE_PLACE, SQUARE], [SQUARES_BY]: [SQUARE_PLACE, SQUARE, "BY 0"],
+  [RASTER]: [RASTER_PLACE, RASTER_PAINT],
 };
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const WHOLE_SCREEN = new Float32Array([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
@@ -181,6 +215,7 @@ export class Drawing {
   #square;
   #atlases;
   #shapes = new Map(); // number of a shape to where its points are, and its tables
+  #rasters = new Map();
 
   constructor(gl) {
     this.#gl = gl;
@@ -204,9 +239,29 @@ export class Drawing {
     this.#shapes.delete(number);
   }
 
+  /** Uploads a decoded raster tile bitmap to a texture. */
+  addRaster(number, bitmap) {
+    const gl = this.#gl;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+    this.#rasters.set(number, texture);
+  }
+
+  dropRaster(number) {
+    const texture = this.#rasters.get(number);
+    if (!texture) return;
+    this.#gl.deleteTexture(texture);
+    this.#rasters.delete(number);
+  }
+
   /** Lets go of all shapes. */
   forget() {
     for (const number of this.#shapes.keys()) this.drop(number);
+    for (const number of this.#rasters.keys()) this.dropRaster(number);
   }
 
   /** `ratio` is how many pixels of the canvas there are for one of the page. `pictures` are those of the page, by number. */
@@ -278,6 +333,19 @@ export class Drawing {
         this.#dashes = { pattern, ends: take(2 * pattern[2]) };
       } else if (step === DASHED) {
         [measure] = take(1);
+      } else if (step === RASTER) {
+        const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
+        const rect = take(4);
+        const matrix = take(16);
+        const texture = this.#rasters.get(id);
+        if (!texture) continue;
+        gl.disable(gl.STENCIL_TEST);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -308,7 +376,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, atlas, parts, shown }) {
+  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, atlas, parts, shown, rect, opacity, adjust, contrast }) {
     const gl = this.#gl;
     const { program, places } = this.#program(step, measure !== undefined);
     gl.useProgram(program);
@@ -327,6 +395,13 @@ export class Drawing {
       gl.uniform2fv(places.time, this.#time);
     }
     if (color) gl.uniform4fv(places.color, color);
+    if (rect) gl.uniform4fv(places.rect, rect);
+    if (opacity !== undefined) {
+      gl.uniform1i(places.atlas, 0);
+      gl.uniform1f(places.opacity, opacity);
+      gl.uniform4fv(places.adjust, adjust);
+      gl.uniform1f(places.contrast, contrast);
+    }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
     if (measure !== undefined) {
