@@ -42,6 +42,15 @@ test "a point finds what is drawn there, the top first" {
     ] { std.test.assert_eq(question, asked(mut v, question)?, wanted.clone()) }
 }
 
+test "a moved layer is found where it is drawn" {
+    let v = View.new()
+    let _ = v.set_style(SHAPES)?
+    for (layer, name) in [("areas", "fill"), ("lines", "line"), ("dots", "circle")] { let _ = v.change("[\"setPaintProperty\", \"$layer\", \"$name-translate\", [0, 100]]")? }
+    let _ = steps(mut v)
+    assert asked(mut v, r#"{"box": [256, 256, 256, 256], "layers": ["dots", "lines"]}"#)? == ""
+    assert asked(mut v, r#"{"box": [256, 356, 256, 356]}"#)? == "3 2 1"
+}
+
 test "what is found is GeoJSON, with its layer" {
     let v = View.new()
     let _ = v.set_style(SHAPES)?

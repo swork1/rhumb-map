@@ -22,7 +22,7 @@ priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expres
 priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, c: style.Circle, layer: u64, eye: camera.Camera) {
     let looks = looks_of_circles(c, eye.zoom(), .None)
     let differs = c.by_feature is .Some(_)
-    ready(mut steps, mut marks, file, shown, c.source, wanted_circles(c), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, c.source, wanted_circles(c), c.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
         // A circle may reach into the next tile. Only what stands in for another tile stays inside.
         let free = Ready { mark: if r.whole { 0 } else { r.mark }, ..r }
         if differs { add_points_by(mut list, CIRCLES_BY, free, 0, r.held.triangles, layer); return }

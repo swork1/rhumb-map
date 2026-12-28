@@ -70,7 +70,9 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     }
                     continue
                 }
-                let target = Target.of(q.box, shown, eye, layer.look is .Circle { .. })
+                let (right, down) = moved_by(layer, eye.zoom())
+                let box = hit.Box { left: q.box.left - right, top: q.box.top - down, right: q.box.right - right, bottom: q.box.bottom - down }
+                let target = Target.of(box, shown, eye, layer.look is .Circle { .. })
                 let .Some(at) = target else { continue }
                 let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, _ => at.measure(layer, tile, feature, eye.zoom()) }
                 // The last one is drawn on top.
@@ -191,6 +193,16 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
     }
     far = far * t.side
     if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) }) { .Some(far) } else { .None }
+}
+
+/// How far a layer is moved to the right and down. For icons and words, that is in their room.
+priv fn moved_by(layer: style.Layer, zoom: f64) -> (f64, f64) {
+    match layer.look {
+        .Background { .. } | .Symbol { .. } => (0.0, 0.0),
+        .Fill { fill: f } => f.translate.pair_at(zoom, .None),
+        .Line { line: l } => l.translate.pair_at(zoom, .None),
+        .Circle { circle: c } => c.translate.pair_at(zoom, .None),
+    }
 }
 
 /// How far a feature is drawn beside its shape, in pixels of the page.

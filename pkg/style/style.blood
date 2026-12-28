@@ -109,6 +109,8 @@ pub struct Fill {
     outline: Option<Setting>,
     /// What its colors need, if they differ by feature.
     pub by_feature: Option<expression.Needs>,
+    /// How far it is moved to the right and down, in pixels of the page.
+    pub translate: Setting,
 }
 
 /// Lines, and the outlines of areas. Lengths are in pixels of the page.
@@ -128,6 +130,8 @@ pub struct Line {
     pub dashes: Option<Setting>,
     /// What its color and sizes need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
+    /// How far it is moved to the right and down, in pixels of the page.
+    pub translate: Setting,
 }
 
 /// Circles at points. Lengths are in pixels of the page.
@@ -146,6 +150,8 @@ pub struct Circle {
     pub edge_width: Setting,
     /// What all these need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
+    /// How far it is moved to the right and down, in pixels of the page.
+    pub translate: Setting,
 }
 
 pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom, .None) }
