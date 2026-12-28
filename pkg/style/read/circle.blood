@@ -22,6 +22,7 @@ priv fn read_circle(
     let edge = Setting.black()
     let edge_opacity = Setting.number(1.0, 0.0, 1.0)
     let edge_width = Setting.number(0.0, 0.0, RADIUS_MOST)
+    let translate = Setting.pair().for_all()
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
@@ -29,6 +30,7 @@ priv fn read_circle(
             let value = field.value
             let key = field.key_str()?
             match key {
+                "circle-translate" => translate.read(value, place, key, mut missing)?,
                 "circle-color" => shade.read(value, place, key, mut missing)?,
                 "circle-opacity" => opacity.read(value, place, key, mut missing)?,
                 "circle-radius" => radius.read(value, place, key, mut missing)?,
@@ -54,6 +56,6 @@ priv fn read_circle(
     let by_feature = needs_of([shade, opacity, radius, blur, edge, edge_opacity, edge_width])
     .Some(.Circle { circle: Circle {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        color: shade, opacity, radius, blur, edge, edge_opacity, edge_width, by_feature,
+        color: shade, opacity, radius, blur, edge, edge_opacity, edge_width, by_feature, translate,
     } })
 }

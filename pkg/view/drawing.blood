@@ -72,7 +72,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     let .Some(s) = view.style else { return d }
     view.place_symbols(mut d.steps, shown, tiles, eye)
     if view.last_layers.len() > 0 { for n in [TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
-    let marks = Marks { of: .None, first: 1, next: 1 }
+    let marks = Marks { of: .None, by: (0.0, 0.0), first: 1, next: 1 }
     let clear = true
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
@@ -206,6 +206,8 @@ priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: 
 priv struct Marks {
     /// The source, and which of its groups of tiles. There is more than one group only on huge screens.
     of: Option<(u64, u64)>,
+    /// How far they are moved, with what is drawn in them.
+    by: (f64, f64),
     first: u64,
     next: u64,
 }
@@ -224,19 +226,20 @@ priv struct Ready {
     matrix: [f32; 16],
 }
 
-/// The shapes to draw in all tiles that can be seen, with the marks of those tiles.
+/// The shapes to draw in all tiles that can be seen, with the marks of those tiles. All of it is moved `by` so much to the right and down.
 priv fn ready(
-    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, source: u64, wanted: Wanted, eye: camera.Camera,
+    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, source: u64, wanted: Wanted, by: (f64, f64), eye: camera.Camera,
     use: |mut Vec<f32>, Ready|,
 ) {
     for group in 0..(shown.len() + MARK_MOST - 1) / MARK_MOST {
         let from = group * MARK_MOST
         let to = std.num.min(from + MARK_MOST, shown.len())
-        if marks.of != .Some((source, group)) { mark_tiles(mut steps, mut marks, shown[from..to], eye) }
+        if marks.of != .Some((source, group)) || marks.by != by { mark_tiles(mut steps, mut marks, shown[from..to], by, eye) }
         marks.of = .Some((source, group))
+        marks.by = by
         for i in from..to {
             let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
-            use(mut steps, Ready { place: place_of(shown[i].from), world: shown[i].from.world, held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
+            use(mut steps, Ready { place: place_of(shown[i].from), world: shown[i].from.world, held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.shifted(eye.matrix(shown[i].from), by.0, by.1) })
         }
     }
 }
@@ -245,7 +248,7 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let inside = f.color_at(eye.zoom(), .None)
     let outline = f.edges_at(eye.zoom(), .None)
     let differs = f.by_feature is .Some(_)
-    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), f.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
         let held = r.held
         if differs {
             if held.triangles > 0 { add_points_by(mut list, TRIANGLES_BY, r, 0, held.triangles, layer) }
@@ -268,7 +271,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     }
     let dashed = dashes is .Some(_)
     if l.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
+        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
             if dashed { add_dashed(mut list, r, zoom) }
             add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
         }
@@ -277,7 +280,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let shade = color_of_line(l, zoom, .None)
     if shade.a <= 0.0 { return }
     let sizes = sizes_of(l, zoom, .None)
-    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
         if dashed { add_dashed(mut list, r, zoom) }
         add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
     }
@@ -309,7 +312,7 @@ priv fn sizes_of(l: style.Line, zoom: f64, feature: Option<view expression.Featu
     [outer.to_f32(), inner.to_f32(), l.blur.number_at(zoom, feature).to_f32(), l.width.number_at(zoom.floor(), feature).to_f32()]
 }
 
-priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], eye: camera.Camera) {
+priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], by: (f64, f64), eye: camera.Camera) {
     if marks.next + shown.len() > MARK_MOST + 1 {
         steps.push(NO_TILES)
         marks.next = 1
@@ -318,7 +321,7 @@ priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], eye: c
     for s in shown {
         steps.push(TILE)
         steps.push(marks.next.to_f32())
-        for n in eye.matrix(s.area) { steps.push(n) }
+        for n in eye.shifted(eye.matrix(s.area), by.0, by.1) { steps.push(n) }
         marks.next += 1
     }
 }

@@ -22,6 +22,7 @@ priv fn read_line(
     let gap = Setting.number(0.0, 0.0, WIDTH_MOST)
     let blur = Setting.number(0.0, 0.0, WIDTH_MOST)
     let dashes = Setting.numbers()
+    let translate = Setting.pair().for_all()
     let dashed = false
     let place = "$at.paint"
     if paint is .Some(object) {
@@ -30,6 +31,7 @@ priv fn read_line(
             let value = field.value
             let key = field.key_str()?
             match key {
+                "line-translate" => translate.read(value, place, key, mut missing)?,
                 "line-color" => shade.read(value, place, key, mut missing)?,
                 "line-opacity" => opacity.read(value, place, key, mut missing)?,
                 "line-width" => width.read(value, place, key, mut missing)?,
@@ -52,7 +54,7 @@ priv fn read_line(
     let by_feature = needs_of([shade, opacity, width, gap, blur])
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        kind, color: shade, opacity, width, gap, blur, by_feature, dashes: if dashed { .Some(dashes) } else { .None },
+        kind, color: shade, opacity, width, gap, blur, by_feature, translate, dashes: if dashed { .Some(dashes) } else { .None },
     } })
 }
 

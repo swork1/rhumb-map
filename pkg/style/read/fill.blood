@@ -17,6 +17,7 @@ priv fn read_fill(
     let lined = false
     let opacity = Setting.number(1.0, 0.0, 1.0)
     let soft = Setting.flag(true)
+    let translate = Setting.pair().for_all()
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
@@ -24,6 +25,7 @@ priv fn read_fill(
             let value = field.value
             let key = field.key_str()?
             match key {
+                "fill-translate" => translate.read(value, place, key, mut missing)?,
                 "fill-color" => shade.read(value, place, key, mut missing)?,
                 "fill-outline-color" => {
                     lined = value.kind()? != .Null
@@ -49,7 +51,7 @@ priv fn read_fill(
     let by_feature = needs_of(if lined { [shade, opacity, outline] } else { [shade, opacity] })
     .Some(.Fill { fill: Fill {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        color: shade, opacity, soft,
+        color: shade, opacity, soft, translate,
         outline: if lined { .Some(outline) } else { .None },
         by_feature,
     } })

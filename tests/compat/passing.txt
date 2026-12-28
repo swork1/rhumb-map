@@ -55,6 +55,8 @@ circle-stroke-width/literal
 circle-stroke-width/property-function
 circle-stroke-width/zoom-and-property-function
 circle-translate/default
+circle-translate/function
+circle-translate/literal
 combinations/background-opaque--background-opaque
 combinations/background-opaque--background-translucent
 combinations/background-opaque--circle-translucent
@@ -132,6 +134,8 @@ fill-outline-color/opacity
 fill-outline-color/property-function
 fill-outline-color/zoom-and-property-function
 fill-translate/default
+fill-translate/function
+fill-translate/literal
 filter/equality
 filter/in
 filter/legacy-equality
@@ -303,6 +307,7 @@ query/circle-stroke-width/outside
 query/edge-cases/box-cutting-antimeridian-z0
 query/edge-cases/box-cutting-antimeridian-z1
 query/edge-cases/null-island
+query/fill-translate/multiple-layers
 query/geometry/linestring
 query/geometry/multilinestring
 query/geometry/multipoint
@@ -329,12 +334,14 @@ query/symbol/panned-after-insert
 query/symbol/tile-boundary
 regressions/mapbox-gl-js#2787
 regressions/mapbox-gl-js#2846
+regressions/mapbox-gl-js#2929
 regressions/mapbox-gl-js#3394
 regressions/mapbox-gl-js#3426
 regressions/mapbox-gl-js#3633
 regressions/mapbox-gl-js#3682
 regressions/mapbox-gl-js#3819
 regressions/mapbox-gl-js#3903
+regressions/mapbox-gl-js#3910
 regressions/mapbox-gl-js#3949
 regressions/mapbox-gl-js#4124
 regressions/mapbox-gl-js#4144
@@ -640,6 +647,7 @@ text-overlap/always
 text-overlap/cooperative
 text-overlap/default
 text-overlap/never
+text-radial-offset/basic
 text-rotate/anchor-bottom
 text-rotate/anchor-left
 text-rotate/anchor-right
@@ -676,6 +684,8 @@ text-variable-anchor/icon-image
 text-variable-anchor/icon-image-all-anchors
 text-variable-anchor/no-animate-zoom
 text-variable-anchor/text-allow-overlap
+text-variable-anchor/text-translate
+text-variable-anchor/translate-variants/base
 text-writing-mode/line_label/chinese
 text-writing-mode/line_label/chinese-punctuation
 text-writing-mode/line_label/latin
