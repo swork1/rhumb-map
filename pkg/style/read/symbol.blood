@@ -88,17 +88,22 @@ priv struct Overlap {
     over: Setting,
     allowed: Setting,
     ignored: Setting,
+    optional: Setting,
 }
 
-priv fn overlap() -> Overlap { Overlap { over: Setting.word(["never", "always", "cooperative"]).for_all(), allowed: Setting.flag(false), ignored: Setting.flag(false) } }
-priv fn mode_of(o: Overlap) -> str { if o.over.is_given() { o.over.word_at(0.0, .None) } else if o.allowed.flag_at(0.0) { "always" } else { "never" } }
+priv fn overlap() -> Overlap { Overlap { over: Setting.word(["never", "always", "cooperative"]).for_all(), allowed: Setting.flag(false), ignored: Setting.flag(false), optional: Setting.flag(false) } }
+priv fn Overlap.manners(o: Overlap) -> symbol.Manners {
+    let word = if o.over.is_given() { o.over.word_at(0.0, .None) } else if o.allowed.flag_at(0.0) { "always" } else { "never" }
+    let touch = match word { "always" => symbol.Touch.Always, "cooperative" => symbol.Touch.Others, _ => symbol.Touch.Never }
+    symbol.Manners { touch, ignored: o.ignored.flag_at(0.0), optional: o.optional.flag_at(0.0) }
+}
 
 /// The number of a layout in the style. Layers with the same one share it.
 pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> u64 fails { BadStyle, std.json.Bad } {
     let text = if given is .Some(object) { text_of(object)? } else { "{}" }
     let layout = Layout {
         text: text.clone(), image: Setting.image(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY),
-        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), fit: Setting.word(["none", "width", "height", "both"]).for_all(), fit_room: Setting.sides().for_all(), sort: .None, by_height: false, all_drawn: false, needs: Setting.black().needs(), words: .None,
+        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), fit: Setting.word(["none", "width", "height", "both"]).for_all(), fit_room: Setting.sides().for_all(), sort: .None, by_height: false, manners: overlap().manners(), padding: Setting.padding(2.0), needs: Setting.black().needs(), words: .None,
     }
     let place = "$at.layout"
     let words = Words.new()
@@ -120,9 +125,12 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                 "icon-overlap" => icons_over.over.read(value, place, key, mut missing)?,
                 "icon-allow-overlap" => icons_over.allowed.read(value, place, key, mut missing)?,
                 "icon-ignore-placement" => icons_over.ignored.read(value, place, key, mut missing)?,
+                "icon-optional" => icons_over.optional.read(value, place, key, mut missing)?,
+                "icon-padding" => layout.padding.read(value, place, key, mut missing)?,
                 "text-overlap" => words_over.over.read(value, place, key, mut missing_words)?,
                 "text-allow-overlap" => words_over.allowed.read(value, place, key, mut missing_words)?,
                 "text-ignore-placement" => words_over.ignored.read(value, place, key, mut missing_words)?,
+                "text-optional" => words_over.optional.read(value, place, key, mut missing_words)?,
                 "symbol-z-order" => order.read(value, place, key, mut missing)?,
                 "symbol-sort-key" => {
                     if value.kind()? != .Null {
@@ -135,8 +143,8 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                     if value.kind()? == .Str && value.as_str()? == "point" || value.kind()? == .Null { continue }
                     missing.push(key.clone())
                 }
-                // These say how much room an icon needs, or matter only on a map that is turned or tilted, or for icons along lines.
-                "visibility" | "icon-padding" | "icon-optional" | "symbol-avoid-edges" | "symbol-spacing" => {}
+                // These matter only on a map that is turned or tilted, or for icons along lines.
+                "visibility" | "symbol-avoid-edges" | "symbol-spacing" => {}
                 "icon-rotation-alignment" | "icon-pitch-alignment" | "icon-keep-upright" => {}
                 "icon-text-fit" => layout.fit.read(value, place, key, mut missing)?,
                 "icon-text-fit-padding" => layout.fit_room.read(value, place, key, mut missing)?,
@@ -147,19 +155,19 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
             }
         }
     }
-    let modes = [(mode_of(icons_over), icons_over.ignored.flag_at(0.0)), (mode_of(words_over), words_over.ignored.flag_at(0.0))]
-    layout.all_drawn = modes[0].0 == "always"
-    words.all_drawn = modes[1].0 == "always"
-    layout.by_height = match order.word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => layout.sort is .None && modes.any({ m => m.0 != "never" || m.1 }) }
-    layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align])
+    layout.manners = icons_over.manners()
+    words.manners = words_over.manners()
+    let touches = [layout.manners, words.manners].any({ m => m.touch != .Never || m.ignored })
+    layout.by_height = match order.word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => layout.sort is .None && touches }
+    layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align, layout.size, layout.padding])
     if layout.sort is .Some(s) { layout.needs.join(s.needs()) }
     // A text that cannot be read yet looks empty.
     if !words.text.is_empty() || missing_words.any({ what => what.ends_with("for text-field") }) {
         for what in missing_words { missing.push(what.clone()) }
-        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.letters])
+        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.letters, words.size, words.padding])
         if layout.sort is .Some(s) { words.needs.join(s.needs()) }
         let for_fit = words.needs.clone()
-        for needs in [words.size.needs(), layout.size.needs(), layout.fit_room.needs()] { for_fit.join(needs) }
+        for_fit.join(layout.fit_room.needs())
         layout.words = .Some(words)
         if layout.has_fit() { layout.needs.join(for_fit) }
     }
@@ -175,7 +183,7 @@ pub fn Words.new() -> Words {
         most: Setting.number(10.0, 0.0, SYMBOL_MOST), height: Setting.number(1.2, -SYMBOL_MOST, SYMBOL_MOST), spacing: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
         justify: Setting.word(["center", "left", "right", "auto"]), align: Setting.word([a.clone() for a in ANCHORS]),
         turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY), offset: Setting.pair(), away: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
-        letters: Setting.word(["none", "uppercase", "lowercase"]), all_drawn: false, needs: Setting.black().needs(),
+        letters: Setting.word(["none", "uppercase", "lowercase"]), manners: overlap().manners(), padding: Setting.number(2.0, 0.0, SYMBOL_MOST).for_all(), needs: Setting.black().needs(),
     }
 }
 
@@ -192,9 +200,10 @@ pub fn Words.read(mut w: Words, value: std.json.Cursor, place: str, key: str, mu
         "text-rotate" => w.turn.read(value, place, key, mut missing)?,
         "text-offset" => w.offset.read(value, place, key, mut missing)?,
         "text-radial-offset" => w.away.read(value, place, key, mut missing)?,
+        "text-padding" => w.padding.read(value, place, key, mut missing)?,
         "text-transform" => w.letters.read(value, place, key, mut missing)?,
-        // Like those of icons, these say how much room the words need, or matter only on a map that is turned or tilted, or along lines.
-        "text-padding" | "text-optional" | "text-max-angle" | "text-keep-upright" | "text-rotation-alignment" | "text-pitch-alignment" => {}
+        // Like those of icons, these matter only on a map that is turned or tilted, or along lines.
+        "text-max-angle" | "text-keep-upright" | "text-rotation-alignment" | "text-pitch-alignment" => {}
         _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
     }
 }

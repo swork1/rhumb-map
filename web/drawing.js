@@ -161,7 +161,7 @@ void main() {
 }`;
 
 const INPUTS = ["point", "beside", "around", "group"]; // Two numbers for each. The last has the group, and how far along a line it is.
-const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas", "parts"];
+const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas", "parts", "shown"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
@@ -251,12 +251,12 @@ export class Drawing {
         this.#draw(step, shape, step === EDGES_BY ? gl.LINES : gl.TRIANGLES, first, count, { matrix: take(16), measure });
         measure = undefined;
       } else if (step === SQUARES || step === SQUARES_BY) {
-        const [number, first, count, mark, atlas, parts] = take(6);
+        const [number, first, count, mark, atlas, parts, shown] = take(7);
         this.#stayInside(mark);
         const shape = this.#shapes.get(number);
         if (step === SQUARES_BY) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(take(1)[0]));
         const looks = step === SQUARES ? take(12) : undefined;
-        this.#draw(step, shape, gl.TRIANGLES, first, count, { looks, matrix: take(16), atlas: this.#atlases[atlas], parts });
+        this.#draw(step, shape, gl.TRIANGLES, first, count, { looks, matrix: take(16), atlas: this.#atlases[atlas], parts, shown: shape.tables.get(shown) });
       } else if (step === CIRCLES) {
         const [shape, first, count, mark] = take(4);
         this.#stayInside(mark);
@@ -305,7 +305,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, atlas, parts }) {
+  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, atlas, parts, shown }) {
     const gl = this.#gl;
     const { program, places } = this.#program(step, measure !== undefined);
     gl.useProgram(program);
@@ -315,6 +315,9 @@ export class Drawing {
     gl.uniform1f(places.ratio, this.#ratio);
     if (atlas) {
       atlas.bind();
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, shown);
+      gl.uniform1i(places.shown, 2);
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(places.atlas, 1);
       gl.uniform1i(places.parts, parts);

@@ -19,7 +19,7 @@ import { readFit, readTrip } from "./trip.js";
 const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
-  "localFontFamily", "localIdeographFontFamily"];
+  "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions"];
 
 const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
 
@@ -53,13 +53,14 @@ export class Map extends Evented {
     }
     const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
       interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
-      localFontFamily, localIdeographFontFamily = "sans-serif" } = options;
+      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
     this.#engine = new Engine();
     this.#engine.limitZoom(minZoom, maxZoom);
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
+    this.#engine.keepApart(!crossSourceCollisions);
     this.#engine.jump(start, zoom);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";

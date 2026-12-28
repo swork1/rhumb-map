@@ -46,8 +46,9 @@ pub struct Layout {
     pub sort: Option<Setting>,
     /// Those further down are drawn later.
     pub by_height: bool,
-    /// Also icons that touch others.
-    pub all_drawn: bool,
+    pub manners: symbol.Manners,
+    /// How much more room an icon needs around it.
+    pub padding: Setting,
     /// What all that is about icons needs, but not for the size.
     pub needs: expression.Needs,
     pub words: Option<Words>,
@@ -72,8 +73,9 @@ pub struct Words {
     pub away: Setting,
     /// Whether all letters are large, or small.
     pub letters: Setting,
-    /// Also words that touch others.
-    pub all_drawn: bool,
+    pub manners: symbol.Manners,
+    /// How much more room words need around them, in pixels of the page.
+    pub padding: Setting,
     /// What all these need, but not for the size.
     pub needs: expression.Needs,
 }

@@ -12,6 +12,8 @@ pub struct Setting {
     for_all: bool,
     /// The style says something about it.
     given: bool,
+    /// It is a number or a list of up to four, as for the padding in CSS.
+    sides: bool,
     /// The only words that it can be, or empty.
     words: Vec<str>,
 }
@@ -25,11 +27,14 @@ pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).fo
 pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
 
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
-    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, words: [] }
+    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, sides: false, words: [] }
 }
 
 /// Four numbers: above, on the right, below and on the left.
 pub fn Setting.sides() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }, .Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
+
+/// How far something is from its sides. It can be one number for all.
+pub fn Setting.padding(n: f64) -> Setting { Setting { sides: true, ..Setting.of(.Number { n }, -std.f64.INFINITY, std.f64.INFINITY) } }
 
 /// Two numbers: to the right and down.
 pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
@@ -79,6 +84,19 @@ pub fn Setting.numbers_at(s: Setting, zoom: f64) -> Vec<f64> {
     [if n > s.low { n } else { s.low } for item in items if item is .Number { n }]
 }
 
+/// Above, on the right, below and on the left.
+pub fn Setting.padding_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> [f64; 4] {
+    let value = s.value(zoom, feature)
+    let n: Vec<f64> = if value is .List { items } { [n for item in items if item is .Number { n }] } else if value is .Number { n: all } { [all] } else { [] }
+    match n.len() {
+        1 => [n[0], n[0], n[0], n[0]],
+        2 => [n[0], n[1], n[0], n[1]],
+        3 => [n[0], n[1], n[2], n[1]],
+        4 => [n[0], n[1], n[2], n[3]],
+        _ => [0.0, 0.0, 0.0, 0.0],
+    }
+}
+
 pub fn Setting.pair_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> (f64, f64) {
     if s.value(zoom, feature) is .List { items } && items.len() == 2 && items[0] is .Number { n: right } && items[1] is .Number { n: down } { (right, down) } else { (0.0, 0.0) }
 }
@@ -119,6 +137,12 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     let given = expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?)
     if given is .Null { return }
     let at = "$place.$key"
+    if s.sides && given is .List { items } && items.all({ item => item is .Number { .. } }) {
+        if items.len() == 0 || items.len() > 4 { fail BadStyle { at, why: "must be a number, or up to four" } }
+        s.given = true
+        s.expression = expression.Expression.constant(given)
+        return
+    }
     let lists = s.otherwise is .List { .. }
     let fonts = s.otherwise is .List { items } && items.len() > 0 && items[0] is .Text { .. }
     if fonts && given is .List { items } && are_names(items) {
@@ -138,7 +162,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
         return
     }
     let read = try {
-        let want = if fonts { expression.Type.list(.Text) } else if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
+        let want = if s.sides { expression.Type.Any } else if fonts { expression.Type.list(.Text) } else if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
         let e = if want == .Image || want == .Formatted { expression.Expression.read_with_tokens(given, want)? } else { expression.Expression.read(given, want)? }
         if given is .List { .. } { e.check_zoom()? }
         e

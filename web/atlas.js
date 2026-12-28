@@ -9,9 +9,10 @@ uniform float ratio;
 in vec2 point;
 in vec2 beside;
 in vec2 around;
+in vec2 group; // The second number is that of the icon or the words.
+uniform highp sampler2D shown; // For each icon or words: 1 if it shows, and three numbers for later.
 #ifdef BY
   uniform highp sampler2D table;
-  in vec2 group;
   vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
 #else
   uniform vec4 looks[3];
@@ -28,6 +29,8 @@ void main() {
   gl_Position = matrix * vec4(point, 0, 1);
   gl_Position.xy += beside * vec2(1, -1) * sizes.x * 2.0 * ratio / size * gl_Position.w;
   place = around;
+  int number = int(group.y);
+  if (texelFetch(shown, ivec2(number % ROW, number / ROW), 0).x == 0.0) gl_Position = vec4(2, 2, 2, 1); // nowhere on the screen
 }`;
 
 // A letter, or an icon without colors, says in its alpha how far a pixel is from the edge: at 0.75 it is on it, and 1 is eight pixels.

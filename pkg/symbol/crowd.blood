@@ -1,0 +1,121 @@
+/// Which icons and words find room on the screen, and which are left out because they would touch others.
+namespace symbol
+
+/// Whether icons or words may touch others.
+@derive(Copy, Eq, Show)
+pub enum Touch {
+    Never
+    Always
+    /// Only those that may touch others too.
+    Others
+}
+
+@derive(Copy, Eq, Show)
+pub struct Manners {
+    pub touch: Touch,
+    /// Others may touch it.
+    pub ignored: bool,
+    /// When there is no room for it, the other half still shows: the words of an icon, or the icon of words.
+    pub optional: bool,
+}
+
+/// The room that is taken so far. What comes first gets it.
+pub struct Crowd {
+    /// How many cells there are across and down. Each has the numbers of the boxes that reach into it.
+    across: u64,
+    down: u64,
+    cells: Vec<Vec<u64>>,
+    boxes: Vec<(Box, Touch)>,
+}
+
+/// In pixels of the page.
+priv const CELL: f64 = 64.0
+/// So far around the screen, icons and words take room too. So those at the sides stay when the map moves a little.
+priv const AROUND: f64 = 100.0
+
+pub fn Crowd.new(width: f64, height: f64) -> Crowd {
+    let across = ((width + 2.0 * AROUND) / CELL).ceil().to_u64()
+    let down = ((height + 2.0 * AROUND) / CELL).ceil().to_u64()
+    let cells: Vec<Vec<u64>> = []
+    for _ in 0..across * down { cells.push([]) }
+    Crowd { across, down, cells, boxes: [] }
+}
+
+/// Whether the icon and the words of a place show. Those that do take their room.
+pub fn Crowd.place(mut crowd: Crowd, icon: Option<Box>, icon_manners: Manners, words: Option<Box>, words_manners: Manners) -> (bool, bool) {
+    let icon_fits = icon is .Some(box) && crowd.has_room(box, icon_manners.touch)
+    let words_fit = words is .Some(box) && crowd.has_room(box, words_manners.touch)
+    let icon_shows = icon_fits && (words_fit || words is .None || words_manners.optional)
+    let words_show = words_fit && (icon_fits || icon is .None || icon_manners.optional)
+    if icon_shows && !icon_manners.ignored && icon is .Some(box) { crowd.take(box, icon_manners.touch) }
+    if words_show && !words_manners.ignored && words is .Some(box) { crowd.take(box, words_manners.touch) }
+    (icon_shows, words_show)
+}
+
+priv fn Crowd.has_room(crowd: Crowd, box: Box, touch: Touch) -> bool {
+    if touch == .Always { return true }
+    let .Some((left, top, right, bottom)) = crowd.cells_of(box) else { return false }
+    for y in top..bottom + 1 {
+        for x in left..right + 1 {
+            for i in crowd.cells[y * crowd.across + x] {
+                let (other, manners) = crowd.boxes[i]
+                if touch == .Others && manners != .Never { continue }
+                if box.left <= other.right && other.left <= box.right && box.top <= other.bottom && other.top <= box.bottom { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn Crowd.take(mut crowd: Crowd, box: Box, touch: Touch) {
+    let .Some((left, top, right, bottom)) = crowd.cells_of(box) else { return }
+    crowd.boxes.push((box, touch))
+    for y in top..bottom + 1 { for x in left..right + 1 { crowd.cells[y * crowd.across + x].push(crowd.boxes.len() - 1) } }
+}
+
+/// The first and the last cell across and down that a box is in: left, top, right and bottom. `.None` when it is too far away.
+priv fn Crowd.cells_of(crowd: Crowd, box: Box) -> Option<(u64, u64, u64, u64)> {
+    let (width, height) = (crowd.across.to_f64(), crowd.down.to_f64())
+    let (left, top) = ((box.left + AROUND) / CELL, (box.top + AROUND) / CELL)
+    let (right, bottom) = ((box.right + AROUND) / CELL, (box.bottom + AROUND) / CELL)
+    // Also false for what is no number.
+    if !(right >= 0.0 && bottom >= 0.0 && left < width && top < height) { return .None }
+    .Some((std.num.max(left, 0.0).to_u64(), std.num.max(top, 0.0).to_u64(), std.num.min(right, width - 1.0).to_u64(), std.num.min(bottom, height - 1.0).to_u64()))
+}
+
+/// The box around this one after it turned around its place by so many degrees.
+pub fn Box.turned(box: Box, turn: f64) -> Box {
+    if turn == 0.0 { return box }
+    let angle = turn * std.f64.PI / 180.0
+    let (sin, cos) = (angle.sin(), angle.cos())
+    let far = Box { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+    for (x, y) in [(box.left, box.top), (box.right, box.top), (box.left, box.bottom), (box.right, box.bottom)] {
+        let (beside, below) = (x * cos - y * sin, x * sin + y * cos)
+        far.left = std.num.min(far.left, beside)
+        far.right = std.num.max(far.right, beside)
+        far.top = std.num.min(far.top, below)
+        far.bottom = std.num.max(far.bottom, below)
+    }
+    far
+}
+
+pub fn Box.scaled(box: Box, by: f64) -> Box { Box { left: box.left * by, top: box.top * by, right: box.right * by, bottom: box.bottom * by } }
+
+/// The box with so much more above, on the right, below and on the left.
+pub fn Box.with_room(box: Box, room: [f64; 4]) -> Box {
+    Box { left: box.left - room[3], top: box.top - room[0], right: box.right + room[1], bottom: box.bottom + room[2] }
+}
+
+/// The box around all pieces, without the empty pixels at their sides. Those have the same ratio.
+pub fn Image.box_of(image: Image, pieces: [Piece]) -> Option<Box> {
+    if pieces.len() == 0 { return .None }
+    let far = Box { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+    for p in pieces {
+        far.left = std.num.min(far.left, p.at.0)
+        far.top = std.num.min(far.top, p.at.1)
+        far.right = std.num.max(far.right, p.at.0 + p.room.0)
+        far.bottom = std.num.max(far.bottom, p.at.1 + p.room.1)
+    }
+    let edge = -1.0 / image.ratio
+    .Some(far.with_room([edge, edge, edge, edge]))
+}

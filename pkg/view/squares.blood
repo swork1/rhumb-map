@@ -5,8 +5,8 @@ namespace view
 priv const ATLAS: f32 = 16.0
 /// Puts a piece of a picture in the atlas of icons: the picture, where the piece is in it, its width and height, and where it goes.
 priv const PUT: f32 = 17.0
-/// Icons, or words: the shape, the first corner, how many corners, the mark, which atlas, which parts of them, the looks,
-/// and the matrix. The parts are 0 for all, 1 for only the halos, and 2 for only what is inside. The mark is 0 when nothing is cut off. The looks are the color, the color of the halo, then the size, the width of the
+/// Icons, or words: the shape, the first corner, how many corners, the mark, which atlas, which parts of them, the table
+/// that says which show, the looks, and the matrix. The parts are 0 for all, 1 for only the halos, and 2 for only what is inside. The mark is 0 when nothing is cut off. The looks are the color, the color of the halo, then the size, the width of the
 /// halo, its blur, and a number: 1 for icons that have no colors of their own and for letters, 2 for icons of which each pixel is
 /// one of the screen, and 0 for others. For icons with colors, only the last number of the color counts, which says how clear they are.
 priv const SQUARES: f32 = 18.0
@@ -19,6 +19,8 @@ priv const PUT_LETTER: f32 = 20.0
 priv struct Drawn {
     sort: f64,
     turn: f64,
+    /// The room that it needs, before it turns. `.None` when there is nothing to draw.
+    box: Option<symbol.Box>,
     pieces: Vec<symbol.Piece>,
 }
 
@@ -26,6 +28,8 @@ pub struct Squares {
     corners: Vec<f32>,
     /// For those that are sorted over all tiles: the key, and after which corner those with this key end.
     runs: Vec<(f64, u64)>,
+    /// All places in the order in which they are drawn. The eighth number of a corner says which of them it belongs to.
+    spots: Vec<Spot>,
 }
 
 priv fn sort_of(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> f64 { if layout.sort is .Some(s) { s.number_at(zoom, feature) } else { 0.0 } }
@@ -41,13 +45,14 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
         if layout.by_height && anchors[a.1].feature != anchors[b.1].feature { return anchors[b.1].feature.cmp(anchors[a.1].feature) }
         a.1.cmp(b.1)
     })
-    let made = Squares { corners: [], runs: [] }
-    let number: u64 = 0
+    let made = Squares { corners: [], runs: [], spots: [] }
     for (sort, i) in order {
         let group = anchors[i].group
-        if all[group].pieces.len() == 0 { continue }
-        symbol.add_pieces(mut made.corners, anchors[i], number, all[group].turn, all[group].pieces)
-        number += 1
+        let one = all[group]
+        let box = if one.box is .Some(b) { Option<symbol.Box>.Some(b.turned(one.turn)) } else { Option<symbol.Box>.None }
+        made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, box })
+        if one.pieces.len() == 0 { continue }
+        symbol.add_pieces(mut made.corners, anchors[i], made.spots.len() - 1, one.turn, one.pieces)
         if layout.sort is .None || !all_drawn { continue }
         let end = made.corners.len() / symbol.EACH
         let last = made.runs.len()
@@ -80,6 +85,8 @@ priv fn add_atlases(mut steps: Vec<f32>, mut stock: Stock) {
 
 /// How the squares of a layer are drawn.
 priv struct Paint {
+    /// The number of the layer, for the table that says what shows.
+    of: u64,
     /// Which atlas.
     atlas: f32,
     /// The halos of all are under the insides of all, so that none covers the letter next to it.
@@ -113,7 +120,7 @@ priv fn add_run(mut steps: Vec<f32>, r: Ready, first: u64, count: u64, paint: Pa
     for part in [0.0f32, 1.0, 2.0] {
         if (part == 0.0) == paint.halos_first { continue }
         let what = if paint.layer is .Some(_) { SQUARES_BY } else { SQUARES }
-        for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32(), paint.atlas, part] { steps.push(n) }
+        for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32(), paint.atlas, part, table_of(paint.of, r.world).to_f32()] { steps.push(n) }
         if paint.layer is .Some(layer) { steps.push(layer.to_f32()) } else { for n in paint.looks { steps.push(n) } }
         for n in r.matrix { steps.push(n) }
     }

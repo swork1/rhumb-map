@@ -18,7 +18,7 @@ pub fn MapFile.words_of(
     file: MapFile, tile: u64, place: rhumb_tile.Place, w: Wanted, layout: style.Layout, choice: source.Choice, mut groups: source.Groups,
     mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
 ) -> Squares {
-    let .Some(words) = layout.words else { return Squares { corners: [], runs: [] } }
+    let .Some(words) = layout.words else { return Squares { corners: [], runs: [], spots: [] } }
     let anchors = file.source.anchors(tile, place, w.source_layer, choice, mut groups)
     let zoom = choice.zoom
     let drawn: Vec<Drawn> = []
@@ -28,15 +28,22 @@ pub fn MapFile.words_of(
         let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
         let colors: Vec<color.Color> = []
         let pieces: Vec<symbol.Piece> = []
-        if write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) { pieces = if images { written.images } else { written.pieces } } else { waits = true }
-        drawn.push(Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), pieces })
+        let box: Option<symbol.Box> = .None
+        if write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) {
+            if written.pieces.len() + written.images.len() > 0 {
+                let padding = words.padding.number_at(zoom, .None)
+                box = .Some(written.room.scaled(largest(words.size, zoom, feature) / letters.SIZE).with_room([padding, padding, padding, padding]))
+            }
+            pieces = if images { written.images } else { written.pieces }
+        } else { waits = true }
+        drawn.push(Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), box, pieces })
         if images || i >= groups.features.len() { continue }
         // The number of a color in this text becomes that of its group.
         let first = groups.features.len()
         for j in 0..drawn[i].pieces.len() { if drawn[i].pieces[j].group is .Some(n) { drawn[i].pieces[j].group = .Some(first + n) } }
         for c in colors { groups.features.push(with_color(groups.features[i], c)) }
     }
-    squares_of(layout, words.all_drawn, anchors, drawn)
+    squares_of(layout, words.manners.touch == .Always, anchors, drawn)
 }
 
 /// A feature for letters that have a color of their own. It is in a property without a name, where data never has a color.
@@ -177,7 +184,7 @@ pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, mut marks: Marks, sh
         }
     }
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, .None) / letters.SIZE, zoom, .None)
-    let paint = Paint { atlas: 1.0, halos_first: shade.has_halo(), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 1.0, halos_first: shade.has_halo(), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, mut marks, view.files[s.source], shown, s, wanted, shade, paint, eye)
 }
 
@@ -198,7 +205,7 @@ pub fn View.draw_word_images(
         view.stock.images = all
     }
     let looks = looks_of_images(shade, words, view.stock.images, ratio, zoom, .None)
-    let paint = Paint { atlas: 0.0, halos_first: false, layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, mut marks, view.files[s.source], shown, s, wanted, shade, paint, eye)
 }
 

@@ -17,6 +17,9 @@ pub fn View.choose_fonts(mut view: View, everything: str, ideographs: str) {
     view.fonts.ideographs = if ideographs == "" { .None } else { .Some(ideographs.clone()) }
 }
 
+/// Whether icons and words leave out those of other sources that they would touch, or only those of their own.
+pub fn View.keep_apart(mut view: View, sources: bool) { view.apart = sources }
+
 /// Takes a letter that the page drew.
 pub fn View.give_letter(mut view: View, number: u64, m: letters.Measure, filled: [u8]) { view.stock.letters.give_drawing(number, m, filled) }
 

@@ -57,3 +57,35 @@ test("scripts that cannot be drawn right yet are warned about once", async () =>
   assert.equal(warned.length, 1);
   assert.match(warned[0], /^Rhumb Map: not supported yet: words in Arabic/);
 });
+
+test("words that would touch others are left out, and come back when there is room", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 200px; height: 100px";
+    const place = (x, rank) => ({ type: "Feature", properties: { rank }, geometry: { type: "Point", coordinates: [x, 0] } });
+    const map = new Map({ container, zoom: 2, center: [0, 0], pixelRatio: 1, preserveDrawingBuffer: true, localFontFamily: "Arial", style: { version: 8,
+      sources: { places: { type: "geojson", data: { type: "FeatureCollection", features: [place(-2, 2), place(2, 1)] } } },
+      layers: [{ id: "words", type: "symbol", source: "places", layout: { "text-field": "■", "text-size": 40, "symbol-sort-key": ["get", "rank"] },
+        paint: { "text-color": ["match", ["get", "rank"], 1, "#f00", "#00f"] } }] } });
+    // Whether anything is red, and blue.
+    const colors = async () => {
+      await map.once("idle");
+      const gl = map.getCanvas().getContext("webgl2");
+      const all = new Uint8Array(80000);
+      gl.readPixels(0, 0, 200, 100, gl.RGBA, gl.UNSIGNED_BYTE, all);
+      const found = [false, false];
+      for (let i = 0; i < all.length; i += 4) for (const c of [0, 1]) if (all[i + 2 * c] > 250) found[c] = true;
+      return found.join();
+    };
+    const all = [await colors()];
+    map.setZoom(4);
+    all.push(await colors());
+    map.setZoom(2);
+    all.push(await colors());
+    map.setLayoutProperty("words", "text-allow-overlap", true);
+    all.push(await colors());
+    map.remove();
+    return all;
+  });
+  assert.deepEqual(seen, ["true,false", "true,true", "true,false", "true,true"]);
+});

@@ -23,6 +23,8 @@ pub struct View {
     sheets: Vec<Sheet>,
     /// How many pixels of the screen there are for one of the page.
     pub ratio: f64,
+    /// Icons and words of a source leave out only others of the same source.
+    pub apart: bool,
     /// Counts the drawings.
     drawings: u64,
     /// The page asks for features, so all that map files say about those on the screen has to be here.
@@ -68,7 +70,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, drawings: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, drawings: 0, asked: false }
 }
 
 pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], unsupported: [], problems: [] } }

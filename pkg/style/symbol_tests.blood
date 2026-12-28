@@ -20,7 +20,7 @@ test "a symbol layer has icons, and how they lie" {
     assert layout.image.images_at(3.0, .Some(peak)) == ["peak-15"]
     assert layout.offset.pair_at(3.0, .None) == (3.0, -4.0)
     assert layout.align.word_at(3.0, .None) == "top"
-    assert layout.all_drawn && layout.by_height
+    assert layout.manners.touch == .Always && layout.by_height
     assert look.icons.translate.pair_at(3.0, .None) == (1.0, 2.0)
     assert look.icons.size.number_at(3.0, .None) == 2.0
     assert look.icons.color_at(3.0, .None) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
@@ -28,17 +28,17 @@ test "a symbol layer has icons, and how they lie" {
 }
 
 test "what is wrong or missing in a symbol layer is said" {
-    let touch = "layer \"i\": leaving out icons that touch others"
     let cases = [
         ("{}", "{}", ""),
-        (r#"{"icon-image": "a"}"#, "{}", touch.clone()),
+        (r#"{"icon-image": "a"}"#, "{}", ""),
         (r#"{"icon-overlap": "always", "text-size": 3}"#, r#"{"text-color": "red"}"#, ""),
-        (r#"{"icon-image": "a", "icon-overlap": "never", "icon-allow-overlap": true}"#, "{}", touch),
-        (r#"{"text-field": "a"}"#, "{}", "layer \"i\": leaving out words that touch others"),
+        (r#"{"icon-image": "a", "icon-overlap": "never", "icon-allow-overlap": true}"#, "{}", ""),
+        (r#"{"text-field": "a"}"#, "{}", ""),
         (r#"{"text-field": "a", "text-overlap": "always", "text-writing-mode": ["vertical"]}"#, "{}", "layer \"i\": text-writing-mode"),
         (r#"{"text-field": ["format", ["image", "a"]], "text-overlap": "always"}"#, "{}", ""),
         (r#"{"text-field": "", "text-writing-mode": ["vertical"]}"#, "{}", ""),
         (r#"{"text-field": "a", "text-overlap": "always", "icon-text-fit": "all"}"#, "{}", "layers[0].layout.icon-text-fit must be \"none\", \"width\", \"height\", \"both\""),
+        (r#"{"icon-image": "a", "icon-padding": [1, 2, 3, 4, 5]}"#, "{}", "layers[0].layout.icon-padding must be a number, or up to four"),
         (r#"{"icon-text-fit-padding": [1, 2]}"#, "{}", "layers[0].layout.icon-text-fit-padding must be four numbers"),
         (r#"{"symbol-placement": "line"}"#, "{}", "layer \"i\": symbol-placement"),
         (r#"{"icon-anchor": "middle"}"#, "{}", "layers[0].layout.icon-anchor must be \"center\", \"left\", \"right\", \"top\", \"bottom\", \"top-left\", \"top-right\", \"bottom-left\", \"bottom-right\""),
@@ -74,7 +74,7 @@ test "words have a text, fonts and looks of their own" {
     let .Some(shade) = look.words else { fail std.Malformed { at: 0 } }
     let five = expression.Feature { shape: .Point, id: .Null, names: ["n"], values: [.Number { n: 5.0 }] }
     assert words.text.sections_at(3.0, .Some(five)) == [expression.Section.plain("5")] && words.text.sections_at(3.0, .None) == [expression.Section.plain("")]
-    assert words.fonts.fonts_at(3.0, .None) == "A,B" && words.all_drawn
+    assert words.fonts.fonts_at(3.0, .None) == "A,B" && words.manners.touch == .Always
     assert words.needs.names == ["n"] && shade.has_halo() && !look.icons.has_halo()
     assert shade.size.number_at(3.0, .None) == 12.0
     assert shade.by_feature is .Some(needs) && needs.names == ["n"]
@@ -86,5 +86,12 @@ test "fonts can depend on the zoom and the feature" {
         let s = Style.from_json(icons(layout, "{}"))?
         let .Some(words) = s.layouts[0].words else { fail std.Malformed { at: 0 } }
         assert words.fonts.fonts_at(4.0, .None) == "A" && words.fonts.fonts_at(5.0, .None) == "B"
+    }
+}
+
+test "the padding of an icon is one number, or up to four" {
+    for (padding, want) in [("3", [3.0f64, 3.0, 3.0, 3.0]), ("[1, 2]", [1.0, 2.0, 1.0, 2.0]), ("[1, 2, 3]", [1.0, 2.0, 3.0, 2.0]), ("[1, 2, 3, 4]", [1.0, 2.0, 3.0, 4.0]), (r#"["get", "x"]"#, [0.0, 0.0, 0.0, 0.0])] {
+        let s = Style.from_json(icons("{\"icon-image\": \"a\", \"icon-padding\": $padding}", "{}"))?
+        std.test.assert_eq(padding, s.layouts[0].padding.padding_at(0.0, .None), want)
     }
 }
