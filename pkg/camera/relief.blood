@@ -7,6 +7,9 @@ priv const AROUND: f64 = 40030228.884
 priv const NEAR_END: f64 = 0.02
 priv const FAR_END: f64 = 16.0
 
+/// How many tiles of one zoom are drawn on ground with hills, at most.
+pub const HILLY_MOST: u64 = 256
+
 /// The heights of the ground that can be seen, in meters.
 @derive(Copy, Eq, Show)
 pub struct Relief {

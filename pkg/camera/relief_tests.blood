@@ -37,7 +37,7 @@ test "tiles beside the screen are drawn when their hills reach into it" {
     for s in flat { assert hilly.contains(s) }
     assert hilly.len() > flat.len() && hilly.len() < 3 * flat.len()
     // Mountains that are higher than the eye do no harm.
-    assert eye.on_ground(Relief { base: 0.0, low: 0.0, high: 8000.0, times: 100.0 }).spots(0, 22).len() < 2000
+    assert eye.on_ground(Relief { base: 0.0, low: 0.0, high: 8000.0, times: 1000.0 }).spots(0, 22).len() <= HILLY_MOST
 }
 
 test "a camera over a tile sees only that" {

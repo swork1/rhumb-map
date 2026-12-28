@@ -285,7 +285,8 @@ pub fn Camera.spots(c: Camera, min: u64, max: u64) -> Vec<Spot> {
     c.spots_of(z)
 }
 
-/// The tiles of zoom `z` that can be seen, nearest to the middle first.
+/// The tiles of zoom `z` that can be seen, nearest to the middle first. From a steep mountain that could be thousands, so then
+/// the furthest are left out.
 pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
     if c.width <= 0.0 || c.height <= 0.0 { return [] }
     let across: u64 = 1 << z
@@ -310,6 +311,7 @@ pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
         }
     }
     found.sort_by({ (a: (f64, Spot), b: (f64, Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
+    if is_hilly && found.len() > HILLY_MOST { found.truncate(HILLY_MOST) }
     [spot for (_, spot) in found]
 }
 
