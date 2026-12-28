@@ -11,13 +11,17 @@ pub const TILTED_MOST: u64 = 256
 
 /// The tiles that can be seen, nearest to the middle first. Closer than zoom `max` these are the tiles of `max`, drawn
 /// larger. Further away than `min` there are none.
-pub fn Camera.spots(c: Camera, min: u64, max: u64) -> Vec<Spot> { c.spots_around(c.zoom, min, max) }
+pub fn Camera.spots(c: Camera, min: u64, max: u64) -> Vec<Spot> { c.spots_around(c.zoom, min, max, 0.0) }
 
 /// The same for tiles that are of zoom `zoom`, rounded down, in the middle of the screen.
-pub fn Camera.spots_around(c: Camera, zoom: f64, min: u64, max: u64) -> Vec<Spot> {
+///
+/// `finer` is for photos, where another zoom can have other colors: with more than 0, a map with hills also has tiles of only one zoom
+/// until it is tilted as much as a flat one. Then those far away are up to so many zooms closer than they would be, but never closer
+/// than those in the middle.
+pub fn Camera.spots_around(c: Camera, zoom: f64, min: u64, max: u64, finer: f64) -> Vec<Spot> {
     if c.width <= 0.0 || c.height <= 0.0 { return [] }
     if std.num.max(zoom, 0.0).floor() < min.to_f64() { return [] }
-    let found = if c.pitch <= (if c.relief.times == 0.0 { EVEN_MOST } else { EVEN_MOST_HILLY }) { c.spots_of(std.num.min(std.num.max(zoom, 0.0).to_u64(), max)) } else { c.spots_by_distance(zoom, min, max) }
+    let found = if c.pitch <= (if c.relief.times == 0.0 || finer > 0.0 { EVEN_MOST } else { EVEN_MOST_HILLY }) { c.spots_of(std.num.min(std.num.max(zoom, 0.0).to_u64(), max)) } else { c.spots_by_distance(zoom, min, max, finer) }
     found.sort_by({ (a: (f64, Spot), b: (f64, Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
     if c.pitch != 0.0 && found.len() > TILTED_MOST { found.truncate(TILTED_MOST) }
     [spot for (_, spot) in found]
@@ -69,13 +73,15 @@ pub fn Camera.quarters(c: Camera, spot: Spot) -> Vec<Spot> {
 /// tile of a map that is not tilted. Further away it is smaller, and from the side it is flatter. So with a tile of zoom `z`, for which
 /// `far` is the way from the eye to the middle, `distance` that to the tile, and `above` how high the eye is:
 /// `z + 1 > zoom + log2(far / distance) + log2(above / distance) / 2`.
-priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64) -> Vec<(f64, Spot)> {
+priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64, finer: f64) -> Vec<(f64, Spot)> {
     let (area, sight, world) = (c.area(), c.sight(), c.world())
     let far = c.height * AWAY
     let above = far * c.up
     let (east, south) = c.on_map(0.0, far * c.lean)
     // The same without logarithms, for the distance to the power of 6, and half the width of the tile to the power of 4.
     let limit = far.pow(4.0) * above * above * (std.f64.pow(2.0, zoom) / world).pow(4.0)
+    let limit_far = limit * std.f64.pow(2.0, finer * 4.0)
+    let middle = std.num.max(zoom, 0.0).to_u64()
     let found: Vec<(f64, Spot)> = []
     let open = [Spot { z: 0, x: 0, y: 0, world: n } for n in area[0].floor().to_i64()..area[2].ceil().to_i64()]
     let next: u64 = 0
@@ -89,7 +95,7 @@ priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64) -> Ve
         let is_small = if spot.z < min { false } else if spot.z >= max { true } else {
             let (across, along) = (std.num.max((dx - east).abs() - half, 0.0), std.num.max((dy - south).abs() - half, 0.0))
             let distance = across * across + along * along + above * above
-            distance * distance * distance > limit * half * half * half * half
+            distance * distance * distance > (if spot.z < middle { limit_far } else { limit }) * half * half * half * half
         }
         if is_small { found.push((dx * dx + dy * dy, spot)); continue }
         for i in 0..4u64 { open.push(Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }) }

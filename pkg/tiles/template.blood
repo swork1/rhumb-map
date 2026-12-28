@@ -246,17 +246,20 @@ pub fn cover_vector(eye: camera.Camera, min_zoom: u64, max_zoom: u64, bounds: Op
     filter_bounds(eye.spots(min_zoom, max_zoom), bounds)
 }
 
+/// How many zooms closer pictures far away are than other tiles, so that they stay sharp.
+priv const FAR_FINER: f64 = 2.0
+
 /// The tiles that cover `eye` for a source with this tile size, zoom range and optional `[w, s, e, n]` bounds.
 pub fn cover(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     if !(tile_size > 0.0) { return [] }
-    filter_bounds(eye.spots_around(eye.zoom() + (512.0 / tile_size).log2() + 0.5, min_zoom, max_zoom), bounds)
+    filter_bounds(eye.spots_around(eye.zoom() + (512.0 / tile_size).log2() + 0.5, min_zoom, max_zoom, FAR_FINER), bounds)
 }
 
 /// The same for heights of the ground. They change slowly, so one for every four pixels of the page is enough.
 pub fn cover_heights(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     // Further out than its first tiles, there would be far too many of them.
     if eye.zoom().floor() < min_zoom.to_f64() { return [] }
-    filter_bounds(eye.spots_around(std.num.max(eye.zoom() + (128.0 / tile_size).log2(), min_zoom.to_f64()), min_zoom, max_zoom), bounds)
+    filter_bounds(eye.spots_around(std.num.max(eye.zoom() + (128.0 / tile_size).log2(), min_zoom.to_f64()), min_zoom, max_zoom, 0.0), bounds)
 }
 
 /// Those that are inside these bounds, if there are any.

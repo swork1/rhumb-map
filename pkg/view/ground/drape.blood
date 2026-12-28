@@ -177,7 +177,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
             g.used.insert(key, view.drawings)
             let old = if g.pictures.get_view(key) is .Some(p) { if p.zoom == zoom && p.looks == g.looks { 2u64 } else { 1 } } else { 0u64 }
             // While the map zooms out, the tiles in a new one are still there.
-            if old == 0 && painted >= most && !g.has_stand_in(area) {
+            if old == 0 && painted >= most {
                 let quarters = eye.quarters(spot)
                 if quarters.all({ q => g.has_all_of(q) }) {
                     for q in quarters {

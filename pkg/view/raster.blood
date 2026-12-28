@@ -153,7 +153,7 @@ priv fn RasterSource.parts_of(r: RasterSource, area: camera.Spot, here: Vec<Show
         let all: Vec<Shown> = []
         let found = false
         for i in 0..4u64 {
-            let (part, has) = r.parts_of(camera.Spot { z: area.z + 1, x: area.x * 2 + i % 2, y: area.y * 2 + i / 2, world: 0 }, here, deepest)
+            let (part, has) = r.parts_of(quarter(area, i), here, deepest)
             for s in part { all.push(s) }
             if has { found = true }
         }
@@ -320,24 +320,38 @@ pub fn RasterSource.draw_layer(
             if opacity <= 0.0 { continue }
             if fade < 1.0 {
                 fading = true
-                r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
+                r.draw_fallback(mut steps, spot, RASTER_DEEPER, eye, opacity, look, drawings)
             }
             emit_raster(mut steps, tile.texture, (opacity * fade).to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(spot))
         } else if opacity > 0.0 && !r.blank.contains(key) {
-            r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
+            r.draw_fallback(mut steps, spot, RASTER_DEEPER, eye, opacity, look, drawings)
         }
     }
 }
 
+/// Draws what is here instead of a tile: closer tiles in it first, and where there are none a part of the nearest one around it. So while
+/// the map zooms out it stays as sharp as it was.
 priv fn RasterSource.draw_fallback(
     mut r: RasterSource,
     mut steps: Vec<f32>,
     spot: camera.Spot,
+    deeper: u64,
     eye: camera.Camera,
     opacity: f64,
     look: [f32; 6],
     drawings: u64,
 ) {
+    if r.has_inside(spot, deeper) {
+        for i in 0..4u64 {
+            let child = quarter(spot, i)
+            let key = tiles.tile_key(child.z, child.x, child.y)
+            if r.tiles.get_view(key) is .Some(tile) {
+                r.used.insert(key, drawings)
+                emit_raster(mut steps, tile.texture, opacity.to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(child))
+            } else { r.draw_fallback(mut steps, child, deeper - 1, eye, opacity, look, drawings) }
+        }
+        return
+    }
     let above = spot
     while above.z > 0 {
         above = camera.Spot { z: above.z - 1, x: above.x / 2, y: above.y / 2, world: spot.world }
@@ -348,31 +362,19 @@ priv fn RasterSource.draw_fallback(
             return
         }
     }
-    r.draw_children(mut steps, spot, RASTER_DEEPER, eye, opacity, look, drawings)
 }
 
-priv fn RasterSource.draw_children(
-    mut r: RasterSource,
-    mut steps: Vec<f32>,
-    spot: camera.Spot,
-    deeper: u64,
-    eye: camera.Camera,
-    opacity: f64,
-    look: [f32; 6],
-    drawings: u64,
-) {
-    if deeper == 0 || spot.z >= 30 { return }
+/// Whether any tile in this one is here, at most so many zooms closer.
+priv fn RasterSource.has_inside(r: RasterSource, spot: camera.Spot, deeper: u64) -> bool {
+    if deeper == 0 || spot.z >= 30 { return false }
     for i in 0..4u64 {
-        let child = camera.Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }
-        let key = tiles.tile_key(child.z, child.x, child.y)
-        if r.tiles.get_view(key) is .Some(tile) {
-            r.used.insert(key, drawings)
-            emit_raster(mut steps, tile.texture, opacity.to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(child))
-        } else {
-            r.draw_children(mut steps, child, deeper - 1, eye, opacity, look, drawings)
-        }
+        let child = quarter(spot, i)
+        if r.tiles.contains(tiles.tile_key(child.z, child.x, child.y)) || r.has_inside(child, deeper - 1) { return true }
     }
+    false
 }
+
+priv fn quarter(spot: camera.Spot, i: u64) -> camera.Spot { camera.Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world } }
 
 priv fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
     let dz = std.num.min(area.z - from.z, 30)
