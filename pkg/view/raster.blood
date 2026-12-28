@@ -170,9 +170,6 @@ pub fn RasterSource.place_of_order(r: RasterSource, number: u64) -> Option<u64> 
 /// The closest zoom that it has tiles of.
 pub fn RasterSource.most_zoom(r: RasterSource) -> u64 { if r.info is .Some(info) { std.num.min(info.max_zoom, 30) } else { 0 } }
 
-/// The zoom of its tiles of heights for a screen.
-pub fn RasterSource.most_zoom_for(r: RasterSource, eye: camera.Camera) -> u64 { if r.info is .Some(info) { tiles.zoom_of_heights(eye.zoom(), info.tile_size, info.min_zoom, info.max_zoom) } else { 0 } }
-
 pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f64) -> bool {
     for key in r.loading.keys() {
         if r.loading.get_cloned(key) != .Some(number) { continue }
@@ -220,11 +217,12 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
     }
 }
 
-/// Draws all visible tiles of a raster layer, using loaded parents or children where a tile is missing or fading in.
+/// Draws these tiles of a raster layer, using loaded parents or children where a tile is missing or fading in.
 pub fn RasterSource.draw_layer(
     mut r: RasterSource,
     mut steps: Vec<f32>,
     layer: style.Raster,
+    spots: Vec<camera.Spot>,
     eye: camera.Camera,
     clock: Clock,
     drawings: u64,
@@ -240,7 +238,7 @@ pub fn RasterSource.draw_layer(
     let con = layer.contrast.number_at(zoom, .None).to_f32()
     let nearest = if layer.resampling.word_at(zoom, .None) == "nearest" { 1.0f32 } else { 0.0 }
     let look = [hue, bmin, bmax, sat, con, nearest]
-    for spot in r.spots(eye) {
+    for spot in spots {
         let key = tiles.tile_key(spot.z, spot.x, spot.y)
         if r.tiles.get_view(key) is .Some(tile) {
             r.used.insert(key, drawings)

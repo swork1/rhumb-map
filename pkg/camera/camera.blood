@@ -11,7 +11,7 @@ priv const LAT_MOST: f64 = 85.0511287798066
 /// The screen shows an angle of about 37 degrees from top to bottom, so the eye is this many times its height away from the middle.
 priv const AWAY: f64 = 1.5
 /// Further away than this many times the way to the middle of the screen, nothing is drawn.
-priv const FAR: f64 = 8.0
+priv const FAR: f64 = 32.0
 /// What is behind the eye counts as this near.
 priv const NEAREST: f64 = 0.01
 pub const PITCH_MOST: f64 = 85.0
@@ -276,55 +276,6 @@ priv fn around(points: [(f64, f64); 4]) -> [f64; 4] {
 
 /// How wide the world is, in pixels of the page.
 pub fn Camera.world(c: Camera) -> f64 { TILE * (2.0f64).pow(c.zoom) }
-
-/// The tiles that can be seen, nearest to the middle first. Closer than zoom `max` these are the tiles of `max`, drawn
-/// larger. Further away than `min` there are none.
-pub fn Camera.spots(c: Camera, min: u64, max: u64) -> Vec<Spot> {
-    let z = std.num.min(c.zoom.floor().to_u64(), max)
-    if z < min { return [] }
-    c.spots_of(z)
-}
-
-/// The tiles of zoom `z` that can be seen, nearest to the middle first. From a steep mountain that could be thousands, so then
-/// the furthest are left out.
-pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
-    if c.width <= 0.0 || c.height <= 0.0 { return [] }
-    let across: u64 = 1 << z
-    let side = across.to_f64()
-    let corners = c.corners()
-    let is_hilly = c.relief.times != 0.0
-    let box = if is_hilly { c.box_with_hills() } else { around(corners) }
-    let left = ((c.x + box[0] / c.world()) * side).floor().to_i64()
-    let right = ((c.x + box[2] / c.world()) * side).ceil().to_i64()
-    let top = within(((c.y + box[1] / c.world()) * side).floor(), 0.0, side - 1.0).to_u64()
-    let bottom = within(((c.y + box[3] / c.world()) * side).ceil(), 1.0, side).to_u64()
-    let found: Vec<(f64, Spot)> = []
-    for column in left..right {
-        for y in top..bottom {
-            let n = across.to_i64()
-            let world = if column >= 0 { column / n } else { -((n - 1 - column) / n) }
-            let dx = column.to_f64() + 0.5 - c.x * side
-            let dy = y.to_f64() + 0.5 - c.y * side
-            if is_hilly { if c.hides(dx * c.world() / side, dy * c.world() / side, c.world() / side / 2.0) { continue } }
-            else if (c.bearing != 0.0 || c.pitch != 0.0) && is_beside(corners, dx * c.world() / side, dy * c.world() / side, c.world() / side / 2.0) { continue }
-            found.push((dx * dx + dy * dy, Spot { z, x: (column - world * n).to_u64(), y, world }))
-        }
-    }
-    found.sort_by({ (a: (f64, Spot), b: (f64, Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
-    if is_hilly && found.len() > HILLY_MOST { found.truncate(HILLY_MOST) }
-    [spot for (_, spot) in found]
-}
-
-/// Whether a square is all outside of one edge of the screen. The square has its middle at `x`, `y`, and goes `half` to each side.
-priv fn is_beside(corners: [(f64, f64); 4], x: f64, y: f64, half: f64) -> bool {
-    for i in 0..4 {
-        let (a, b) = (corners[i], corners[(i + 1) % 4])
-        // To the inside of the edge.
-        let (inx, iny) = (a.1 - b.1, b.0 - a.0)
-        if (x - a.0) * inx + (y - a.1) * iny + half * (inx.abs() + iny.abs()) <= 0.0 { return true }
-    }
-    false
-}
 
 /// Moves a point of a tile, from 0 to 1, to where WebGL draws it: from -1 to 1, with north on top. The numbers are in the
 /// order that WebGL wants, one column after another.

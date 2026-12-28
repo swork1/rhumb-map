@@ -5,10 +5,7 @@ namespace camera
 priv const AROUND: f64 = 40030228.884
 /// What is nearer to the eye than this is not drawn on ground with hills, and what is further than that neither. 1 is the way to the middle of the screen.
 priv const NEAR_END: f64 = 0.02
-priv const FAR_END: f64 = 16.0
-
-/// How many tiles of one zoom are drawn on ground with hills, at most.
-pub const HILLY_MOST: u64 = 256
+priv const FAR_END: f64 = 40.0
 
 /// The heights of the ground that can be seen, in meters.
 @derive(Copy, Eq, Show)
@@ -68,20 +65,41 @@ pub fn Camera.area(c: Camera) -> [f64; 4] {
     [c.x + box[0] / c.world(), c.y + box[1] / c.world(), c.x + box[2] / c.world(), c.y + box[3] / c.world()]
 }
 
-/// Whether all ground in a square is outside of the screen. The square has its middle at `x`, `y`, and goes `half` to each side.
-pub fn Camera.hides(c: Camera, x: f64, y: f64, half: f64) -> bool {
+/// What is needed to find out quickly whether a square can be seen.
+@derive(Copy)
+pub struct Sight {
+    /// For the left, right, top and bottom of the screen, what is behind the eye, and what is too far away: how much further inside
+    /// something gets by a pixel to the east, one to the south, and one up, and how far inside the middle of the screen is.
+    edges: [[f64; 4]; 6],
+    /// Halfway between the lowest and the highest ground, in pixels above the middle of the screen, and how far those are from it.
+    height: f64,
+    more: f64,
+}
+
+pub fn Camera.sight(c: Camera) -> Sight {
     let rise = c.rise()
-    // Outside of the left, right, top and bottom, behind the eye, and too far away.
-    let outside = [0u64, 0, 0, 0, 0, 0]
-    for i in 0..8u64 {
-        let higher = ((if i < 4 { c.relief.low } else { c.relief.high }) - c.relief.base) * rise
-        let (right, down) = c.on_screen(x + (if i % 2 == 0 { -half } else { half }), y + (if i / 2 % 2 == 0 { -half } else { half }))
-        let distance = 1.0 - down * c.lean_of() - higher * c.up / (c.height * AWAY)
-        let below = down * c.up - higher * c.lean
-        let tests = [right < -distance * c.width / 2.0, right > distance * c.width / 2.0, below < -distance * c.height / 2.0, below > distance * c.height / 2.0, distance < NEAREST, distance > FAR]
-        for j in 0..6u64 { if tests[j] { outside[j] += 1 } }
+    let (wide, tall, lean, nearer) = (c.width / 2.0, c.height / 2.0, c.lean_of(), c.up / (c.height * AWAY))
+    // The way from the eye, like the edges: it gets less to the front and up.
+    let away = [c.sin * lean, -c.cos * lean, -nearer, 1.0]
+    let edges = [[0.0f64, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, -NEAREST], [0.0, 0.0, 0.0, FAR]]
+    let right = [c.cos, c.sin, 0.0, 0.0]
+    let below = [-c.sin * c.up, c.cos * c.up, -c.lean, 0.0]
+    for i in 0..4u64 {
+        edges[0][i] = away[i] * wide + right[i]
+        edges[1][i] = away[i] * wide - right[i]
+        edges[2][i] = away[i] * tall + below[i]
+        edges[3][i] = away[i] * tall - below[i]
+        edges[4][i] += away[i]
+        edges[5][i] -= away[i]
     }
-    for n in outside { if n == 8 { return true } }
+    Sight { edges, height: ((c.relief.low + c.relief.high) / 2.0 - c.relief.base) * rise, more: (c.relief.high - c.relief.low) / 2.0 * rise }
+}
+
+/// Whether all ground in a square is outside of the screen. The square has its middle at `x`, `y`, and goes `half` to each side.
+pub fn Sight.hides(s: Sight, x: f64, y: f64, half: f64) -> bool {
+    for e in s.edges {
+        if e[0] * x + e[1] * y + e[2] * s.height + e[3] + (e[0].abs() + e[1].abs()) * half + e[2].abs() * s.more <= 0.0 { return true }
+    }
     false
 }
 

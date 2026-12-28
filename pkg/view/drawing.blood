@@ -79,8 +79,8 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let shown: Vec<Vec<Shown>> = []
     let tiles: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
-        if view.files[i].raster is .Some(_) {
-            shown.push([])
+        if view.files[i].raster is .Some(r) {
+            shown.push([Shown { area: spot, from: spot } for spot in r.spots(eye)])
             tiles.push([])
             continue
         }

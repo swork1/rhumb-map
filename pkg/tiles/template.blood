@@ -241,14 +241,6 @@ priv fn split_path(path: str) -> Vec<str> {
     out
 }
 
-/// The tile zoom for a camera zoom and source tile size, rounded as raster tiles expect.
-pub fn covering_zoom(zoom: f64, tile_size: f64, max_zoom: u64) -> Option<u64> {
-    if !(tile_size > 0.0) { return .None }
-    let z = (zoom + (512.0 / tile_size).log2()).round()
-    if z < 0.0 { return .Some(0) }
-    .Some(std.num.min(z.to_u64(), max_zoom))
-}
-
 /// The tiles that cover `eye` for a vector source, using the floor of the zoom and optional `[w, s, e, n]` bounds.
 pub fn cover_vector(eye: camera.Camera, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     filter_bounds(eye.spots(min_zoom, max_zoom), bounds)
@@ -256,20 +248,15 @@ pub fn cover_vector(eye: camera.Camera, min_zoom: u64, max_zoom: u64, bounds: Op
 
 /// The tiles that cover `eye` for a source with this tile size, zoom range and optional `[w, s, e, n]` bounds.
 pub fn cover(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
-    let .Some(z) = covering_zoom(eye.zoom(), tile_size, max_zoom) else { return [] }
-    if z < min_zoom { return [] }
-    filter_bounds(eye.spots_of(z), bounds)
+    if !(tile_size > 0.0) { return [] }
+    filter_bounds(eye.spots_around(eye.zoom() + (512.0 / tile_size).log2() + 0.5, min_zoom, max_zoom), bounds)
 }
 
 /// The same for heights of the ground. They change slowly, so one for every four pixels of the page is enough.
 pub fn cover_heights(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     // Further out than its first tiles, there would be far too many of them.
     if eye.zoom().floor() < min_zoom.to_f64() { return [] }
-    filter_bounds(eye.spots_of(zoom_of_heights(eye.zoom(), tile_size, min_zoom, max_zoom)), bounds)
-}
-
-pub fn zoom_of_heights(zoom: f64, tile_size: f64, min_zoom: u64, max_zoom: u64) -> u64 {
-    std.num.min(std.num.max((zoom + (128.0 / tile_size).log2()).floor(), min_zoom.to_f64()).to_u64(), max_zoom)
+    filter_bounds(eye.spots_around(std.num.max(eye.zoom() + (128.0 / tile_size).log2(), min_zoom.to_f64()), min_zoom, max_zoom), bounds)
 }
 
 priv fn filter_bounds(move spots: Vec<camera.Spot>, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {

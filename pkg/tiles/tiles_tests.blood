@@ -55,10 +55,9 @@ test "query helpers add f=json to VectorTileServer endpoints and keep tokens" {
 }
 
 test "zoom rounding and bounds filter covering tiles" {
-    assert covering_zoom(16.1, 256.0, 17) == .Some(17)
-    assert covering_zoom(15.0, 256.0, 17) == .Some(16)
-    assert covering_zoom(16.6, 512.0, 22) == .Some(17)
-    assert covering_zoom(20.0, 256.0, 17) == .Some(17)
+    for (zoom, size, most, z) in [(16.1f64, 256.0f64, 17u64, 17u64), (15.0, 256.0, 17, 16), (16.6, 512.0, 22, 17), (20.0, 256.0, 17, 17)] {
+        assert cover(camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, zoom, 512.0, 512.0), size, 0, most, .None)[0].z == z
+    }
     let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 1.0, 512.0, 512.0)
     assert cover(eye, 512.0, 0, 5, .None).len() == 4
     assert cover(eye, 512.0, 2, 5, .None).len() == 0

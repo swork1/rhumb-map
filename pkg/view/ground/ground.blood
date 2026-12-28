@@ -11,6 +11,8 @@ pub struct Ground {
     encoding: heights.Encoding,
     /// By the keys of the tiles in `source`.
     grids: std.Map<u64, heights.Grid>,
+    /// The lowest and the highest zoom of those. Only these are searched for a height.
+    zooms: (u64, u64),
     /// How high it was in the middle of the screen, when that was last known.
     base: f64,
     /// The lowest and the highest of what could be seen in the last drawing.
@@ -36,7 +38,7 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { source, encoding: from.encoding, grids: std.Map.new(), base: 0.0, low: 0.0, high: 0.0, zoom: 0.0, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0, told: false }
+    Ground { source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, low: 0.0, high: 0.0, zoom: 0.0, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0, told: false }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
@@ -45,6 +47,7 @@ pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, dr
     for s in g.source.spots(eye) { g.source.used.insert(tiles.tile_key(s.z, s.x, s.y), drawings) }
     g.source.evict(drawings, mut news)
     for key in g.grids.keys() { if !g.source.tiles.contains(key) { let _ = g.grids.remove(key) } }
+    g.note_zooms()
     let (x, y) = eye.spot_at_middle()
     if g.meters_at(x, y) is .Some(meters) { g.base = meters }
     g.measure(eye, times)
@@ -86,14 +89,21 @@ pub fn Ground.give(mut g: Ground, number: u64, width: u64, height: u64, pixels: 
     let .Some(key) = g.source.place_of_order(number) else { return false }
     let .Some(grid) = heights.Grid.read(width, height, pixels, g.encoding) else { return g.source.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
     g.grids.insert(key, grid)
+    g.note_zooms()
     g.source.give_picture(number, now)
+}
+
+priv fn Ground.note_zooms(mut g: Ground) {
+    let zooms = [tiles.key_spot(key).z for key in g.grids.keys()]
+    zooms.sort()
+    g.zooms = if zooms.len() == 0 { (0, 0) } else { (zooms[0], zooms[zooms.len() - 1]) }
 }
 
 /// How high the ground is at a place of the world, from 0 to 1, in meters. Nothing when that is not known yet.
 pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
     if !(y >= 0.0 && y <= 1.0) { return .None }
     let inside = x - x.floor()
-    let z = g.source.most_zoom()
+    let (least, z) = g.zooms
     loop {
         let side = (1u64 << z).to_f64()
         let column = std.num.min((inside * side).to_u64(), (1u64 << z) - 1)
@@ -101,7 +111,7 @@ pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
         if g.grids.get_view(tiles.tile_key(z, column, row)) is .Some(grid) {
             return .Some(g.between(grid, z, column, row, inside * side - column.to_f64(), y * side - row.to_f64()))
         }
-        if z == 0 { return .None }
+        if z <= least { return .None }
         z -= 1
     }
 }

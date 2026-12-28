@@ -1,0 +1,81 @@
+/// Which tiles cover the screen. On a tilted map, those far away are of a lower zoom, so that all of them are about as large on the
+/// screen, and there are not too many.
+namespace camera
+
+/// A flat map tilted less than this has tiles of one zoom: what is far away is not that far then.
+priv const EVEN_MOST: f64 = 60.0
+/// The same for ground with hills, where more of what is far away can be seen.
+priv const EVEN_MOST_HILLY: f64 = 30.0
+/// How many tiles a tilted map is made of, at most. The furthest are left out.
+pub const TILTED_MOST: u64 = 256
+
+/// The tiles that can be seen, nearest to the middle first. Closer than zoom `max` these are the tiles of `max`, drawn
+/// larger. Further away than `min` there are none.
+pub fn Camera.spots(c: Camera, min: u64, max: u64) -> Vec<Spot> { c.spots_around(c.zoom, min, max) }
+
+/// The same for tiles that are of zoom `zoom`, rounded down, in the middle of the screen.
+pub fn Camera.spots_around(c: Camera, zoom: f64, min: u64, max: u64) -> Vec<Spot> {
+    if c.width <= 0.0 || c.height <= 0.0 { return [] }
+    if std.num.max(zoom, 0.0).floor() < min.to_f64() { return [] }
+    let found = if c.pitch <= (if c.relief.times == 0.0 { EVEN_MOST } else { EVEN_MOST_HILLY }) { c.spots_of(std.num.min(std.num.max(zoom, 0.0).to_u64(), max)) } else { c.spots_by_distance(zoom, min, max) }
+    found.sort_by({ (a: (f64, Spot), b: (f64, Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
+    if c.pitch != 0.0 && found.len() > TILTED_MOST { found.truncate(TILTED_MOST) }
+    [spot for (_, spot) in found]
+}
+
+/// All tiles of a zoom that can be seen, and how far they are from the middle.
+priv fn Camera.spots_of(c: Camera, z: u64) -> Vec<(f64, Spot)> {
+    let across: u64 = 1 << z
+    let side = across.to_f64()
+    let area = c.area()
+    let (left, right) = ((area[0] * side).floor().to_i64(), (area[2] * side).ceil().to_i64())
+    let top = within((area[1] * side).floor(), 0.0, side - 1.0).to_u64()
+    let bottom = within((area[3] * side).ceil(), 1.0, side).to_u64()
+    let is_box = c.bearing == 0.0 && c.pitch == 0.0 && c.relief.times == 0.0
+    let (sight, wide) = (c.sight(), c.world() / side)
+    let found: Vec<(f64, Spot)> = []
+    for column in left..right {
+        for y in top..bottom {
+            let n = across.to_i64()
+            let world = if column >= 0 { column / n } else { -((n - 1 - column) / n) }
+            let dx = (column.to_f64() + 0.5 - c.x * side) * wide
+            let dy = (y.to_f64() + 0.5 - c.y * side) * wide
+            if !is_box && sight.hides(dx, dy, wide / 2.0) { continue }
+            found.push((dx * dx + dy * dy, Spot { z, x: (column - world * n).to_u64(), y, world }))
+        }
+    }
+    found
+}
+
+/// Begins with whole worlds, and splits what can be seen until each part is small enough: until it takes as much of the screen as a
+/// tile of a map that is not tilted. Further away it is smaller, and from the side it is flatter. So with a tile of zoom `z`, for which
+/// `far` is the way from the eye to the middle, `distance` that to the tile, and `above` how high the eye is:
+/// `z + 1 > zoom + log2(far / distance) + log2(above / distance) / 2`.
+priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64) -> Vec<(f64, Spot)> {
+    let (area, sight, world) = (c.area(), c.sight(), c.world())
+    let far = c.height * AWAY
+    let above = far * c.up
+    let (east, south) = c.on_map(0.0, far * c.lean)
+    // The same without logarithms, for the distance to the power of 6, and half the width of the tile to the power of 4.
+    let limit = far.pow(4.0) * above * above * (std.f64.pow(2.0, zoom) / world).pow(4.0)
+    let found: Vec<(f64, Spot)> = []
+    let open = [Spot { z: 0, x: 0, y: 0, world: n } for n in area[0].floor().to_i64()..area[2].ceil().to_i64()]
+    let next: u64 = 0
+    while next < open.len() {
+        let spot = open[next]
+        next += 1
+        let side = world / (1u64 << spot.z).to_f64()
+        let half = side / 2.0
+        let dx = (spot.x.to_f64() + 0.5) * side + (spot.world.to_f64() - c.x) * world
+        let dy = (spot.y.to_f64() + 0.5) * side - c.y * world
+        if sight.hides(dx, dy, half) { continue }
+        let is_small = if spot.z < min { false } else if spot.z >= max { true } else {
+            let (across, along) = (std.num.max((dx - east).abs() - half, 0.0), std.num.max((dy - south).abs() - half, 0.0))
+            let distance = across * across + along * along + above * above
+            distance * distance * distance > limit * half * half * half * half
+        }
+        if is_small { found.push((dx * dx + dy * dy, spot)); continue }
+        for i in 0..4u64 { open.push(Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }) }
+    }
+    found
+}
