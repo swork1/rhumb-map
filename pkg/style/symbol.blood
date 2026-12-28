@@ -91,6 +91,8 @@ pub struct Words {
     /// Whether they follow their line, and whether they turn around when they would be upside down.
     pub aligned: Setting,
     pub upright: Setting,
+    /// Whether their letters are next to each other or below each other: "horizontal" or "vertical", in the order in which to try them.
+    pub directions: Setting,
     /// How many degrees their line may turn under them.
     pub bend: Setting,
     pub manners: symbol.Manners,

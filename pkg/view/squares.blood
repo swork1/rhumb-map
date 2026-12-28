@@ -23,8 +23,10 @@ priv struct Drawn {
     choices: Vec<Choice>,
     /// Its forms. There is more than one when a text with several lines can be on several sides, because its lines start elsewhere then.
     forms: Vec<Vec<symbol.Piece>>,
-    /// How its letters follow a line, if they do.
-    bent: Option<symbol.Bent>,
+    /// Which of its forms turn by a quarter, to go around a text that goes down. Empty when none does.
+    turned: Vec<bool>,
+    /// How the letters of each form follow a line. Empty when they do not.
+    bent: Vec<symbol.Bent>,
 }
 
 /// A place for an icon or words.
@@ -46,7 +48,7 @@ pub struct Squares {
     /// For each group of features, where its icon or words can be.
     choices: Vec<Vec<Choice>>,
     /// For each group, how its letters follow their line. There are lines only if they do.
-    bent: Vec<Option<symbol.Bent>>,
+    bent: Vec<Vec<symbol.Bent>>,
     lines: Vec<symbol.Line>,
     /// How many different numbers the corners have as their eighth. Each place has one for each form, or for each letter that follows a line.
     numbers: u64,
@@ -78,11 +80,12 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
         let first = made.numbers
         let turn = one.turn + anchors[i].turn
         made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, group, turn, line: anchors[i].line, after: anchors[i].after, first })
-        if one.bent is .Some(bent) {
-            for j in 0..one.forms[0].len() { symbol.add_pieces(mut made.corners, anchors[i], first + j, turn, bent.starts[j], [one.forms[0][j]]) }
-            made.numbers += one.forms[0].len()
-        } else {
-            for j in 0..one.forms.len() { symbol.add_pieces(mut made.corners, anchors[i], first + j, turn, 0.0, one.forms[j]) }
+        for form in 0..one.bent.len() {
+            for j in 0..one.forms[form].len() { symbol.add_pieces(mut made.corners, anchors[i], made.numbers + j, turn, one.bent[form].starts[j], [one.forms[form][j]]) }
+            made.numbers += one.forms[form].len()
+        }
+        if one.bent.len() == 0 {
+            for j in 0..one.forms.len() { symbol.add_pieces(mut made.corners, anchors[i], first + j, if j < one.turned.len() && one.turned[j] { turn + 90.0 } else { turn }, 0.0, one.forms[j]) }
             made.numbers += one.forms.len()
         }
         if layout.sort is .None || !all_drawn { continue }

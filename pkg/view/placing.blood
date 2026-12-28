@@ -20,7 +20,7 @@ pub struct Spot {
     first: u64,
 }
 
-/// Whether an icon or words show, and which of their choices they have. For words that follow a line, that is 1 when they go against it,
+/// Whether an icon or words show, and which of their choices they have. For words that follow a line, that is what [[number_of]] says,
 /// and their letters are elsewhere at each zoom.
 @derive(Copy, Eq)
 priv struct Shows {
@@ -167,7 +167,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         let now = if i < group.words.before.len() && group.words.before[i].on { Option<u64>.Some(group.words.before[i].choice) } else { Option<u64>.None }
         let found = crowd.place(icon, layout.manners, words, words_manners, now)
         if icon.len() > 0 { results[g].0[i] = Shows { on: found.icon, choice: if icon.len() > 1 { found.side } else { 0 }, zoom: 0.0 } }
-        if words.len() > 0 { results[g].1[i] = if bent is .Some((_, back)) { Shows { on: found.words, choice: if back { 1 } else { 0 }, zoom: eye.zoom() } } else { Shows { on: found.words, choice: found.side, zoom: 0.0 } } }
+        if words.len() > 0 { results[g].1[i] = if bent is .Some((_, way)) { Shows { on: found.words, choice: way, zoom: eye.zoom() } } else { Shows { on: found.words, choice: found.side, zoom: 0.0 } } }
     }
     results
 }
@@ -193,16 +193,18 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
     for n in [TABLE, made.held.number.to_f32(), table.to_f32(), 4.0 * made.numbers.to_f32()] { steps.push(n) }
     for i in 0..shows.len() {
         let spot = made.spots[i]
-        if made.bent[spot.group] is .Some(bent) {
-            let scale = if shows[i].on { scale_of(made, spot, layout, eye.zoom()) } else { 0.0 }
-            let lies = if scale > 0.0 { bent.lies(made.lines[spot.line], symbol.Spot { at: (spot.x, spot.y), after: spot.after, side: eye.tile_at(from).0 }, scale, shows[i].choice == 1) } else { [] }
+        let bent_forms = made.bent[spot.group].view_of()
+        for form in 0..bent_forms.len() {
+            let bent = bent_forms[form]
+            let scale = if shows[i].on && form == shows[i].choice / 2 { scale_of(made, spot, layout, eye.zoom()) } else { 0.0 }
+            let lies = if scale > 0.0 { bent.lies(made.lines[spot.line], symbol.Spot { at: (spot.x, spot.y), after: spot.after, side: eye.tile_at(from).0 }, scale, shows[i].choice % 2 == 1) } else { [] }
             if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
             for lie in lies {
                 for n in [1.0f64, lie.x / scale, lie.y / scale, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
             }
-            continue
         }
+        if bent_forms.len() > 0 { continue }
         let choices = made.choices[spot.group].view_of()
         let forms = (if i + 1 < made.spots.len() { made.spots[i + 1].first } else { made.numbers }) - spot.first
         for form in 0..forms {
@@ -216,24 +218,30 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
     file.tiles.insert(key, tile)
 }
 
-/// The room that words along a line need, and whether they go against it so that they are not upside down. `.None` for other words.
-priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layout, eye: camera.Camera, side: f64, corner: (f64, f64)) -> Option<(symbol.Area, bool)> {
+/// The form of a text along a line times 2, and 1 more when it goes against the line.
+priv fn number_of(course: symbol.Course) -> u64 { (if course.down { 2u64 } else { 0 }) + if course.back { 1u64 } else { 0 } }
+
+/// The room that words along a line need, and which way they go. `.None` for other words.
+priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layout, eye: camera.Camera, side: f64, corner: (f64, f64)) -> Option<(symbol.Area, u64)> {
     if i >= half.count { return .None }
     let .Some(made) = file.made_of(half) else { return .None }
     let .Some(words) = layout.words else { return .None }
     let spot = made.spots[i]
-    let .Some(bent) = made.bent[spot.group] else { return .None }
-    let none = Option<(symbol.Area, bool)>.Some((symbol.Area { boxes: [], round: true }, false))
+    let forms = made.bent[spot.group].view_of()
+    if forms.len() == 0 { return .None }
+    let none = Option<(symbol.Area, u64)>.Some((symbol.Area { boxes: [], round: true }, 0))
     let scale = scale_of(made, spot, layout, eye.zoom())
-    let radius = bent.high * scale / 2.0 + words.padding.number_at(eye.zoom(), .None)
+    let own = forms[0]
+    let radius = own.high * scale / 2.0 + words.padding.number_at(eye.zoom(), .None)
     let (x, y) = (corner.0 + spot.x * side, corner.1 + spot.y * side)
     // No letter is further from the place than this.
-    let reach = (bent.end - bent.start + bent.offset.0.abs() + bent.offset.1.abs()) * scale + radius + symbol.AROUND
+    let reach = (forms[forms.len() - 1].end - forms[forms.len() - 1].start + own.end - own.start + own.offset.0.abs() + own.offset.1.abs()) * scale + radius + symbol.AROUND
     if x < -reach || y < -reach || x > eye.width + reach || y > eye.height + reach { return none }
-        let on = symbol.Spot { at: (spot.x, spot.y), after: spot.after, side }
-    let .Some(back) = bent.goes_back(made.lines[spot.line], on, scale, words.upright.flag_at(eye.zoom())) else { return none }
-    let boxes = [symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius } for (right, down) in bent.circles(made.lines[spot.line], on, scale, back, radius)]
-    .Some((symbol.Area { boxes, round: true }, back))
+    let on = symbol.Spot { at: (spot.x, spot.y), after: spot.after, side }
+    let standing = if forms.len() > 1 { Option<view symbol.Bent>.Some(forms[1]) } else { Option<view symbol.Bent>.None }
+    let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, words.upright.flag_at(eye.zoom())) else { return none }
+    let boxes = [symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius } for (right, down) in forms[if course.down { 1 } else { 0 }].circles(made.lines[spot.line], on, scale, course.back, radius)]
+    .Some((symbol.Area { boxes, round: true }, number_of(course)))
 }
 
 /// How many times as large as with a `text-size` of 24 the words at a place are.

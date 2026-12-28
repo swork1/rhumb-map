@@ -25,7 +25,7 @@ pub fn MapFile.icons_of(
             if stock.images.find(name) is .None && !used.any({ u => u.0 == name }) { used.push((name.clone(), 0)) }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
-        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [], bent: .None }
+        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [], turned: [], bent: [] }
         let slot = if name != "" { stock.atlas.slot(stock.images, name) } else { Option<images.Slot>.None }
         if slot is .Some(at) && stock.images.find(name) is .Some(image) {
             if !used.any({ u => u.0 == name }) { used.push((name, at.id)) }
@@ -36,27 +36,36 @@ pub fn MapFile.icons_of(
                 stretch_x: image.traits.stretch_x.clone(), stretch_y: image.traits.stretch_y.clone(), content: image.traits.content,
             }
             let room = if layout.has_fit() && layout.words is .Some(words) { room_of(layout, words, zoom, feature, mut stock, mut used, mut counter) } else { Room.Free }
-            let pieces: Vec<symbol.Piece> = []
+            let grown = largest(layout.size, zoom, feature)
+            let padding = layout.padding.padding_at(zoom, feature)
             match room {
-                .Free => pieces.push(whole.plain((right, down), (beside, below))),
-                .Around { text, .. } => {
+                .Free => {
+                    let pieces: Vec<symbol.Piece> = [whole.plain((right, down), (beside, below))]
+                    if whole.box_of(pieces) is .Some(box) { one.choices = [Choice { box: box.scaled(grown).with_room(padding), shift: (0.0, 0.0), form: 0 }] }
+                    one.forms = [pieces]
+                }
+                .Around { texts } => {
                     let fit = layout.fit.word_at(zoom, .None)
                     let sides = symbol.align_of(words_align(layout, zoom, feature))
-                    let box = if fit == "both" { whole.box_for(text, follow_of(image.traits.fit_width), follow_of(image.traits.fit_height), sides) } else { whole.keep(text, fit == "height", fit == "width") }
                     // Only what does not stretch gets larger with `icon-size`.
                     let size = layout.size.number_at(zoom, feature)
-                    if size > 0.0 { pieces = whole.around(box.shrunk(size).moved((beside, below)), sides) }
+                    for i in 0..texts.len() {
+                        if size <= 0.0 { break }
+                        let (text, by, turned) = texts[i]
+                        // It has another form only around words with other room.
+                        if i == 0 || text != texts[i - 1].0 || turned != texts[i - 1].2 {
+                            let box = if fit == "both" { whole.box_for(text, follow_of(image.traits.fit_width), follow_of(image.traits.fit_height), sides) } else { whole.keep(text, fit == "height", fit == "width") }
+                            one.forms.push(whole.around(box.shrunk(size).moved((beside, below)), sides))
+                            one.turned.push(turned)
+                        }
+                        let form = one.forms.len() - 1
+                        if whole.box_of(one.forms[form]) is .Some(box) {
+                            let needed = box.turned(if turned { 90.0 } else { 0.0 }).scaled(grown).with_room(padding)
+                            one.choices.push(Choice { box: needed.moved(by), shift: (by.0 / size, by.1 / size), form })
+                        }
+                    }
                 }
                 .NotYet => { waits = true }
-            }
-            if whole.box_of(pieces) is .Some(box) {
-                let size = largest(layout.size, zoom, feature)
-                let needed = box.scaled(size).with_room(layout.padding.padding_at(zoom, feature))
-                one.choices = [Choice { box: needed, shift: (0.0, 0.0), form: 0 }]
-                if room is .Around { shifts, .. } && shifts.len() > 1 && size > 0.0 {
-                    one.choices = [Choice { box: needed.moved(by), shift: (by.0 / size, by.1 / size), form: 0 } for by in shifts]
-                }
-                one.forms = [pieces]
             }
         }
         all.push(one)
@@ -76,8 +85,8 @@ priv enum Room {
     Free
     /// Letters are still to come.
     NotYet
-    /// With several shifts, the words are on one of several sides, and the icon goes with them.
-    Around { text: symbol.Box, shifts: Vec<(f64, f64)> }
+    /// The room of the words in each of their choices, how far it moves then, and whether it turns by a quarter before. The icon goes with them.
+    Around { texts: Vec<(symbol.Box, (f64, f64), bool)> }
 }
 
 priv fn room_of(
@@ -92,11 +101,10 @@ priv fn room_of(
     let more = if sides.len() == 4 { [sides[0], sides[1], sides[2], sides[3]] } else { [0.0f64, 0.0, 0.0, 0.0] }
     let fit = layout.fit.word_at(zoom, .None)
     let (across, down) = (if fit == "height" { 0.0f64 } else { 1.0 }, if fit == "width" { 0.0f64 } else { 1.0 })
-    let room = written.room
-    .Around { text: symbol.Box {
-        left: room.left * scale - more[3] * across, top: room.top * scale - more[0] * down,
-        right: room.right * scale + more[1] * across, bottom: room.bottom * scale + more[2] * down,
-    }, shifts: [(s.shift.0 * scale, s.shift.1 * scale) for s in written.sides] }
+    .Around { texts: [(symbol.Box {
+        left: side.room.left * scale - more[3] * across, top: side.room.top * scale - more[0] * down,
+        right: side.room.right * scale + more[1] * across, bottom: side.room.bottom * scale + more[2] * down,
+    }, (side.shift.0 * scale, side.shift.1 * scale), side.turned) for side in written.sides] }
 }
 
 priv fn words_align(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> str {

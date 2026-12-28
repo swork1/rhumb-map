@@ -18,7 +18,7 @@ pub fn MapFile.places_of(
             let colors: Vec<color.Color> = []
             scale = words.size.number_at(CLOSEST, feature) / letters.SIZE
             for section in words.text.sections_at(zoom, feature) { text = "$text${section.text}" }
-            if write(words, .OnLine, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) { if !written.is_empty() { length = written.room.right - written.room.left } } else { waits = true }
+            if write(words, layout.lying(zoom), zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) { if !written.is_empty() { length = written.room.right - written.room.left } } else { waits = true }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
         if name != "" && !used.any({ u => u.0 == name }) { used.push((name.clone(), stock.atlas.id_of(stock.images, name))) }

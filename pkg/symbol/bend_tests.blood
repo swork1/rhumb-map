@@ -26,13 +26,13 @@ test "a line that turns straight back keeps letters in order" {
 
 test "words are never upside down, unless the style says so" {
     let (line, left) = (Line { points: [(1.0, 0.5), (0.0, 0.5)] }, Spot { at: (0.5, 0.5), after: 0, side: 100.0 })
-    let f = Bent { letters: [-10.0, 10.0], start: -10.0, end: 10.0, starts: [0.0, 0.0], offset: (0.0, 5.0), high: 24.0 }
-    assert f.goes_back(line, left, 1.0, true) == .Some(true)
-    assert f.goes_back(line, left, 1.0, false) == .Some(false)
+    let f = Bent { letters: [-10.0, 10.0], start: -10.0, end: 10.0, starts: [0.0, 0.0], offset: (0.0, 5.0), high: 24.0, stand: [] }
+    assert f.way(.None, line, left, 1.0, true) == .Some(Course { back: true, down: false })
+    assert f.way(.None, line, left, 1.0, false) == .Some(Course { back: false, down: false })
     let lies = f.lies(line, left, 1.0, true)
     // The first letter is on the left. The right side of a line that goes left is above it.
     assert is_near(.Some(lies[0]), -10.0, -5.0, 360.0) && is_near(.Some(lies[1]), 10.0, -5.0, 360.0)
-    assert f.goes_back(line, left, 6.0, true) is .None
+    assert f.way(.None, line, left, 6.0, true) is .None
     assert f.circles(line, left, 1.0, true, 5.0).len() == 5
 }
 
@@ -40,4 +40,13 @@ test "a place right at a corner is on both of its sides" {
     let (line, on) = (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5)] }, Spot { at: (0.5, 0.0), after: 1, side: 100.0 })
     assert is_near(line.lie(on, 5.0, -4.0), 4.0, 5.0, 90.0)
     assert is_near(line.lie(on, -5.0, -4.0), -5.0, -4.0, 0.0)
+}
+
+test "Chinese letters stand on a line that goes down, and are read from above" {
+    let (line, up) = (Line { points: [(0.5, 1.0), (0.5, 0.0)] }, Spot { at: (0.5, 0.5), after: 0, side: 100.0 })
+    let f = Bent { letters: [-10.0, 10.0], start: -10.0, end: 10.0, starts: [0.0, 0.0], offset: (0.0, 0.0), high: 24.0, stand: [] }
+    let standing = Bent { stand: [true, false], ..f.clone() }
+    assert f.way(.Some(standing), line, up, 1.0, true) == .Some(Course { back: true, down: true })
+    let lies = standing.lies(line, up, 1.0, true)
+    assert is_near(.Some(lies[0]), 0.0, -10.0, 0.0) && is_near(.Some(lies[1]), 0.0, 10.0, 90.0)
 }

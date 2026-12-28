@@ -7,13 +7,15 @@ priv fn laid(text: str, how: Lines) -> Vec<str> {
     let codes = [c.to_u64() for c in text.chars()]
     let lines: Vec<str> = []
     let y = -1.0e9
-    for p in lay_out([letter(c) for c in codes], how).letters {
+    for p in broken([letter(c) for c in codes], how).letters {
         if p.y != y { lines.push("${p.x.to_i64()},${p.y.to_i64()}:"); y = p.y }
         let last = lines.len() - 1
         lines[last].push(text[p.letter..p.letter + 1])
     }
     lines
 }
+
+priv fn broken(letters: Vec<Letter>, how: Lines) -> Text { lay_out(letters, line_ends(letters, how), how) }
 
 priv fn plain(most: f64) -> Lines { Lines { most, height: 30.0, spacing: 0.0, align: (0.0, 0.0), justify: 0.0 } }
 
@@ -42,25 +44,31 @@ test "a text lies around its place" {
 
 test "Chinese breaks between any two letters" {
     let codes: Vec<u64> = [0x4E00, 0x4E01, 0x4E02, 0x4E03]
-    let all = lay_out([letter(c) for c in codes], plain(20.0)).letters
+    let all = broken([letter(c) for c in codes], plain(20.0)).letters
     assert [p.y for p in all] == [-2.0, -2.0, 28.0, 28.0]
+}
+
+test "a line can end after a Chinese letter, but not between another word and the Chinese letter behind it" {
+    // As in "a中中中", with room for two letters.
+    assert line_ends([letter(65), letter(0x4E00), letter(0x4E01), letter(0x4E02)], plain(20.0)) == [2, 4]
+    assert line_ends([letter(65), letter(0x4E00)], plain(10.0)) == [2]
 }
 
 test "larger letters make their line higher, and the others stand beside them as they say" {
     let large = Letter { scale: 2.0, ..letter(65) }
-    let all = lay_out([letter(65), large, Letter { down: 0.5, ..letter(65) }, Letter { down: 0.0, ..letter(65) }, letter(10), letter(65)], plain(1000.0)).letters
+    let all = broken([letter(65), large, Letter { down: 0.5, ..letter(65) }, Letter { down: 0.0, ..letter(65) }, letter(10), letter(65)], plain(1000.0)).letters
     assert [p.x for p in all] == [0.0, 10.0, 30.0, 40.0, 0.0]
     assert [p.y for p in all] == [24.0, 0.0, 12.0, 0.0, 60.0]
 }
 
 test "an image in a text makes its line higher when it is higher than the letters, and the line can end after it" {
     let image = Letter { code: IMAGE, high: 40.0, ..letter(65) }
-    let all = lay_out([letter(65), image, letter(65)], plain(20.0))
+    let all = broken([letter(65), image, letter(65)], plain(20.0))
     assert [p.x for p in all.letters] == [0.0, 10.0, 0.0]
     // The letter stands at the bottom of the image, and the next line has its usual height below it.
     let y = [p.y for p in all.letters]
     assert (y[0] - y[1], y[2] - y[0]) == (16.0, 30.0)
     assert all.room.bottom - all.room.top == 76.0
-    let small = lay_out([letter(65), Letter { high: 12.0, ..image }], plain(1000.0)).letters
+    let small = broken([letter(65), Letter { high: 12.0, ..image }], plain(1000.0)).letters
     assert small[1].y - small[0].y == 12.0
 }

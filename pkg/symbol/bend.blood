@@ -14,6 +14,17 @@ pub struct Bent {
     pub offset: (f64, f64),
     /// How high it is.
     pub high: f64,
+    /// Which letters stand on a line that goes down, and do not lie on their side. Empty when none does.
+    pub stand: Vec<bool>,
+}
+
+/// How a text goes along its line.
+@derive(Copy, Eq, Show)
+pub struct Course {
+    /// Against it, so that it is not upside down.
+    pub back: bool,
+    /// Down, with letters that stand below each other.
+    pub down: bool,
 }
 
 /// A line, with the tile from 0 to 1.
@@ -93,19 +104,29 @@ priv fn Bent.lie(f: Bent, line: Line, on: Spot, letter: f64, scale: f64, back: b
     .Some(Lie { turn: lie.turn + 180.0, ..lie })
 }
 
-/// Whether a text of this size has to go against its line. `.None` when it does not fit on it.
-pub fn Bent.goes_back(f: Bent, line: Line, on: Spot, scale: f64, upright: bool) -> Option<bool> {
+/// Which way a text of this size goes. `standing` is the same text for a line that goes down, if it has letters that can stand.
+/// `.None` when it does not fit on its line.
+pub fn Bent.way(f: Bent, standing: Option<view Bent>, line: Line, on: Spot, scale: f64, upright: bool) -> Option<Course> {
     let .Some(first) = f.lie(line, on, f.start, scale, false) else { return .None }
     let .Some(last) = f.lie(line, on, f.end, scale, false) else { return .None }
-    let left = if f.start == f.end { line.side_of(on, on.after).1 < 0.0 } else { first.x > last.x }
-    if !upright || !left { return .Some(false) }
-    if f.lie(line, on, f.start, scale, true) is .None || f.lie(line, on, f.end, scale, true) is .None { .None } else { .Some(true) }
+    let side = line.side_of(on, on.after)
+    let (right, down) = if f.start == f.end { (side.1, -side.0) } else { (last.x - first.x, last.y - first.y) }
+    if standing is .Some(text) && down.abs() > right.abs() {
+        let back = down < 0.0
+        if text.lie(line, on, text.start, scale, back) is .None || text.lie(line, on, text.end, scale, back) is .None { return .None }
+        return .Some(Course { back, down: true })
+    }
+    let back = upright && right < 0.0
+    if back && (f.lie(line, on, f.start, scale, true) is .None || f.lie(line, on, f.end, scale, true) is .None) { return .None }
+    .Some(Course { back, down: false })
 }
 
 /// The places of all letters. Empty when the text does not fit on its line.
 pub fn Bent.lies(f: Bent, line: Line, on: Spot, scale: f64, back: bool) -> Vec<Lie> {
     if f.lie(line, on, f.start, scale, back) is .None || f.lie(line, on, f.end, scale, back) is .None { return [] }
-    [lie for letter in f.letters if f.lie(line, on, letter, scale, back) is .Some(lie)]
+    let all = [lie for letter in f.letters if f.lie(line, on, letter, scale, back) is .Some(lie)]
+    if all.len() == f.stand.len() { for i in 0..all.len() { if f.stand[i] { all[i].turn -= 90.0 } } }
+    all
 }
 
 /// Circles that cover the text, with their middles from its place.

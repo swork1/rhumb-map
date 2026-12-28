@@ -67,11 +67,12 @@ priv struct Break {
     badness: f64,
 }
 
-pub fn lay_out(letters: Vec<Letter>, how: Lines) -> Text {
+/// Puts the letters in lines that end at these places, as [[line_ends]] finds them.
+pub fn lay_out(letters: Vec<Letter>, ends: Vec<u64>, how: Lines) -> Text {
     let all: Vec<Put> = []
     let lines: Vec<(u64, u64)> = []
     let start: u64 = 0
-    for end in line_ends(letters, how) {
+    for end in ends {
         // Spaces at the ends of a line take no room.
         let (from, to) = (start, end)
         while from < to && is_space(letters[from].code) { from += 1 }
@@ -85,7 +86,7 @@ pub fn lay_out(letters: Vec<Letter>, how: Lines) -> Text {
     let sizes = [size_of(letters, from, to, how.height) for (from, to) in lines]
     let whole: f64 = 0.0
     for size in sizes { whole += size.0 }
-    let plain = !letters.any({ l => l.scale != 1.0 && l.code != IMAGE }) && sizes.all({ size => size.0 == how.height })
+    let plain = sizes.all({ size => size.0 == how.height })
     let y = if plain { 0.5 * how.height - MIDDLE - how.align.1 * whole } else { -how.align.1 * whole }
     for i in 0..lines.len() {
         let x = (longest - lengths[i]) * how.justify - longest * how.align.0
@@ -121,7 +122,7 @@ priv fn length_of(letters: Vec<Letter>, from: u64, to: u64, spacing: f64) -> f64
 }
 
 /// Where each line ends. It tries to make all lines about as long as each other, and none much longer than allowed.
-priv fn line_ends(letters: Vec<Letter>, how: Lines) -> Vec<u64> {
+pub fn line_ends(letters: Vec<Letter>, how: Lines) -> Vec<u64> {
     let whole: f64 = 0.0
     for l in letters { whole += l.advance * l.scale + how.spacing }
     let count = if whole > 0.0 && how.most > 0.0 { std.num.max((whole / how.most).ceil(), 1.0) } else { 1.0 }
@@ -136,7 +137,7 @@ priv fn line_ends(letters: Vec<Letter>, how: Lines) -> Vec<u64> {
         if i + 1 == letters.len() { break }
         let next = letters[i + 1].code
         let anywhere = breaks_anywhere(code)
-        if !(anywhere || breaks_after(code) || i + 2 != letters.len() && breaks_anywhere(next)) { continue }
+        if !anywhere && !breaks_after(code) { continue }
         let cost: f64 = 0.0
         if code == NEW_LINE { cost += FORCED }
         if code == 0x28 || code == 0xFF08 { cost += AFTER_OPEN }
