@@ -63,6 +63,38 @@ test "other tiles stand in for one that has no picture yet" {
     assert last[last.len() - 25 + 8] == 1.0
 }
 
+test "nothing that a drawing needs is gone, however the map moves" {
+    let v = View.new()
+    let _ = v.set_style(r##"{"version": 8, "zoom": 5, "pitch": 60, "center": [10, 45], "sources": {
+        "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}
+    }, "terrain": {"source": "t"}, "layers": [{"id": "b", "type": "background", "paint": {"background-color": "#f00"}}]}"##)?
+    let (pictures, shapes) = (std.Set<u64>.new(), std.Set<u64>.new())
+    let seed: u64 = 7
+    let stood_in = false
+    for i in 0..150u64 {
+        let next: Vec<f64> = []
+        for _ in 0..4u64 { seed = seed * 16807 % 2147483647; next.push(seed.to_f64() / 2147483647.0) }
+        v.jump(.Some(camera.Center { lon: 10.0 + next[0] * 4.0, lat: 45.0 + next[1] * 3.0 }), .Some(5.0 + next[2] * 4.0), .Some(next[3] * 360.0), .None)
+        let steps = v.draw(400.0, 800.0).steps
+        let news = v.take_news()
+        if i == 0 { v.give_heights(news.orders[0].number, 8, 8, plain(8, 1000)) }
+        for s in news.shapes { shapes.insert(s.number) }
+        // The page lets go of these before it draws.
+        for n in news.gone { let _ = shapes.remove(n) }
+        for n in news.gone_pictures { let _ = pictures.remove(n) }
+        let at: u64 = 0
+        while at < steps.len() {
+            if steps[at] == PICTURE { pictures.insert(steps[at + 1].to_u64()) }
+            if steps[at] == DRAPE {
+                assert pictures.contains(steps[at + 1].to_u64()) && shapes.contains(steps[at + 2].to_u64()) && shapes.contains(steps[at + 3].to_u64())
+                if steps[at + 8] < 1.0 { stood_in = true }
+            }
+            at += if steps[at] == CLEAR || steps[at] == COVER { 5 } else if steps[at] == PICTURE { 4 } else if steps[at] == PICTURE_DONE { 1 } else if steps[at] == TILT { 3 } else if steps[at] == DRAPE { 25 } else { 1000000 }
+        }
+    }
+    assert stood_in
+}
+
 test "smaller tiles stand in for one that has no picture yet" {
     let v = View.new()
     let _ = v.set_style(HILLS)?
