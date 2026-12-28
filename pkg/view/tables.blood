@@ -39,8 +39,10 @@ priv fn looks_of_areas(f: style.Fill, zoom: f64, feature: expression.Feature) ->
     [inside[0], inside[1], inside[2], inside[3], edges[0], edges[1], edges[2], edges[3]]
 }
 
-priv fn looks_of_lines(l: style.Line, zoom: f64, feature: expression.Feature) -> [f32; 8] {
+priv fn looks_of_lines(l: style.Line, zoom: f64, feature: expression.Feature) -> Vec<f32> {
     let c = times_alpha(color_of_line(l, zoom, .Some(feature)))
     let sizes = sizes_of(l, zoom, .Some(feature))
-    [c[0], c[1], c[2], c[3], sizes[0], sizes[1], sizes[2], sizes[3]]
+    let all = [c[0], c[1], c[2], c[3], sizes[0], sizes[1], sizes[2], sizes[3]]
+    if l.has_offset() { for n in [l.offset.number_at(zoom, .Some(feature)).to_f32(), 0.0, 0.0, 0.0] { all.push(n) } }
+    all
 }

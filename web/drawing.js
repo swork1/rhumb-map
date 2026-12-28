@@ -3,17 +3,22 @@
 import { Atlas, SQUARE, SQUARE_PLACE } from "./atlas.js";
 
 const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME] = Array.from({ length: 21 }, (_, i) => i + 1);
-const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two or three.
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, OFFSET] = Array.from({ length: 22 }, (_, i) => i + 1);
+const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
-// With `BY`, colors and sizes come from a table, where each group of features has two places. `BY` says which has the color.
+// With `BY`, colors and sizes come from a table, where each group of features has two places (or three with `SHIFT`). `BY` says which has the color.
 const GIVEN = `
 #ifdef BY
   uniform highp sampler2D table;
   in vec2 group;
   flat out highp vec4 color;
   flat out highp vec4 sizes;
-  highp vec4 look(int i) { int at = int(group.x) * 2 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
+  #ifdef SHIFT
+    const int STEP = 3;
+  #else
+    const int STEP = 2;
+  #endif
+  highp vec4 look(int i) { int at = int(group.x) * STEP + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
 #else
   uniform vec4 sizes;
 #endif
@@ -118,10 +123,25 @@ out highp vec2 away;
   uniform float measure;
   out highp float along;
 #endif
+#ifdef SHIFT
+  in vec2 shift;
+  #ifndef BY
+    uniform float offset;
+  #endif
+#endif
 void main() {
 ${LOOK}
   float reach = sizes.x + 0.5 / ratio;
   gl_Position = matrix * vec4(point, 0, 1);
+#ifdef SHIFT
+  float move =
+  #ifdef BY
+    look(2).x;
+  #else
+    offset;
+  #endif
+  gl_Position.xy += shift * vec2(1, -1) * move * 2.0 * ratio / size * gl_Position.w;
+#endif
   gl_Position.xy += beside * vec2(1, -1) * reach * 2.0 * ratio / size * gl_Position.w;
   away = around * reach;
 #ifdef DASH
@@ -160,8 +180,8 @@ void main() {
 #endif
 }`;
 
-const INPUTS = ["point", "beside", "around", "group"]; // Two numbers for each. The last has the group, and how far along a line it is.
-const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time"];
+const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
+const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
@@ -216,6 +236,7 @@ export class Drawing {
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     let at = 0;
     let measure; // for dashes in the next step
+    let offset; // for line-offset in the next step
     const take = (count) => steps.subarray(at, at += count);
     while (at < steps.length) {
       const [step] = take(1);
@@ -238,9 +259,9 @@ export class Drawing {
       } else if (step === TRIANGLES || step === EDGES || step === LINES) {
         const [shape, first, count, mark] = take(4);
         this.#stayInside(mark);
-        const looks = { color: take(4), sizes: step === LINES ? take(4) : undefined, matrix: take(16), measure };
+        const looks = { color: take(4), sizes: step === LINES ? take(4) : undefined, matrix: take(16), measure, offset };
         this.#draw(step, this.#shapes.get(shape), step === EDGES ? gl.LINES : gl.TRIANGLES, first, count, looks);
-        measure = undefined;
+        measure = offset = undefined;
       } else if (step === TABLE) {
         const [shape, layer, count] = take(3);
         this.#fillTable(this.#shapes.get(shape).tables, layer, take(count));
@@ -249,8 +270,8 @@ export class Drawing {
         this.#stayInside(mark);
         const shape = this.#shapes.get(number);
         gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
-        this.#draw(step, shape, step === EDGES_BY ? gl.LINES : gl.TRIANGLES, first, count, { matrix: take(16), measure });
-        measure = undefined;
+        this.#draw(step, shape, step === EDGES_BY ? gl.LINES : gl.TRIANGLES, first, count, { matrix: take(16), measure, offset });
+        measure = offset = undefined;
       } else if (step === SQUARES || step === SQUARES_BY) {
         const [number, first, count, mark, atlas, parts, shown] = take(7);
         this.#stayInside(mark);
@@ -278,6 +299,9 @@ export class Drawing {
         this.#dashes = { pattern, ends: take(2 * pattern[2]) };
       } else if (step === DASHED) {
         [measure] = take(1);
+      } else if (step === OFFSET) {
+        const [by, value] = take(2);
+        offset = by ? true : value;
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -308,9 +332,9 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, atlas, parts, shown }) {
+  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, offset, atlas, parts, shown }) {
     const gl = this.#gl;
-    const { program, places } = this.#program(step, measure !== undefined);
+    const { program, places } = this.#program(step, measure !== undefined, offset !== undefined);
     gl.useProgram(program);
     gl.bindVertexArray(list);
     gl.uniformMatrix4fv(places.matrix, false, matrix);
@@ -334,6 +358,7 @@ export class Drawing {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);
       if (this.#dashes.ends.length) gl.uniform2fv(places.dashes, this.#dashes.ends);
     }
+    if (typeof offset === "number") gl.uniform1f(places.offset, offset);
     gl.drawArrays(kind, first, count);
   }
 
@@ -354,12 +379,13 @@ export class Drawing {
   }
 
   /** The program for a step. The first time, the graphics card has to prepare it. */
-  #program(step, dashed) {
-    const name = `${step} ${dashed}`;
+  #program(step, dashed, shifted) {
+    const name = `${step} ${dashed} ${shifted}`;
     if (this.#programs[name]) return this.#programs[name];
     const gl = this.#gl;
     const [place, paint, ...defined] = PROGRAMS[step];
     if (dashed) defined.push("DASH");
+    if (shifted) defined.push("SHIFT");
     const start = ["#version 300 es", `#define ROW ${ROW}`, ...defined.map((what) => `#define ${what}`), ""].join("\n");
     const program = gl.createProgram();
     for (const [kind, text] of [[gl.VERTEX_SHADER, place], [gl.FRAGMENT_SHADER, paint]]) {

@@ -27,6 +27,8 @@ priv const LINES_BY: f32 = 11.0
 priv const DASHES: f32 = 12.0
 /// The next step has these dashes: how many pixels of the page a tile has where they are measured.
 priv const DASHED: f32 = 13.0
+/// The next lines are moved sideways: 1 when the offset is in the table of looks, else 0, then the offset in pixels of the page.
+priv const OFFSET: f32 = 22.0
 
 /// WebGL keeps marks from 1 to 255.
 priv const MARK_MOST: u64 = 255
@@ -160,24 +162,24 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
     let all: Vec<Making> = []
     if view.style is .Some(s) {
         for layer in s.layers {
-            let (from, wanted, looks, measured) = match layer.look {
+            let (from, wanted, looks, measured, offset) = match layer.look {
                 .Background { .. } => { continue }
-                .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false),
-                .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_)),
-                .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false),
+                .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
+                .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_), l.has_offset()),
+                .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),
                 .Symbol { symbol } => {
                     if symbol.source != source { continue }
                     let layout = s.layouts[symbol.layout]
-                    if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: symbol.icons.by_feature.clone(), measured: false }) }
+                    if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: symbol.icons.by_feature.clone(), measured: false, offset: false }) }
                     if symbol.words is .Some(shade) {
-                        add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false })
-                        if layout.has_images_in_words() { add_making(mut all, Making { of: wanted_word_images(symbol), looks: needs_of_words(shade, layout), measured: false }) }
+                        add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false })
+                        if layout.has_images_in_words() { add_making(mut all, Making { of: wanted_word_images(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false }) }
                     }
                     continue
                 }
             }
             if from != source { continue }
-            add_making(mut all, Making { of: wanted, looks, measured })
+            add_making(mut all, Making { of: wanted, looks, measured, offset })
         }
     }
     all
@@ -188,6 +190,7 @@ priv fn add_making(mut all: Vec<Making>, new: Making) {
     for i in 0..all.len() {
         if all[i].of != new.of { continue }
         all[i].measured = all[i].measured || new.measured
+        all[i].offset = all[i].offset || new.offset
         let .Some(needs) = new.looks.clone() else { return }
         if all[i].looks is .Some(old) { needs.join(old) }
         all[i].looks = .Some(needs)
@@ -270,9 +273,11 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
         for (start, end) in d.ends { steps.push(start.to_f32()); steps.push(end.to_f32()) }
     }
     let dashed = dashes is .Some(_)
+    let shifted = l.has_offset()
     if l.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
             if dashed { add_dashed(mut list, r, zoom) }
+            if shifted { list.push(OFFSET); list.push(1.0); list.push(0.0) }
             add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
         }
         return
@@ -280,8 +285,10 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let shade = color_of_line(l, zoom, .None)
     if shade.a <= 0.0 { return }
     let sizes = sizes_of(l, zoom, .None)
+    let offset = l.offset.number_at(zoom, .None).to_f32()
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(eye.zoom(), .None), eye) { mut list, r =>
         if dashed { add_dashed(mut list, r, zoom) }
+        if shifted { list.push(OFFSET); list.push(0.0); list.push(offset) }
         add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
     }
 }

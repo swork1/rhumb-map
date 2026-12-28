@@ -54,7 +54,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                 }
                 let choice = source.Choice {
                     filter: if layer.filter() is .Some(n) { .Some(s.filters[n].expression) } else { .None },
-                    zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false,
+                    zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false, offset: false,
                 }
                 if layer.look is .Symbol { symbol } {
                     let labels = view.files[file].labels_in(q.box, shown.from, symbol, s.layouts[symbol.layout], layer.number, eye)
@@ -78,7 +78,10 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                 // The last one is drawn on top.
                 for k in 0..hits.len() {
                     let h = hits[hits.len() - 1 - k]
-                    if h.far > reach_of(layer, eye.zoom(), .Some(h.feature)) { continue }
+                    let far = if layer.look is .Line { line: l } && l.offset.needs().feature {
+                        at.offset_distance(h, l.offset.number_at(eye.zoom(), .Some(h.feature)))
+                    } else { h.far }
+                    if far > reach_of(layer, eye.zoom(), .Some(h.feature)) { continue }
                     if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                     found.push((i, found.len(), describe(h, layer, s, shown.from)))
                 }
@@ -187,12 +190,35 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
             // Lines are filled when they have triangles, and those of GeoJSON get them.
             if closed || feature.kind != rhumb_tile.POINT && tile.columns.len() == 0 { far = t.box.to_area(parts) }
         }
-        .Line { .. } => { if feature.kind != rhumb_tile.POINT { for part in parts { far = std.num.min(far, t.box.to_line(part, closed)) } } }
+        .Line { line: l } => {
+            if feature.kind != rhumb_tile.POINT {
+                if l.offset.needs().feature { return .Some(0.0) }
+                let by = l.offset.number_at(zoom, .None) / t.side
+                for part in parts {
+                    let moved = if by != 0.0 { line.offset_points(part, closed, by) } else { part }
+                    far = std.num.min(far, t.box.to_line(moved, closed))
+                }
+            }
+        }
         // Those outside of the tile are in the next one too.
         .Circle { .. } => { for part in parts { for p in part { if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < 1.0 && p.1 < 1.0 { far = std.num.min(far, t.box.to_point(p)) } } } }
     }
     far = far * t.side
     if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) }) { .Some(far) } else { .None }
+}
+
+/// Distance to a line after moving it sideways by `offset` pixels of the page.
+priv fn Target.offset_distance(t: Target, h: source.Hit, offset: f64) -> f64 {
+    let extent = h.extent.to_f64()
+    let closed = h.shapes.features[0].kind == rhumb_tile.AREA
+    let by = offset / t.side
+    let far = hit.FAR
+    for part in h.shapes.parts {
+        let points = [(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in h.shapes.points_of(part)]
+        let moved = if by != 0.0 { line.offset_points(points, closed, by) } else { points }
+        far = std.num.min(far, t.box.to_line(moved, closed))
+    }
+    far * t.side
 }
 
 /// How far a layer is moved to the right and down. For icons and words, that is in their room.

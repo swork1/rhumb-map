@@ -71,12 +71,14 @@ priv fn length_of(spots: Vec<Spot>) -> f64 {
     sum
 }
 
-priv fn area_of(ring: Vec<Spot>) -> f64 {
+priv fn signed_area(ring: Vec<Spot>) -> f64 {
     let sum = 0.0
     let from = ring[ring.len() - 1]
     for to in ring {
         sum += (to.x - from.x) * (from.y + to.y)
         from = to
     }
-    (sum / 2.0).abs()
+    sum / 2.0
 }
+
+priv fn area_of(ring: Vec<Spot>) -> f64 { signed_area(ring).abs() }

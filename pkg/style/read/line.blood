@@ -21,6 +21,7 @@ priv fn read_line(
     let width = Setting.number(1.0, 0.0, WIDTH_MOST)
     let gap = Setting.number(0.0, 0.0, WIDTH_MOST)
     let blur = Setting.number(0.0, 0.0, WIDTH_MOST)
+    let offset = Setting.number(0.0, -WIDTH_MOST, WIDTH_MOST)
     let dashes = Setting.numbers()
     let translate = Setting.pair().for_all()
     let dashed = false
@@ -37,6 +38,7 @@ priv fn read_line(
                 "line-width" => width.read(value, place, key, mut missing)?,
                 "line-gap-width" => gap.read(value, place, key, mut missing)?,
                 "line-blur" => blur.read(value, place, key, mut missing)?,
+                "line-offset" => offset.read(value, place, key, mut missing)?,
                 "line-dasharray" => {
                     dashed = value.kind()? != .Null
                     dashes.read(value, place, key, mut missing)?
@@ -51,10 +53,10 @@ priv fn read_line(
         }
     }
     if missing.len() > 0 { return .None }
-    let by_feature = needs_of([shade, opacity, width, gap, blur])
+    let by_feature = needs_of([shade, opacity, width, gap, blur, offset])
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        kind, color: shade, opacity, width, gap, blur, by_feature, translate, dashes: if dashed { .Some(dashes) } else { .None },
+        kind, color: shade, opacity, width, gap, blur, offset, by_feature, translate, dashes: if dashed { .Some(dashes) } else { .None },
     } })
 }
 

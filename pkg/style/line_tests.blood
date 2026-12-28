@@ -20,16 +20,16 @@ test "a line is thin and black unless the style says so" {
 
 test "a line has all that the style says" {
     let l = first_line(Style.from_json(with_lines(r#", "layout": {"line-cap": "round", "line-join": "bevel", "line-miter-limit": 3},
-        "paint": {"line-color": "red", "line-opacity": 0.5, "line-width": 4.5, "line-gap-width": 2, "line-blur": 1}"#))?)?
+        "paint": {"line-color": "red", "line-opacity": 0.5, "line-width": 4.5, "line-gap-width": 2, "line-blur": 1, "line-offset": -3}"#))?)?
     assert l.kind == line.Kind { cap: .Round, join: .Bevel, miter_limit: 3.0, round_limit: 1.05 }
     assert l.color_at(3.0, .None) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
     assert l.width.number_at(3.0, .None) == 4.5 && l.gap.number_at(3.0, .None) == 2.0 && l.blur.number_at(3.0, .None) == 1.0
+    assert l.has_offset() && l.offset.number_at(3.0, .None) == -3.0
 }
 
 test "lines that cannot be drawn yet are left out" {
     for (settings, want) in [
         (r#", "paint": {"line-dasharray": ["get", "d"]}"#, "a value that differs by feature for line-dasharray"),
-        (r#", "paint": {"line-offset": 2}"#, "line-offset"),
         (r#", "paint": {"line-width": ["pitch"]}"#, "the expression \"pitch\" for line-width"),
         (r#", "filter": ["==", ["pitch"], 0]"#, "the expression \"pitch\" for filter"),
     ] {
@@ -49,13 +49,14 @@ test "a line can change with the zoom" {
 }
 
 test "a line can differ by feature" {
-    let l = first_line(Style.from_json(with_lines(r#", "paint": {"line-width": ["get", "w"],
+    let l = first_line(Style.from_json(with_lines(r#", "paint": {"line-width": ["get", "w"], "line-offset": ["get", "o"],
         "line-color": ["match", ["get", "kind"], "path", "red", "blue"], "line-opacity": ["interpolate", ["linear"], ["zoom"], 0, 0, 2, 1]}"#))?)?
     let .Some(needs) = l.by_feature else { fail std.Malformed { at: 0 } }
-    assert needs.zoom && !needs.id && needs.names == ["kind", "w"]
-    let path = expression.Feature { shape: .Line, id: .Null, names: ["kind", "w"], values: [.Text { text: "path" }, .Number { n: 3.0 }] }
+    assert needs.zoom && !needs.id && needs.names == ["kind", "w", "o"]
+    let path = expression.Feature { shape: .Line, id: .Null, names: ["kind", "w", "o"], values: [.Text { text: "path" }, .Number { n: 3.0 }, .Number { n: -4.0 }] }
     assert l.color_at(1.0, .Some(path)) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
     assert l.width.number_at(1.0, .Some(path)) == 3.0
+    assert l.offset.number_at(1.0, .Some(path)) == -4.0
     // Without a value it is what it would be without the setting.
     let bare = expression.Feature { shape: .Line, id: .Null, names: [], values: [] }
     assert l.width.number_at(1.0, .Some(bare)) == 1.0

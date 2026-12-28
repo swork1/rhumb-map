@@ -82,3 +82,39 @@ test "lines without a length are left out, and a line that goes back is not a pr
         for n in drawn(plain(.Round, join), [(0, 0), (50, 0), (0, 0)], false) { assert n.abs() < 10.0 }
     }
 }
+
+test "offset points shift right of the line and miter at bends" {
+    let shifted = offset_points([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], false, 2.0)
+    assert shifted.len() == 3
+    assert near(shifted[0].0, 0.0) && near(shifted[0].1, 2.0)
+    assert near(shifted[1].0, 8.0) && near(shifted[1].1, 2.0)
+    assert near(shifted[2].0, 8.0) && near(shifted[2].1, 10.0)
+    // A clockwise square shrinks inward with a positive offset.
+    let inset = offset_points([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0)], true, 1.0)
+    assert inset.len() == 4
+    assert near(inset[0].0, 1.0) && near(inset[0].1, 1.0)
+    assert near(inset[2].0, 9.0) && near(inset[2].1, 9.0)
+}
+
+test "offset vertices carry the shift vector after group and distance" {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [rhumb_tile.Point { x: 0, y: 0 }, rhumb_tile.Point { x: 50, y: 0 }, rhumb_tile.Point { x: 50, y: 50 }]
+    shapes.parts = [rhumb_tile.Part { points: rhumb_tile.Run { start: 0, end: 3 }, closed: false, role: .Outline }]
+    let none = rhumb_tile.Run { start: 0, end: 0 }
+    shapes.features = [rhumb_tile.Feature { kind: LINE, parts: rhumb_tile.Run { start: 0, end: 1 }, triangles: none, parent: .None }]
+    let lines = Lines.new(plain(.Butt, .Miter), .Offset)
+    assert lines.each() == 10
+    lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(3)])
+    let c = lines.corners
+    assert c.len() > 0 && c.len() % 10 == 0
+    // Start of segment (0,0)->(50,0): right is (0, 1).
+    assert near(c[8].to_f64(), 0.0) && near(c[9].to_f64(), 1.0) && near(c[6].to_f64(), 3.0)
+    // Corner (50,0) turning south: miter vector is (-1, 1).
+    let found = false
+    let at: u64 = 0
+    while at < c.len() {
+        if near(c[at].to_f64(), 0.5) && near(c[at + 1].to_f64(), 0.0) && near(c[at + 8].to_f64(), -1.0) && near(c[at + 9].to_f64(), 1.0) { found = true }
+        at += 10
+    }
+    assert found
+}

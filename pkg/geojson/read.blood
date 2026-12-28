@@ -152,7 +152,10 @@ pub fn Reader.add_polygon(mut r: Reader, json: std.json.Cursor) fails { BadData,
         if !spots[0].is_at(spots[spots.len() - 1]) { spots.push(spots[0]) }
         weigh(mut spots, r.finest)
         spots.truncate(spots.len() - 1)
-        r.parts.push(Part { size: area_of(spots), spots, hole: !first })
+        let area = signed_area(spots)
+        // Outer rings go clockwise on screen (negative here, since y goes down), and holes the other way.
+        if (!first) == (area < 0.0) { spots.reverse() }
+        r.parts.push(Part { size: area.abs(), spots, hole: !first })
         first = false
     }
 }

@@ -92,8 +92,8 @@ test "what cannot be is refused, and changes nothing" {
 
 test "a change says what cannot be drawn yet" {
     let s = three()?
-    assert s.change(r#"["setPaintProperty", "a", "line-offset", 3]"#)? == ["layer \"a\": line-offset"]
+    assert s.change(r#"["setPaintProperty", "a", "line-gradient", "red"]"#)? == ["layer \"a\": line-gradient"]
     assert drawn_ids(s) == "b"
-    assert s.change(r#"["setPaintProperty", "a", "line-offset", null]"#)?.len() == 0
+    assert s.change(r#"["setPaintProperty", "a", "line-gradient", null]"#)?.len() == 0
     assert drawn_ids(s) == "a b"
 }

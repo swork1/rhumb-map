@@ -126,6 +126,8 @@ pub struct Line {
     pub gap: Setting,
     /// Over how much more than usual the edges fade out.
     pub blur: Setting,
+    /// How far to move the line sideways, in pixels of the page. Positive is to the right of its direction.
+    pub offset: Setting,
     /// The lengths of its dashes and gaps, in widths of the line. Nothing when it has none.
     pub dashes: Option<Setting>,
     /// What its color and sizes need, if any of them differs by feature.
@@ -161,6 +163,8 @@ pub fn Fill.color_at(f: Fill, zoom: f64, feature: Option<view expression.Feature
 pub fn Line.color_at(l: Line, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(l.color, l.opacity, zoom, feature)
 }
+
+pub fn Line.has_offset(l: Line) -> bool { !l.offset.is_always(0.0) }
 
 pub fn Circle.color_at(c: Circle, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(c.color, c.opacity, zoom, feature)

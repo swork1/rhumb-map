@@ -48,7 +48,7 @@ test "GeoJSON is asked for as a whole, and gives tiles" {
     let _ = s.find(PLACE, [])?
     let groups = Groups.new()
     let needs = expression.Needs { zoom: false, feature: true, id: false, names: ["a"], all: false }
-    let circles = s.circles(0, PLACE, "", Choice { filter: .None, zoom: 0.0, looks: .Some(needs), measured: false }, mut groups)
+    let circles = s.circles(0, PLACE, "", Choice { filter: .None, zoom: 0.0, looks: .Some(needs), measured: false, offset: false }, mut groups)
     // Both are the same as far as anyone asks.
     assert circles.corners.len() == 2 * 6 * circles.each()
     assert groups.features.len() == 1
