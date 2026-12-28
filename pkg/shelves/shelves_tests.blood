@@ -1,0 +1,20 @@
+namespace shelves
+
+test "pictures of about the same height share a row" {
+    let all = Shelves.new()
+    let spots = [all.find(10, 20), all.find(30, 18), all.find(5, 5), all.find(2040, 20)]
+    assert [if s is .Some(at) { (at.x, at.y) } else { (0u64, 0u64) } for s in spots] == [(1, 1), (13, 1), (1, 23), (1, 30)]
+    assert all.take_size() == .Some((2048, 128)) && all.take_size() is .None
+    all.give_back(Spot { x: 13, y: 1, width: 30, height: 18 })
+    assert all.find(30, 18) == .Some(Spot { x: 13, y: 1, width: 30, height: 18 })
+    all.renew()
+    assert all.take_size() == .Some((2048, 128))
+}
+
+test "there is no room for what is too large" {
+    let all = Shelves.new()
+    assert all.take_size() is .None
+    assert all.find(2047, 1) is .None && all.find(1, 4095) is .None && all.find(std.u64.MAX, 1) is .None
+    assert all.find(2046, 4094) is .Some(_)
+    assert all.find(1, 1) is .None
+}

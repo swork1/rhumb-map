@@ -16,7 +16,7 @@ pub struct Style {
     /// The filters that the layers use, each once. Those in `free_filters` are of layers that changed.
     pub filters: Vec<Filter>,
     free_filters: Vec<u64>,
-    /// How the icons of symbol layers lie, each once, like the filters.
+    /// How the icons and words of symbol layers lie, each once, like the filters.
     pub layouts: Vec<Layout>,
     free_layouts: Vec<u64>,
     /// Where the map starts, unless the page says so.
@@ -24,6 +24,8 @@ pub struct Style {
     /// In degrees: how far east, then how far north.
     pub center: Option<(f64, f64)>,
     pub sprites: Vec<Sprite>,
+    /// The address of the files with letters, with `{fontstack}` and `{range}` in it.
+    pub glyphs: Option<str>,
     /// What the style asks for that cannot be drawn yet, in words for people.
     pub unsupported: Vec<str>,
 }
@@ -146,47 +148,6 @@ pub struct Circle {
     pub by_feature: Option<expression.Needs>,
 }
 
-/// Icons at features. Lengths are in pixels of the page.
-pub struct Symbol {
-    pub source: u64,
-    pub source_layer: str,
-    pub filter: Option<u64>,
-    /// Which of the style's layouts it has.
-    pub layout: u64,
-    /// Only icons that have no colors of their own get these.
-    color: Setting,
-    halo: Setting,
-    pub halo_width: Setting,
-    pub halo_blur: Setting,
-    pub opacity: Setting,
-    pub translate: Setting,
-    /// How many times as large as it is.
-    pub size: Setting,
-    /// What its looks and its layout need, if any of them differs by feature.
-    pub by_feature: Option<expression.Needs>,
-}
-
-/// How icons lie. A change of it needs other shapes. It is worked out for whole zooms, except for the size.
-pub struct Layout {
-    /// As the style writes it.
-    text: str,
-    pub image: Setting,
-    pub size: Setting,
-    /// In degrees, clockwise.
-    pub turn: Setting,
-    pub offset: Setting,
-    /// Which side of the icon is at its place.
-    pub align: Setting,
-    /// Those with more of this are drawn later.
-    pub sort: Option<Setting>,
-    /// Those further down are drawn later.
-    pub by_height: bool,
-    /// Also those that touch others.
-    pub all_drawn: bool,
-    /// What all these need, but not for the size.
-    pub needs: expression.Needs,
-}
-
 pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom, .None) }
 pub fn Fill.color_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(f.color, f.opacity, zoom, feature)
@@ -201,9 +162,6 @@ pub fn Circle.color_at(c: Circle, zoom: f64, feature: Option<view expression.Fea
 pub fn Circle.edge_at(c: Circle, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(c.edge, c.edge_opacity, zoom, feature)
 }
-
-pub fn Symbol.color_at(s: Symbol, zoom: f64, feature: Option<view expression.Feature>) -> color.Color { faint(s.color, s.opacity, zoom, feature) }
-pub fn Symbol.halo_at(s: Symbol, zoom: f64, feature: Option<view expression.Feature>) -> color.Color { faint(s.halo, s.opacity, zoom, feature) }
 
 /// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when
 /// they are not drawn.
@@ -264,7 +222,7 @@ pub fn Layer.differs(layer: Layer) -> bool {
         .Fill { fill: f } => f.by_feature is .Some(_),
         .Line { line: l } => l.by_feature is .Some(_),
         .Circle { circle: c } => c.by_feature is .Some(_),
-        .Symbol { symbol: s } => s.by_feature is .Some(_),
+        .Symbol { symbol: s } => s.icons.by_feature is .Some(_) || s.words is .Some(w) && w.by_feature is .Some(_),
     }
 }
 

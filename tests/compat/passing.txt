@@ -231,9 +231,11 @@ regressions/mapbox-gl-js#5171
 regressions/mapbox-gl-js#5370
 regressions/mapbox-gl-js#5496
 regressions/mapbox-gl-js#5576
+regressions/mapbox-gl-js#5599
 regressions/mapbox-gl-js#5642
 regressions/mapbox-gl-js#5947
 regressions/mapbox-gl-js#5953
+regressions/mapbox-gl-js#6160
 regressions/mapbox-gl-js#6238
 regressions/mapbox-gl-js#6649
 regressions/mapbox-gl-js#9009
@@ -252,6 +254,7 @@ regressions/mapbox-gl-native#8505
 regressions/mapbox-gl-native#8871
 regressions/mapbox-gl-native#8952
 regressions/mapbox-gl-native#9406
+regressions/mapbox-gl-native#9900
 regressions/mapbox-gl-native#9979
 regressions/mapbox-gl-shaders#37
 regressions/maplibre-gl-js#8542
@@ -335,8 +338,17 @@ runtime-styling/visibility-none-to-visible
 runtime-styling/visibility-visible-to-default
 runtime-styling/visibility-visible-to-none
 symbol-sort-key/icon-expression
+symbol-sort-key/text-expression
 symbol-z-order/default
 symbol-z-order/disabled
+text-anchor/property-function
+text-color/property-function
+text-justify/auto
+text-justify/property-function
+text-opacity/property-function
+text-overlap/always
+text-size/composite-expression
+text-tile-edge-clipping/offset-and-large-icon
 visibility/background/none
 visibility/background/visible
 visibility/circle/none

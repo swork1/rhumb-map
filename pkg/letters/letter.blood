@@ -6,6 +6,9 @@ pub const BORDER: u64 = 3
 /// How large the letters are, in pixels of the page. Text of another size makes them larger or smaller.
 pub const SIZE: f64 = 24.0
 
+/// How far below the top of its line a drawn letter stands, in pixels of the page. Those in files say how far each is from that top.
+pub const STANDS: f64 = 27.0
+
 pub struct Letter {
     /// The pixels, with the border. There are none for a space.
     pub width: u64,
@@ -14,7 +17,7 @@ pub struct Letter {
     pub pixels: Vec<u8>,
     /// How many of them go in one pixel of the page.
     pub ratio: f64,
-    /// From where the letter starts to its left side, and from the line that it stands on up to its top, both without the border.
+    /// From where the letter starts to its left side, and from the top of the line up to that of the letter, both without the border.
     pub left: f64,
     pub top: f64,
     /// From where it starts to where the next one does.

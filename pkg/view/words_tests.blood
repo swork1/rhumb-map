@@ -1,0 +1,53 @@
+namespace view
+
+/// Words at two places that say what their names are.
+priv fn with_words(more: str) -> str {
+    let layout = "{\"text-field\": [\"get\", \"icon\"], \"text-allow-overlap\": true$more}"
+    let layer = "{\"id\": \"w\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": $layout}"
+    "{\"version\": 8, \"center\": [0, 0], \"zoom\": 0, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $PLACES}}, \"layers\": [$layer]}"
+}
+
+priv const BLOCK: letters.Measure = letters.Measure { width: 8, height: 8, left: 0.0, top: 8.0, advance: 20.0 }
+
+/// Draws all letters that the page is asked for. Returns their texts.
+priv fn draw_letters(mut v: View, news: News) -> Vec<str> {
+    for o in news.orders { if o.letter != "" { v.give_letter(o.number, BLOCK, std.Vec.filled(64, 255u8)) } }
+    [o.letter.clone() for o in news.orders]
+}
+
+test "words come when their letters are here" {
+    let v = View.new()
+    let _ = v.set_style(with_words(", \"text-transform\": \"uppercase\""))?
+    assert !v.draw(512.0, 512.0).complete
+    let first = v.take_news()
+    assert first.shapes.len() == 0
+    let asked = draw_letters(mut v, first)
+    asked.sort()
+    assert asked == ["A", "B"]
+    let d = v.draw(512.0, 512.0)
+    assert d.complete && d.steps.contains(PUT_LETTER) && d.steps.contains(SQUARES)
+    let second = v.take_news()
+    assert second.orders.len() == 0 && second.shapes.len() == 1
+    assert second.shapes[0].numbers.len() == 2 * 6 * symbol.EACH
+    let _ = v.draw(512.0, 512.0)
+    assert v.take_news().shapes.len() == 0
+}
+
+test "a file of letters that cannot be had is a problem, and then they are drawn" {
+    let v = View.new()
+    let _ = v.set_style(with_words("").replace("\"version\": 8", "\"version\": 8, \"glyphs\": \"/{fontstack}/{range}\""))?
+    let _ = v.draw(512.0, 512.0)
+    let first = v.take_news()
+    assert first.orders.len() == 1 && first.orders[0].url == "/Open Sans Regular,Arial Unicode MS Regular/0-255"
+    v.refuse(first.orders[0].number, "404")
+    assert !v.draw(512.0, 512.0).complete
+    let second = v.take_news()
+    assert second.problems.len() == 1 && draw_letters(mut v, second).len() == 2
+    assert v.draw(512.0, 512.0).complete
+}
+
+test "words lie beside their place, as the style says" {
+    assert away_of("left", 24.0) == (24.0, 0.0) && away_of("top", 24.0) == (0.0, 17.0) && away_of("bottom", -3.0) == (0.0, 7.0)
+    let (right, down) = away_of("bottom-right", 10.0)
+    assert (right + 7.071).abs() < 0.001 && (down + 0.071).abs() < 0.001
+}

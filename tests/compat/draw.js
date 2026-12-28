@@ -60,7 +60,7 @@ function start(library, style, test, ours) {
   const options = { container, style, interactive: false, attributionControl: false, pixelRatio: test.pixelRatio };
   for (const name of OPTIONS) if (name in test) options[name] = test[name];
   const drawing = { antialias: test.antialias ?? false, preserveDrawingBuffer: true };
-  if (ours) return new library.Map({ ...options, ...drawing });
+  if (ours) return new library.Map({ localIdeographFontFamily: false, ...options, ...drawing });
   library.setWorkerUrl?.("/library/dist/maplibre-gl-worker.mjs");
   return new library.Map({ fadeDuration: 0, localIdeographFontFamily: false, maxCanvasSize: [8192, 8192], ...options,
     canvasContextAttributes: drawing });

@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, center: .None, sprites: [], unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, center: .None, sprites: [], glyphs: .None, unsupported: [] }
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
@@ -34,7 +34,8 @@ priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Ba
             "center" => { style.center = .Some(read_center(value, "center")?) }
             "bearing" | "pitch" | "roll" => { if number(value, key, -1000.0, 1000.0)? != 0.0 { turned.push(key.clone()) } }
             "name" | "metadata" | "centerAltitude" | "state" | "light" => {}
-            "glyphs" | "font-faces" | "transition" => {}
+            "glyphs" => { if value.kind()? != .Null { style.glyphs = .Some(words(value, "glyphs")?) } }
+            "font-faces" | "transition" => {}
             _ => { style.unsupported.push(key.clone()) }
         }
     }

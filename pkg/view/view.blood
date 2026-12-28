@@ -12,11 +12,13 @@ pub struct View {
     news: News,
     /// Counts the shapes and orders, so that no two ever have the same number.
     counter: u64,
-    images: images.Images,
-    atlas: images.Atlas,
-    /// The names of images that a tile needs and that are not there, and those that the page heard of.
-    missing: Vec<str>,
+    stock: Stock,
+    /// The names of missing images that the page heard of.
     told: std.Set<str>,
+    /// Which fonts of the device the page wants.
+    fonts: letters.From,
+    /// When the letters last lost their places: the number of the drawing.
+    emptied: u64,
     /// The sheets of icons that are not here yet.
     sheets: Vec<Sheet>,
     /// How many pixels of the screen there are for one of the page.
@@ -38,6 +40,8 @@ pub struct News {
     pub gone_pictures: Vec<u64>,
     /// The names of images that the style needs and nobody has.
     pub missing_images: Vec<str>,
+    /// What the map has that cannot be drawn right yet, in words for people.
+    pub unsupported: Vec<str>,
     /// What went wrong, in words for people.
     pub problems: Vec<str>,
 }
@@ -50,6 +54,9 @@ pub struct Order {
     pub end: u64,
     /// It is a picture. The page keeps that itself, and says its size to [[View.give_picture]].
     pub picture: bool,
+    /// Nothing to download, but a letter to draw in this font, for [[View.give_letter]].
+    pub letter: str,
+    pub font: str,
 }
 
 /// Triangles and edges, as numbers for the graphics card. `pkg/fill`, `pkg/line` and `pkg/circle` say what they
@@ -61,10 +68,10 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, images: images.Images.new(), atlas: images.Atlas.new(), missing: [], told: std.Set.new(), sheets: [], ratio: 1.0, drawings: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, drawings: 0, asked: false }
 }
 
-pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], problems: [] } }
+pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], unsupported: [], problems: [] } }
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.
@@ -78,8 +85,9 @@ pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadSt
     for sheet in view.sheets { if sheet.picture is .Here { number } { gone.push(number) } }
     view.news = News.new()
     view.news.gone_pictures = gone
-    view.images.drop_leaving()
-    view.missing = []
+    view.stock.images.drop_leaving()
+    view.stock.missing = []
+    view.stock.letters = letters.Letters.new(letters.From { url: new.glyphs.clone(), everything: view.fonts.everything.clone(), ideographs: view.fonts.ideographs.clone() })
     view.told = std.Set.new()
     view.sheets = [Sheet.new(s) for s in new.sprites]
     view.files = [MapFile.new(s, mut view.news) for s in new.sources]
@@ -95,7 +103,7 @@ pub fn View.text_of(view: View, what: str, id: str) -> str {
 }
 
 pub fn View.take_news(mut view: View) -> News {
-    for number in view.images.take_gone() { view.news.gone_pictures.push(number) }
+    for number in view.stock.images.take_gone() { view.news.gone_pictures.push(number) }
     std.mem.replace(mut view.news, News.new())
 }
 
@@ -103,3 +111,6 @@ pub fn View.take_news(mut view: View) -> News {
 pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
     camera.Camera.new(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.motion.within_limits(view.zoom ?? 0.0), width, height)
 }
+
+/// An order for a whole file, or for a part of it.
+pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, letter: "", font: "" } }

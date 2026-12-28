@@ -65,7 +65,11 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
     for what in missing { style.unsupported.push("layer \"$name\": $what") }
     if missing.len() > 0 { return (name, .None) }
     let .Some(l) = look else { return (name, .None) }
-    if l is .Symbol { symbol: s } && !style.layouts[s.layout].all_drawn { style.unsupported.push("layer \"$name\": leaving out icons that touch others") }
+    if l is .Symbol { symbol: s } {
+        let layout = style.layouts[s.layout]
+        if layout.has_icons() && !layout.all_drawn { style.unsupported.push("layer \"$name\": leaving out icons that touch others") }
+        if layout.words is .Some(w) && !w.all_drawn { style.unsupported.push("layer \"$name\": leaving out words that touch others") }
+    }
     style.layer_count += 1
     (name.clone(), .Some(Layer { id: name, number: style.layer_count, version: style.layer_count, min_zoom, max_zoom, look: l }))
 }

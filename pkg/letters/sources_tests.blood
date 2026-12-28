@@ -62,3 +62,12 @@ test "a page can choose fonts of the device for all letters, or only for those w
     // These are no letters.
     assert [none.find("Noto Sans", 0xD800, mut count), none.find("Noto Sans", 0x110000, mut count)] == [.Nowhere, .Nowhere]
 }
+
+test "scripts that need more than single letters are told once" {
+    let all = Letters.new(From.nothing())
+    let count: u64 = 0
+    let _ = all.find("A", 65, mut count)
+    assert !all.take_joined()
+    let _ = all.find("A", 0x633, mut count)
+    assert all.take_joined() && !all.take_joined()
+}

@@ -1,0 +1,45 @@
+namespace symbol
+
+/// Each letter takes 10 pixels.
+priv fn laid(text: str, how: Lines) -> Vec<str> {
+    let codes = [c.to_u64() for c in text.chars()]
+    let lines: Vec<str> = []
+    let y = -1.0e9
+    for p in lay_out(codes, [10.0f64 for c in codes], how) {
+        if p.y != y { lines.push("${p.x.to_i64()},${p.y.to_i64()}:"); y = p.y }
+        let last = lines.len() - 1
+        lines[last].push(text[p.letter..p.letter + 1])
+    }
+    lines
+}
+
+priv fn plain(most: f64) -> Lines { Lines { most, height: 30.0, spacing: 0.0, align: (0.0, 0.0), justify: 0.0 } }
+
+test "lines are about as long as each other" {
+    assert laid("aaa bbb ccc ddd", plain(1000.0)) == ["0,-2:aaa bbb ccc ddd"]
+    assert laid("aaa bbb ccc ddd", plain(100.0)) == ["0,-2:aaa bbb", "0,28:ccc ddd"]
+    assert laid("aaa bbb-ccc", plain(40.0)) == ["0,-2:aaa", "0,28:bbb-", "0,58:ccc"]
+    // Nothing breaks a word.
+    assert laid("aaaaaaaaaa", plain(40.0)) == ["0,-2:aaaaaaaaaa"]
+    assert laid("a b", plain(0.0)) == ["0,-2:a", "0,28:b"]
+    assert laid("", plain(40.0)).len() == 0 && laid("  ", plain(40.0)).len() == 0
+}
+
+test "a new line always starts one, and empty lines take room" {
+    assert laid(" a\nb ", plain(1000.0)) == ["0,-2:a", "0,28:b"]
+    assert laid("a\n\nb", plain(1000.0)) == ["0,-2:a", "0,58:b"]
+}
+
+test "a text lies around its place" {
+    let middle = Lines { align: (0.5, 0.5), justify: 0.5, ..plain(1000.0) }
+    assert laid("aaa", middle) == ["-15,-17:aaa"]
+    assert laid("aaa\nb", middle) == ["-15,-32:aaa", "-5,-2:b"]
+    assert laid("aaa\nb", Lines { align: (1.0, 1.0), justify: 1.0, ..plain(1000.0) }) == ["-30,-62:aaa", "-10,-32:b"]
+    assert laid("aaa", Lines { spacing: 5.0, align: (0.5, 0.5), ..plain(1000.0) }) == ["-20,-17:aaa"]
+}
+
+test "Chinese breaks between any two letters" {
+    let codes: Vec<u64> = [0x4E00, 0x4E01, 0x4E02, 0x4E03]
+    let all = lay_out(codes, [10.0, 10.0, 10.0, 10.0], plain(20.0))
+    assert [p.y for p in all] == [-2.0, -2.0, 28.0, 28.0]
+}

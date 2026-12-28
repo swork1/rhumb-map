@@ -10,6 +10,7 @@ import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
+import { drawLetter } from "./letters.js";
 import { loadPicture, Pictures, pixelsOf, readPicture } from "./pictures.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
@@ -17,7 +18,8 @@ import { readFit, readTrip } from "./trip.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance",
-  "attributionControl", "customAttribution", "bounds", "fitBoundsOptions"];
+  "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
+  "localFontFamily", "localIdeographFontFamily"];
 
 const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
 
@@ -50,12 +52,14 @@ export class Map extends Evented {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution, bounds, fitBoundsOptions } = options;
+      interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
+      localFontFamily, localIdeographFontFamily = "sans-serif" } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
     this.#engine = new Engine();
     this.#engine.limitZoom(minZoom, maxZoom);
+    this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
     this.#engine.jump(start, zoom);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
@@ -437,19 +441,26 @@ export class Map extends Evented {
     if (this.#removed) return;
     if (this.#moving) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
-    const { downloads, shapes, gone, gone_pictures, missing_images, problems } = this.#engine.news();
+    const { downloads, shapes, gone, gone_pictures, missing_images, unsupported, problems } = this.#engine.news();
     for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) this.#pictures.drop(number);
     this.#canvas.draw(steps, this.#pictures);
     this.#complete = complete;
-    for (const order of downloads) this.#bring(order);
+    for (const order of downloads) {
+      if (!order.letter) this.#bring(order);
+      else {
+        this.#engine.giveLetter(order.number, drawLetter(order.letter, order.font));
+        this.triggerRepaint();
+      }
+    }
     this.fire("render");
     for (const id of missing_images) {
       this.fire("styleimagemissing", { id });
       if (this.#removed) return;
       if (!this.listens("styleimagemissing") && !this.hasImage(id)) console.warn(`Rhumb Map: there is no image "${id}". The page can add it with addImage.`);
     }
+    for (const what of unsupported) warn(what);
     for (const problem of problems) this.fire("error", { error: new Error(problem) });
     if (!this.#styled || !this.#complete || this.#removed) return;
     if (!this.#loaded) {

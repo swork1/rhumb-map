@@ -1,0 +1,38 @@
+/// What icons and words are made of.
+namespace view
+
+pub struct Stock {
+    pub images: images.Images,
+    atlas: images.Atlas,
+    /// The names of images that a tile needs and that are not there.
+    missing: Vec<str>,
+    letters: letters.Letters,
+}
+
+pub fn Stock.new() -> Stock { Stock { images: images.Images.new(), atlas: images.Atlas.new(), missing: [], letters: letters.Letters.new(letters.From.nothing()) } }
+
+/// The fonts of the device that the page wants for all letters, and those for Chinese, Japanese and Korean. Empty for none.
+pub fn View.choose_fonts(mut view: View, everything: str, ideographs: str) {
+    view.fonts.everything = if everything == "" { .None } else { .Some(everything.clone()) }
+    view.fonts.ideographs = if ideographs == "" { .None } else { .Some(ideographs.clone()) }
+}
+
+/// Takes a letter that the page drew.
+pub fn View.give_letter(mut view: View, number: u64, m: letters.Measure, filled: [u8]) { view.stock.letters.give_drawing(number, m, filled) }
+
+/// Takes a file of letters. Returns false when the order was for something else.
+pub fn View.give_letters(mut view: View, number: u64, bytes: Vec<u8>) -> bool {
+    if !view.stock.letters.waits_for(number) { return false }
+    try { view.stock.letters.give(number, bytes)? } catch {
+        letters.BadLetters { why } => { view.news.problems.push("a file of letters $why. They are drawn with the fonts of this device") }
+    }
+    true
+}
+
+/// The page draws the letters of a file that cannot be had.
+pub fn View.refuse_letters(mut view: View, number: u64, why: str) -> bool {
+    if !view.stock.letters.waits_for(number) { return false }
+    view.news.problems.push("a file of letters: $why. They are drawn with the fonts of this device")
+    view.stock.letters.refuse(number)
+    true
+}
