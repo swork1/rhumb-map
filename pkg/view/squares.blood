@@ -86,7 +86,7 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
         let one = all[group]
         let first = made.numbers
         let turn = one.turn + anchors[i].turn
-        made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, feature: anchors[i].feature, group, turn, line: anchors[i].line, after: anchors[i].after, first })
+        made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, feature: anchors[i].feature, group, turn: one.turn, line: anchors[i].line, after: anchors[i].after, first })
         for form in 0..one.bent.len() {
             for j in 0..one.forms[form].len() { symbol.add_pieces(mut made.corners, anchors[i], made.numbers + j, turn, one.bent[form].starts[j], [one.forms[form][j]]) }
             made.numbers += one.forms[form].len()

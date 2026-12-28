@@ -165,7 +165,8 @@ pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, 
 
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
 pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice, mut groups: Groups) -> line.Lines {
-    let lines = line.Lines.new(kind, if choice.measured { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
+    let lines = line.Lines.new(kind, if choice.offset { .Offset } else if choice.measured { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
+    lines.enlarge((2.0f64).pow(choice.zoom - place.z.to_f64()))
     s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => lines.add(layer, chosen) }
     lines
 }

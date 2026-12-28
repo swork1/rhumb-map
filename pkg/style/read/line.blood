@@ -18,9 +18,12 @@ priv fn read_line(
     let kind = line_kind(layout, at, mut missing)?
     let shade = Setting.black()
     let opacity = Setting.number(1.0, 0.0, 1.0)
+    let pattern = Setting.image()
+    let patterned = false
     let width = Setting.number(1.0, 0.0, WIDTH_MOST)
     let gap = Setting.number(0.0, 0.0, WIDTH_MOST)
     let blur = Setting.number(0.0, 0.0, WIDTH_MOST)
+    let offset = Setting.number(0.0, -WIDTH_MOST, WIDTH_MOST)
     let dashes = Setting.numbers()
     let translate = Setting.pair().for_all()
     let dashed = false
@@ -34,9 +37,14 @@ priv fn read_line(
                 "line-translate" => translate.read(value, place, key, mut missing)?,
                 "line-color" => shade.read(value, place, key, mut missing)?,
                 "line-opacity" => opacity.read(value, place, key, mut missing)?,
+                "line-pattern" => {
+                    patterned = value.kind()? != .Null
+                    pattern.read(value, place, key, mut missing)?
+                }
                 "line-width" => width.read(value, place, key, mut missing)?,
                 "line-gap-width" => gap.read(value, place, key, mut missing)?,
                 "line-blur" => blur.read(value, place, key, mut missing)?,
+                "line-offset" => offset.read(value, place, key, mut missing)?,
                 "line-dasharray" => {
                     dashed = value.kind()? != .Null
                     dashes.read(value, place, key, mut missing)?
@@ -51,10 +59,11 @@ priv fn read_line(
         }
     }
     if missing.len() > 0 { return .None }
-    let by_feature = needs_of([shade, opacity, width, gap, blur])
+    let by_feature = needs_of(if patterned { [shade, opacity, width, gap, blur, offset, pattern] } else { [shade, opacity, width, gap, blur, offset] })
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        kind, color: shade, opacity, width, gap, blur, by_feature, translate, dashes: if dashed { .Some(dashes) } else { .None },
+        kind, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate,
+        dashes: if dashed && !patterned { .Some(dashes) } else { .None },
     } })
 }
 

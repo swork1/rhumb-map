@@ -94,7 +94,8 @@ priv fn room_of(
 ) -> Room {
     let colors: Vec<color.Color> = []
     let .Some(written) = write(words, layout.lying(zoom), zoom, feature, mut stock, mut used, mut counter, mut colors) else { return .NotYet }
-    if written.is_empty() { return .Free }
+    // MapLibre too shows no icon without words, when the words have several sides to try.
+    if written.is_empty() { return if words.has_sides() { .Around { texts: [] } } else { .Free } }
     // The words can grow until the next whole zoom, and must not get larger than what is around them.
     let scale = largest(words.size, zoom, feature) / letters.SIZE
     let sides = layout.fit_room.numbers_at(zoom)
@@ -137,7 +138,7 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
     let wanted = wanted_icons(s).aged(old)
     if s.icons.by_feature is .Some(needs) {
         let all = std.mem.replace(mut view.stock.images, images.Images.new())
-        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom) { mut list, one =>
+        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom, 0) { mut list, _, one =>
             for n in looks_of_icons(s.icons, layout, all, ratio, zoom, .Some(one)) { list.push(n) }
         }
         view.stock.images = all

@@ -55,8 +55,9 @@ priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Ba
         i += 1
     }
     style.known = known
-    // A background looks the same from everywhere.
-    if style.layers.any({ l => l.source() is .Some(_) }) { for key in turned { style.unsupported.push(key.clone()) } }
+    // A solid background looks the same from everywhere.
+    let patterned = style.layers.any({ l => l.look is .Background { background: b } && b.pattern is .Some(_) })
+    if patterned || style.layers.any({ l => l.source() is .Some(_) }) { for key in turned { style.unsupported.push(key.clone()) } }
     style
 }
 

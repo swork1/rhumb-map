@@ -85,6 +85,8 @@ pub struct Making {
     pub looks: Option<expression.Needs>,
     /// Whether any of them has dashes.
     pub measured: bool,
+    /// Whether any of them has an offset.
+    pub offset: bool,
 }
 
 pub fn Making.needed(m: Making) -> Option<view expression.Needs> { if m.looks is .Some(needs) { .Some(needs) } else { .None } }
@@ -95,8 +97,8 @@ priv struct Made {
     size: u64,
     /// The feature that stands for each group. Empty when all look the same.
     groups: Vec<expression.Feature>,
-    /// The layers that have a table for these groups on the graphics card, and the version and zoom that it is for.
-    tables: std.Map<u64, (u64, f64)>,
+    /// The layers that have a table for these groups on the graphics card, and the version and zoom that it is for, and the `rest` of [[MapFile.fill_tables]].
+    tables: std.Map<u64, (u64, f64, u64)>,
     /// For icons and words that are sorted over all tiles, as [[Squares]] says.
     runs: Vec<(f64, u64)>,
     /// The places of its icons or words, as [[Squares]] says, and for each table which of them show, as the graphics card knows it.
@@ -135,7 +137,7 @@ pub fn MapFile.load(
     let key = place.key()
     let whole_zoom = file.zoom_in(place, zoom)
     if file.tiles.get_view(key) is .Some(old) {
-        let same = (old.zoom == whole_zoom || !wanted.any({ w => w.of.changes(s) })) && !old.has_other_images(stock) && !old.has_old_words(stock)
+        let same = (old.zoom == whole_zoom || !wanted.any({ w => w.measured || w.of.changes(s) })) && !old.has_other_images(stock) && !old.has_old_words(stock)
         if same && wanted.all({ w => old.done.contains(w) }) { return !old.waits }
     }
     let questions: Vec<source.Question> = []
@@ -166,7 +168,7 @@ pub fn MapFile.load(
         if !other_images { tile.images = old.images.clone() }
         for m in old.made {
             let same = (old.zoom == whole_zoom || !m.of.changes(s)) && !(other_images && m.of.needs_images(s)) && !(old_words && m.of.needs_letters(s))
-            if same && old.done.any({ d => d.of == m.of && wanted.contains(d) }) { tile.add(m); continue }
+            if same && old.done.any({ d => d.of == m.of && wanted.contains(d) && (old.zoom == whole_zoom || !d.measured) }) { tile.add(m); continue }
             // At another zoom the old icons and words go slowly, unless what they draw is elsewhere now.
             let fades = fading && (m.of.kind is .Icons { .. } || m.of.words_layout() is .Some(_)) && !old.has_old_places(stock)
             if fades && (m.of.old || !old.made.any({ other => other.of == m.of.aged(true) })) { tile.add(Made { of: m.of.aged(true), ..m.clone() }) } else { news.gone.push(m.held.number) }
@@ -185,6 +187,7 @@ pub fn MapFile.load(
                 zoom: whole_zoom,
                 looks: w.needed(),
                 measured: w.measured,
+                offset: w.offset,
             }
             let groups = source.Groups.new()
             let squares = Squares.empty()

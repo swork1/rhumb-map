@@ -111,10 +111,23 @@ priv fn MvtTile.open(move bytes: Vec<u8>) -> MvtTile fails { rhumb_tile.Bad } {
         return MvtTile { bytes: [], stored: [], words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size: 0 }
     }
     let raw = unpack_tile(move bytes)?
+    raw.truncate(end_of(raw))
     let stored = mvt.read_layers(raw) catch { mvt.Damaged {} => fail rhumb_tile.Bad { why: "tile is damaged" } }
     if stored.len() > MAX_LAYERS { fail rhumb_tile.Bad { why: "tile has too many layers" } }
     let size = raw.len()
     MvtTile { bytes: raw, stored, words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size }
+}
+
+/// Where the layers end. Some servers fill up a tile with zeros after them.
+priv fn end_of(tile: [u8]) -> u64 {
+    let at: u64 = 0
+    while at < tile.len() {
+        let start = at
+        let _ = mvt.read_field(tile, mut at, tile.len()) catch {
+            mvt.Damaged {} => return if tile[start..tile.len()].all({ b => b == 0 }) { start } else { tile.len() }
+        }
+    }
+    tile.len()
 }
 
 priv fn is_gzip(data: [u8]) -> bool { data.len() >= 10 && data[0] == 0x1f && data[1] == 0x8b }
@@ -167,9 +180,10 @@ priv fn layer_size(layer: rhumb_tile.Layer) -> u64 {
 
 priv fn build_layer(bytes: [u8], stored: mvt.StoredLayer, name: str, mut words: rhumb_tile.Words) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
     let name_id = words.number(name.clone())
-    if stored.extent == 0 || stored.extent > MAX_EXTENT { return empty_layer(name_id, 4096) }
+    if stored.extent > MAX_EXTENT { return empty_layer(name_id, 4096) }
     if stored.features.len() > MAX_FEATURES { fail rhumb_tile.Bad { why: "tile has too many features" } }
-    let layer = empty_layer(name_id, stored.extent.to_i64())
+    // The format says that a layer without this number has 4096, and no layer can be 0 wide.
+    let layer = empty_layer(name_id, if stored.extent == 0 { 4096 } else { stored.extent.to_i64() })
     layer.version = stored.version.to_u64()
     let key_names = decode_keys(bytes, stored.keys)?
     let key_cols: Vec<Option<u64>> = Vec.filled(key_names.len(), .None)
