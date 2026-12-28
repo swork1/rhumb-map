@@ -9,7 +9,7 @@ priv const RASTER_PI: f64 = 3.141592653589793
 /// How many zooms deeper to search for child tiles standing in for a missing tile.
 priv const RASTER_DEEPER: u64 = 2
 
-/// How many zooms coarser the tiles are that are always there around the screen.
+/// How many zooms coarser the tiles are at least that are always there around the screen.
 priv const RASTER_COARSER: u64 = 4
 
 pub struct RasterSource {
@@ -24,8 +24,8 @@ pub struct RasterSource {
     missing: std.Set<u64>,
     /// The tiles that the server says are empty.
     blank: std.Set<u64>,
-    /// Coarse tiles around the screen. They stand in for what comes into view.
-    coarse: std.Set<u64>,
+    /// The tiles that the last drawing needs, with the coarse ones around the screen.
+    wanted: std.Set<u64>,
     /// The colors of its pictures are heights.
     for_heights: bool,
     /// How many tiles to keep that are not needed now.
@@ -51,7 +51,7 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         loading: std.Map.new(),
         missing: std.Set.new(),
         blank: std.Set.new(),
-        coarse: std.Set.new(),
+        wanted: std.Set.new(),
         for_heights: false,
         keep: RASTER_KEEP,
     }
@@ -82,11 +82,9 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
     let wanted = std.Set<u64>.new()
     let spots = r.with_those_above(seen, info.min_zoom, mut wanted)
     let needed = spots.len()
-    r.coarse = std.Set.new()
     if !r.for_heights {
         for s in tiles.filter_bounds(coarse_around(seen, info.min_zoom), info.bounds) {
             let key = tiles.tile_key(s.z, s.x, s.y)
-            r.coarse.insert(key)
             if wanted.insert(key) { spots.push(s) }
         }
     }
@@ -95,7 +93,7 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
         if r.loading.remove(key) is .Some(number) { news.cancel.push(number) }
     }
     // What could not be had is asked for again when it comes back into view.
-    r.missing = r.missing.intersection(wanted)
+    r.missing = r.missing.intersection(wanted.clone())
     for s in spots {
         let key = tiles.tile_key(s.z, s.x, s.y)
         if r.tiles.contains(key) || r.loading.contains(key) || r.missing.contains(key) || r.blank.contains(key) { continue }
@@ -104,16 +102,19 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
         r.loading.insert(key, counter)
         news.orders.push(Order { heights: r.for_heights, ..Order.raster(counter, url) })
     }
+    r.wanted = wanted
     // Nobody has to wait for the coarse ones.
     !spots[..needed].any({ s => r.loading.contains(tiles.tile_key(s.z, s.x, s.y)) })
 }
 
-/// The coarse tiles above these, and those around the one in the middle. The first of `seen` is in the middle.
+/// The coarse tiles above these, those around the one in the middle, and what is above all those, for when even they are not here yet.
+/// The first of `seen` is in the middle.
 priv fn coarse_around(seen: Vec<camera.Spot>, min_zoom: u64) -> Vec<camera.Spot> {
     if seen.len() == 0 || seen[0].z < min_zoom + RASTER_COARSER { return [] }
-    let z = seen[0].z - RASTER_COARSER
+    // Only every second zoom, so that zooming does not need others all the time.
+    let z = std.num.max((seen[0].z - RASTER_COARSER) / 2 * 2, min_zoom)
     let across = 1u64 << z
-    let (x, y) = (seen[0].x >> RASTER_COARSER, seen[0].y >> RASTER_COARSER)
+    let (x, y) = (seen[0].x >> (seen[0].z - z), seen[0].y >> (seen[0].z - z))
     let all: Vec<camera.Spot> = []
     for i in 0..9u64 {
         // One less than the row above would be below 0.
@@ -126,14 +127,20 @@ priv fn coarse_around(seen: Vec<camera.Spot>, min_zoom: u64) -> Vec<camera.Spot>
         let one = camera.Spot { z, x: s.x >> (s.z - z), y: s.y >> (s.z - z), world: 0 }
         if !all.contains(one) { all.push(one) }
     }
+    if z >= min_zoom + RASTER_COARSER {
+        for i in 0..all.len() {
+            let one = camera.Spot { z: z - RASTER_COARSER, x: all[i].x >> RASTER_COARSER, y: all[i].y >> RASTER_COARSER, world: 0 }
+            if !all.contains(one) { all.push(one) }
+        }
+    }
     all
 }
 
 /// The tiles for a picture of all of `area`: `here` has those in it that can be seen. For the rest it takes others that are here, so
 /// that the picture has no holes, and stays the same when a tile leaves the screen.
 pub fn RasterSource.whole(r: RasterSource, area: camera.Spot, here: Vec<Shown>) -> Vec<Shown> {
-    if here.len() == 0 || here.any({ s => s.area.z <= area.z }) { return here.clone() }
-    let deepest = std.num.min(here.fold(0u64) { most, s => std.num.max(most, s.area.z) }, area.z + 4)
+    if here.any({ s => s.area.z <= area.z }) { return here.clone() }
+    let deepest = std.num.min(here.fold(area.z) { most, s => std.num.max(most, s.area.z) }, area.z + 4)
     let (all, _) = r.parts_of(area, here, deepest)
     all
 }
@@ -266,8 +273,10 @@ pub fn RasterSource.refuse(mut r: RasterSource, number: u64, why: str, mut news:
 pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
     let unused: Vec<(u64, u64)> = []
     for key in r.tiles.keys() {
+        // Also those that no layer drew now, because pictures of the ground have them.
+        if r.wanted.contains(key) { r.used.insert(key, now); continue }
         let used = r.used.get_cloned(key) ?? 0
-        if used == now || r.coarse.contains(key) { continue }
+        if used == now { continue }
         unused.push((used, key))
     }
     if unused.len() <= r.keep { return }

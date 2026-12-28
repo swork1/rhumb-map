@@ -161,5 +161,5 @@ test "a picture of the ground has no holes where a tile cannot be seen" {
     let whole = r.whole(area, [Shown { area: one, from: one }])
     // The one that can be seen, and the other three quarters.
     assert whole.len() == 4 && whole.any({ s => s.area == one })
-    assert r.whole(area, []).len() == 0 && r.whole(area, [Shown { area, from: area }]).len() == 1
+    assert r.whole(area, []).len() == 1 && r.whole(area, [Shown { area, from: area }]).len() == 1
 }

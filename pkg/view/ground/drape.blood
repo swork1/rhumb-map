@@ -149,6 +149,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     // A change of the style shows everywhere at once.
     let most = if g.restyled { std.u64.MAX } else { PAINTS_MOST }
     g.restyled = false
+    g.stand_ins = std.Set.new()
     for spot in spots {
         let area = camera.Spot { world: 0, ..spot }
         let key = tiles.tile_key(area.z, area.x, area.y)
@@ -214,8 +215,11 @@ priv fn Ground.picture_for(mut g: Ground, area: camera.Spot, now: u64) -> Option
         let .Some(picture) = g.pictures.get_view(key) else { continue }
         let part = 1.0 / (1u64 << up).to_f64()
         let found = (picture.number, (area.x.to_f64() * part - (area.x >> up).to_f64(), area.y.to_f64() * part - (area.y >> up).to_f64(), part))
-        // It stays, but it is not on the screen itself.
-        if up > 0 && g.used.get_cloned(key) != .Some(now) { g.used.insert(key, now - 1) }
+        // It is not on the screen itself, but this drawing needs it.
+        if up > 0 {
+            g.stand_ins.insert(key)
+            if g.used.get_cloned(key) != .Some(now) { g.used.insert(key, now - 1) }
+        }
         return .Some(found)
     }
     .None
@@ -238,7 +242,7 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
     // Fading would draw each picture again and again.
     let at_once = Clock { now: std.f64.INFINITY, lasts: 0.0 }
     let here = [parts_in(one, area) for one in shown]
-    for i in 0..here.len() { if view.files[i].raster is .Some(r) { here[i] = r.whole(area, here[i]) } }
+    for i in 0..here.len() { if view.files[i].raster is .Some(r) && shown[i].len() > 0 { here[i] = r.whole(area, here[i]) } }
     for i in layers {
         let layer = s.layers[i]
         if layer.look is .Background { background: b } {
@@ -299,7 +303,7 @@ priv fn parts_in(shown: Vec<Shown>, area: camera.Spot) -> Vec<Shown> {
 /// Lets go of the pictures and nets that were not on the screen for the longest time.
 priv fn Ground.let_go(mut g: Ground, now: u64, mut news: News) {
     let unused: Vec<(u64, u64)> = []
-    for key in g.used.keys() { if g.used.get_cloned(key) is .Some(used) && used != now { unused.push((used, key)) } }
+    for key in g.used.keys() { if g.used.get_cloned(key) is .Some(used) && used != now && !g.stand_ins.contains(key) { unused.push((used, key)) } }
     if unused.len() <= GROUND_KEEP { return }
     unused.sort()
     for i in 0..unused.len() - GROUND_KEEP { g.drop_tile(unused[i].1, mut news) }
