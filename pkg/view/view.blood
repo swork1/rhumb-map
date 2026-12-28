@@ -85,6 +85,8 @@ pub struct Shape {
     pub number: u64,
     pub each: u64,
     pub numbers: Vec<f32>,
+    /// Which points to draw. Empty for all.
+    pub order: Vec<u32>,
 }
 
 pub fn View.new() -> View {

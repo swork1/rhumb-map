@@ -44,13 +44,15 @@ pub struct Lines {
     larger: f64,
     /// The group of the feature that is drawn now.
     group: u64,
-    /// Three corners for each triangle. A corner is where it is, with the tile from 0 to 1, then how far beside that it goes,
+    /// Where the line is, with the tile from 0 to 1, then how far beside that it goes,
     /// then how far it is from the line: along it, past an end, and across it. Both are 1 at the edge.
     /// What [[More]] says comes last.
     pub corners: Vec<f32>,
+    /// Three corners for each triangle: which of those above they are. Triangles that touch share them.
+    pub order: Vec<u32>,
 }
 
-pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, more, larger: 1.0, group: 0, corners: [] } }
+pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, more, larger: 1.0, group: 0, corners: [], order: [] } }
 
 /// Says that the tile is drawn so many times as large as usual.
 pub fn Lines.enlarge(mut lines: Lines, larger: f64) { lines.larger = std.num.max(larger, 1.0) }
@@ -112,18 +114,11 @@ priv struct Corner {
     across: f64,
 }
 
+/// One end of a piece of line: a corner on each side, by its number.
 @derive(Copy)
-priv struct Placed {
-    at: Way,
-    far: f64,
-    corner: Corner,
-    shift: Way,
-}
-
-/// One end of a piece of line: a corner on each side.
 priv struct Edge {
-    left: Placed,
-    right: Placed,
+    left: u32,
+    right: u32,
 }
 
 /// Draws a line through points that are never twice the same in a row.
@@ -167,11 +162,8 @@ priv struct Pen {
 
 /// Draws a piece of line up to two corners, and goes on from there.
 priv fn Lines.reach(mut lines: Lines, mut pen: Pen, left: Corner, right: Corner, shift: Way) {
-    let now = Edge { left: Placed { at: pen.at, far: pen.far, corner: left, shift }, right: Placed { at: pen.at, far: pen.far, corner: right, shift } }
-    if pen.edge is .Some(old) {
-        lines.triangle(old.left, old.right, now.left, pen.extent)
-        lines.triangle(old.right, now.left, now.right, pen.extent)
-    }
+    let now = Edge { left: lines.put(pen, left, shift), right: lines.put(pen, right, shift) }
+    if pen.edge is .Some(old) { for n in [old.left, old.right, now.left, old.right, now.left, now.right] { lines.order.push(n) } }
     pen.edge = .Some(now)
 }
 
@@ -225,22 +217,23 @@ priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: b
     let old = Corner { beside: from.side().times(outside), along: 0.0, across: outside }
     let new = Corner { beside: to.side().times(outside), along: 0.0, across: outside }
     lines.reach_turn(mut pen, old, inside, point)
+    let .Some(edge) = pen.edge else { return }
     if closes { return }
-    let middle = Corner { beside: Way { x: 0.0, y: 0.0 }, along: 0.0, across: 0.0 }
-    lines.beside(pen, inside, old, middle, point)
-    lines.beside(pen, inside, middle, new, point)
+    let (first, inner) = if outside > 0.0 { (edge.left, edge.right) } else { (edge.right, edge.left) }
+    let middle = lines.put(pen, Corner { beside: Way { x: 0.0, y: 0.0 }, along: 0.0, across: 0.0 }, point)
+    let end = lines.put(pen, new, point)
+    for n in [inner, first, middle, inner, middle, end] { lines.order.push(n) }
     let angle = std.num.max(-1.0, std.num.min(1.0, cos)).acos()
     let steps = if lines.kind.join == .Round { (angle / STEP).ceil().to_u64() } else { 1 }
-    let last = old
+    let last = first
     for i in 1..=steps {
         let part = -outside * angle * i.to_f64() / steps.to_f64()
         let turned = old.beside.times(part.cos()).plus(old.beside.side().times(part.sin()))
-        let next = if i == steps { new } else { Corner { beside: turned, ..old } }
-        lines.beside(pen, middle, last, next, point)
+        let next = if i == steps { end } else { lines.put(pen, Corner { beside: turned, ..old }, point) }
+        for n in [middle, last, next] { lines.order.push(n) }
         last = next
     }
-    pen.edge = .None
-    lines.reach_turn(mut pen, new, inside, point)
+    pen.edge = .Some(if outside > 0.0 { Edge { left: end, right: inner } } else { Edge { left: inner, right: end } })
 }
 
 /// A turn that almost goes back. Both pieces end in it by themselves: round, or cut off straight through the point.
@@ -268,21 +261,14 @@ priv fn Lines.reach_turn(mut lines: Lines, mut pen: Pen, outer: Corner, inner: C
     if outer.across > 0.0 { lines.reach(mut pen, outer, inner, shift) } else { lines.reach(mut pen, inner, outer, shift) }
 }
 
-/// A triangle with all corners beside the point that is drawn now.
-priv fn Lines.beside(mut lines: Lines, pen: Pen, a: Corner, b: Corner, c: Corner, shift: Way) {
-    lines.triangle(Placed { at: pen.at, far: pen.far, corner: a, shift }, Placed { at: pen.at, far: pen.far, corner: b, shift }, Placed { at: pen.at, far: pen.far, corner: c, shift }, pen.extent)
-}
-
-priv fn Lines.triangle(mut lines: Lines, a: Placed, b: Placed, c: Placed, extent: f64) {
-    for p in [a, b, c] {
-        let corner = p.corner
-        for n in [p.at.x / extent, p.at.y / extent, corner.beside.x, corner.beside.y, corner.along, corner.across] {
-            lines.corners.push(n.to_f32())
-        }
-        if lines.more != .Nothing { lines.corners.push(lines.group.to_f32()) }
-        if lines.more == .GroupAndDistance || lines.more == .Offset { lines.corners.push((p.far / extent).to_f32()) }
-        if lines.more == .Offset { lines.corners.push(p.shift.x.to_f32()); lines.corners.push(p.shift.y.to_f32()) }
-    }
+/// Adds a corner beside the point that is drawn now, and returns its number.
+priv fn Lines.put(mut lines: Lines, pen: Pen, corner: Corner, shift: Way) -> u32 {
+    let number = lines.corners.len() / lines.each()
+    for n in [pen.at.x / pen.extent, pen.at.y / pen.extent, corner.beside.x, corner.beside.y, corner.along, corner.across] { lines.corners.push(n.to_f32()) }
+    if lines.more != .Nothing { lines.corners.push(lines.group.to_f32()) }
+    if lines.more == .GroupAndDistance || lines.more == .Offset { lines.corners.push((pen.far / pen.extent).to_f32()) }
+    if lines.more == .Offset { lines.corners.push(shift.x.to_f32()); lines.corners.push(shift.y.to_f32()) }
+    number.to_u32()
 }
 
 /// Moves a line sideways by `amount`, to the right of its direction. Used when checking where an offset line is.

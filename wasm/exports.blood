@@ -70,6 +70,8 @@ priv struct NewShape {
     number: u64,
     each: u64,
     length: u64,
+    /// How long the list of points to draw is, which `map_order` gives. 0 to draw all.
+    order: u64,
 }
 
 /// Makes a map, and returns the number that stands for it below.
@@ -304,7 +306,7 @@ pub fn map_news(map: u64) -> u32 {
         held.answer = std.json.encode(News {
             downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, tile: o.tile, letter: o.letter.clone(), font: o.font.clone() } for o in news.orders],
             jobs: [NewJob { number: j.number, length: j.bytes.len() } for j in news.jobs],
-            shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len() } for s in news.shapes],
+            shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len(), order: s.order.len() } for s in news.shapes],
             gone: news.gone.clone(),
             gone_pictures: news.gone_pictures.clone(),
             cancel: news.cancel.clone(),
@@ -318,18 +320,24 @@ pub fn map_news(map: u64) -> u32 {
     }
 }
 
-/// The numbers of a shape in the last news. `pkg/fill`, `pkg/line` and `pkg/circle` say what they are.
+/// The numbers of a shape in the last news, once. `pkg/fill`, `pkg/line` and `pkg/circle` say what they are.
 @export("map_shape")
 pub fn map_shape(map: u64, shape: u64, mut out: [f32]) {
     let points = std.hot.with_box_mut<Held, Vec<f32>>(map) { mut held =>
-        for i in 0..held.shapes.len() {
-            if held.shapes[i].number != shape { continue }
-            let .Some(s) = held.shapes.try_remove(i) else { break }
-            return s.numbers
-        }
+        for i in 0..held.shapes.len() { if held.shapes[i].number == shape { return std.mem.take(mut held.shapes[i].numbers) } }
         []
     }
     copy(mut out, points)
+}
+
+/// Which of its points to draw, once.
+@export("map_order")
+pub fn map_order(map: u64, shape: u64, mut out: [u32]) {
+    let order = std.hot.with_box_mut<Held, Vec<u32>>(map) { mut held =>
+        for i in 0..held.shapes.len() { if held.shapes[i].number == shape { return std.mem.take(mut held.shapes[i].order) } }
+        []
+    }
+    for i in 0..std.num.min(out.len(), order.len()) { out[i] = order[i] }
 }
 
 /// The bytes of a job in the last news, for `job_do` in another thread.
@@ -378,6 +386,13 @@ pub fn job_answer(done: u64, mut out: [u8]) {
 pub fn job_shape(done: u64, at: u32, mut out: [f32]) {
     let numbers = std.hot.with_box_mut<workshop.Done, Vec<f32>>(done) { mut d => if at.to_u64() < d.shapes.len() { std.mem.take(mut d.shapes[at.to_u64()].points.numbers) } else { [] } }
     copy(mut out, numbers)
+}
+
+/// Which of its points to draw, once.
+@export("job_order")
+pub fn job_order(done: u64, at: u32, mut out: [u32]) {
+    let order = std.hot.with_box_mut<workshop.Done, Vec<u32>>(done) { mut d => if at.to_u64() < d.shapes.len() { std.mem.take(mut d.shapes[at.to_u64()].points.order) } else { [] } }
+    for i in 0..std.num.min(out.len(), order.len()) { out[i] = order[i] }
 }
 
 @export("job_remove")
