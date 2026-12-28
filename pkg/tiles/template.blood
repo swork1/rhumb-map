@@ -118,14 +118,20 @@ pub fn resolve_url(base: str, target: str) -> str {
 /// Whether `url` is relative to the same server (no scheme and not protocol-relative).
 pub fn is_relative_url(url: str) -> bool { !has_scheme(url) && !url.starts_with("//") }
 
+/// Whether the address is that of an ArcGIS vector tile service, before any `?` or `#`.
+priv fn is_arcgis(url: str) -> bool {
+    let path = url[0..query_or_hash(url)].lower()
+    path.ends_with("/vectortileserver") || path.ends_with("/vectortileserver/")
+}
+
 /// Returns the metadata URL for a source, adding `f=json` for ArcGIS VectorTileServer endpoints when absent.
-pub fn meta_url(url: str) -> str {
-    let path = url[0..query_or_hash(url)].clone()
-    let lower = path.lower()
-    if lower.ends_with("/vectortileserver") || lower.ends_with("/vectortileserver/") {
-        return with_query_param(url, "f", "json")
-    }
-    url.clone()
+pub fn meta_url(url: str) -> str { if is_arcgis(url) { with_query_param(url, "f", "json") } else { url.clone() } }
+
+/// What the addresses in the description of a source are relative to. The tiles of an ArcGIS service are in it, also when its
+/// address has no slash at the end.
+pub fn inside_of(url: str) -> str {
+    let end = query_or_hash(url)
+    if is_arcgis(url) && !url[0..end].ends_with("/") { "${url[0..end]}/${url[end..url.len()]}" } else { url.clone() }
 }
 
 /// Returns the raw value of query parameter `name` in `url`, if present.

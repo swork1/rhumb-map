@@ -11,7 +11,7 @@
   button { font: inherit; padding: 8px 12px }
 </style>
 <div id="map"></div>
-<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <span id="says"></span></div>
+<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="world">World</button> <span id="says"></span></div>
 <script type="module">
   import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
   const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
@@ -36,14 +36,17 @@
     island: { center: [-61.875, 27.7], zoom: 1, layers: [back("#a5c9e8"), fill("land", "#efe9dc"), fill("water", "#7fb0d8"),
       fill("parks", "#a8d0a0"), line("trails", "trails", "#c05020", 3)] },
   };
+  // The style, tiles, icons and letters of another server.
+  places.world = { center: places.streets.center, zoom: 12,
+    style: "https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer/resources/styles/root.json" };
   const says = document.getElementById("says");
   const map = new Map({ container: "map", center: places.streets.center, zoom: places.streets.zoom });
   map.addControl(new NavigationControl()).addControl(new FullscreenControl())
     .addControl(new GeolocateControl({ trackUserLocation: true })).addControl(new ScaleControl());
   function show(name) {
-    const { file = name, attribution = "", center, zoom, layers } = places[name];
+    const { file = name, attribution = "", center, zoom, layers, style } = places[name];
     map.jumpTo({ center, zoom });
-    map.setStyle({ version: 8, sources: { map: { type: "vector", url: `/samples/${file}.rhumb`, attribution }, ...(name === "photos" && { photos }) }, layers });
+    map.setStyle(style ?? { version: 8, sources: { map: { type: "vector", url: `/samples/${file}.rhumb`, attribution }, ...(name === "photos" && { photos }) }, layers });
   }
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");

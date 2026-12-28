@@ -15,7 +15,7 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
             "data" => match value.kind()? {
                 .Str => {
                     let raw = value.as_str()?
-                    url = if base != "" { tiles.resolve_url(base, raw) } else { raw }
+                    url = tiles.resolve_url(base, raw)
                     text = .Some("")
                 }
                 .Object => {

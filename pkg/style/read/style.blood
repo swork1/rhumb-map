@@ -41,7 +41,7 @@ priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, 
             "glyphs" => {
                 if value.kind()? != .Null {
                     let raw = words(value, "glyphs")?
-                    let url = if base != "" { tiles.resolve_url(base, raw) } else { raw.clone() }
+                    let url = tiles.resolve_url(base, raw)
                     if url != raw { raw_rest = std.json.encode(url.clone()) }
                     style.glyphs = .Some(url)
                 }

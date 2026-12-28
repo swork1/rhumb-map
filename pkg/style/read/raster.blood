@@ -13,14 +13,14 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
         match key {
             "url" => {
                 let raw = words(value, "$at.url")?
-                spec.url = if base != "" { tiles.resolve_url(base, raw) } else { raw }
+                spec.url = tiles.resolve_url(base, raw)
             }
             "tiles" => {
                 need_kind(value, .Array, "$at.tiles", "a list")?
                 let list = value
                 while list.next_elem()? is .Some(one) {
                     let raw = words(one, "$at.tiles")?
-                    spec.tiles.push(if base != "" { tiles.resolve_url(base, raw) } else { raw })
+                    spec.tiles.push(tiles.resolve_url(base, raw))
                 }
             }
             "tileSize" => {

@@ -55,6 +55,7 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
     if root.kind()? != .Object { fail BadTileJson { why: "TileJSON must be an object" } }
     let spec = Spec.empty()
     let token = query_param(base_url, "token")
+    let inside = inside_of(base_url)
     let arcgis_credit: Option<str> = .None
     let arcgis_bounds: Option<[f64; 4]> = .None
     let arcgis_tile_size: Option<f64> = .None
@@ -72,7 +73,7 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
                 while list.next_elem()? is .Some(one) {
                     if one.kind()? != .Str { fail BadTileJson { why: "TileJSON tiles must be strings" } }
                     let raw = one.as_str()?
-                    let url = resolve_url(base_url, raw)
+                    let url = resolve_url(inside, raw)
                     if is_relative_url(raw) && token is .Some(tok) && tok != "" {
                         url = with_query_param(url, "token", tok)
                     }

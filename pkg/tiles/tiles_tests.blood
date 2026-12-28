@@ -109,6 +109,9 @@ test "ArcGIS VectorTileServer description parses metadata, forwards token, and r
     assert (b[1] + 85.0511).abs() < 1e-3 && (b[3] - 85.0511).abs() < 1e-3
 
     // External absolute tile URL must not receive the source token.
+    // The address often has no slash at the end.
+    let bare = parse_tilejson(std.bytes.of_str(desc), "https://h.example/s/VectorTileServer?token=tok123")?
+    assert bare.tiles == ok.tiles
     let ext = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["https://cdn.example/{z}/{y}/{x}.pbf"]}"#), "https://h.example/s/VectorTileServer/?token=secret")?
     assert ext.tiles == ["https://cdn.example/{z}/{y}/{x}.pbf"]
 

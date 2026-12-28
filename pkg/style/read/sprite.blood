@@ -16,7 +16,7 @@ priv fn read_sprites(value: std.json.Cursor, base: str) -> (Vec<Sprite>, Option<
     if value.kind()? == .Null { return ([], .None) }
     if value.kind()? == .Str {
         let raw = value.as_str()?
-        let url = if base != "" { tiles.resolve_url(base, raw) } else { raw.clone() }
+        let url = tiles.resolve_url(base, raw)
         let rewritten = if url != raw { Option<str>.Some(std.json.encode(url.clone())) } else { Option<str>.None }
         return ([Sprite { prefix: "", url }], rewritten)
     }
@@ -34,7 +34,7 @@ priv fn read_sprites(value: std.json.Cursor, base: str) -> (Vec<Sprite>, Option<
         let prefix = if name == "default" { "" } else { "$name:" }
         if all.any({ s => s.prefix == prefix }) { fail BadStyle { at: "$at.id", why: "is \"$name\", like an earlier one" } }
         let raw = words(url_val, "$at.url")?
-        let url = if base != "" { tiles.resolve_url(base, raw) } else { raw.clone() }
+        let url = tiles.resolve_url(base, raw)
         let raw_item = text_of(one)?
         if url != raw {
             changed = true
