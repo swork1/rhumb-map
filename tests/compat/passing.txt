@@ -581,7 +581,6 @@ text-justify/property-function
 text-letter-spacing/property-function
 text-letter-spacing/zoom-and-property-function
 text-local-glyphs/no-glyphs
-text-local-ideographs/cjk-symbols
 text-max-width/force-double-newline
 text-max-width/force-newline
 text-max-width/ideographic-breaking
