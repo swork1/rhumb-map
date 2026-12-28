@@ -48,7 +48,7 @@ test "the middle of an area is inside it, also when it bends around or has a hol
 }
 
 test "a piece of an atlas lies beside its place, and turns around it" {
-    let piece = Piece { left: 11.0, top: 21.0, width: 20.0, height: 10.0, ratio: 2.0, at: (-2.0, -5.0), group: .None }
+    let piece = Piece.whole((11.0, 21.0), (20.0, 10.0), 2.0, (-2.0, -5.0), .None)
     let corners: Vec<f32> = []
     let at = Anchor { x: 0.25, y: 0.5, group: 4, feature: 0 }
     add_pieces(mut corners, at, 0, 0.0, [piece])

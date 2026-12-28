@@ -135,7 +135,7 @@ pub fn MapFile.load(
         if !old_words { tile.waits = old.waits }
         if !other_images { tile.images = old.images.clone() }
         for m in old.made {
-            let same = (old.zoom == whole_zoom || !m.of.changes(s)) && !(other_images && m.of.kind is .Icons { .. }) && !(old_words && m.of.kind is .Words { .. })
+            let same = (old.zoom == whole_zoom || !m.of.changes(s)) && !(other_images && m.of.kind is .Icons { .. }) && !(old_words && m.of.needs_letters(s))
             if same && old.done.any({ d => d.of == m.of && wanted.contains(d) }) { tile.add(m) } else { news.gone.push(m.held.number) }
         }
     }
@@ -154,7 +154,7 @@ pub fn MapFile.load(
             let groups = source.Groups.new()
             let runs: Vec<(f64, u64)> = []
             let (shape, triangles) = if w.of.kind is .Icons { layout } {
-                let icons = file.icons_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock, mut tile.images)
+                let icons = file.icons_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock, mut tile.images, mut counter, mut tile.waits)
                 runs = icons.runs
                 let corners = icons.corners.len() / symbol.EACH
                 (Shape { number: own, each: symbol.EACH, numbers: icons.corners }, corners)
@@ -201,6 +201,11 @@ pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64
 pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
     if w.filter is .Some(n) && s.filters[n].expression.needs.zoom { return true }
     match w.kind { .Icons { layout } => s.layouts[layout].needs.zoom, .Words { layout } => s.layouts[layout].words is .Some(words) && words.needs.zoom, _ => false }
+}
+
+/// Whether it has words, or icons that go around some.
+priv fn Wanted.needs_letters(w: Wanted, s: style.Style) -> bool {
+    match w.kind { .Words { .. } => true, .Icons { layout } => s.layouts[layout].has_fit(), _ => false }
 }
 
 /// Makes a shape, and counts the points that belong to triangles.

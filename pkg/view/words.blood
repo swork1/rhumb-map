@@ -24,7 +24,8 @@ pub fn MapFile.words_of(
     for i in 0..count {
         let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
         let colors: Vec<color.Color> = []
-        let pieces = pieces_of(words, zoom, feature, mut all, mut counter, mut waits, mut colors)
+        let pieces: Vec<symbol.Piece> = []
+        if write(words, zoom, feature, mut all, mut counter, mut colors) is .Some(written) { pieces = written.pieces } else { waits = true }
         drawn.push(Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), pieces })
         if i >= groups.features.len() { continue }
         // The number of a color in this text becomes that of its group.
@@ -53,11 +54,16 @@ priv struct Part {
     group: Option<u64>,
 }
 
-/// The letters of a text, each at its place. `colors` gets those that parts of the text have, and `Piece.group` is the number in there.
-priv fn pieces_of(
-    words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut all: letters.Letters, mut counter: u64, mut waits: bool,
-    mut colors: Vec<color.Color>,
-) -> Vec<symbol.Piece> {
+/// The letters of a text, each at its place, and the room that they take there.
+priv struct Written {
+    pieces: Vec<symbol.Piece>,
+    room: symbol.Box,
+}
+
+/// `.None` while letters are still to come. `colors` gets those that parts of the text have, and `Piece.group` is the number in there.
+priv fn write(
+    words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut all: letters.Letters, mut counter: u64, mut colors: Vec<color.Color>,
+) -> Option<Written> {
     let usual = words.fonts.fonts_at(zoom, feature)
     let form = words.letters.word_at(zoom, feature)
     let here = true
@@ -80,7 +86,7 @@ priv fn pieces_of(
         if section.color is .Some(c) { colors.push(c) }
         parts.push(Part { fonts, group: if section.color is .Some(_) { .Some(colors.len() - 1) } else { .None } })
     }
-    if !here { waits = true; colors = []; return [] }
+    if !here { colors = []; return .None }
     let align = words.align.word_at(zoom, feature)
     let (right, down) = align_of(align)
     let justify = match words.justify.word_at(zoom, feature) { "left" => 0.0f64, "right" => 1.0f64, "auto" => right, _ => 0.5f64 }
@@ -91,18 +97,19 @@ priv fn pieces_of(
     let (beside, below) = words.offset.pair_at(zoom, feature)
     let offset = if words.away.is_given() { away_of(align, words.away.number_at(zoom, feature) * letters.SIZE) } else { (beside * letters.SIZE, below * letters.SIZE) }
     let pieces: Vec<symbol.Piece> = []
-    for put in symbol.lay_out(text, lines) {
+    let laid = symbol.lay_out(text, lines)
+    for put in laid.letters {
         let (code, scale) = (text[put.letter].code, text[put.letter].scale)
         let part = parts[part_of[put.letter]].clone()
         let .Some(spot) = all.spot(part.fonts, code) else { continue }
         let .Some(letter) = all.get(part.fonts, code) else { continue }
         let border = letters.BORDER.to_f64()
-        pieces.push(symbol.Piece {
-            left: spot.x.to_f64(), top: spot.y.to_f64(), width: spot.width.to_f64(), height: spot.height.to_f64(), ratio: letter.ratio / scale,
-            at: (put.x + (letter.left - border) * scale + offset.0, put.y - (letter.top + border) * scale + offset.1), group: part.group,
-        })
+        pieces.push(symbol.Piece.whole(
+            (spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale,
+            (put.x + (letter.left - border) * scale + offset.0, put.y - (letter.top + border) * scale + offset.1), part.group,
+        ))
     }
-    pieces
+    .Some(Written { pieces, room: laid.room.moved(offset) })
 }
 
 /// How much room there is above and below the letters in their line.

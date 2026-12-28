@@ -3,19 +3,22 @@
 namespace symbol
 
 /// A piece of an atlas, and how it lies around its place.
-@derive(Copy)
+@derive(Copy, Eq, Show)
 pub struct Piece {
-    /// In pixels of the atlas.
-    pub left: f64,
-    pub top: f64,
-    pub width: f64,
-    pub height: f64,
-    /// How many of those go in one pixel of the page.
-    pub ratio: f64,
-    /// Where its top left corner is, in pixels of the page to the right of its place and below it.
+    /// Its left top corner in the atlas, and its width and height there.
+    pub from: (f64, f64),
+    pub size: (f64, f64),
+    /// Where that corner is in pixels of the page to the right of its place and below it, and its width and height there.
     pub at: (f64, f64),
+    pub room: (f64, f64),
     /// The number of a group with other looks than the rest of the word.
     pub group: Option<u64>,
+}
+
+/// All of an image or a letter, with the empty pixel around it. It gets smaller by this ratio, and its own corner is at `at`.
+pub fn Piece.whole(from: (f64, f64), size: (f64, f64), ratio: f64, at: (f64, f64), group: Option<u64>) -> Piece {
+    let (width, height) = (size.0 + 2.0, size.1 + 2.0)
+    Piece { from: (from.0 - 1.0, from.1 - 1.0), size: (width, height), at: (at.0 - 1.0 / ratio, at.1 - 1.0 / ratio), room: (width / ratio, height / ratio), group }
 }
 
 /// How many numbers there are for each corner.
@@ -32,12 +35,10 @@ pub fn add_pieces(mut corners: Vec<f32>, at: Anchor, number: u64, turn: f64, pie
     let (sin, cos) = if turn == 0.0 { (0.0f64, 1.0f64) } else { (angle.sin(), angle.cos()) }
     for piece in pieces {
         for (right, down) in CORNERS {
-            // The empty pixel around it is a part of the square.
-            let x = right * (piece.width + 2.0) - 1.0
-            let y = down * (piece.height + 2.0) - 1.0
-            let beside = x / piece.ratio + piece.at.0
-            let below = y / piece.ratio + piece.at.1
-            for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos, piece.left + x, piece.top + y, (piece.group ?? at.group).to_f64(), number.to_f64()] {
+            let beside = piece.at.0 + right * piece.room.0
+            let below = piece.at.1 + down * piece.room.1
+            let (x, y) = (piece.from.0 + right * piece.size.0, piece.from.1 + down * piece.size.1)
+            for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos, x, y, (piece.group ?? at.group).to_f64(), number.to_f64()] {
                 corners.push(n.to_f32())
             }
         }

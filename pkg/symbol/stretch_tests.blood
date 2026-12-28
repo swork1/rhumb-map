@@ -1,0 +1,72 @@
+namespace symbol
+
+/// 40 by 20 pixels, two of which go in one of the page. The middle can stretch, and is for the words.
+priv fn sign() -> Image {
+    Image { left: 100.0, top: 0.0, width: 40.0, height: 20.0, ratio: 2.0, stretch_x: [(10.0, 30.0)], stretch_y: [(8.0, 12.0)], content: .Some([10.0, 8.0, 30.0, 12.0]) }
+}
+
+priv fn text() -> Box { Box { left: -30.0, top: -6.0, right: 30.0, bottom: 6.0 } }
+
+/// The box around all pieces.
+priv fn all_of(pieces: Vec<Piece>) -> Box {
+    let box = Box { left: 1000.0, top: 1000.0, right: -1000.0, bottom: -1000.0 }
+    for p in pieces {
+        box.left = std.num.min(box.left, p.at.0)
+        box.top = std.num.min(box.top, p.at.1)
+        box.right = std.num.max(box.right, p.at.0 + p.room.0)
+        box.bottom = std.num.max(box.bottom, p.at.1 + p.room.1)
+    }
+    box
+}
+
+test "an image goes around a text, and only its middle stretches" {
+    let pieces = sign().around(text(), (0.5, 0.5))
+    // Each side is cut at the ends of its middle.
+    assert pieces.len() == 9
+    // The corner keeps its size, and has the empty pixels at its sides.
+    let corner = pieces[0]
+    assert (corner.from, corner.size) == ((99.0, -1.0), (11.0, 9.0))
+    assert (corner.at, corner.room) == ((-35.5, -10.5), (5.5, 4.5))
+    let middle = pieces[4]
+    assert (middle.from, middle.size) == ((110.0, 8.0), (20.0, 4.0))
+    assert (middle.at, middle.room) == ((-30.0, -6.0), (60.0, 12.0))
+    assert all_of(pieces) == (Box { left: -35.5, top: -10.5, right: 35.5, bottom: 10.5 })
+}
+
+test "an image never gets smaller than what cannot stretch" {
+    let image = Image { content: .None, ..sign() }
+    let small = Box { left: 0.0, top: -1.0, right: 4.0, bottom: 1.0 }
+    // The text is to the right of its place, so that is where the image grows.
+    let around = all_of(image.around(small, (0.0, 0.5)))
+    assert around == (Box { left: -0.5, top: -4.5, right: 10.5, bottom: 4.5 })
+}
+
+test "an image without parts that stretch does so as a whole" {
+    let image = Image { stretch_x: [], stretch_y: [], content: .None, ..sign() }
+    let pieces = image.around(text(), (0.5, 0.5))
+    assert pieces.len() == 1
+    assert (pieces[0].from, pieces[0].size) == ((99.0, -1.0), (42.0, 22.0))
+    assert (pieces[0].at.0, pieces[0].room.0) == (-31.5, 63.0)
+}
+
+test "an image keeps its shape as far as it says" {
+    let image = sign()
+    let middle = (0.5f64, 0.5f64)
+    // The content is five times as wide as it is high, and so is this text.
+    assert image.box_for(text(), .Shape, .Shape, middle) == text()
+    let short = Box { left: -6.0, top: -6.0, right: 6.0, bottom: 6.0 }
+    let wide = text()
+    assert image.box_for(short, .Any, .Any, middle) == short
+    assert image.box_for(short, .Any, .Shape, middle) == short
+    assert image.box_for(short, .Larger, .Shape, middle) == wide
+    assert image.box_for(short, .Larger, .Shape, (0.0, 0.5)) == (Box { left: -6.0, right: 54.0, ..short })
+    let long = Box { left: -60.0, right: 60.0, ..short }
+    assert image.box_for(long, .Larger, .Shape, middle) == long
+    assert image.box_for(long, .Shape, .Shape, middle) == wide
+    assert image.box_for(long, .Shape, .Larger, middle) == (Box { top: -12.0, bottom: 12.0, ..long })
+}
+
+test "an image can keep its width or its height" {
+    assert sign().keep(text(), true, false) == (Box { left: -10.0, right: 10.0, ..text() })
+    assert sign().keep(text(), false, true) == (Box { top: -5.0, bottom: 5.0, ..text() })
+}
