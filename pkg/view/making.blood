@@ -13,6 +13,8 @@ pub struct Unfinished {
     /// All shapes to make, and how many of them are done.
     wanted: Vec<Making>,
     next: u64,
+    /// What another thread made of it already, as `errands.blood` says.
+    far: Vec<(Wanted, workshop.News)>,
 }
 
 /// What it takes to make a tile.
@@ -24,6 +26,9 @@ pub struct Maker {
     pub steps: u64,
     /// Icons and words that a tile had at another zoom go slowly.
     pub fading: bool,
+    /// Whether another thread makes shapes, and how many jobs it has.
+    pub sends: bool,
+    pub away: u64,
 }
 
 /// Goes on to make the tile at a place, unless its shapes are ready. Returns false while something of it is still to come.
@@ -34,8 +39,8 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
     if file.tiles.get_view(key) is .Some(old) {
         if old.wishes == file.wishes && old.zoom == whole_zoom && old.images_version == by.stock.images.version && !old.has_old_words(by.stock) { return !old.waits }
     }
-    if file.source.is_mvt() && !file.source.has_mvt(key) { return false }
-    let half = if file.take_half(key, whole_zoom, by.stock) is .Some(same) { same } else {
+    if file.source.is_mvt() && !file.source.has_mvt(key) || file.is_away(place, whole_zoom) { return false }
+    let half = if file.take_half(key, whole_zoom, by.stock, mut by.news) is .Some(same) { same } else {
         let wanted = [w.clone() for w in all if w.shows_in(whole_zoom)]
         let kept = if file.tiles.get_view(key) is .Some(old) { old.kept(wanted, whole_zoom, s, by.stock) } else { Vec<Wanted>.new() }
         if file.tiles.contains(key) && kept.len() == wanted.len() {
@@ -47,10 +52,11 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
             file.tiles.insert(key, checked)
             return here
         }
-        Unfinished { key, tile: Tile.empty(file.wishes, whole_zoom, by.stock), over: file.is_old(key, by.stock), wanted, kept, next: 0 }
+        Unfinished { key, tile: Tile.empty(file.wishes, whole_zoom, by.stock), over: file.is_old(key, by.stock), wanted, kept, next: 0, far: [] }
     }
     // The parts of a map file have to be asked for, also when there is no time to make anything of them.
     let is_mvt = file.source.is_mvt()
+    if is_mvt && by.sends && half.next == 0 && half.far.len() == 0 && !file.send(place, whole_zoom, half.wanted, half.kept, s, mut half.far, mut by) { return false }
     let found = if is_mvt { source.Found.Tile { number: 0 } } else { file.find(place, half.wanted, s, mut by.news) }
     if found == .NotYet || by.steps == 0 {
         if half.next > 0 { file.half = .Some(half) }
@@ -64,6 +70,10 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
             if by.steps == 0 { file.half = .Some(half); return false }
             by.steps -= 1
             half.next += 1
+            if is_mvt && by.sends && w.can_go() {
+                if half.take_far(w.of) is .Some(news) { by.news.shapes.push(Shape { number: news.number, each: news.each, numbers: [] }); half.tile.add(Made.of(w.of, news.number, news.length, news.triangles, news.each, news.groups)) }
+                continue
+            }
             let ready = if is_mvt { file.find(place, [w.clone()].to_vec(), s, mut by.news) } else { found }
             if ready is .Tile { .. } {
                 if w.of.kind == .Areas { if is_mvt { file.source.fold_layer(w.of.source_layer) } else { file.source.fold_areas() } }
@@ -71,13 +81,28 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
             }
         }
     }
+    // Some may be of no use any more.
+    for (_, news) in half.far { by.news.gone.push(news.number) }
     file.finish(key, half.tile, half.wanted, half.kept, mut by)
 }
 
+priv fn Unfinished.take_far(mut half: Unfinished, of: Wanted) -> Option<workshop.News> {
+    for i in 0..half.far.len() {
+        if half.far[i].0 != of { continue }
+        if half.far.try_remove(i) is .Some((_, news)) { return .Some(news) }
+        break
+    }
+    .None
+}
+
 /// The tile that is being made, if it is this one and nothing changed since.
-priv fn MapFile.take_half(mut file: MapFile, key: u64, whole_zoom: f64, stock: Stock) -> Option<Unfinished> {
+priv fn MapFile.take_half(mut file: MapFile, key: u64, whole_zoom: f64, stock: Stock, mut news: News) -> Option<Unfinished> {
     let .Some(half) = file.half else { return .None }
-    if half.key != key || half.tile.wishes != file.wishes || half.tile.zoom != whole_zoom || half.tile.has_old_places(stock) || half.over != file.is_old(key, stock) { return .None }
+    if half.key != key { return .None }
+    if half.tile.wishes != file.wishes || half.tile.zoom != whole_zoom || half.tile.has_old_places(stock) || half.over != file.is_old(key, stock) {
+        file.forget_half(mut news)
+        return .None
+    }
     std.mem.take(mut file.half)
 }
 
@@ -88,7 +113,10 @@ priv fn MapFile.is_old(file: MapFile, key: u64, stock: Stock) -> (bool, bool) {
 
 /// Lets go of the tile that is being made.
 pub fn MapFile.forget_half(mut file: MapFile, mut news: News) {
-    if std.mem.take(mut file.half) is .Some(half) { for m in half.tile.made { news.gone.push(m.held.number) } }
+    if std.mem.take(mut file.half) is .Some(half) {
+        for m in half.tile.made { news.gone.push(m.held.number) }
+        for (_, one) in half.far { news.gone.push(one.number) }
+    }
 }
 
 /// Which of these a tile has already, with nothing about them that changed.
@@ -142,15 +170,29 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
         let numbers = std.mem.take(mut squares.corners)
         let corners = numbers.len() / symbol.EACH
         (Shape { number: own, each: symbol.EACH, numbers }, corners)
-    } else { file.shape_of(own, number, place, w.of, choice, mut groups) }
-    let points = shape.numbers.len() / shape.each
-    if points == 0 { return }
-    tile.add(Made {
-        of: w.of.clone(), held: Held { number: own, triangles, edges: points - triangles }, size: 4 * shape.numbers.len(),
-        groups: groups.features, tables: std.Map.new(), runs: squares.runs, spots: squares.spots, choices: squares.choices, names: squares.names,
-        bent: squares.bent, lines: squares.lines, numbers: squares.numbers, showing: std.Map.new(),
-    })
+    } else if w.of.kind.for_workshop() is .Some(kind) {
+        let made = workshop.make(file.source, number, place, kind, w.of.source_layer, choice, mut groups)
+        (Shape { number: own, each: made.each, numbers: made.numbers }, made.triangles)
+    } else { return }
+    if shape.numbers.len() == 0 { return }
+    let made = Made.of(w.of, own, shape.numbers.len(), triangles, shape.each, groups.features)
+    made.runs = squares.runs
+    made.spots = squares.spots
+    made.choices = squares.choices
+    made.names = squares.names
+    made.bent = squares.bent
+    made.lines = squares.lines
+    made.numbers = squares.numbers
+    tile.add(move made)
     by.news.shapes.push(shape)
+}
+
+/// A shape with so many numbers, `each` for a point, without what only icons and words have.
+priv fn Made.of(w: Wanted, number: u64, length: u64, triangles: u64, each: u64, groups: Vec<expression.Feature>) -> Made {
+    Made {
+        of: w.clone(), held: Held { number, triangles, edges: length / each - triangles }, size: 4 * length, groups: groups.clone(), tables: std.Map.new(),
+        runs: [], spots: [], choices: [], names: [], bent: [], lines: [], numbers: 0, showing: std.Map.new(),
+    }
 }
 
 /// Puts a tile with all its new shapes in the place of the old one, of which it gets the shapes that are `kept`. Returns whether nothing is

@@ -5,14 +5,14 @@
 namespace line
 
 /// What the ends of a line look like.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, std.Json)
 pub enum Cap { Butt, Round, Square }
 
 /// What the turns of a line look like.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, std.Json)
 pub enum Join { Bevel, Round, Miter }
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, std.Json)
 pub struct Kind {
     pub cap: Cap,
     pub join: Join,

@@ -11,6 +11,7 @@ pub struct MapFile {
     wishes: u64,
     /// The tile that is being made, a step at a time.
     half: Option<Unfinished>,
+    errands: Vec<Errand>,
     orders: Vec<OnItsWay>,
     /// The tiles of which everything is here about the layers in `full_of`, by the key of their place.
     full: std.Set<u64>,
@@ -137,7 +138,7 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
+    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
 }
 
 /// Whether its words have to be made again: letters came that it waits for, or all lost their places.
@@ -179,36 +180,6 @@ pub fn Wanted.words_layout(w: Wanted) -> Option<u64> {
     match w.kind { .Words { layout } => .Some(layout), .WordImages { layout } => .Some(layout), _ => .None }
 }
 
-/// Makes a shape, and counts the points that belong to triangles.
-pub fn MapFile.shape_of(
-    file: MapFile, number: u64, tile: u64, place: rhumb_tile.Place, w: Wanted, choice: source.Choice, mut groups: source.Groups,
-) -> (Shape, u64) {
-    match w.kind {
-        .Areas => {
-            let areas = file.source.areas(tile, place, w.source_layer, choice, mut groups)
-            let each = areas.each()
-            let triangles = areas.triangles.len() / each
-            let numbers = areas.triangles
-            for n in areas.edges { numbers.push(n) }
-            (Shape { number, each, numbers }, triangles)
-        }
-        .Lines { kind: k } => {
-            let lines = file.source.lines(tile, place, w.source_layer, k, choice, mut groups)
-            let each = lines.each()
-            let corners = lines.corners.len() / each
-            (Shape { number, each, numbers: lines.corners }, corners)
-        }
-        // These need more, so `load` makes them.
-        .Icons { .. } | .Words { .. } | .WordImages { .. } => (Shape { number, each: symbol.EACH, numbers: [] }, 0),
-        .Circles => {
-            let circles = file.source.circles(tile, place, w.source_layer, choice, mut groups)
-            let each = circles.each()
-            let corners = circles.corners.len() / each
-            (Shape { number, each, numbers: circles.corners }, corners)
-        }
-    }
-}
-
 /// Turns what the file needs into orders for the page.
 pub fn MapFile.order(mut file: MapFile, mut news: News, mut counter: u64) {
     for at in file.source.take_wanted() {
@@ -246,6 +217,7 @@ pub fn View.renew_shapes(mut view: View) {
     for i in 0..view.files.len() {
         view.files[i].tiles = std.Map.new()
         view.files[i].half = .None
+        view.files[i].errands = []
         view.files[i].drop_raster(mut gone, mut cancel)
     }
     view.news.gone_pictures = gone

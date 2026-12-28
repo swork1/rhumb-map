@@ -196,7 +196,7 @@ priv fn View.load(mut view: View, eye: camera.Camera, steps: u64) -> bool {
     let complete = true
     let .Some(s) = view.style else { return true }
     let by = Maker {
-        stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0,
+        stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0, sends: view.sends, away: view.away,
     }
     for i in 0..view.files.len() {
         if !view.shows(i, eye.zoom()) {
@@ -232,6 +232,7 @@ priv fn View.load(mut view: View, eye: camera.Camera, steps: u64) -> bool {
                 if is_blank { view.files[i].mark_blank(place, by.stock); continue }
                 if !view.files[i].load(place, wanted, s, eye.zoom(), mut by) { here = false }
             }
+            view.files[i].forget_errands(spots, mut by.news)
             view.files[i].wanted = wanted
             view.files[i].settled = here && v_settled
             if !view.files[i].settled { complete = false }
@@ -252,6 +253,7 @@ priv fn View.load(mut view: View, eye: camera.Camera, steps: u64) -> bool {
     }
     view.made += steps - by.steps
     view.counter = by.counter
+    view.away = by.away
     view.stock = by.stock
     view.news = by.news
     complete

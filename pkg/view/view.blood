@@ -14,6 +14,9 @@ pub struct View {
     counter: u64,
     /// Counts the steps that it took to make tiles.
     made: u64,
+    /// Whether another thread makes shapes, and how many jobs it has.
+    sends: bool,
+    away: u64,
     stock: Stock,
     /// The names of missing images that the page heard of.
     told: std.Set<str>,
@@ -41,7 +44,9 @@ pub struct View {
 /// What the page has to do or know, gathered until it asks.
 pub struct News {
     pub orders: Vec<Order>,
-    /// Shapes that are ready for the graphics card.
+    /// Shapes to have made in another thread.
+    pub jobs: Vec<Job>,
+    /// Shapes that are ready for the graphics card. Those without numbers were made in another thread, and the page has them.
     pub shapes: Vec<Shape>,
     /// Shapes that are not needed any more.
     pub gone: Vec<u64>,
@@ -83,10 +88,10 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, made: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
 }
 
-pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
+pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.

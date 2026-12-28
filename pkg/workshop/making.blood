@@ -1,0 +1,42 @@
+/// Makes one shape of a tile.
+namespace workshop
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Kind {
+    Areas
+    Lines { kind: line.Kind }
+    Circles
+}
+
+/// Numbers for the graphics card. `pkg/fill`, `pkg/line` and `pkg/circle` say what they are.
+pub struct Points {
+    /// How many numbers there are for a point.
+    pub each: u64,
+    /// So many points of triangles, then those of edges.
+    pub triangles: u64,
+    pub numbers: Vec<f32>,
+}
+
+/// Makes the shape of the layers with this name, in a tile that was found. `number` is what [[source.Found]] says.
+pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kind, name: str, choice: source.Choice, mut groups: source.Groups) -> Points {
+    match kind {
+        .Areas => {
+            let areas = from.areas(number, place, name, choice, mut groups)
+            let each = areas.each()
+            let triangles = areas.triangles.len() / each
+            let numbers = areas.triangles
+            for n in areas.edges { numbers.push(n) }
+            Points { each, triangles, numbers }
+        }
+        .Lines { kind: k } => {
+            let lines = from.lines(number, place, name, k, choice, mut groups)
+            let each = lines.each()
+            Points { each, triangles: lines.corners.len() / each, numbers: lines.corners }
+        }
+        .Circles => {
+            let circles = from.circles(number, place, name, choice, mut groups)
+            let each = circles.each()
+            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners }
+        }
+    }
+}

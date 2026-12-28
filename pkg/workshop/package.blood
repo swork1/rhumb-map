@@ -1,0 +1,13 @@
+/// Makes the shapes of areas, lines and circles, also in a thread of its own that knows nothing of the map.
+Package {
+    name: "workshop"
+    caps: []
+    deps: [
+        Dep { name: "circle", caps: [] }
+        Dep { name: "expression", caps: [] }
+        Dep { name: "fill", caps: [] }
+        Dep { name: "line", caps: [] }
+        Dep { name: "source", caps: [] }
+        Dep { name: "rhumb_tile", source: .Git { url: "https://github.com/swork1/rhumb-tile", tag: "v0.1.0", path: "reader" }, caps: [] }
+    ]
+}

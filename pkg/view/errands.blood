@@ -1,0 +1,131 @@
+/// Has areas, lines and circles of vector tiles made in another thread, if the page has one. The tile data goes along, and the numbers of
+/// the shapes stay with the page: the map only hears what there is.
+namespace view
+
+/// How many jobs are away at once: one to work on, and the next.
+priv const AWAY_MOST: u64 = 2
+
+/// What is being made of a tile elsewhere.
+pub struct Errand {
+    number: u64,
+    place: rhumb_tile.Place,
+    /// The [[MapFile.wishes]] and the whole zoom that it is for.
+    wishes: u64,
+    zoom: f64,
+    shapes: Vec<(u64, Wanted)>,
+    /// What came back.
+    done: Option<Vec<workshop.News>>,
+}
+
+/// A job for the page to pass on. The answer goes to [[View.give_job]] with the same number.
+pub struct Job {
+    pub number: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// Whether to have shapes made elsewhere. When that stops, the map makes all that is not drawn yet itself.
+pub fn View.send_jobs(mut view: View, on: bool) {
+    view.sends = on
+    if on { return }
+    view.away = 0
+    for i in 0..view.files.len() { view.files[i].drop_errands(mut view.news) }
+}
+
+/// Takes what came of a job: `Done.to_json` of `pkg/workshop/job.blood`. Returns false when nobody waits for its shapes any more.
+pub fn View.give_job(mut view: View, number: u64, answer: str) -> bool {
+    if view.away > 0 { view.away -= 1 }
+    for i in 0..view.files.len() {
+        for j in 0..view.files[i].errands.len() {
+            if view.files[i].errands[j].number != number { continue }
+            let (news, problem) = workshop.read_answer(answer) catch { std.json.Bad { .. } => (Vec<workshop.News>.new(), "") }
+            if problem != "" {
+                let at = view.files[i].errands[j].place
+                view.news.problems.push("tile ${at.z}/${at.x}/${at.y}: $problem")
+            }
+            view.files[i].errands[j].done = .Some(news)
+            return true
+        }
+    }
+    false
+}
+
+/// Which of these can be made elsewhere. Icons and words need what only the map knows.
+pub fn Making.can_go(w: Making) -> bool { w.of.kind.for_workshop() is .Some(_) }
+
+pub fn Kind.for_workshop(kind: Kind) -> Option<workshop.Kind> {
+    match kind {
+        .Areas => .Some(.Areas),
+        .Lines { kind: k } => .Some(.Lines { kind: k }),
+        .Circles => .Some(.Circles),
+        .Icons { .. } | .Words { .. } | .WordImages { .. } => .None,
+    }
+}
+
+/// Where the errand for a tile is, if there is one for how it has to be now.
+priv fn MapFile.errand_for(file: MapFile, place: rhumb_tile.Place, whole_zoom: f64) -> Option<u64> {
+    for i in 0..file.errands.len() {
+        let e = file.errands[i]
+        if e.place == place && e.wishes == file.wishes && e.zoom == whole_zoom { return .Some(i) }
+    }
+    .None
+}
+
+/// Whether the tile has to wait for an errand that was sent.
+pub fn MapFile.is_away(file: MapFile, place: rhumb_tile.Place, whole_zoom: f64) -> bool {
+    file.errand_for(place, whole_zoom) is .Some(i) && file.errands[i].done is .None
+}
+
+/// Has those of `wanted` that are not `kept` made elsewhere, unless they are back: then `made` gets them. Returns whether there is nothing
+/// to wait for. One tile is finished before the next starts, or what came back for the first would be lost.
+pub fn MapFile.send(
+    mut file: MapFile, place: rhumb_tile.Place, whole_zoom: f64, wanted: Vec<Making>, kept: Vec<Wanted>, s: style.Style, mut made: Vec<(Wanted, workshop.News)>, mut by: Maker,
+) -> bool {
+    let going = [w.clone() for w in wanted if w.can_go() && !kept.contains(w.of)]
+    let is_free = file.half is .None && by.steps > 0
+    if going.len() == 0 { return is_free }
+    if file.errand_for(place, whole_zoom) is .Some(i) {
+        if file.errands[i].done is .None || !is_free { return false }
+        let .Some(e) = file.errands.try_remove(i) else { return false }
+        if e.done is .Some(all) {
+            for n in all { for (number, of) in e.shapes { if number == n.number { made.push((of.clone(), n.clone())) } } }
+        }
+        return true
+    }
+    if by.away >= AWAY_MOST { return false }
+    let job = workshop.Job { z: place.z, x: place.x, y: place.y, zoom: whole_zoom, shapes: [] }
+    let shapes: Vec<(u64, Wanted)> = []
+    for w in going {
+        let .Some(kind) = w.of.kind.for_workshop() else { continue }
+        by.counter += 1
+        shapes.push((by.counter, w.of.clone()))
+        job.shapes.push(workshop.Wish {
+            number: by.counter, kind, source_layer: w.of.source_layer.clone(), filter: if w.of.filter is .Some(n) { s.filters[n].text.clone() } else { "" },
+            looks: w.looks.clone(), measured: w.measured, offset: w.offset,
+        })
+    }
+    by.counter += 1
+    let .Some(tile) = file.source.mvt_bytes(place.key()) else { return false }
+    by.news.jobs.push(Job { number: by.counter, bytes: job.to_bytes(tile) })
+    by.away += 1
+    file.errands.push(Errand { number: by.counter, place, wishes: file.wishes, zoom: whole_zoom, shapes, done: .None })
+    false
+}
+
+/// Forgets what was made of tiles that are not needed any more. What is still away is forgotten when it is back.
+pub fn MapFile.forget_errands(mut file: MapFile, needed: Vec<camera.Spot>, mut news: News) {
+    if file.errands.len() == 0 && file.half is .None { return }
+    let places = [place_of(s) for s in needed]
+    if file.half is .Some(half) && !places.any({ p => p.key() == half.key }) { file.forget_half(mut news) }
+    let wishes = file.wishes
+    for e in file.errands { if !e.is_needed(places, wishes) { e.let_go(mut news) } }
+    file.errands.retain({ e => e.is_needed(places, wishes) })
+}
+
+priv fn Errand.is_needed(e: Errand, places: Vec<rhumb_tile.Place>, wishes: u64) -> bool { e.done is .None || e.wishes == wishes && places.contains(e.place) }
+
+priv fn Errand.let_go(e: Errand, mut news: News) { if e.done is .Some(all) { for n in all { news.gone.push(n.number) } } }
+
+pub fn MapFile.drop_errands(mut file: MapFile, mut news: News) {
+    for e in file.errands { e.let_go(mut news) }
+    file.errands = []
+}

@@ -1,10 +1,14 @@
 // Starts the WebAssembly, and passes text and numbers in and out of it. `wasm/exports.blood` has the other side.
 // Everything after the start is immediate, because a page may ask a new map something on the next line.
 
+import { Memory } from "./memory.js";
+import { doJob, openWorkshop } from "./workshop.js";
+
 const file = new URL("./rhumb-map.wasm", import.meta.url);
-const { instance } = await WebAssembly.instantiate(await (await fetch(file)).arrayBuffer());
+const { instance, module } = await WebAssembly.instantiate(await (await fetch(file)).arrayBuffer());
 const wasm = instance.exports; // For all maps: browsers have room for only about a hundred of these.
 wasm.__wasm_call_ctors?.();
+const memory = new Memory(wasm);
 
 // In the order of `pkg/view/motion.blood`.
 const EVENTS = ["movestart", "zoomstart", "dragstart", "move", "zoom", "drag", "dragend", "zoomend", "moveend"];
@@ -13,14 +17,17 @@ const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 /** The part of one map that is in the WebAssembly. */
 export class Engine {
   #map;
+  #made = new Map(); // the numbers of shapes from the other thread that are not drawn yet
 
   constructor() {
     this.#map = wasm.map_new();
+    wasm.map_send_jobs(this.#map, 1);
   }
 
   /** Forgets the map. After this, nothing else here may be called. */
   remove() {
     wasm.map_remove(this.#map);
+    this.#map = undefined;
   }
 
   /** Goes to a place and a zoom. Without one of them, it stays as it is, or as the style says. Returns the events. */
@@ -34,7 +41,7 @@ export class Engine {
 
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {
-    return events(this.#withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));
+    return events(memory.withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));
   }
 
   /** Stops all movements. Returns the events. */
@@ -42,7 +49,7 @@ export class Engine {
 
   /** `[longitude, latitude, zoom]` to see an area: what `readFit` gives. `undefined` when there is no room for it. */
   fit(given, { width, height }) {
-    return this.#withMemory(8 * (given.length + 3), (at) => {
+    return memory.lend(8 * (given.length + 3), (at) => {
       new Float64Array(wasm.memory.buffer, at, given.length).set(given);
       const out = at + 8 * given.length;
       if (wasm.map_fit(this.#map, at, given.length, width, height, out, 3) === 0) return undefined;
@@ -66,50 +73,47 @@ export class Engine {
 
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to]` */
   where({ width, height }) {
-    return this.#withMemory(48, (at) => {
-      wasm.map_where(this.#map, width, height, at, 6);
-      return [...new Float64Array(wasm.memory.buffer, at, 6)];
-    });
+    return memory.doubles(6, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
   setStyle(json, base = "") {
-    const length = this.#withText(json, (at, size) => this.#withText(base, (b, bSize) => wasm.map_set_style(this.#map, at, size, b, bSize) >>> 0));
+    const length = memory.withText(json, (at, size) => memory.withText(base, (b, bSize) => wasm.map_set_style(this.#map, at, size, b, bSize) >>> 0));
     return this.#answer(length);
   }
 
   /** Changes the style: `call` is the name of one of the page's calls, then what it was given. The answer is like that above. */
   change(...call) {
-    return this.#answer(this.#withText(JSON.stringify(call), (at, size) => wasm.map_change(this.#map, at, size) >>> 0));
+    return this.#answer(memory.withText(JSON.stringify(call), (at, size) => wasm.map_change(this.#map, at, size) >>> 0));
   }
 
   /** The "style", a "layer" or "source" of it with this id, or the "credits" of its sources. `undefined` when it is not there. */
   written(what, id = "") {
-    const length = this.#withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source", "credits"].indexOf(what), at, size) >>> 0);
+    const length = memory.withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source", "credits"].indexOf(what), at, size) >>> 0);
     return length > 0 ? this.#answer(length) : undefined;
   }
 
   /** Does something with an image, as `View.image` in `pkg/view/sheets.blood` says. Returns the answer. */
   image(what, name = "", about = {}) {
     const call = JSON.stringify([what, name, JSON.stringify(about)]);
-    const { error, value } = this.#answer(this.#withText(call, (at, size) => wasm.map_image(this.#map, at, size) >>> 0));
+    const { error, value } = this.#answer(memory.withText(call, (at, size) => wasm.map_image(this.#map, at, size) >>> 0));
     if (error) throw new Error(`the image "${name}" ${error}`);
     return value;
   }
 
   /** What is drawn in a place, as `pkg/view/query.blood` says: a list, or a text that says what is wrong with the question. */
   query(question, { width, height }) {
-    return this.#answer(this.#withText(JSON.stringify(question), (at, size) => wasm.map_query(this.#map, at, size, width, height) >>> 0));
+    return this.#answer(memory.withText(JSON.stringify(question), (at, size) => wasm.map_query(this.#map, at, size, width, height) >>> 0));
   }
 
   /** `[longitude, latitude]` of a point of the screen. */
   place(x, y, { width, height }) {
-    return this.#pair((at) => wasm.map_place(this.#map, x, y, width, height, at, 2));
+    return memory.doubles(2, (at, size) => wasm.map_place(this.#map, x, y, width, height, at, size));
   }
 
   /** `[x, y]` of a place on the earth. */
   point({ lng, lat }, { width, height }) {
-    return this.#pair((at) => wasm.map_point(this.#map, lng, lat, width, height, at, 2));
+    return memory.doubles(2, (at, size) => wasm.map_point(this.#map, lng, lat, width, height, at, size));
   }
 
   /** Makes shapes for at most about so many milliseconds. Returns whether there may be more to make. */
@@ -122,7 +126,7 @@ export class Engine {
   /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
   draw({ width, height }, ratio = 1) {
     const count = wasm.map_draw(this.#map, width, height, ratio);
-    return { complete: count > 0, steps: this.#numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
+    return { complete: count > 0, steps: memory.numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
   }
 
   /** How long icons and words take to come or go, in milliseconds. */
@@ -131,25 +135,47 @@ export class Engine {
   /** Whether any did in the last drawing, so another has to follow. */
   isFading() { return wasm.map_fading(this.#map) === 1; }
 
-  /** `{ downloads, shapes, gone, gone_pictures, missing_images, unsupported, problems }` since the last time. `wasm/exports.blood` says what is in them. */
+  /** `{ downloads, jobs, shapes, gone, gone_pictures, missing_images, unsupported, problems }` since the last time. `wasm/exports.blood` says what is in them. */
   news() {
     const length = wasm.map_news(this.#map) >>> 0;
-    if (length === 0) return { downloads: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] };
+    if (length === 0) return { downloads: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] };
     const news = this.#answer(length);
     const shapes = news.shapes.map(({ number, each, length }) => ({
-      number, each, points: this.#numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
+      number, each, points: length > 0 ? memory.numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)) : this.#made.get(number),
     }));
-    return { ...news, shapes };
+    for (const { number } of shapes) this.#made.delete(number);
+    const jobs = news.jobs.map(({ number, length }) => ({ number, job: memory.bytes(length, (at, size) => wasm.map_job(this.#map, BigInt(number), at, size)) }));
+    return { ...news, jobs, shapes, gone: news.gone.filter((number) => !this.#made.delete(number)) };
   }
+
+  /** Has shapes made in the other thread. Without one, the map makes them itself. */
+  async work({ number, job }) {
+    try {
+      const { answer, shapes } = await doJob(module, job);
+      if (this.#map === undefined || !memory.withText(answer, (at, size) => wasm.map_give_job(this.#map, BigInt(number), at, size))) return;
+      JSON.parse(answer).shapes.forEach((made, i) => this.#made.set(made.number, shapes[i]));
+    } catch {
+      if (this.#map !== undefined) wasm.map_send_jobs(this.#map, 0);
+    }
+  }
+
+  /** Says that there will soon be shapes to make. */
+  expectWork() {
+    try { openWorkshop(module); } catch { /* `work` finds out, and does without. */ }
+  }
+
+  /** Forgets the shapes that are not drawn yet. */
+  forgetShapes() { this.#made.clear(); }
 
   /** Makes all shapes again, for a graphics card that lost them. */
   renewShapes() {
+    this.forgetShapes();
     wasm.map_renew_shapes(this.#map);
   }
 
   /** Brings the bytes of a download, and whether they are the whole file. */
   give(download, whole, bytes) {
-    this.#withBytes(bytes, (at, size) => wasm.map_give(this.#map, BigInt(download), whole ? 1 : 0, at, size));
+    memory.withBytes(bytes, (at, size) => wasm.map_give(this.#map, BigInt(download), whole ? 1 : 0, at, size));
   }
 
   /** Says that a picture was downloaded, and its size. */
@@ -159,12 +185,12 @@ export class Engine {
 
   /** Brings a letter that was drawn: what `drawLetter` gives. */
   giveLetter(number, { filled, width, height, left, top, advance }) {
-    this.#withBytes(filled, (at, size) => wasm.map_give_letter(this.#map, BigInt(number), width, height, left, top, advance, at, size));
+    memory.withBytes(filled, (at, size) => wasm.map_give_letter(this.#map, BigInt(number), width, height, left, top, advance, at, size));
   }
 
   /** Which fonts of the device to use for all letters, and for Chinese, Japanese and Korean. "" for none. The next style gets them. */
   chooseFonts(everything, ideographs) {
-    this.#withText(JSON.stringify([everything, ideographs]), (at, size) => wasm.map_choose_fonts(this.#map, at, size));
+    memory.withText(JSON.stringify([everything, ideographs]), (at, size) => wasm.map_choose_fonts(this.#map, at, size));
   }
 
   /** Whether icons and words leave out only those of their own source that they would touch. */
@@ -172,52 +198,8 @@ export class Engine {
 
   /** Says why a download did not come. */
   refuse(download, why) {
-    this.#withText(why, (at, size) => wasm.map_refuse(this.#map, BigInt(download), at, size));
+    memory.withText(why, (at, size) => wasm.map_refuse(this.#map, BigInt(download), at, size));
   }
 
-  #answer(length) {
-    return this.#withMemory(length, (at) => {
-      wasm.map_answer(this.#map, at, length);
-      return JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, at, length)));
-    });
-  }
-
-  /** The two numbers that `write` leaves in the memory. */
-  #pair(write) {
-    return this.#withMemory(16, (at) => {
-      write(at);
-      return [...new Float64Array(wasm.memory.buffer, at, 2)];
-    });
-  }
-
-  /** A copy of the numbers that `write` leaves in the memory. */
-  #numbers(count, write) {
-    return this.#withMemory(4 * count, (at) => {
-      write(at, count);
-      return new Float32Array(wasm.memory.buffer, at, count).slice();
-    });
-  }
-
-  #withText(text, use) {
-    return this.#withBytes(new TextEncoder().encode(text), use);
-  }
-
-  #withBytes(bytes, use) {
-    return this.#withMemory(bytes.length, (at) => {
-      new Uint8Array(wasm.memory.buffer, at, bytes.length).set(bytes);
-      return use(at, bytes.length);
-    });
-  }
-
-  /** Lends some memory of the WebAssembly to `use`. It can move when it grows, so make views of it only when needed. */
-  #withMemory(size, use) {
-    const room = Math.max(size, 1);
-    const at = wasm.blood_alloc(room, 16) >>> 0;
-    if (at === 0) throw new RangeError("out of memory");
-    try {
-      return use(at);
-    } finally {
-      wasm.blood_free(at, room);
-    }
-  }
+  #answer(length) { return JSON.parse(memory.text(length, (at, size) => wasm.map_answer(this.#map, at, size))); }
 }

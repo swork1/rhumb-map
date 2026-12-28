@@ -1,0 +1,141 @@
+/// A tile and what to make of it, as bytes that can go to another thread, and what comes back.
+///
+/// A job is the length of its [[Job]] in JSON as four bytes, the smallest first, then that JSON, then the tile as the server sent it.
+namespace workshop
+
+@derive(std.Json)
+pub struct Job {
+    pub z: u64,
+    pub x: u64,
+    pub y: u64,
+    /// The whole zoom that the shapes are for.
+    pub zoom: f64,
+    pub shapes: Vec<Wish>,
+}
+
+/// A shape to make.
+@derive(std.Json)
+pub struct Wish {
+    /// What the map calls it.
+    pub number: u64,
+    pub kind: Kind,
+    pub source_layer: str,
+    /// A filter as the style writes it. Empty for none.
+    pub filter: str,
+    pub looks: Option<expression.Needs>,
+    pub measured: bool,
+    pub offset: bool,
+}
+
+/// A shape that was made. Where nothing came of a wish, there is none.
+pub struct Made {
+    pub number: u64,
+    pub points: Points,
+    /// The feature that stands for each group.
+    pub groups: Vec<expression.Feature>,
+}
+
+/// What came of a job.
+pub struct Done {
+    pub shapes: Vec<Made>,
+    /// What is wrong with the tile, or nothing.
+    pub problem: str,
+}
+
+/// A shape without its numbers, which stay with the page.
+@derive(std.Json)
+priv struct Told {
+    number: u64,
+    each: u64,
+    triangles: u64,
+    length: u64,
+    groups: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct Answer {
+    shapes: Vec<Told>,
+    problem: str,
+}
+
+/// What the map hears of a shape that was made for it.
+pub struct News {
+    pub number: u64,
+    pub each: u64,
+    pub triangles: u64,
+    /// How many numbers it has.
+    pub length: u64,
+    pub groups: Vec<expression.Feature>,
+}
+
+pub fn Job.to_bytes(job: Job, tile: Vec<u8>) -> Vec<u8> {
+    let text = std.json.encode(job)
+    let bytes: Vec<u8> = Vec.with_capacity(4 + text.len() + tile.len())
+    for i in 0..4u64 { bytes.push(((text.len() >> (8 * i)) & 255).to_u8()) }
+    bytes.append_cloned(std.bytes.of_str(text))
+    bytes.append_cloned(tile)
+    bytes
+}
+
+/// Does a job. What cannot be read gives no shapes.
+pub fn do_job(bytes: [u8]) -> Done {
+    let done = Done { shapes: [], problem: "" }
+    if bytes.len() < 4 { return done }
+    let start: u64 = 4
+    for i in 0..4u64 { start += bytes[i].to_u64() << (8 * i) }
+    if start > bytes.len() { return done }
+    let job = try { std.json.decode<Job>(std.text.from_utf8_slice(bytes[4..start])?)? } catch {
+        // `Job.to_bytes` writes only what can be read.
+        std.Malformed { .. } | std.json.Bad { .. } => { return done }
+    }
+    let place = rhumb_tile.Place { z: job.z, x: job.x, y: job.y }
+    let from = source.Source.from_mvt(job.z, job.z)
+    from.give_mvt(place.key(), std.slice.to_vec(bytes[start..bytes.len()])) catch { rhumb_tile.Bad { why } => { done.problem = why; return done } }
+    for w in job.shapes {
+        let question = source.Question { layer: w.source_layer.clone(), needs: expression.Needs.nothing() }
+        let found = from.find(place, [question].to_vec()) catch { rhumb_tile.Bad { why } => { done.problem = why; continue } }
+        let .Tile { number } = found else { continue }
+        if w.kind == .Areas { from.fold_layer(w.source_layer) }
+        let filter = if w.filter == "" { Option<expression.Expression>.None } else {
+            let .Some(read) = read_filter(w.filter) else { continue }
+            Option<expression.Expression>.Some(read)
+        }
+        let groups = source.Groups.new()
+        let choice = source.Choice {
+            filter: if filter is .Some(f) { .Some(f) } else { .None }, zoom: job.zoom,
+            looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset,
+        }
+        let points = make(from, number, place, w.kind, w.source_layer, choice, mut groups)
+        if points.numbers.len() > 0 { done.shapes.push(Made { number: w.number, points, groups: groups.features }) }
+    }
+    done
+}
+
+/// The style read it before, so it can be read.
+priv fn read_filter(text: str) -> Option<expression.Expression> {
+    try { .Some(expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?))?) } catch {
+        std.json.Bad { .. } | expression.Wrong { .. } | expression.NotYet { .. } => .None
+    }
+}
+
+/// All but the numbers, in JSON.
+pub fn Done.to_json(done: Done) -> str {
+    std.json.encode(Answer {
+        shapes: [Told {
+            number: m.number, each: m.points.each, triangles: m.points.triangles, length: m.points.numbers.len(), groups: [f.to_json() for f in m.groups],
+        } for m in done.shapes],
+        problem: done.problem.clone(),
+    })
+}
+
+/// Reads what [[Done.to_json]] wrote: the shapes, and what is wrong with the tile.
+pub fn read_answer(text: str) -> (Vec<News>, str) fails { std.json.Bad } {
+    let answer = std.json.decode<Answer>(text)?
+    let shapes: Vec<News> = []
+    for t in answer.shapes {
+        let groups: Vec<expression.Feature> = []
+        for g in t.groups { groups.push(expression.Feature.from_json(g)?) }
+        shapes.push(News { number: t.number, each: t.each, triangles: t.triangles, length: t.length, groups })
+    }
+    (shapes, answer.problem)
+}

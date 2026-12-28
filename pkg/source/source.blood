@@ -306,6 +306,13 @@ pub fn Source.has_mvt(s: Source, key: u64) -> bool {
     if s.mvt is .Some(m) { m.has(key) } else { false }
 }
 
+/// A vector tile as the server sent it, without what packed it.
+pub fn Source.mvt_bytes(s: Source, key: u64) -> Option<view Vec<u8>> {
+    let .Some(m) = s.mvt else { return .None }
+    let .Some(tile) = m.tiles.get_view(key) else { return .None }
+    .Some(tile.bytes)
+}
+
 pub fn Source.give_mvt(mut s: Source, key: u64, move bytes: Vec<u8>) fails { rhumb_tile.Bad } {
     if std.mem.take(mut s.mvt) is .Some(m) {
         let res = try m.give(key, move bytes)

@@ -26,7 +26,7 @@ pub struct Mvt {
 
 /// One received vector tile. Layers are converted only when requested by the style.
 pub struct MvtTile {
-    bytes: Vec<u8>,
+    pub bytes: Vec<u8>,
     stored: Vec<mvt.StoredLayer>,
     pub words: rhumb_tile.Words,
     pub layers: Vec<rhumb_tile.Layer>,

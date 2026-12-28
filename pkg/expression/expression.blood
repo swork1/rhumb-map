@@ -7,7 +7,7 @@ pub struct Expression {
 }
 
 /// What it is worked out from.
-@derive(Eq)
+@derive(Eq, std.Json)
 pub struct Needs {
     pub zoom: bool,
     /// Whether features can differ. If not, one value counts for all.
@@ -50,6 +50,22 @@ pub struct Feature {
 pub fn Feature.key(f: Feature) -> str {
     let shape = match f.shape { .Unknown => "", .Point => "p", .Line => "l", .Area => "a" }
     "$shape${f.id.to_json()}${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()}"
+}
+
+/// A text that [[Feature.from_json]] reads. The values can only be those of a map file: no colors, images or parts of texts.
+pub fn Feature.to_json(f: Feature) -> str {
+    let shape: u64 = match f.shape { .Unknown => 0, .Point => 1, .Line => 2, .Area => 3 }
+    "[$shape,${f.id.to_json()},${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()}]"
+}
+
+pub fn Feature.from_json(text: str) -> Feature fails { std.json.Bad } {
+    let f = Feature { shape: .Unknown, id: .Null, names: [], values: [] }
+    if Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) is .List { items } && items.len() == 3 {
+        if items[0] is .Number { n } { f.shape = if n == 1.0 { .Point } else if n == 2.0 { .Line } else if n == 3.0 { .Area } else { .Unknown } }
+        f.id = items[1].clone()
+        if items[2] is .Object { names, values } { f.names = names.clone(); f.values = values.clone() }
+    }
+    f
 }
 
 /// Reads an expression, a function or a plain value that has to give a value of type `want`.
@@ -105,10 +121,12 @@ priv fn leads_with_zoom(node: Node) -> bool {
 }
 
 priv fn needs_of(node: Node) -> Needs {
-    let needs = Needs { zoom: false, feature: false, id: false, names: [], all: false }
+    let needs = Needs.nothing()
     needs.add(node)
     needs
 }
+
+pub fn Needs.nothing() -> Needs { Needs { zoom: false, feature: false, id: false, names: [], all: false } }
 
 /// All that either needs.
 pub fn Needs.join(mut needs: Needs, other: Needs) {

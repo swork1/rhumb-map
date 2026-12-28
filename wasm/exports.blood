@@ -9,6 +9,7 @@ priv struct Held {
     steps: Vec<f32>,
     /// The page has not taken these shapes yet.
     shapes: Vec<view.Shape>,
+    jobs: Vec<view.Job>,
 }
 
 /// What came of reading a style. `error` is empty when it went well.
@@ -22,7 +23,10 @@ priv struct StyleAnswer {
 @derive(std.Json)
 priv struct News {
     downloads: Vec<Download>,
+    /// For each job for another thread its number, and how many bytes `map_job` gives for it.
+    jobs: Vec<NewJob>,
     /// For each new shape its number, how many numbers a point has, and how many numbers `map_shape` gives for it. They come before the next drawing.
+    /// When that is 0, they came from another thread.
     shapes: Vec<NewShape>,
     /// The numbers of shapes that are not needed any more.
     gone: Vec<u64>,
@@ -56,6 +60,12 @@ priv struct Download {
 }
 
 @derive(Copy, std.Json)
+priv struct NewJob {
+    number: u64,
+    length: u64,
+}
+
+@derive(Copy, std.Json)
 priv struct NewShape {
     number: u64,
     each: u64,
@@ -64,7 +74,7 @@ priv struct NewShape {
 
 /// Makes a map, and returns the number that stands for it below.
 @export("map_new")
-pub fn map_new() -> u64 { std.hot.box_new<Held>(Held { view: view.View.new(), answer: "", steps: [], shapes: [] }) }
+pub fn map_new() -> u64 { std.hot.box_new<Held>(Held { view: view.View.new(), answer: "", steps: [], shapes: [], jobs: [] }) }
 
 /// Forgets a map.
 @export("map_remove")
@@ -290,9 +300,10 @@ pub fn map_steps(map: u64, mut out: [f32]) {
 pub fn map_news(map: u64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let news = held.view.take_news()
-        if news.orders.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.cancel.len() == 0 && news.missing_images.len() == 0 && news.unsupported.len() == 0 && news.problems.len() == 0 { return 0 }
+        if news.orders.len() == 0 && news.jobs.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.cancel.len() == 0 && news.missing_images.len() == 0 && news.unsupported.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
             downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, tile: o.tile, letter: o.letter.clone(), font: o.font.clone() } for o in news.orders],
+            jobs: [NewJob { number: j.number, length: j.bytes.len() } for j in news.jobs],
             shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len() } for s in news.shapes],
             gone: news.gone.clone(),
             gone_pictures: news.gone_pictures.clone(),
@@ -302,6 +313,7 @@ pub fn map_news(map: u64) -> u32 {
             problems: news.problems.clone(),
         })
         held.shapes = news.shapes
+        held.jobs = news.jobs
         held.answer.len().to_u32()
     }
 }
@@ -319,6 +331,57 @@ pub fn map_shape(map: u64, shape: u64, mut out: [f32]) {
     }
     copy(mut out, points)
 }
+
+/// The bytes of a job in the last news, for `job_do` in another thread.
+@export("map_job")
+pub fn map_job(map: u64, job: u64, mut out: [u8]) {
+    let bytes = std.hot.with_box_mut<Held, Vec<u8>>(map) { mut held =>
+        for i in 0..held.jobs.len() {
+            if held.jobs[i].number != job { continue }
+            let .Some(j) = held.jobs.try_remove(i) else { break }
+            return j.bytes
+        }
+        []
+    }
+    let _ = std.slice.copy_bytes(mut out, bytes)
+}
+
+/// Brings what `job_answer` said of a job. Returns 1 when the page has to keep the numbers of its shapes until the news has them, or says
+/// that they are gone.
+@export("map_give_job")
+pub fn map_give_job(map: u64, job: u64, answer: [u8]) -> u32 {
+    // `job_answer` writes only what can be read.
+    let text = std.text.from_utf8_slice(answer) catch { std.Malformed { .. } => { return 0 } }
+    std.hot.with_box_mut<Held, u32>(map) { mut held => if held.view.give_job(job, text) { 1 } else { 0 } }
+}
+
+/// Says whether another thread can do jobs. With 0, the map makes all shapes itself.
+@export("map_send_jobs")
+pub fn map_send_jobs(map: u64, on: u32) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.send_jobs(on != 0) } }
+
+/// Does a job, in the other thread. Returns the number that stands for what came of it below.
+@export("job_do")
+pub fn job_do(job: [u8]) -> u64 { std.hot.box_new<workshop.Done>(workshop.do_job(job)) }
+
+/// Returns the length of the answer, a text for `map_give_job` which `job_answer` gives. It lists the shapes, and how many numbers each has.
+@export("job_size")
+pub fn job_size(done: u64) -> u32 { std.hot.with_box<workshop.Done, u32>(done) { d => d.to_json().len().to_u32() } }
+
+@export("job_answer")
+pub fn job_answer(done: u64, mut out: [u8]) {
+    let text = std.hot.with_box<workshop.Done, str>(done) { d => d.to_json() }
+    let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(text))
+}
+
+/// The numbers of the shape at this place in the answer, once.
+@export("job_shape")
+pub fn job_shape(done: u64, at: u32, mut out: [f32]) {
+    let numbers = std.hot.with_box_mut<workshop.Done, Vec<f32>>(done) { mut d => if at.to_u64() < d.shapes.len() { std.mem.take(mut d.shapes[at.to_u64()].points.numbers) } else { [] } }
+    copy(mut out, numbers)
+}
+
+@export("job_remove")
+pub fn job_remove(done: u64) { std.hot.box_drop<workshop.Done>(done) }
 
 /// Makes all shapes again in the next drawing, for a graphics card that lost them.
 @export("map_renew_shapes")
