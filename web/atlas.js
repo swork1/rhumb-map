@@ -6,7 +6,8 @@ export const SQUARE_PLACE = `
 uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
-uniform vec2 turn; // The cosine and sine of how far they turn with the map.
+uniform vec2 tilt; // How much lower the map gets when it is tilted, and how much nearer a pixel further down is.
+uniform vec3 turn; // The cosine and sine of how far they turn with the map, and 1 when they lie on it.
 in vec2 point;
 in vec2 beside;
 in vec2 around;
@@ -25,6 +26,7 @@ flat out highp vec4 color;
 flat out highp vec4 halo;
 flat out highp vec4 sizes;
 flat out highp float strength; // from 0 to 1
+flat out highp float fine; // how many pixels of the screen there are for one of the page
 void main() {
   color = look(0);
   halo = look(1);
@@ -34,34 +36,40 @@ void main() {
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
   float over = radians(own.w);
   vec2 away = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over)) + own.yz;
-  gl_Position.xy += vec2(away.x * turn.x + away.y * turn.y, away.x * turn.y - away.y * turn.x) * sizes.x * 2.0 * ratio / size * gl_Position.w;
+  // Further away they get only half as much smaller as the map.
+  float far = max(gl_Position.w, 0.01), larger = min(0.5 + 0.5 / far, 4.0);
+  fine = ratio * larger;
+  vec4 by = vec4(vec2(away.x * turn.x + away.y * turn.y, away.x * turn.y - away.y * turn.x) * sizes.x * larger * 2.0 * ratio / size * far, 0, 0);
+  if (turn.z != 0.0) by = vec4(by.x, by.y * tilt.x, 0, by.y * size.y / 2.0 / ratio * tilt.y);
+  gl_Position += by;
   place = around;
   strength = time.y > 0.0 ? clamp((time.x - abs(own.x)) / time.y, 0.0, 1.0) : 1.0;
   if (own.x < 0.0) strength = 1.0 - strength;
-  if (own.x == 0.0 || strength == 0.0) gl_Position = vec4(2, 2, 2, 1); // nowhere on the screen
+  if (own.x == 0.0 || strength == 0.0 || far <= 0.01) gl_Position = vec4(2, 2, 2, 1); // nowhere on the screen
 }`;
 
 // A letter, or an icon without colors, says in its alpha how far a pixel is from the edge: at 0.75 it is on it, and 1 is eight pixels.
 export const SQUARE = `
 precision highp float;
 uniform sampler2D atlas;
-uniform float ratio;
+uniform vec2 tilt;
 uniform int parts; // 0 for all, 1 for only the halo, 2 for only what is inside
 in vec2 place;
 flat in vec4 color;
 flat in vec4 halo;
 flat in vec4 sizes;
 flat in highp float strength;
+flat in highp float fine;
 out vec4 result;
 void main() {
-  bool exact = sizes.w == 2.0;
+  bool exact = sizes.w == 2.0 && tilt.y == 0.0;
   vec4 found = texture(atlas, (exact ? floor(place) + 0.5 : place) / vec2(textureSize(atlas, 0)));
   if (sizes.w != 1.0) {
     result = parts == 1 ? vec4(0) : found * color.a * strength;
     return;
   }
   float inside = (found.a - 0.75) * 8.0 * sizes.x;
-  float soft = 0.84 / ratio;
+  float soft = 0.84 / fine;
   result = parts == 1 ? vec4(0) : color * smoothstep(-soft, soft, inside);
   if (parts != 2 && sizes.y > 0.0 && halo.a > 0.0) {
     float blur = soft + 1.19 * sizes.z;

@@ -75,17 +75,16 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     continue
                 }
                 let (right, down) = moved_by(layer, eye)
-                let box = hit.Box { left: q.box.left - right, top: q.box.top - down, right: q.box.right - right, bottom: q.box.bottom - down }
-                let target = Target.of(box, shown, eye, layer.look is .Circle { .. })
+                let target = Target.of(q.box, (right, down), shown, eye, layer.look is .Circle { .. }, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2)
                 let .Some(at) = target else { continue }
                 let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, _ => at.measure(layer, tile, feature, eye.zoom()) }
                 // The last one is drawn on top.
                 for k in 0..hits.len() {
                     let h = hits[hits.len() - 1 - k]
                     let far = if layer.look is .Line { line: l } && l.offset.needs().feature {
-                        at.offset_distance(h, l.offset.number_at(eye.zoom(), .Some(h.feature)))
+                        at.offset_distance(h, l.offset.number_at(eye.zoom(), .Some(h.feature)) * at.scale)
                     } else { h.far }
-                    if far > reach_of(layer, eye.zoom(), .Some(h.feature)) { continue }
+                    if far > reach_of(layer, eye.zoom(), .Some(h.feature)) * at.scale { continue }
                     if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                     if !known.insert((i, place.key(), h.number)) { continue }
                     found.push((i, found.len(), describe(h, layer, s, shown.from)))
@@ -159,13 +158,15 @@ priv fn all_of(wanted: Vec<Making>) -> Vec<source.Question> {
 priv struct Target {
     box: hit.Box,
     frame: camera.Frame,
+    /// How large something of the layer is there, next to the middle of the screen.
+    scale: f64,
 }
 
-/// `.None` when nothing of the tile is in the box. `free` things also reach out of their tile.
-priv fn Target.of(box: hit.Box, shown: Shown, eye: camera.Camera, free: bool) -> Option<Target> {
+/// `.None` when nothing of the tile is in the box. `free` things also reach out of their tile. The layer is moved `by` so much.
+priv fn Target.of(box: hit.Box, by: (f64, f64), shown: Shown, eye: camera.Camera, free: bool, same_size: bool) -> Option<Target> {
     let inside = box
     if !free {
-        let area = eye.tile_at(shown.area)
+        let area = eye.tile_at(shown.area).moved(by)
         let corners = [area.at(x, y) for (x, y) in [(0.0f64, 0.0f64), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]]
         let around = hit.Box.between(corners[0], corners[3])
         for (x, y) in corners { around = hit.Box { left: std.num.min(around.left, x), top: std.num.min(around.top, y), right: std.num.max(around.right, x), bottom: std.num.max(around.bottom, y) } }
@@ -179,7 +180,9 @@ priv fn Target.of(box: hit.Box, shown: Shown, eye: camera.Camera, free: bool) ->
         // The box around a turned tile is larger than the tile. What is found beside it is also in the next one.
         inside = both
     }
-    .Some(Target { box: inside, frame: eye.tile_at(shown.from) })
+    let frame = eye.tile_at(shown.from).moved(by)
+    let (x, y) = frame.back((box.left + box.right) / 2.0, (box.top + box.bottom) / 2.0)
+    .Some(Target { box: inside, frame, scale: if same_size || eye.pitch() == 0.0 { 1.0 } else { frame.scale_at(x, y) } })
 }
 
 /// How far a feature is from the box, in pixels of the page. `.None` when it is not drawn by the layer, or too far away.
@@ -206,7 +209,7 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
         .Line { line: l } => {
             if feature.kind != rhumb_tile.POINT {
                 if l.offset.needs().feature { return .Some(0.0) }
-                let by = l.offset.number_at(zoom, .None)
+                let by = l.offset.number_at(zoom, .None) * t.scale
                 for (part, hole) in parts {
                     let kind = if closed { Option<bool>.Some(hole) } else { Option<bool>.None }
                     let moved = if by != 0.0 { line.offset_points(part, closed, kind, by) } else { part }
@@ -216,7 +219,7 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
         }
         .Circle { .. } => { for (part, _) in parts { for p in part { far = std.num.min(far, t.box.to_point(p)) } } }
     }
-    if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) }) { .Some(far) } else { .None }
+    if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) * t.scale }) { .Some(far) } else { .None }
 }
 
 /// Distance to a line after moving it sideways by `offset` pixels of the page.

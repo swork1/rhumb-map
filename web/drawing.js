@@ -3,7 +3,7 @@
 import { Atlas } from "./atlas.js";
 import {
   ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+  PATTERN_BY, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -15,6 +15,7 @@ export class Drawing {
   #dashes; // of the next lines
   #time; // of the next icons and words
   #ratio;
+  #tilt; // how much lower the map gets when it is tilted, and how much nearer a pixel further down is
   #square;
   #atlases;
   #shapes = new Map(); // number of a shape to where its points are, and its tables
@@ -85,6 +86,7 @@ export class Drawing {
   follow(steps, ratio, pictures) {
     const gl = this.#gl;
     this.#ratio = ratio;
+    this.#tilt = [1, 0];
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     let at = 0;
     let measure; // for dashes or line-pattern in the next step
@@ -135,7 +137,7 @@ export class Drawing {
         this.#draw(step, shape, number < 0 ? gl.TRIANGLE_STRIP : gl.TRIANGLES, first, count, { looks, scale: raw ? raw.subarray(4, 6) : take(2), matrix: take(16), patAtlas: true });
       } else if (step === SQUARES || step === SQUARES_BY) {
         const [number, first, count, mark, atlas, parts, shown] = take(7);
-        const turn = take(2);
+        const turn = take(3);
         this.#stayInside(mark);
         const shape = this.#shapes.get(number);
         if (step === SQUARES_BY) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(take(1)[0]));
@@ -162,6 +164,8 @@ export class Drawing {
         gl.bindVertexArray(shape.list);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shape.turns);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(take(count)), gl.DYNAMIC_DRAW);
+      } else if (step === TILT) {
+        this.#tilt = take(2);
       } else if (step === TIME) {
         this.#time = take(2);
       } else if (step === DASHES) {
@@ -228,6 +232,7 @@ export class Drawing {
     gl.uniformMatrix4fv(places.matrix, false, matrix);
     gl.uniform2f(places.size, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1f(places.ratio, this.#ratio);
+    gl.uniform2fv(places.tilt, this.#tilt);
     if (patAtlas || pat) {
       this.#atlases[0].bind();
       gl.activeTexture(gl.TEXTURE0);
@@ -242,7 +247,7 @@ export class Drawing {
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(places.atlas, 1);
       gl.uniform1i(places.parts, parts);
-      gl.uniform2fv(places.turn, turn);
+      gl.uniform3fv(places.turn, turn);
       gl.uniform2fv(places.time, this.#time);
     }
     if (color) gl.uniform4fv(places.color, color);

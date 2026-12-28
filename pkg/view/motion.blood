@@ -5,15 +5,18 @@ namespace view
 priv const MOVE_START: u32 = 1
 priv const ZOOM_START: u32 = 2
 priv const ROTATE_START: u32 = 4
-priv const DRAG_START: u32 = 8
-priv const MOVE: u32 = 16
-priv const ZOOM: u32 = 32
-priv const ROTATE: u32 = 64
-priv const DRAG: u32 = 128
-priv const DRAG_END: u32 = 256
-priv const ZOOM_END: u32 = 512
-priv const ROTATE_END: u32 = 1024
-priv const MOVE_END: u32 = 2048
+priv const PITCH_START: u32 = 8
+priv const DRAG_START: u32 = 16
+priv const MOVE: u32 = 32
+priv const ZOOM: u32 = 64
+priv const ROTATE: u32 = 128
+priv const PITCH: u32 = 256
+priv const DRAG: u32 = 512
+priv const DRAG_END: u32 = 1024
+priv const ZOOM_END: u32 = 2048
+priv const ROTATE_END: u32 = 4096
+priv const PITCH_END: u32 = 8192
+priv const MOVE_END: u32 = 16384
 
 /// Less than this many degrees beside north is north.
 priv const NORTH: f64 = 0.0001
@@ -24,27 +27,41 @@ pub struct Motion {
     going: Option<Going>,
     zoom_least: f64,
     zoom_most: f64,
+    pitch_least: f64,
+    pitch_most: f64,
     /// Letting go with north this close to the top puts it there, in degrees.
     snap: f64,
     /// Since the page last heard.
     moved: bool,
     zoomed: bool,
     rotated: bool,
+    tilted: bool,
     /// What the page heard the start of, and not yet the end.
     moving: bool,
     zooming: bool,
     rotating: bool,
+    tilting: bool,
     dragging: bool,
 }
 
 pub fn Motion.new() -> Motion {
     Motion {
-        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST, snap: 0.0,
-        moved: false, zoomed: false, rotated: false, moving: false, zooming: false, rotating: false, dragging: false,
+        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, snap: 0.0,
+        moved: false, zoomed: false, rotated: false, tilted: false, moving: false, zooming: false, rotating: false, tilting: false, dragging: false,
     }
 }
 
 pub fn Motion.within_limits(m: Motion, zoom: f64) -> f64 { std.num.max(m.zoom_least, std.num.min(m.zoom_most, zoom)) }
+
+pub fn Motion.within_pitch(m: Motion, pitch: f64) -> f64 { std.num.max(m.pitch_least, std.num.min(m.pitch_most, pitch)) }
+
+/// How far the map can be tilted, in degrees. What is not a number stays as it is.
+pub fn View.limit_pitch(mut view: View, least: f64, most: f64) {
+    if least == least { view.motion.pitch_least = std.num.max(0.0, least) }
+    if most == most { view.motion.pitch_most = std.num.min(camera.PITCH_MOST, most) }
+}
+
+pub fn View.pitch_limits(view: View) -> (f64, f64) { (view.motion.pitch_least, view.motion.pitch_most) }
 
 /// What is not a number stays as it is.
 pub fn View.limit_zoom(mut view: View, least: f64, most: f64) {
@@ -61,7 +78,7 @@ pub fn View.set_turning(mut view: View, snap: f64, twists: bool) {
 pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, view.motion.zoom_most) }
 
 /// Goes to a place at once. What is `.None` stays as it is.
-pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>, bearing: Option<f64>) {
+pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>, bearing: Option<f64>, pitch: Option<f64>) {
     view.stop()
     view.motion.moved = true
     if center is .Some(c) { view.center = .Some(c) }
@@ -72,6 +89,10 @@ pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64
     if bearing is .Some(b) {
         view.bearing = .Some(b)
         view.motion.rotated = true
+    }
+    if pitch is .Some(p) {
+        view.pitch = .Some(p)
+        view.motion.tilted = true
     }
 }
 
@@ -113,13 +134,14 @@ pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
 pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
     if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 { return }
     let eye = view.camera(width, height)
-    if by.right != 0.0 || by.down != 0.0 { eye = eye.moved(by.right, by.down) }
+    let middle = (width / 2.0, height / 2.0)
+    if by.right != 0.0 || by.down != 0.0 { let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }; eye = eye.dragged(by.right, by.down, x, y) }
     if by.closer != 0.0 {
         eye = eye.zoomed(view.motion.within_limits(eye.zoom() + by.closer), by.x, by.y)
         view.motion.zoomed = true
     }
     if by.turn != 0.0 {
-        let (x, y) = if by.in_middle { (width / 2.0, height / 2.0) } else { (by.x, by.y) }
+        let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }
         let bearing = eye.bearing() + by.turn
         // Many small steps end a tiny bit beside north.
         eye = eye.turned(if bearing.abs() < NORTH { 0.0 } else { bearing }, x, y)
@@ -134,26 +156,31 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
 /// What happened since the last time. Every start gets its end, also when both are in the same answer.
 pub fn View.tell(mut view: View) -> u32 {
     let dragging = view.motion.gesture.is_dragging()
-    let (going, closer, rotating) = if view.motion.going is .Some(g) { (true, g.travel.zooms(), g.travel.turns()) } else { (false, false, false) }
+    let (going, closer, rotating, tilting) = if view.motion.going is .Some(g) { (true, g.travel.zooms(), g.travel.turns(), g.travel.tilts()) } else { (false, false, false, false) }
     let zooming = view.motion.gesture.is_zooming() || closer
     let turning = view.motion.gesture.is_turning() || rotating
     let moving = dragging || zooming || turning || going || view.motion.gesture.is_going_on()
     let (moved, zoomed, rotated) = (view.motion.moved, view.motion.zoomed, view.motion.rotated)
+    let tilted = view.motion.tilted
     let all: u32 = 0
     if !view.motion.moving && (moving || moved) { all = all | MOVE_START; view.motion.moving = true }
     if !view.motion.zooming && (zooming || zoomed) { all = all | ZOOM_START; view.motion.zooming = true }
     if !view.motion.rotating && (turning || rotated) { all = all | ROTATE_START; view.motion.rotating = true }
+    if !view.motion.tilting && (tilting || tilted) { all = all | PITCH_START; view.motion.tilting = true }
     if !view.motion.dragging && dragging { all = all | DRAG_START; view.motion.dragging = true }
     if moved { all = all | MOVE }
     if zoomed { all = all | ZOOM }
     if rotated { all = all | ROTATE }
+    if tilted { all = all | PITCH }
     if moved && dragging { all = all | DRAG }
     if view.motion.dragging && !dragging { all = all | DRAG_END; view.motion.dragging = false }
     if view.motion.zooming && !zooming { all = all | ZOOM_END; view.motion.zooming = false }
     if view.motion.rotating && !turning { all = all | ROTATE_END; view.motion.rotating = false }
+    if view.motion.tilting && !tilting { all = all | PITCH_END; view.motion.tilting = false }
     if view.motion.moving && !moving { all = all | MOVE_END; view.motion.moving = false }
     view.motion.moved = false
     view.motion.zoomed = false
     view.motion.rotated = false
+    view.motion.tilted = false
     all
 }

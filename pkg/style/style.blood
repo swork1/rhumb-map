@@ -23,6 +23,7 @@ pub struct Style {
     pub zoom: Option<f64>,
     /// Which way is up, in degrees clockwise from north.
     pub bearing: Option<f64>,
+    pub pitch: Option<f64>,
     /// In degrees: how far east, then how far north.
     pub center: Option<(f64, f64)>,
     pub sprites: Vec<Sprite>,
@@ -180,11 +181,16 @@ pub struct Circle {
     edge: Setting,
     edge_opacity: Setting,
     pub edge_width: Setting,
+    /// Whether circles lie on a tilted map, and whether they get smaller further away.
+    lies: Setting,
+    shrinks: Setting,
     /// What all these need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
 }
 
+/// How circles lie on a tilted map: 1 when they lie on it instead of facing the screen, and 2 more when they are as large everywhere.
+pub fn Circle.lying(c: Circle, zoom: f64) -> u64 { (if c.lies.word_at(zoom, .None) == "map" { 1u64 } else { 0 }) + if c.shrinks.word_at(zoom, .None) == "map" { 0u64 } else { 2 } }
 pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom, .None) }
 pub fn Background.opacity_at(b: Background, zoom: f64) -> f64 { b.opacity.number_at(zoom, .None) }
 pub fn Fill.color_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {

@@ -11,6 +11,7 @@ pub struct Trip {
     pub lat: Option<f64>,
     pub zoom: Option<f64>,
     pub bearing: Option<f64>,
+    pub pitch: Option<f64>,
     /// Where the place comes, in pixels from the middle of the screen.
     pub right: f64,
     pub down: f64,
@@ -43,12 +44,13 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
     let from = view.camera(width, height)
     let zoom = view.motion.within_limits(trip.zoom ?? from.zoom())
     let bearing = trip.bearing ?? from.bearing()
+    let pitch = view.motion.within_pitch(trip.pitch ?? from.pitch())
     let travel = if trip.around_lng is .Some(lon) && trip.around_lat is .Some(lat) {
         let (x, y) = from.point_of(camera.Center { lon, lat })
-        camera.Travel.around(from, zoom, bearing, x, y)
+        camera.Travel.around(from, zoom, bearing, pitch, x, y)
     } else {
         let here = from.center()
-        let to = camera.Camera.new(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height).facing(bearing).moved(trip.right, trip.down)
+        let to = camera.Camera.new(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height).facing(bearing).tilted(pitch).moved(trip.right, trip.down)
         if trip.fly { camera.Travel.flight(from, to, trip.curve, trip.peak) } else { camera.Travel.straight(from, to) }
     }
     let duration = trip.duration ?? if trip.fly { 1000.0 * travel.length() / trip.speed } else { EASE_TIME }
@@ -89,7 +91,9 @@ priv fn View.look(mut view: View, eye: camera.Camera) {
     view.motion.moved = true
     if view.zoom != .Some(eye.zoom()) { view.motion.zoomed = true }
     if view.bearing != .Some(eye.bearing()) { view.motion.rotated = true }
+    if view.pitch != .Some(eye.pitch()) { view.motion.tilted = true }
     view.center = .Some(eye.center())
+    view.pitch = .Some(eye.pitch())
     view.bearing = .Some(eye.bearing())
     view.zoom = .Some(eye.zoom())
 }

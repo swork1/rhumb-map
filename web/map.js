@@ -16,7 +16,7 @@ import { listenToPointing } from "./pointing.js";
 import { Switch } from "./switch.js";
 import { Uploads } from "./uploads.js";
 
-const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
+const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "minPitch", "maxPitch", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragRotate", "touchZoomRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration"];
@@ -54,17 +54,18 @@ export class Map extends Moves {
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
-    const { container, style, center, zoom, bearing, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, clickTolerance = 3, bearingSnap = 7, dragRotate = true, touchZoomRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
+    const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
+      interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, bearingSnap = 7, dragRotate = true, touchZoomRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300 } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
     this.#engine.limitZoom(minZoom, maxZoom);
+    this.#engine.limitPitch(minPitch, maxPitch);
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
     this.#engine.keepApart(!crossSourceCollisions);
     this.#engine.fade(fadeDuration);
-    this.#engine.jump(start, zoom, bearing);
+    this.#engine.jump(start, zoom, bearing, pitch);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = document.createElement("div");

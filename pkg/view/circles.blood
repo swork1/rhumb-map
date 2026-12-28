@@ -3,7 +3,7 @@ namespace view
 
 /// Circles, as squares with a circle in each: the shape, the first corner, how many corners, the mark, the looks, and the matrix.
 /// The mark is 0 when nothing is cut off. The looks are the color, the color of the edge, then the radius, the blur, how wide
-/// the edge is, and a 0.
+/// the edge is, and how it lies on a tilted map: 1 when it is flat on it, and 2 more when it is as large everywhere.
 priv const CIRCLES: f32 = 14.0
 /// The same, with the number of the layer instead of the looks, which are in its table.
 priv const CIRCLES_BY: f32 = 15.0
@@ -15,7 +15,7 @@ priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expres
     let edge = times_alpha(c.edge_at(zoom, feature))
     [
         inside[0], inside[1], inside[2], inside[3], edge[0], edge[1], edge[2], edge[3],
-        c.radius.number_at(zoom, feature).to_f32(), c.blur.number_at(zoom, feature).to_f32(), c.edge_width.number_at(zoom, feature).to_f32(), 0.0,
+        c.radius.number_at(zoom, feature).to_f32(), c.blur.number_at(zoom, feature).to_f32(), c.edge_width.number_at(zoom, feature).to_f32(), c.lying(zoom).to_f32(),
     ]
 }
 

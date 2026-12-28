@@ -8,6 +8,13 @@ priv const PI: f64 = 3.141592653589793
 pub const ZOOM_MOST: f64 = 22.0
 /// Where the square of the world ends, in degrees.
 priv const LAT_MOST: f64 = 85.0511287798066
+/// The screen shows an angle of about 37 degrees from top to bottom, so the eye is this many times its height away from the middle.
+priv const AWAY: f64 = 1.5
+/// Further away than this many times the way to the middle of the screen, nothing is drawn.
+priv const FAR: f64 = 8.0
+/// What is behind the eye counts as this near.
+priv const NEAREST: f64 = 0.01
+pub const PITCH_MOST: f64 = 85.0
 
 @derive(Copy, Eq, Show)
 pub struct Center {
@@ -26,29 +33,54 @@ pub struct Camera {
     bearing: f64,
     cos: f64,
     sin: f64,
+    /// How far the map is tilted, in degrees, and the cosine and sine of that.
+    pitch: f64,
+    up: f64,
+    lean: f64,
 }
 
-/// Where a tile is on the screen: its top left corner, how wide it is, and how it is turned.
+/// Where a tile is on the screen. Its top left corner is from the middle of the screen, on the map before it is tilted.
 @derive(Copy)
 pub struct Frame {
     pub side: f64,
     left: f64,
     top: f64,
-    cos: f64,
-    sin: f64,
+    eye: Camera,
 }
 
 /// The point of the screen for a point of the tile, from 0 to 1.
-pub fn Frame.at(f: Frame, x: f64, y: f64) -> (f64, f64) { (f.left + (x * f.cos + y * f.sin) * f.side, f.top + (y * f.cos - x * f.sin) * f.side) }
+pub fn Frame.at(f: Frame, x: f64, y: f64) -> (f64, f64) {
+    let (right, down) = f.turn(x * f.side, y * f.side)
+    f.eye.seen(f.left + right, f.top + down)
+}
+
+/// How large something is there, next to the same thing in the middle of the screen.
+pub fn Frame.scale_at(f: Frame, x: f64, y: f64) -> f64 { 1.0 / f.eye.distance(f.top + f.turn(x * f.side, y * f.side).1) }
+
+/// The tile as if it was moved to the right and down by so many pixels before the map is tilted.
+pub fn Frame.moved(f: Frame, by: (f64, f64)) -> Frame { Frame { left: f.left + by.0, top: f.top + by.1, ..f } }
+
+/// The point of the screen that is so far to the right and down of a point of the tile, before the map is tilted.
+pub fn Frame.beside(f: Frame, x: f64, y: f64, right: f64, down: f64) -> (f64, f64) { f.moved((right, down)).at(x, y) }
+
+/// How far to the right and how far down on the screen something close to a point of the tile gets when it goes one pixel of the map east or south.
+pub fn Frame.slopes_at(f: Frame, x: f64, y: f64) -> ((f64, f64), (f64, f64)) {
+    let (right, down) = f.turn(x * f.side, y * f.side)
+    let distance = f.eye.distance(f.top + down)
+    let nearer = (f.left + right) * f.eye.lean_of() / (distance * distance)
+    let (east, south) = (f.turn(1.0, 0.0), f.turn(0.0, 1.0))
+    let lower = f.eye.up / (distance * distance)
+    ((east.0 / distance + east.1 * nearer, south.0 / distance + south.1 * nearer), (east.1 * lower, south.1 * lower))
+}
 
 /// The point of the tile for a point of the screen.
 pub fn Frame.back(f: Frame, x: f64, y: f64) -> (f64, f64) {
-    let (right, down) = ((x - f.left) / f.side, (y - f.top) / f.side)
-    (right * f.cos - down * f.sin, right * f.sin + down * f.cos)
+    let (right, down) = f.eye.under(x, y)
+    f.eye.on_map((right - f.left) / f.side, (down - f.top) / f.side)
 }
 
-/// The same for a direction instead of a point, as long as before.
-pub fn Frame.turn(f: Frame, x: f64, y: f64) -> (f64, f64) { (x * f.cos + y * f.sin, y * f.cos - x * f.sin) }
+/// The same for a direction on the map before it is tilted, as long as before.
+pub fn Frame.turn(f: Frame, x: f64, y: f64) -> (f64, f64) { f.eye.on_screen(x, y) }
 
 /// A tile on the screen. `world` counts copies of the world: 0 is the usual one, 1 the one to the east of it.
 @derive(Copy, Eq, Show)
@@ -61,7 +93,7 @@ pub struct Spot {
 
 /// A camera with north on top that never shows what is north or south of the world. If the screen is taller than the world, it goes closer.
 pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, bearing: 0.0, cos: 1.0, sin: 0.0 }
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0 }
     c.stay_in_world()
     c
 }
@@ -75,12 +107,45 @@ pub fn Camera.facing(c: Camera, bearing: f64) -> Camera {
     Camera { bearing: if angle == -180.0 { 180.0 } else { angle }, cos, sin, ..c }
 }
 
+/// The same camera, tilted by so many degrees. It still looks at the same place.
+pub fn Camera.tilted(c: Camera, pitch: f64) -> Camera {
+    let angle = within(pitch, 0.0, PITCH_MOST)
+    if angle == 0.0 { return Camera { pitch: 0.0, up: 1.0, lean: 0.0, ..c } }
+    Camera { pitch: angle, up: (angle * PI / 180.0).cos(), lean: (angle * PI / 180.0).sin(), ..c }
+}
+
+/// How far the map is tilted, in degrees.
+pub fn Camera.pitch(c: Camera) -> f64 { c.pitch }
+
+/// How far the eye is from what is so far below the middle of the screen on the map before it is tilted. It is 1 in the middle.
+priv fn Camera.distance(c: Camera, down: f64) -> f64 { std.num.max(1.0 - down * c.lean_of(), NEAREST) }
+
+/// How much nearer a pixel further down is.
+priv fn Camera.lean_of(c: Camera) -> f64 { if c.height > 0.0 { c.lean / (c.height * AWAY) } else { 0.0 } }
+
+/// What a tilted map does to what is drawn on it: how much lower it gets, and how much nearer a pixel further down is.
+pub fn Camera.tilt(c: Camera) -> (f64, f64) { (c.up, c.lean_of()) }
+
+/// The point of the screen for one of the map before it is tilted, which is from the middle.
+pub fn Camera.seen(c: Camera, right: f64, down: f64) -> (f64, f64) {
+    let distance = c.distance(down)
+    (right / distance + c.width / 2.0, down * c.up / distance + c.height / 2.0)
+}
+
+/// The other way around. Above the horizon, this is as far away as can be seen.
+pub fn Camera.under(c: Camera, x: f64, y: f64) -> (f64, f64) {
+    let (right, down) = (x - c.width / 2.0, y - c.height / 2.0)
+    if c.pitch == 0.0 { return (right, down) }
+    let distance = c.up / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
+    (right * distance, (1.0 - distance) / c.lean_of())
+}
+
 /// The camera with another direction on top, and the same place at point `x`, `y` of the screen.
 pub fn Camera.turned(c: Camera, bearing: f64, x: f64, y: f64) -> Camera { c.facing(bearing).holding(c.spot_at(x, y), x, y) }
 
 /// The camera moved so that a place of the world is at a point of the screen.
 pub fn Camera.holding(c: Camera, place: (f64, f64), x: f64, y: f64) -> Camera {
-    let (east, south) = c.on_map(x - c.width / 2.0, y - c.height / 2.0)
+    let (east, south) = c.map_at(x, y)
     let new = c
     new.x = place.0 - east / c.world()
     new.y = place.1 - south / c.world()
@@ -90,7 +155,7 @@ pub fn Camera.holding(c: Camera, place: (f64, f64), x: f64, y: f64) -> Camera {
 
 /// The place of the world at a point of the screen, from 0 to 1 in the usual copy of the world.
 pub fn Camera.spot_at(c: Camera, x: f64, y: f64) -> (f64, f64) {
-    let (east, south) = c.on_map(x - c.width / 2.0, y - c.height / 2.0)
+    let (east, south) = c.map_at(x, y)
     (c.x + east / c.world(), c.y + south / c.world())
 }
 
@@ -101,6 +166,12 @@ pub fn Camera.bearing(c: Camera) -> f64 { c.bearing }
 pub fn Camera.on_screen(c: Camera, east: f64, south: f64) -> (f64, f64) { (east * c.cos + south * c.sin, south * c.cos - east * c.sin) }
 /// The other way around.
 priv fn Camera.on_map(c: Camera, right: f64, down: f64) -> (f64, f64) { (right * c.cos - down * c.sin, right * c.sin + down * c.cos) }
+
+/// How far a point of the screen is east and south of its middle.
+priv fn Camera.map_at(c: Camera, x: f64, y: f64) -> (f64, f64) {
+    let (right, down) = c.under(x, y)
+    c.on_map(right, down)
+}
 
 pub fn Camera.stay_in_world(mut c: Camera) {
     if c.world() < c.height { c.zoom = (c.height / TILE).log2() }
@@ -120,13 +191,13 @@ pub fn Camera.place_at(c: Camera, x: f64, y: f64) -> Center { let (east, south) 
 /// Where a place is on the screen, or beside it.
 pub fn Camera.point_of(c: Camera, place: Center) -> (f64, f64) {
     let (right, down) = c.on_screen((place.lon / 360.0 + 0.5 - c.x) * c.world(), (north_to_south(place.lat) - c.y) * c.world())
-    (right + c.width / 2.0, down + c.height / 2.0)
+    c.seen(right, down)
 }
 
 pub fn Camera.tile_at(c: Camera, spot: Spot) -> Frame {
     let side = c.world() / (1u64 << spot.z).to_f64()
     let (right, down) = c.on_screen(spot.x.to_f64() * side + (spot.world.to_f64() - c.x) * c.world(), spot.y.to_f64() * side - c.y * c.world())
-    Frame { side, left: right + c.width / 2.0, top: down + c.height / 2.0, cos: c.cos, sin: c.sin }
+    Frame { side, left: right, top: down, eye: c }
 }
 
 /// The place at a point of a tile, from 0 to 1.
@@ -137,14 +208,19 @@ pub fn Spot.place_at(spot: Spot, x: f64, y: f64) -> Center {
 
 priv fn place_in_world(x: f64, y: f64) -> Center { Center { lon: x * 360.0 - 180.0, lat: (PI * (1.0 - 2.0 * y)).sinh().atan() * 180.0 / PI } }
 
-/// The camera after the map moved over the screen by so many pixels.
+/// The camera after what is in the middle moved over the screen by so many pixels.
 pub fn Camera.moved(c: Camera, right: f64, down: f64) -> Camera {
     let new = c
-    let (east, south) = c.on_map(right, down)
+    let (east, south) = c.map_at(c.width / 2.0 + right, c.height / 2.0 + down)
     new.x -= east / c.world()
     new.y -= south / c.world()
     new.stay_in_world()
     new
+}
+
+/// The camera after a finger moved by so many pixels and is at `x`, `y` now. The place under it stays there.
+pub fn Camera.dragged(c: Camera, right: f64, down: f64, x: f64, y: f64) -> Camera {
+    if c.pitch == 0.0 { c.moved(right, down) } else { c.holding(c.spot_at(x - right, y - down), x, y) }
 }
 
 /// The camera at another zoom, with the same place at point `x`, `y` of the screen.
@@ -153,7 +229,7 @@ pub fn Camera.zoomed(c: Camera, zoom: f64, x: f64, y: f64) -> Camera {
     new.zoom = within(zoom, 0.0, ZOOM_MOST)
     new.stay_in_world()
     let change = 1.0 / c.world() - 1.0 / new.world()
-    let (east, south) = c.on_map(x - c.width / 2.0, y - c.height / 2.0)
+    let (east, south) = c.map_at(x, y)
     new.x = c.x + east * change
     new.y = c.y + south * change
     new.stay_in_world()
@@ -179,15 +255,23 @@ pub struct Cover {
 
 pub fn Camera.cover(c: Camera) -> Cover {
     let world_z = TILE * std.f64.pow(2.0, c.zoom.floor())
-    let (width, height) = c.reach()
+    let box = around(c.corners())
+    let (left, top, width, height) = (box[0], box[1], box[2] - box[0], box[3] - box[1])
     Cover {
-        origin: ((c.x - width / 2.0 / c.world()) * world_z, (c.y - height / 2.0 / c.world()) * world_z),
-        size: (width / c.world() * world_z, height / c.world() * world_z), matrix: c.matrix_of(-width / 2.0, -height / 2.0, width, height),
+        origin: ((c.x + left / c.world()) * world_z, (c.y + top / c.world()) * world_z),
+        size: (width / c.world() * world_z, height / c.world() * world_z), matrix: c.matrix_of(left, top, width, height),
     }
 }
 
-/// How wide and high a box with north on top is that covers the screen, in pixels of the page.
-priv fn Camera.reach(c: Camera) -> (f64, f64) { (c.width * c.cos.abs() + c.height * c.sin.abs(), c.width * c.sin.abs() + c.height * c.cos.abs()) }
+/// The corners of the screen on the map, in pixels to the east and south of its middle. They go around it clockwise.
+priv fn Camera.corners(c: Camera) -> [(f64, f64); 4] { [c.map_at(0.0, 0.0), c.map_at(c.width, 0.0), c.map_at(c.width, c.height), c.map_at(0.0, c.height)] }
+
+/// The left, top, right and bottom of a box around these points.
+priv fn around(points: [(f64, f64); 4]) -> [f64; 4] {
+    let all = [points[0].0, points[0].1, points[0].0, points[0].1]
+    for (x, y) in points { all = [std.num.min(all[0], x), std.num.min(all[1], y), std.num.max(all[2], x), std.num.max(all[3], y)] }
+    all
+}
 
 /// How wide the world is, in pixels of the page.
 pub fn Camera.world(c: Camera) -> f64 { TILE * (2.0f64).pow(c.zoom) }
@@ -205,15 +289,12 @@ pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
     if c.width <= 0.0 || c.height <= 0.0 { return [] }
     let across: u64 = 1 << z
     let side = across.to_f64()
-    let (width, height) = c.reach()
-    let half_width = width / 2.0 / c.world()
-    let half_height = height / 2.0 / c.world()
-    // How far a corner of a tile is from its middle on the turned screen.
-    let corner = c.world() / side / 2.0 * (c.cos.abs() + c.sin.abs())
-    let left = ((c.x - half_width) * side).floor().to_i64()
-    let right = ((c.x + half_width) * side).ceil().to_i64()
-    let top = within(((c.y - half_height) * side).floor(), 0.0, side - 1.0).to_u64()
-    let bottom = within(((c.y + half_height) * side).ceil(), 1.0, side).to_u64()
+    let corners = c.corners()
+    let box = around(corners)
+    let left = ((c.x + box[0] / c.world()) * side).floor().to_i64()
+    let right = ((c.x + box[2] / c.world()) * side).ceil().to_i64()
+    let top = within(((c.y + box[1] / c.world()) * side).floor(), 0.0, side - 1.0).to_u64()
+    let bottom = within(((c.y + box[3] / c.world()) * side).ceil(), 1.0, side).to_u64()
     let found: Vec<(f64, Spot)> = []
     for column in left..right {
         for y in top..bottom {
@@ -221,15 +302,23 @@ pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
             let world = if column >= 0 { column / n } else { -((n - 1 - column) / n) }
             let dx = column.to_f64() + 0.5 - c.x * side
             let dy = y.to_f64() + 0.5 - c.y * side
-            if c.bearing != 0.0 {
-                let (right, down) = c.on_screen(dx * c.world() / side, dy * c.world() / side)
-                if right.abs() >= c.width / 2.0 + corner || down.abs() >= c.height / 2.0 + corner { continue }
-            }
+            if (c.bearing != 0.0 || c.pitch != 0.0) && is_beside(corners, dx * c.world() / side, dy * c.world() / side, c.world() / side / 2.0) { continue }
             found.push((dx * dx + dy * dy, Spot { z, x: (column - world * n).to_u64(), y, world }))
         }
     }
     found.sort_by({ (a: (f64, Spot), b: (f64, Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
     [spot for (_, spot) in found]
+}
+
+/// Whether a square is all outside of one edge of the screen. The square has its middle at `x`, `y`, and goes `half` to each side.
+priv fn is_beside(corners: [(f64, f64); 4], x: f64, y: f64, half: f64) -> bool {
+    for i in 0..4 {
+        let (a, b) = (corners[i], corners[(i + 1) % 4])
+        // To the inside of the edge.
+        let (inx, iny) = (a.1 - b.1, b.0 - a.0)
+        if (x - a.0) * inx + (y - a.1) * iny + half * (inx.abs() + iny.abs()) <= 0.0 { return true }
+    }
+    false
 }
 
 /// Moves a point of a tile, from 0 to 1, to where WebGL draws it: from -1 to 1, with north on top. The numbers are in the
@@ -245,25 +334,26 @@ priv fn Camera.matrix_of(c: Camera, east: f64, south: f64, width: f64, height: f
     let (x, y) = c.on_screen(east, south)
     let (across, down) = (2.0 / c.width, 2.0 / c.height)
     [
-        (width * c.cos * across).to_f32(), (width * c.sin * down).to_f32(), 0.0, 0.0,
-        (height * c.sin * across).to_f32(), (-height * c.cos * down).to_f32(), 0.0, 0.0,
+        (width * c.cos * across).to_f32(), (width * c.sin * c.up * down).to_f32(), 0.0, (width * c.sin * c.lean_of()).to_f32(),
+        (height * c.sin * across).to_f32(), (-height * c.cos * c.up * down).to_f32(), 0.0, (-height * c.cos * c.lean_of()).to_f32(),
         0.0, 0.0, 1.0, 0.0,
-        (x * across).to_f32(), (-y * down).to_f32(), 0.0, 1.0,
+        (x * across).to_f32(), (-y * c.up * down).to_f32(), 0.0, (1.0 - y * c.lean_of()).to_f32(),
     ]
 }
 
-/// The camera with its middle on a whole pixel, less than a pixel away. Pictures are sharpest there.
-pub fn Camera.on_pixels(c: Camera) -> Camera { Camera { x: (c.x * c.world()).round() / c.world(), y: (c.y * c.world()).round() / c.world(), ..c } }
+/// The camera with its middle on a whole pixel, less than a pixel away. Pictures are sharpest there, unless they are tilted.
+pub fn Camera.on_pixels(c: Camera) -> Camera { if c.pitch != 0.0 { c } else { Camera { x: (c.x * c.world()).round() / c.world(), y: (c.y * c.world()).round() / c.world(), ..c } } }
 
 /// The parts of the world inside `[west, south, east, north]` degrees, from 0 to 1: left, top, right and bottom.
 pub fn box_of(b: [f64; 4]) -> [f64; 4] { [b[0] / 360.0 + 0.5, north_to_south(b[3]), b[2] / 360.0 + 0.5, north_to_south(b[1])] }
 
 priv fn within(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if x > high { high } else { x } }
 
-/// The matrix for what is so many pixels of the page further to the right and down.
+/// The matrix for what is so many pixels of the page further to the right and down on the map before it is tilted.
 pub fn Camera.shifted(c: Camera, matrix: [f32; 16], right: f64, down: f64) -> [f32; 16] {
     let new = matrix
     new[12] += (2.0 * right / c.width).to_f32()
-    new[13] -= (2.0 * down / c.height).to_f32()
+    new[13] -= (2.0 * down * c.up / c.height).to_f32()
+    new[15] -= (down * c.lean_of()).to_f32()
     new
 }

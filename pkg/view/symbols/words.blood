@@ -343,7 +343,7 @@ pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
         }
     }
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, .None) / letters.SIZE, zoom, .None)
-    let paint = Paint { of: layer.number, atlas: 1.0, halos_first: shade.has_halo(), with_map: layout.words_turn(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 1.0, halos_first: shade.has_halo(), with_map: layout.words_turn(zoom), lies: layout.words_lie(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, shade, paint, eye)
 }
 
@@ -365,7 +365,7 @@ pub fn View.draw_word_images(
         view.stock.images = all
     }
     let looks = looks_of_images(shade, words, view.stock.images, straight, ratio, zoom, .None)
-    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.words_turn(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.words_turn(zoom), lies: layout.words_lie(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, shade, paint, eye)
 }
 

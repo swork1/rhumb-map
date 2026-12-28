@@ -46,7 +46,7 @@ test "shapes that come back too late are let go of" {
     let job = v.take_news().jobs[0].clone()
     let done = workshop.do_job(job.bytes)
     // The tile is not on the screen any more.
-    v.jump(.None, .Some(1.0), .None)
+    v.jump(.None, .Some(1.0), .None, .None)
     assert v.give_job(job.number, done.to_json())
     let _ = v.draw(512.0, 512.0)
     assert v.take_news().gone == [s.number for s in done.shapes]
@@ -71,7 +71,7 @@ test "shapes that come back too late are let go of" {
 
 test "tiles that come back together are finished one after the other" {
     let v = with_a_tile(true)?
-    v.jump(.None, .Some(1.0), .None)
+    v.jump(.None, .Some(1.0), .None, .None)
     let _ = v.draw(512.0, 512.0)
     let first = v.take_news()
     for o in first.orders { v.give(o.number, true, simple_square_mvt()) }

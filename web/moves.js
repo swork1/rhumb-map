@@ -36,8 +36,12 @@ export class Moves extends Evented {
 
   /** Which way is up on the screen: from -180 to 180 degrees, clockwise from north. */
   getBearing() { return this.#engine.where(this.#size())[6]; }
-  // The map lies flat for now.
-  getPitch() { return 0; }
+  /** How far the map is tilted, in degrees. */
+  getPitch() { return this.#engine.where(this.#size())[7]; }
+  getMinPitch() { return this.#engine.where(this.#size())[8]; }
+  getMaxPitch() { return this.#engine.where(this.#size())[9]; }
+  setMinPitch(pitch) { return this.#limitPitch(pitch ?? 0, undefined); }
+  setMaxPitch(pitch) { return this.#limitPitch(undefined, pitch ?? 60); }
 
   /** Moves smoothly. `web/trip.js` lists the options. */
   easeTo(options) { return this.#go(false, options); }
@@ -51,6 +55,8 @@ export class Moves extends Evented {
 
   /** Turns smoothly, until this direction is on top. */
   rotateTo(bearing, options) { return this.easeTo({ ...options, bearing }); }
+  /** The same, and the map lies flat again. */
+  resetNorthPitch(options) { return this.easeTo({ duration: 1000, ...options, bearing: 0, pitch: 0 }); }
   resetNorth(options) { return this.rotateTo(0, { duration: 1000, ...options }); }
   /** Puts north on top if that is close. */
   snapToNorth(options) { return Math.abs(this.getBearing()) < this.#snap ? this.resetNorth(options) : this; }
@@ -62,9 +68,9 @@ export class Moves extends Evented {
   }
 
   /** Goes to where all of an area can be seen. */
-  fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, ...rest } = {}) {
+  fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, pitch, ...rest } = {}) {
     const camera = this.cameraForBounds(area, { padding, offset, maxZoom, bearing });
-    return camera ? this.#go(!linear, { ...rest, ...camera }) : this;
+    return camera ? this.#go(!linear, { ...rest, pitch, ...camera }) : this;
   }
 
   /** The `{ center, zoom, bearing }` to see all of an area, or `undefined` when the padding leaves no room for it. */
@@ -89,6 +95,7 @@ export class Moves extends Evented {
   setCenter(center) { return this.jumpTo({ center }); }
   setZoom(zoom) { return this.jumpTo({ zoom }); }
   setBearing(bearing) { return this.jumpTo({ bearing }); }
+  setPitch(pitch) { return this.jumpTo({ pitch }); }
 
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
@@ -106,6 +113,13 @@ export class Moves extends Evented {
     return now === before ? this : this.setZoom(now);
   }
 
+  #limitPitch(...limits) {
+    const before = this.getPitch();
+    this.#engine.limitPitch(...limits);
+    const now = this.getPitch();
+    return now === before ? this : this.setPitch(now);
+  }
+
   #go(fly, options) {
     const trip = readTrip(fly, options, warn);
     // The page hears the end of one movement before the start of the next.
@@ -118,10 +132,10 @@ export class Moves extends Evented {
   }
 
   /** Goes to a place at once. */
-  jumpTo({ center, zoom, bearing, ...rest }) {
+  jumpTo({ center, zoom, bearing, pitch, ...rest }) {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
-    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing);
+    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch);
     this.triggerRepaint();
     this.#changed(events);
     return this;
