@@ -144,6 +144,12 @@ pub fn map_limit_pitch(map: u64, least: f64, most: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_pitch(least, most) }
 }
 
+/// Whether two fingers may tilt the map, and whether the mouse does while it turns it: 1, or 0.
+@export("map_set_tilting")
+pub fn map_set_tilting(map: u64, fingers: u32, mouse: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_tilting(fingers != 0, mouse != 0) }
+}
+
 /// How close to north the map goes to north when it is let go, in degrees, and whether two fingers may turn it: 1, or 0.
 @export("map_set_turning")
 pub fn map_set_turning(map: u64, snap: f64, twists: u32) {

@@ -17,7 +17,7 @@ import { Switch } from "./switch.js";
 import { Uploads } from "./uploads.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "minPitch", "maxPitch", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
-  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragRotate", "touchZoomRotate",
+  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragRotate", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration"];
 
@@ -55,7 +55,7 @@ export class Map extends Moves {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, bearingSnap = 7, dragRotate = true, touchZoomRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
+      interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, bearingSnap = 7, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300 } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
@@ -99,6 +99,7 @@ export class Map extends Moves {
     this.dragRotate = new Switch(dragRotate);
     const fingers = new Switch(touchZoomRotate, (on) => this.#engine.setTurning(bearingSnap, on));
     this.touchZoomRotate = { enableRotation: () => fingers.enable(), disableRotation: () => fingers.disable() };
+    this.touchPitch = new Switch(touchPitch, (on) => this.#engine.setTilting(on, pitchWithRotate));
     if (interactive) {
       this.#input = new Input(this.#holder, {
         finger: (...given) => this.#engine.finger(...given, this.#size()),

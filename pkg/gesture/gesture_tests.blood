@@ -8,7 +8,7 @@ priv fn rest(mut g: Gesture, from: f64) -> Move {
         if !g.is_going_on() { return sum }
         time += 16.0
         let m = g.step(time)
-        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y, turn: sum.turn + m.turn, in_middle: m.in_middle }
+        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y, turn: sum.turn + m.turn, tilt: sum.tilt + m.tilt, in_middle: m.in_middle }
     }
     sum
 }
@@ -143,4 +143,44 @@ test "the mouse turns the map without dragging it, and a turn can go on softly" 
     g.turn_by(-5.0)
     assert g.is_turning()
     assert near(rest(mut g, 0.0).turn, -5.0) && !g.is_turning()
+}
+
+test "two fingers that go up side by side tilt the map, and nothing else" {
+    let g = Gesture.new()
+    g.down(1, 100.0, 200.0, 0.0)
+    g.down(2, 200.0, 210.0, 0.0)
+    let sum = 0.0f64
+    for i in 1..=40 {
+        for (id, x, y) in [(1i64, 100.0f64, 200.0f64), (2, 200.0, 210.0)] {
+            let m = g.moved(id, x, y - i.to_f64(), i.to_f64() * 10.0)
+            sum += m.tilt
+            if i > 10 { assert m.right == 0.0 && m.down == 0.0 && m.closer == 0.0 && m.turn == 0.0 }
+        }
+    }
+    assert g.is_tilting() && !g.is_dragging() && !g.is_zooming() && sum > 16.0 && sum <= 20.0
+    for id in [1i64, 2] { g.up(id, 405.0, false) }
+    assert !g.is_tilting() && !g.is_going_on()
+    // One above the other, apart from each other, or when the page does not want it, they do not.
+    for (x, y, up, on) in [(110.0f64, 300.0f64, 1.0f64, true), (200.0, 210.0, -1.0, true), (200.0, 210.0, 1.0, false)] {
+        let other = Gesture.new()
+        other.let_tilt(on, true)
+        other.down(1, 100.0, 200.0, 0.0)
+        other.down(2, x, y, 0.0)
+        for i in 1..=40 {
+            assert other.moved(1, 100.0, 200.0 - i.to_f64(), 0.0).tilt == 0.0
+            assert other.moved(2, x, y - i.to_f64() * up, 0.0).tilt == 0.0
+        }
+        assert !other.is_tilting()
+    }
+}
+
+test "the mouse tilts the map while it turns it" {
+    let g = Gesture.new()
+    g.turn_down(1, 100.0, 100.0)
+    let _ = g.moved(1, 110.0, 100.0, 0.0)
+    assert !g.is_tilting()
+    let m = g.moved(1, 110.0, 60.0, 0.0)
+    assert m.tilt == 20.0 && m.turn == 0.0 && g.is_tilting()
+    g.up(1, 0.0, false)
+    assert !g.is_tilting()
 }
