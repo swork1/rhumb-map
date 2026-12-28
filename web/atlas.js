@@ -1,4 +1,4 @@
-// The pictures with all icons and all letters on the graphics card, and the programs that draw them. `pkg/view/squares.blood` says what
+// The pictures with all icons and all letters on the graphics card, and the programs that draw them. `pkg/view/symbols/squares.blood` says what
 // the looks are.
 
 // A corner goes `beside` its place in pixels of the page, before the size, and `around` is where it is in the atlas.
