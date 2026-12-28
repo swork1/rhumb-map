@@ -42,6 +42,8 @@ export class Engine {
 
   limitPitch(least = NaN, most = NaN) { wasm.map_limit_pitch(this.#map, least, most); }
 
+  setTilting(fingers, mouse) { wasm.map_set_tilting(this.#map, fingers ? 1 : 0, mouse ? 1 : 0); }
+
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {
     return events(memory.withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));

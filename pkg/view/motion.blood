@@ -75,6 +75,9 @@ pub fn View.set_turning(mut view: View, snap: f64, twists: bool) {
     view.motion.gesture.let_twist(twists)
 }
 
+/// Says whether two fingers may tilt the map, and whether the mouse does while it turns it.
+pub fn View.set_tilting(mut view: View, fingers: bool, mouse: bool) { view.motion.gesture.let_tilt(fingers, mouse) }
+
 pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, view.motion.zoom_most) }
 
 /// Goes to a place at once. What is `.None` stays as it is.
@@ -132,7 +135,7 @@ pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
 }
 
 pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
-    if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 { return }
+    if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 && by.tilt == 0.0 { return }
     let eye = view.camera(width, height)
     let middle = (width / 2.0, height / 2.0)
     if by.right != 0.0 || by.down != 0.0 { let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }; eye = eye.dragged(by.right, by.down, x, y) }
@@ -148,6 +151,11 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
         view.bearing = .Some(eye.bearing())
         view.motion.rotated = true
     }
+    if by.tilt != 0.0 {
+        eye = eye.tilted(view.motion.within_pitch(eye.pitch() + by.tilt))
+        view.pitch = .Some(eye.pitch())
+        view.motion.tilted = true
+    }
     view.motion.moved = true
     view.center = .Some(eye.center())
     view.zoom = .Some(eye.zoom())
@@ -159,7 +167,8 @@ pub fn View.tell(mut view: View) -> u32 {
     let (going, closer, rotating, tilting) = if view.motion.going is .Some(g) { (true, g.travel.zooms(), g.travel.turns(), g.travel.tilts()) } else { (false, false, false, false) }
     let zooming = view.motion.gesture.is_zooming() || closer
     let turning = view.motion.gesture.is_turning() || rotating
-    let moving = dragging || zooming || turning || going || view.motion.gesture.is_going_on()
+    if view.motion.gesture.is_tilting() { tilting = true }
+    let moving = dragging || zooming || turning || tilting || going || view.motion.gesture.is_going_on()
     let (moved, zoomed, rotated) = (view.motion.moved, view.motion.zoomed, view.motion.rotated)
     let tilted = view.motion.tilted
     let all: u32 = 0

@@ -21,7 +21,7 @@ async function use({ Map }, { options = {}, steps }) {
   const map = new Map({ container, style, center: [10, 20], zoom: 4, ...options });
   await map.once("idle");
   const heard = [];
-  for (const type of ["movestart", "zoomstart", "rotatestart", "dragstart", "move", "zoom", "rotate", "drag", "dragend", "zoomend", "rotateend", "moveend"]) {
+  for (const type of ["movestart", "zoomstart", "rotatestart", "pitchstart", "dragstart", "move", "zoom", "rotate", "pitch", "drag", "dragend", "zoomend", "rotateend", "pitchend", "moveend"]) {
     map.on(type, () => { if (heard.at(-1) !== type) heard.push(type); });
   }
   const canvas = map.getCanvas();
@@ -38,8 +38,9 @@ async function use({ Map }, { options = {}, steps }) {
   const { lng, lat } = map.getCenter();
   const zoom = map.getZoom();
   const bearing = map.getBearing();
+  const pitch = map.getPitch();
   map.remove();
-  return { lng, lat, zoom, bearing, heard, moving, kept };
+  return { lng, lat, zoom, bearing, pitch, heard, moving, kept };
 }
 
 const drag = [["pointerdown", 200, 150], ["pointermove", 210, 150], ["pointermove", 310, 150], ["frame"], ["pointermove", 210, 150],
@@ -163,4 +164,18 @@ test("two fingers turn the map around the middle between them", async () => {
   assert.ok(seen.bearing < -75 && seen.bearing > -85, `${seen.bearing}`);
   assert.ok(Math.abs(seen.lng - 10) < 0.1 && Math.abs(seen.zoom - 4) < 0.01);
   assert.equal((await browser.run(use, { steps: two, options: { touchZoomRotate: false } })).bearing, 0);
+});
+
+test("the right mouse button and two fingers tilt the map", async () => {
+  const mouse = [["pointerdown", 100, 150, { button: 2, pointerType: "mouse" }], ["pointermove", 100, 140], ["pointermove", 100, 80], ["frame"], ["pointerup", 100, 80]];
+  const seen = await browser.run(use, { steps: mouse });
+  assert.deepEqual([seen.pitch, seen.bearing, Math.round(seen.lng * 1e6) / 1e6], [30, 0, 10]);
+  assert.ok(seen.heard.includes("pitchstart") && seen.heard.includes("pitch") && seen.heard.at(-2) === "pitchend" && !seen.heard.includes("dragstart"));
+  assert.equal((await browser.run(use, { steps: mouse, options: { pitchWithRotate: false } })).pitch, 0);
+  const two = [["pointerdown", 100, 200], ["pointerdown", 200, 200, { pointerId: 2 }],
+    ...Array.from({ length: 50 }, (_, i) => [["pointermove", 100, 199 - i], ["pointermove", 200, 199 - i, { pointerId: 2 }]]).flat(), ["frame"],
+    ["pointerup", 100, 150], ["pointerup", 200, 150, { pointerId: 2 }]];
+  const fingers = await browser.run(use, { steps: two });
+  assert.ok(fingers.pitch > 20 && fingers.pitch <= 25 && Math.abs(fingers.zoom - 4) < 0.001, `${fingers.pitch} ${fingers.zoom}`);
+  assert.equal((await browser.run(use, { steps: two, options: { touchPitch: false } })).pitch, 0);
 });
