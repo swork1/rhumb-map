@@ -260,6 +260,11 @@ pub fn MapFile.held(file: MapFile, place: rhumb_tile.Place, wanted: Wanted) -> O
 /// `whole` says that the server sent the whole file instead of a part.
 pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) {
     if view.give_sheet(number, bytes) || view.give_letters(number, bytes) { return }
+    if std.mem.take(mut view.ground) is .Some(g) {
+        let hit = g.source.give_meta(number, bytes, mut view.news) || g.source.give_nothing(number)
+        view.ground = .Some(g)
+        if hit { return }
+    }
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
             let hit = r.give_meta(number, bytes, mut view.news) || r.give_nothing(number)
@@ -285,6 +290,11 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
 /// Says that an order cannot be downloaded.
 pub fn View.refuse(mut view: View, number: u64, why: str) {
     if view.refuse_sheet(number, why) || view.refuse_letters(number, why) { return }
+    if std.mem.take(mut view.ground) is .Some(g) {
+        let hit = g.source.refuse(number, why, mut view.news)
+        view.ground = .Some(g)
+        if hit { return }
+    }
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
             let hit = r.refuse(number, why, mut view.news)

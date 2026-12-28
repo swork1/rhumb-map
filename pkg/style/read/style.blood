@@ -3,11 +3,12 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, terrain: .None, terrain_is_new: false, unsupported: [] }
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
     let layers: Option<std.json.Cursor> = .None
+    let terrain: Option<std.json.Cursor> = .None
     let fields = root
     while fields.next_field()? is .Some(field) {
         let value = field.value
@@ -33,7 +34,7 @@ priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, 
                 style.sprites = sprites
                 if rewritten is .Some(text) { raw_rest = text }
             }
-            "terrain" => { if value.kind()? != .Null { style.unsupported.push("terrain") } }
+            "terrain" => { terrain = .Some(value) }
             // The rest say something about the map without drawing anything, or only matter to layers that say so themselves.
             "center" => { style.center = .Some(read_center(value, "center")?) }
             "bearing" => { style.bearing = .Some(number(value, key, -std.f64.INFINITY, std.f64.INFINITY)?) }
@@ -57,6 +58,12 @@ priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, 
     if !version { fail BadStyle { at: "version", why: "is missing" } }
     let .Some(files) = sources else { fail BadStyle { at: "sources", why: "is missing" } }
     let known = read_sources(files, base)?
+    if terrain is .Some(value) {
+        let missing: Vec<str> = []
+        let new = read_terrain(value, known, mut missing)?
+        for what in missing { style.unsupported.push(what.clone()) }
+        style.put_terrain(new)
+    }
     let .Some(list) = layers else { fail BadStyle { at: "layers", why: "is missing" } }
     let ids: std.Set<str> = std.Set.new()
     let i: u64 = 0

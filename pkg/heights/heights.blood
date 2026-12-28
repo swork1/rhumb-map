@@ -1,0 +1,46 @@
+/// Pictures whose colors are heights: https://maplibre.org/maplibre-style-spec/sources/#raster-dem
+namespace heights
+
+/// How many pixels a picture can have on a side.
+priv const SIDE_MOST: u64 = 4096
+
+/// How a color says a height: red, green and blue, each from 0 to 255, times these, less `base`. That is in meters.
+@derive(Copy, Eq, Show)
+pub struct Encoding {
+    pub red: f64,
+    pub green: f64,
+    pub blue: f64,
+    pub base: f64,
+}
+
+pub const MAPBOX: Encoding = Encoding { red: 6553.6, green: 25.6, blue: 0.1, base: 10000.0 }
+pub const TERRARIUM: Encoding = Encoding { red: 256.0, green: 1.0, blue: 0.00390625, base: 32768.0 }
+
+/// The heights of a tile in meters, a row after another from the north. Each is in the middle of its pixel.
+pub struct Grid {
+    pub width: u64,
+    pub height: u64,
+    meters: Vec<f32>,
+    /// The lowest and the highest.
+    pub range: (f64, f64),
+}
+
+/// Reads the pixels of a picture: red, green, blue and alpha of each. Nothing when their number is not right.
+pub fn Grid.read(width: u64, height: u64, pixels: [u8], by: Encoding) -> Option<Grid> {
+    if width == 0 || height == 0 || width > SIDE_MOST || height > SIDE_MOST || pixels.len() != 4 * width * height { return .None }
+    let meters: Vec<f32> = Vec.with_capacity(width * height)
+    let range = (std.f64.INFINITY, -std.f64.INFINITY)
+    for i in 0..width * height {
+        let m = pixels[4 * i].to_f64() * by.red + pixels[4 * i + 1].to_f64() * by.green + pixels[4 * i + 2].to_f64() * by.blue - by.base
+        range = (std.num.min(range.0, m), std.num.max(range.1, m))
+        meters.push(m.to_f32())
+    }
+    .Some(Grid { width, height, meters, range })
+}
+
+/// The height of a pixel. Beside the picture it is that of the nearest one.
+pub fn Grid.at(g: Grid, column: i64, row: i64) -> f64 {
+    let x = std.num.min(std.num.max(column, 0), g.width.to_i64() - 1).to_u64()
+    let y = std.num.min(std.num.max(row, 0), g.height.to_i64() - 1).to_u64()
+    g.meters[y * g.width + x].to_f64()
+}

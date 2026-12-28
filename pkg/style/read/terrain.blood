@@ -1,0 +1,76 @@
+/// Where the heights of the ground come from: `terrain`, and sources of type `raster-dem`.
+namespace style
+
+priv fn read_heights_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let known = read_raster_source(source, at, base)?
+    let custom = heights.Encoding { red: 1.0, green: 1.0, blue: 1.0, base: 0.0 }
+    let kind = "mapbox"
+    let fields = source
+    while fields.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        if !is_of_heights(key) || value.kind()? == .Null { continue }
+        let place = "$at.$key"
+        match key {
+            "encoding" => { kind = words(value, place)? }
+            "redFactor" => { custom.red = number(value, place, -1000000.0, 1000000.0)? }
+            "greenFactor" => { custom.green = number(value, place, -1000000.0, 1000000.0)? }
+            "blueFactor" => { custom.blue = number(value, place, -1000000.0, 1000000.0)? }
+            _ => { custom.base = number(value, place, -1000000.0, 1000000.0)? }
+        }
+    }
+    known.source.heights = .Some(match kind {
+        "mapbox" => heights.MAPBOX,
+        "terrarium" => heights.TERRARIUM,
+        "custom" => custom,
+        _ => fail BadStyle { at: "$at.encoding", why: "must be \"mapbox\", \"terrarium\" or \"custom\"" },
+    })
+    known
+}
+
+/// Whether only sources of heights have this setting.
+priv fn is_of_heights(key: str) -> bool { key == "encoding" || key == "redFactor" || key == "greenFactor" || key == "blueFactor" || key == "baseShift" }
+
+/// Reads `terrain`. Nothing when it is `null`, or cannot be used yet, which `missing` says then.
+priv fn read_terrain(value: std.json.Cursor, known: Vec<KnownSource>, mut missing: Vec<str>) -> Option<Terrain> fails { BadStyle, std.json.Bad } {
+    if value.kind()? == .Null { return .None }
+    need_kind(value, .Object, "terrain", "an object")?
+    let id: Option<str> = .None
+    let exaggeration = Setting.number(1.0, 0.0, 1000.0).for_all()
+    let fields = value
+    while fields.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        match key {
+            "source" => { id = .Some(words(field.value, "terrain.source")?) }
+            "exaggeration" => exaggeration.read(field.value, "terrain", key, mut missing)?,
+            _ => { missing.push("$key of terrain") }
+        }
+    }
+    let .Some(name) = id else { fail BadStyle { at: "terrain", why: "has no source" } }
+    for one in known {
+        if one.source.id != name { continue }
+        if one.missing != "" { missing.push(one.missing.clone()) }
+        if missing.len() > 0 { return .None }
+        let (.Some(spec), .Some(encoding)) = (one.source.raster.clone(), one.source.heights) else { fail BadStyle { at: "terrain.source", why: "must be a raster-dem source" } }
+        return .Some(Terrain { source: name, spec, encoding, credit: one.source.credit.clone(), exaggeration })
+    }
+    fail BadStyle { at: "terrain.source", why: "is \"$name\", which is not in sources" }
+}
+
+/// Gives the ground other heights, or makes it flat again. `json` is like `terrain` in a style.
+pub fn Style.set_terrain(mut style: Style, json: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let missing: Vec<str> = []
+    let new = if json is .Some(text) { read_terrain(std.json.Cursor.new(std.bytes.of_str(text)), known, mut missing)? } else { Option<Terrain>.None }
+    for what in missing { style.unsupported.push(what.clone()) }
+    style.put_terrain(new)
+    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "terrain" })
+    if json is .Some(text) { style.rest.push(("terrain", text.clone())) }
+}
+
+pub fn Style.put_terrain(mut style: Style, move new: Option<Terrain>) {
+    let from = if new is .Some(t) { t.source.clone() } else { "" }
+    let before = if style.terrain is .Some(t) { t.source.clone() } else { "" }
+    if from != before || (new is .Some(_)) != (style.terrain is .Some(_)) { style.terrain_is_new = true }
+    if new is .Some(_) { style.unsupported.push("terrain") }
+    style.terrain = new
+}

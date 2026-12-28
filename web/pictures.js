@@ -16,9 +16,9 @@ export function pixelsOf(image) {
   return drawing.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** The pixels of a file, such as a PNG. */
-export async function readPicture(bytes) {
-  const image = await createImageBitmap(new Blob([bytes]));
+/** The pixels of a file, such as a PNG. The options are those of `createImageBitmap`. */
+export async function readPicture(bytes, options) {
+  const image = await createImageBitmap(new Blob([bytes]), options);
   try {
     return pixelsOf(image);
   } finally {

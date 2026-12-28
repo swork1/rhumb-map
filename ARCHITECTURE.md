@@ -33,6 +33,7 @@ pkg/*   one job each: all the real work
 | What fingers, the mouse and the wheel mean: drags, throws, zooms, turns, tilts and taps | `pkg/gesture/` |
 | Getting tiles out of a map file, a vector tile server, or GeoJSON, and which parts of a file to download. The readers themselves are in Rhumb Tile and Rhumb Tiler | `pkg/source/` |
 | Tile addresses, TileJSON metadata, and which tiles cover a view | `pkg/tiles/` |
+| Heights of the ground, from the colors of a picture | `pkg/heights/` |
 | Reading GeoJSON, and cutting it into tiles. What cuts areas into triangles is in Rhumb Tile | `pkg/geojson/` |
 | Turning areas into triangles and edges for the graphics card | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |

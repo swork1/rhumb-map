@@ -27,6 +27,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     if given.len() < 2 { fail BadStyle { at: "the call", why: "has nothing to change" } }
     let what = words(given[0], "the call")?
     if what == "addLayer" { return style.add_layer(text_of(given[1])?, text_at(given, 2)?, mut known)? }
+    if what == "setTerrain" { return style.set_terrain(json_at(given, 1)?, known)? }
     let id = words(given[1], "the id")?
     match what {
         "addSource" => {
@@ -89,9 +90,10 @@ pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource
         let .Some(source) = std.json.Cursor.new(std.bytes.of_str(layer.text)).get_field("source")? else { continue }
         if source.kind()? == .Str && source.as_str()? == id { fail BadStyle { at: "source \"$id\"", why: "is used by layer \"${layer.id}\"" } }
     }
+    if style.terrain is .Some(t) && t.source == id { fail BadStyle { at: "source \"$id\"", why: "is used by the terrain" } }
     known.retain({ k => k.source.id != id })
     for i in 0..style.sources.len() {
-        if style.sources[i].id == id { style.sources[i] = Source { id: "", change: .All, url: "", credit: "", geojson: .None, raster: .None, vector: .None } }
+        if style.sources[i].id == id { style.sources[i] = Source { id: "", change: .All, url: "", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None } }
     }
 }
 

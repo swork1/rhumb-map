@@ -198,6 +198,16 @@ export class Map extends Moves {
     return own;
   }
 
+  /** Where the heights of the ground come from: `{ source, exaggeration }`, or nothing for flat ground. */
+  setTerrain(terrain) { return this.#change("setTerrain", terrain); }
+  getTerrain() { return this.getStyle()?.terrain ?? null; }
+
+  /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
+  queryTerrainElevation(place, { exaggerated = true } = {}) {
+    const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);
+    return Number.isNaN(height) ? null : height;
+  }
+
   addSource(id, source) { return this.#change("addSource", id, source); }
   removeSource(id) { return this.#change("removeSource", id); }
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
@@ -317,7 +327,7 @@ export class Map extends Moves {
   }
 
   /** Downloads a part of a map file, and draws again with it. */
-  async #bring({ number, url, start, end, picture, raster, tile }) {
+  async #bring({ number, url, start, end, picture, raster, heights, tile }) {
     if (tile && !raster) this.#engine.expectWork();
     try {
       const part = await this.#downloads.part(url, start, end, number, raster || tile);
@@ -326,6 +336,11 @@ export class Map extends Moves {
       else if (!picture) this.#engine.give(number, part.whole, part.bytes);
       else if (raster) {
         if (part.bytes.length === 0) { this.#engine.give(number, true, part.bytes); return this.triggerRepaint(); }
+        if (heights) {
+          const pixels = await readPicture(part.bytes, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+          if (!this.#removed) { this.#engine.giveHeights(number, pixels); this.triggerRepaint(); }
+          return;
+        }
         const bitmap = await createImageBitmap(new Blob([part.bytes]));
         const { width, height } = bitmap;
         try {

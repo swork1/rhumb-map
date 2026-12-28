@@ -88,6 +88,7 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
     let credit = ""
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at, base)? }
+    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster-dem" { return read_heights_source(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "vector" {
         let is_file = source.get_field("url")? is .Some(u) && u.kind()? == .Str && is_map_file(u.as_str()?)
         if !is_file { return read_vector_source(source, at, base)? }
@@ -115,7 +116,7 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None }, text: "", missing }
+    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None, heights: .None }, text: "", missing }
 }
 
 priv fn read_vector_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
@@ -123,7 +124,7 @@ priv fn read_vector_source(source: std.json.Cursor, at: str, base: str) -> Known
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .None, vector: .Some(spec) },
+        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .None, vector: .Some(spec), heights: .None },
         text: "",
         missing: if missing.len() > 0 { missing[0].clone() } else { "" },
     }

@@ -11,6 +11,8 @@ pub struct View {
     motion: Motion,
     /// The map files and GeoJSON of the style, in the same order.
     files: Vec<MapFile>,
+    /// Nothing when it is flat.
+    ground: Option<Ground>,
     news: News,
     /// Counts the shapes and orders, so that no two ever have the same number.
     counter: u64,
@@ -74,6 +76,8 @@ pub struct Order {
     pub picture: bool,
     /// It is a raster tile picture, uploaded straight to a texture instead of kept for icons.
     pub raster: bool,
+    /// Its colors are heights. The page gives all of it to [[View.give_heights]].
+    pub heights: bool,
     /// It is a tile request where 404 means empty instead of an error.
     pub tile: bool,
     /// Nothing to download, but a letter to draw in this font, for [[View.give_letter]].
@@ -92,7 +96,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, motion: Motion.new(), files: [], ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
@@ -119,6 +123,7 @@ pub fn View.set_style_from(mut view: View, text: str, base: str) -> Vec<str> fai
         view.files[i].drop_raster(mut gone, mut cancel)
         view.files[i].drop_vector(mut cancel)
     }
+    if std.mem.take(mut view.ground) is .Some(old) { old.source.drop_into(mut gone, mut cancel) }
     view.news = News.new()
     view.news.gone_pictures = gone
     view.news.cancel = cancel
@@ -128,6 +133,8 @@ pub fn View.set_style_from(mut view: View, text: str, base: str) -> Vec<str> fai
     view.told = std.Set.new()
     view.sheets = [Sheet.new(s) for s in new.sprites]
     view.files = [MapFile.new(s, mut view.news) for s in new.sources]
+    view.renew_ground(new)
+    new.terrain_is_new = false
     for i in 0..new.sources.len() { new.sources[i].change = .Nothing; new.sources[i].forget_data() }
     view.style = .Some(new)
     for i in 0..view.files.len() { let wanted = view.wanted(i); view.files[i].wish(wanted) }
@@ -157,8 +164,8 @@ priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {
 }
 
 /// An order for a whole file, or for a part of it.
-pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, tile: false, letter: "", font: "" } }
+pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, letter: "", font: "" } }
 /// An order for a raster tile picture.
-pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, tile: true, letter: "", font: "" } }
+pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, letter: "", font: "" } }
 /// An order for a vector tile.
-pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, tile: true, letter: "", font: "" } }
+pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, heights: false, tile: true, letter: "", font: "" } }

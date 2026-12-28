@@ -27,7 +27,7 @@ test "a background is black unless the style says so" {
 }
 
 test "what cannot be drawn yet is left out, and named" {
-    let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}}, "zoom": 3,
+    let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}, "t": {"type": "raster-dem", "url": "/t.json"}}, "zoom": 3,
         "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {}, "layers": [
         {"id": "b", "type": "background", "paint": {"background-opacity": ["pitch"], "background-pattern": "p"}},
         {"id": "c", "type": "heatmap", "source": "s"},
@@ -38,7 +38,7 @@ test "what cannot be drawn yet is left out, and named" {
     assert s.zoom == .Some(3.0)
     let said = std.text.join(s.unsupported, "\n")
     std.test.assert_eq("said", said, std.text.join([
-        "projection", "terrain", "fog",
+        "projection", "fog", "terrain",
         "layer \"b\": the expression \"pitch\" for background-opacity",
         "layer \"c\": type \"heatmap\"",
         "layer \"e\", which has no type",
