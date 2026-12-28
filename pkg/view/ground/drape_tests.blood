@@ -26,7 +26,7 @@ test "a picture of the ground stays until something in it changes" {
     assert first.complete && count(first.steps, DRAPE) == 4 && news.shapes.len() == 4 && news.gone.len() == 4
     let again = v.draw(512.0, 512.0)
     assert count(again.steps, PICTURE) == 0 && count(again.steps, DRAPE) == 4 && v.take_news().shapes.len() == 0
-    v.jump(.None, .None, .Some(30.0), .Some(40.0))
+    v.jump(.None, .None, .Some(30.0), .Some(25.0))
     assert count(v.draw(512.0, 512.0).steps, PICTURE) == 0
     let _ = v.change(r##"["setPaintProperty", "b", "background-color", "#0f0"]"##)?
     assert count(v.draw(512.0, 512.0).steps, PICTURE) == 4
@@ -45,10 +45,10 @@ test "the net is as high as the ground, and hangs down at its edges" {
     let g = Ground.new(style.Style.from_json(HILLS)?.terrain ?? { fail std.Malformed { at: 0 } })
     let spot = camera.Spot { z: 2, x: 1, y: 3, world: 0 }
     g.base = 7.0
-    assert g.under(spot, 0) == .Nothing && g.net(spot, .Nothing)[POINTS + 1] == 7.0
+    assert g.under(spot) == .Nothing && g.net(spot, .Nothing)[POINTS + 1] == 7.0
     let .Some(grid) = heights.Grid.read(8, 8, plain(8, 1000), heights.TERRARIUM) else { fail std.Malformed { at: 0 } }
     g.grids.insert(tiles.tile_key(0, 0, 0), grid)
-    let from = g.under(spot, 0)
+    let from = g.under(spot)
     assert from is .Tile { .. }
     let net = g.net(spot, from)
     assert net.len() == POINTS * POINTS && net[0] < 0.0 && net[POINTS + 1] == 1000.0

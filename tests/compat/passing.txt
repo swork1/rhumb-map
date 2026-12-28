@@ -809,6 +809,9 @@ symbol-z-order/disabled
 symbol-z-order/icon-with-text
 symbol-z-order/pitched
 symbol-z-order/viewport-y
+terrain/field-of-view
+terrain/fill-outline
+terrain/low-zoom
 text-anchor/bottom
 text-anchor/bottom-left
 text-anchor/bottom-right

@@ -60,9 +60,9 @@ priv fn order_of_net() -> Vec<u32> {
     all
 }
 
-/// The heights that a tile lies on now. `most` is the zoom of the heights for this screen.
-pub fn Ground.under(g: Ground, spot: camera.Spot, most: u64) -> From {
-    let z = std.num.min(spot.z, most)
+/// The heights that a tile lies on now.
+pub fn Ground.under(g: Ground, spot: camera.Spot) -> From {
+    let z = std.num.min(spot.z, g.source.most_zoom())
     loop {
         let (x, y) = (spot.x >> (spot.z - z), spot.y >> (spot.z - z))
         let key = tiles.tile_key(z, x, y)
@@ -139,9 +139,8 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
         g.order_length = 6 * (POINTS - 1) * (POINTS - 1)
         view.news.shapes.push(Shape { number: g.order, each: 1, numbers: [0.0], order: order_of_net() })
     }
-    let most = g.source.most_zoom_for(eye)
     let drapes: Vec<f32> = []
-    let spots = eye.spots_of(eye.zoom().floor().to_u64())
+    let spots = eye.spots(0, camera.ZOOM_MOST.to_u64())
     // What is in front comes first, so that nothing behind it shows through.
     spots.sort_by({ (a: camera.Spot, b: camera.Spot) -> Ordering => if eye.way_to(a) < eye.way_to(b) { .Less } else if eye.way_to(a) > eye.way_to(b) { .Greater } else { .Equal } })
     for spot in spots {
@@ -150,7 +149,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
         if g.used.get_cloned(key) != .Some(view.drawings) {
             g.used.insert(key, view.drawings)
             view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom)
-            view.make_net(mut g, area, key, most)
+            view.make_net(mut g, area, key)
         }
         let (.Some(picture), .Some(net)) = (g.pictures.get_view(key), g.nets.get_cloned(key)) else { continue }
         for n in [DRAPE, picture.number.to_f32(), net.number.to_f32(), g.order.to_f32(), g.order_length.to_f32(), POINTS.to_f32()] { drapes.push(n) }
@@ -193,8 +192,8 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
 }
 
 /// Makes the net of a tile, unless it has one of the same heights.
-pub fn View.make_net(mut view: View, mut g: Ground, area: camera.Spot, key: u64, most: u64) {
-    let from = g.under(area, most)
+pub fn View.make_net(mut view: View, mut g: Ground, area: camera.Spot, key: u64) {
+    let from = g.under(area)
     if g.nets.get_cloned(key) is .Some(old) {
         if old.from == from && from != .Parts { return }
         // The next drawing goes on with the others.

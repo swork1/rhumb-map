@@ -29,7 +29,7 @@ test "high ground is higher up on a tilted screen, and nearer" {
 }
 
 test "tiles beside the screen are drawn when their hills reach into it" {
-    let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 12.0, 500.0, 400.0).tilted(60.0)
+    let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 14.0, 1000.0, 800.0).tilted(30.0)
     let flat = eye.spots(0, 22)
     let same = eye.on_ground(Relief { base: 500.0, low: 500.0, high: 500.0, times: 1.0 }).spots(0, 22)
     for s in flat { assert same.contains(s) }
@@ -37,7 +37,7 @@ test "tiles beside the screen are drawn when their hills reach into it" {
     for s in flat { assert hilly.contains(s) }
     assert hilly.len() > flat.len() && hilly.len() < 3 * flat.len()
     // Mountains that are higher than the eye do no harm.
-    assert eye.on_ground(Relief { base: 0.0, low: 0.0, high: 8000.0, times: 1000.0 }).spots(0, 22).len() <= HILLY_MOST
+    assert eye.on_ground(Relief { base: 0.0, low: 0.0, high: 8000.0, times: 1000.0 }).spots(0, 22).len() <= TILTED_MOST
 }
 
 test "a camera over a tile sees only that" {
@@ -46,4 +46,35 @@ test "a camera over a tile sees only that" {
     let m = eye.matrix(spot)
     assert drawn(m, 0.0, 0.0, 0.0).0 == -1.0 && drawn(m, 1.0, 1.0, 0.0).1 == -1.0
     assert eye.zoom() == 3.5
+}
+
+/// Whether these tiles cover each other nowhere.
+priv fn are_apart(spots: Vec<Spot>) -> bool {
+    for a in spots {
+        for b in spots {
+            if a != b && a.world == b.world && a.z <= b.z && b.x >> (b.z - a.z) == a.x && b.y >> (b.z - a.z) == a.y { return false }
+        }
+    }
+    true
+}
+
+test "far tiles are of a lower zoom on a steep map, and nothing is left out" {
+    let level = Camera.new(Center { lon: 10.0, lat: 45.0 }, 12.0, 1000.0, 800.0)
+    for s in level.tilted(60.0).spots(0, 22) { assert s.z == 12 }
+    let steep = level.tilted(75.0)
+    let hilly = level.tilted(60.0).on_ground(Relief { base: 500.0, low: 0.0, high: 3000.0, times: 1.0 })
+    for eye in [steep, hilly, steep.facing(33.0)] {
+        let spots = eye.spots(0, 22)
+        let zooms = [s.z for s in spots]
+        zooms.sort()
+        assert zooms[0] < zooms[zooms.len() - 1] && zooms[zooms.len() - 1] <= 13
+        assert spots.len() < 60 && are_apart(spots)
+        // Every place on the screen is in one of them.
+        for i in 0..100u64 {
+            let (x, y) = eye.spot_at((i % 10).to_f64() * 100.0 + 50.0, (i / 10).to_f64() * 50.0 + 325.0)
+            assert spots.any({ s => (x * (1u64 << s.z).to_f64()).to_u64() == s.x && (y * (1u64 << s.z).to_f64()).to_u64() == s.y })
+        }
+        for s in eye.spots(11, 11) { assert s.z == 11 }
+        assert eye.spots(13, 14).len() == 0
+    }
 }

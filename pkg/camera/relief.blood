@@ -5,10 +5,7 @@ namespace camera
 priv const AROUND: f64 = 40030228.884
 /// What is nearer to the eye than this is not drawn on ground with hills, and what is further than that neither. 1 is the way to the middle of the screen.
 priv const NEAR_END: f64 = 0.02
-priv const FAR_END: f64 = 16.0
-
-/// How many tiles of one zoom are drawn on ground with hills, at most.
-pub const HILLY_MOST: u64 = 256
+priv const FAR_END: f64 = 40.0
 
 /// The heights of the ground that can be seen, in meters.
 @derive(Copy, Eq, Show)
