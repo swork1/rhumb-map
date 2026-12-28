@@ -124,3 +124,18 @@ test "on a turned map, everything is found where it is drawn" {
         std.test.assert_eq(anchor, asked(mut v, "{\"box\": [$not], \"layers\": [\"lines\"]}")?, "")
     }
 }
+
+test "on a tilted map, everything is found where it is drawn" {
+    let v = View.new()
+    let _ = v.set_style(SHAPES)?
+    v.jump(.None, .None, .None, .Some(60.0))
+    let _ = steps(mut v)
+    let eye = v.camera(512.0, 512.0)
+    let (x, y) = eye.point_of(camera.Center { lon: 0.0, lat: 28.0 })
+    // The area ends further down than on a flat map, where it would be at 214.
+    assert y > 234.0 && asked(mut v, "{\"box\": [$x, $y, $x, $y]}")? == "1"
+    assert asked(mut v, "{\"box\": [$x, ${y - 4.0}, $x, ${y - 4.0}]}")? == ""
+    // The circle still faces the screen, and the line is as wide as before here.
+    assert asked(mut v, r#"{"box": [256, 242, 256, 242], "layers": ["dots"]}"#)? == "3"
+    assert asked(mut v, r#"{"box": [300, 257, 300, 257], "layers": ["lines"]}"#)? == "2"
+}

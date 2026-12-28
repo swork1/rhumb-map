@@ -214,3 +214,30 @@ test("a turned map knows its places", async () => {
   }, { bearing: 90 });
   assert.deepEqual(seen, [[320, 40], [true, 150], true, [320, 40], [320, 40], [90, 0]]);
 });
+
+test("a map tilts, at once or smoothly, and says so", async () => {
+  const seen = await run(({ map, wait }) => {
+    const heard = [];
+    for (const type of ["movestart", "pitchstart", "pitch", "rotate", "pitchend", "moveend"]) map.on(type, () => { if (heard.at(-1) !== type) heard.push(type); });
+    const seen = { start: map.getPitch(), jump: [map.setPitch(80).getPitch(), ...heard.splice(0)] };
+    // The place under a point of the screen, and the point of that place again.
+    const place = map.unproject([320, 40]);
+    const point = map.project(place);
+    seen.point = [point.x, point.y].map(Math.round);
+    seen.far = map.unproject([200, 0]).lat - map.getCenter().lat > 2 * (map.getCenter().lat - map.unproject([200, 300]).lat);
+    map.easeTo({ pitch: 20, duration: 100 });
+    wait(50);
+    seen.middle = map.getPitch() > 20 && map.getPitch() < 60;
+    wait(100);
+    seen.end = map.getPitch();
+    map.setMaxPitch(10);
+    seen.limits = [map.getPitch(), map.getMinPitch(), map.getMaxPitch()];
+    map.setBearing(30).resetNorthPitch({ duration: 100 });
+    wait(200);
+    return { ...seen, flat: [map.getPitch(), map.getBearing()] };
+  }, { pitch: 30 });
+  assert.deepEqual(seen, {
+    start: 30, jump: [60, "movestart", "pitchstart", "pitch", "pitchend", "moveend"],
+    point: [320, 40], far: true, middle: true, end: 20, limits: [10, 0, 10], flat: [0, 0],
+  });
+});

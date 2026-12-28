@@ -217,3 +217,16 @@ test "dragging the map does not change which tile gives its labels room first" {
         }
     }
 }
+
+test "a tilt stays within its limits, and tells its start and its end" {
+    let v = View.new()
+    v.jump(.None, .Some(3.0), .None, .None)
+    let _ = v.tell()
+    v.jump(.None, .None, .None, .Some(80.0))
+    assert v.tell() == MOVE_START | PITCH_START | MOVE | PITCH | PITCH_END | MOVE_END
+    assert v.camera(512.0, 512.0).pitch() == 60.0
+    v.limit_pitch(20.0, 99.0)
+    assert v.camera(512.0, 512.0).pitch() == 80.0 && v.pitch_limits() == (20.0, camera.PITCH_MOST)
+    v.jump(.None, .None, .None, .Some(0.0))
+    assert v.camera(512.0, 512.0).pitch() == 20.0
+}

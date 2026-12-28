@@ -134,7 +134,7 @@ pub fn Layout.icons_lie(layout: Layout, zoom: f64) -> bool { match layout.lies.w
 /// The same for words.
 pub fn Layout.words_lie(layout: Layout, zoom: f64) -> bool {
     let .Some(words) = layout.words else { return false }
-    match words.lies.word_at(zoom, .None) { "auto" => layout.words_turn(zoom) || layout.lying(zoom) == .Bent, word => word == "map" }
+    match words.lies.word_at(zoom, .None) { "auto" => words.aligned.word_at(zoom, .None) != "viewport-glyph" && (layout.words_turn(zoom) || layout.lying(zoom) == .Bent), word => word == "map" }
 }
 /// Whether the words can be on more than one side of their place.
 pub fn Words.has_sides(words: Words) -> bool { words.sides.is_given() || words.places.is_given() }

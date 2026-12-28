@@ -38,7 +38,8 @@ void main() {
   vec2 away = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over)) + own.yz;
   // Further away they get only half as much smaller as the map.
   float far = max(gl_Position.w, 0.01), larger = min(0.5 + 0.5 / far, 4.0);
-  fine = ratio * larger;
+  // What lies on the map has less room for its soft edge from top to bottom.
+  fine = ratio * larger * (turn.z != 0.0 ? tilt.x : 1.0);
   vec4 by = vec4(vec2(away.x * turn.x + away.y * turn.y, away.x * turn.y - away.y * turn.x) * sizes.x * larger * 2.0 * ratio / size * far, 0, 0);
   if (turn.z != 0.0) by = vec4(by.x, by.y * tilt.x, 0, by.y * size.y / 2.0 / ratio * tilt.y);
   gl_Position += by;

@@ -15,6 +15,7 @@ background-opacity/zero
 background-pattern/@2x
 background-pattern/literal
 background-pattern/missing
+background-pattern/pitch
 background-pattern/rotated
 background-pattern/zoomed
 circle-blur/blending
@@ -41,6 +42,13 @@ circle-opacity/function
 circle-opacity/literal
 circle-opacity/property-function
 circle-opacity/zoom-and-property-function
+circle-pitch-alignment/map-scale-map
+circle-pitch-alignment/map-scale-viewport
+circle-pitch-alignment/viewport-scale-map
+circle-pitch-alignment/viewport-scale-viewport
+circle-pitch-scale/default
+circle-pitch-scale/map
+circle-pitch-scale/viewport
 circle-radius/default
 circle-radius/function
 circle-radius/literal
@@ -253,7 +261,12 @@ icon-overlap/always
 icon-overlap/cooperative
 icon-overlap/default
 icon-overlap/never
+icon-pitch-alignment/auto-rotation-alignment-map
 icon-pitch-alignment/auto-rotation-alignment-viewport
+icon-pitch-alignment/map-rotation-alignment-viewport
+icon-pitch-alignment/viewport-rotation-alignment-map
+icon-pitch-scaling/rotation-alignment-map
+icon-pitch-scaling/rotation-alignment-viewport
 icon-pixelratio-mismatch/default
 icon-rotate/literal
 icon-rotate/property-function
@@ -391,6 +404,9 @@ line-pattern/zoom-expression
 line-pattern/zoom-step-fractional
 line-pitch/default
 line-pitch/pitch0
+line-pitch/pitch15
+line-pitch/pitch30
+line-pitch/pitchAndBearing
 line-round-limit/default
 line-translate/default
 line-translate/literal
@@ -406,6 +422,14 @@ line-width/zero-width-function
 linear-filter-opacity-edge/literal
 pixel-ratio/veryhigh
 projection/mercator/raster-planet
+query/circle-pitch-scale/map-inside-align-map
+query/circle-pitch-scale/map-inside-align-viewport
+query/circle-pitch-scale/map-outside-align-map
+query/circle-pitch-scale/map-outside-align-viewport
+query/circle-pitch-scale/viewport-inside-align-map
+query/circle-pitch-scale/viewport-inside-align-viewport
+query/circle-pitch-scale/viewport-outside-align-map
+query/circle-pitch-scale/viewport-outside-align-viewport
 query/circle-radius/multiple-layers
 query/circle-radius/property-function
 query/circle-radius/tile-boundary
@@ -483,6 +507,7 @@ regressions/mapbox-gl-js#2787
 regressions/mapbox-gl-js#2846
 regressions/mapbox-gl-js#2929
 regressions/mapbox-gl-js#3107
+regressions/mapbox-gl-js#3320
 regressions/mapbox-gl-js#3365
 regressions/mapbox-gl-js#3394
 regressions/mapbox-gl-js#3426
@@ -491,6 +516,7 @@ regressions/mapbox-gl-js#3614
 regressions/mapbox-gl-js#3623
 regressions/mapbox-gl-js#3633
 regressions/mapbox-gl-js#3682
+regressions/mapbox-gl-js#3702
 regressions/mapbox-gl-js#3723
 regressions/mapbox-gl-js#3819
 regressions/mapbox-gl-js#3903
@@ -506,6 +532,7 @@ regressions/mapbox-gl-js#4579
 regressions/mapbox-gl-js#4605
 regressions/mapbox-gl-js#4617
 regressions/mapbox-gl-js#4651
+regressions/mapbox-gl-js#4860
 regressions/mapbox-gl-js#4928
 regressions/mapbox-gl-js#5171
 regressions/mapbox-gl-js#5370
@@ -564,6 +591,7 @@ regressions/mapbox-gl-shaders#37
 regressions/maplibre-gl-js#7704-pattern
 regressions/maplibre-gl-js#8065
 regressions/maplibre-gl-js#8542
+regressions/maplibre-native#4851
 resampling/raster/default
 retina-raster/default
 runtime-styling/filter-default-to-false
@@ -777,6 +805,8 @@ symbol-sort-key/text-expression
 symbol-sort-key/text-placement
 symbol-z-order/default
 symbol-z-order/disabled
+symbol-z-order/icon-with-text
+symbol-z-order/pitched
 symbol-z-order/viewport-y
 text-anchor/bottom
 text-anchor/bottom-left
@@ -926,6 +956,13 @@ text-transform/lowercase
 text-transform/property-function
 text-transform/uppercase
 text-translate-anchor/map
+text-translate-anchor/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-map
+text-translate-anchor/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-viewport
+text-translate-anchor/rotation-alignment-map/pitch-alignment-viewport/text-translate-anchor-map
+text-translate-anchor/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-map
+text-translate-anchor/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-viewport
+text-translate-anchor/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-map
+text-translate-anchor/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-viewport
 text-translate-anchor/viewport
 text-translate/default
 text-translate/function
@@ -936,6 +973,7 @@ text-variable-anchor-offset/icon-image
 text-variable-anchor-offset/icon-image-all-anchors
 text-variable-anchor-offset/icon-image-offset
 text-variable-anchor-offset/no-animate-zoom
+text-variable-anchor-offset/pitched
 text-variable-anchor-offset/rotated
 text-variable-anchor-offset/rotated-with-map
 text-variable-anchor-offset/single-justification
@@ -952,6 +990,8 @@ text-variable-anchor/all-anchors-two-dimentional-offset-zero
 text-variable-anchor/icon-image
 text-variable-anchor/icon-image-all-anchors
 text-variable-anchor/no-animate-zoom
+text-variable-anchor/pitched
+text-variable-anchor/pitched-offset
 text-variable-anchor/rotated
 text-variable-anchor/rotated-with-map
 text-variable-anchor/single-justification

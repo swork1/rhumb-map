@@ -68,11 +68,20 @@ export class Drawing {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
-    this.#rasters.set(number, texture);
+    this.#rasters.set(number, { texture, small: false });
+  }
+
+  /** Makes the smaller copies of a picture. Most graphics cards can also use them in one direction only. */
+  #addSmall(raster) {
+    const gl = this.#gl;
+    gl.generateMipmap(gl.TEXTURE_2D);
+    const sides = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (sides) gl.texParameterf(gl.TEXTURE_2D, sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    raster.small = true;
   }
 
   dropRaster(number) {
-    this.#gl.deleteTexture(this.#rasters.get(number) ?? null); // Without one, this does nothing.
+    this.#gl.deleteTexture(this.#rasters.get(number)?.texture ?? null); // Without one, this does nothing.
     this.#rasters.delete(number);
   }
 
@@ -184,13 +193,16 @@ export class Drawing {
         const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
         const rect = take(4);
         const matrix = take(16);
-        const texture = this.#rasters.get(id);
-        if (!texture) continue;
+        const raster = this.#rasters.get(id);
+        if (!raster) continue;
         gl.disable(gl.STENCIL_TEST);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.bindTexture(gl.TEXTURE_2D, raster.texture);
         const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        // What is far away on a tilted map comes from smaller copies of the picture, or it would flicker.
+        const far = filter === gl.LINEAR && this.#tilt[1] !== 0;
+        if (far && !raster.small) this.#addSmall(raster);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, far ? gl.LINEAR_MIPMAP_LINEAR : filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
       } else {

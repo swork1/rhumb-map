@@ -22,3 +22,5 @@ raster-rotation/45 One tile cannot be had. We show a part of a tile from further
 raster-rotation/90 The same.
 raster-rotation/270 The same.
 text-variable-anchor/translate-variants/rotated On a turned map, the corners are north and south of the world. Our background fills them, and MapLibre leaves them empty.
+text-variable-anchor/translate-variants/pitched The same, on a tilted map.
+text-variable-anchor/translate-variants/pitched-and-rotated The same.
