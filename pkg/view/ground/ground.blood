@@ -24,6 +24,8 @@ pub struct Ground {
     zoom: f64,
     /// Some pictures still wait to be painted for that.
     behind: bool,
+    /// The style changed after the last drawing.
+    restyled: bool,
     /// Counts the changes in the looks of features.
     looks: u64,
     /// What the graphics card has of each tile, the last drawing that it was in, and the shape with the order of the points.
@@ -42,7 +44,7 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), slopes: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0 }
+    Ground { source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), slopes: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0 }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.

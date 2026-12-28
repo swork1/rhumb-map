@@ -28,6 +28,18 @@ void main() {
 }`;
 const HEIGHT = 3; // Where `drawing.js` puts a single number of a point.
 
+const most = new WeakMap(); // by graphics card
+
+/** Lets the picture that is in use now stay sharp when it is seen from the side. Most graphics cards can do that. */
+export function sharpen(gl) {
+  // Asking waits until the graphics card has done all that it was told before, so that is done once.
+  if (!most.has(gl)) {
+    const sides = gl.getExtension("EXT_texture_filter_anisotropic");
+    most.set(gl, sides && [sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT))]);
+  }
+  if (most.get(gl)) gl.texParameterf(gl.TEXTURE_2D, ...most.get(gl));
+}
+
 export class Ground {
   #gl;
   #frame;
@@ -47,8 +59,7 @@ export class Ground {
       gl.texStorage2D(gl.TEXTURE_2D, Math.log2(side) + 1, gl.RGBA8, side, side);
       for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      const sides = gl.getExtension("EXT_texture_filter_anisotropic");
-      if (sides) gl.texParameterf(gl.TEXTURE_2D, sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      sharpen(gl);
     }
     this.#frame ??= gl.createFramebuffer();
     this.#marks ??= gl.createRenderbuffer();

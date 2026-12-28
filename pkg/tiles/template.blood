@@ -259,7 +259,8 @@ pub fn cover_heights(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom
     filter_bounds(eye.spots_around(std.num.max(eye.zoom() + (128.0 / tile_size).log2(), min_zoom.to_f64()), min_zoom, max_zoom), bounds)
 }
 
-priv fn filter_bounds(move spots: Vec<camera.Spot>, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
+/// Those that are inside these bounds, if there are any.
+pub fn filter_bounds(move spots: Vec<camera.Spot>, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     let .Some(b) = bounds.map({ move x => camera.box_of(x) }) else { return spots }
     [s for s in spots if spot_in_bounds(s, b)]
 }
