@@ -80,7 +80,7 @@ priv fn text_at(given: Vec<std.json.Cursor>, i: u64) -> Option<str> fails { BadS
 
 priv fn add_source(id: str, json: std.json.Cursor, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     if known.any({ k => k.source.id == id }) { fail BadStyle { at: "source \"$id\"", why: "is in the style already" } }
-    known.push(know_source(id, json)?)
+    known.push(know_source(id, json, "")?)
 }
 
 pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
@@ -100,7 +100,7 @@ pub fn Style.set_data(mut style: Style, id: str, data: Option<str>, mut known: V
         if known[i].source.id != id { continue }
         if known[i].source.geojson is .None { fail BadStyle { at: "source \"$id\"", why: "is not GeoJSON" } }
         let text = with_field(known[i].text, "data", data)?
-        known[i] = know_source(id, std.json.Cursor.new(std.bytes.of_str(text)))?
+        known[i] = know_source(id, std.json.Cursor.new(std.bytes.of_str(text)), "")?
         for j in 0..style.sources.len() {
             if style.sources[j].id != id { continue }
             let change = style.sources[j].change

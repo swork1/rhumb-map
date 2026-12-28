@@ -1,7 +1,7 @@
 /// The parts of a style that every map has: the version, where it starts, and the list of layers.
 namespace style
 
-priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Bad } {
+priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
     let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, center: .None, sprites: [], glyphs: .None, unsupported: [] }
     let version = false
@@ -12,7 +12,7 @@ priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Ba
     while fields.next_field()? is .Some(field) {
         let value = field.value
         let key = field.key_str()?
-        if key != "sources" && key != "layers" { style.rest.push((key.clone(), text_of(value)?)) }
+        let raw_rest = if key != "sources" && key != "layers" { text_of(value)? } else { "" }
         match key {
             "version" => {
                 if value.kind()? != .Number || value.as_f64()? != 8.0 { fail BadStyle { at: "version", why: "must be 8" } }
@@ -28,21 +28,33 @@ priv fn read_style(root: std.json.Cursor) -> Style fails { BadStyle, std.json.Ba
             }
             "zoom" => { style.zoom = .Some(number(value, "zoom", -1000.0, 1000.0)?) }
             "projection" => { if !is_mercator(value)? { style.unsupported.push("projection") } }
-            "sprite" => { style.sprites = read_sprites(value)? }
+            "sprite" => {
+                let (sprites, rewritten) = read_sprites(value, base)?
+                style.sprites = sprites
+                if rewritten is .Some(text) { raw_rest = text }
+            }
             "terrain" => { if value.kind()? != .Null { style.unsupported.push("terrain") } }
             // The rest say something about the map without drawing anything, or only matter to layers that say so themselves.
             "center" => { style.center = .Some(read_center(value, "center")?) }
             "bearing" | "pitch" | "roll" => { if number(value, key, -1000.0, 1000.0)? != 0.0 { turned.push(key.clone()) } }
             "name" | "metadata" | "centerAltitude" | "state" | "light" => {}
-            "glyphs" => { if value.kind()? != .Null { style.glyphs = .Some(words(value, "glyphs")?) } }
+            "glyphs" => {
+                if value.kind()? != .Null {
+                    let raw = words(value, "glyphs")?
+                    let url = if base != "" { tiles.resolve_url(base, raw) } else { raw.clone() }
+                    if url != raw { raw_rest = std.json.encode(url.clone()) }
+                    style.glyphs = .Some(url)
+                }
+            }
             "font-faces" => { if value.kind()? != .Null { style.unsupported.push("font-faces: words are drawn with other fonts") } }
             "transition" => {}
             _ => { style.unsupported.push(key.clone()) }
         }
+        if key != "sources" && key != "layers" { style.rest.push((key.clone(), raw_rest)) }
     }
     if !version { fail BadStyle { at: "version", why: "is missing" } }
     let .Some(files) = sources else { fail BadStyle { at: "sources", why: "is missing" } }
-    let known = read_sources(files)?
+    let known = read_sources(files, base)?
     let .Some(list) = layers else { fail BadStyle { at: "layers", why: "is missing" } }
     let ids: std.Set<str> = std.Set.new()
     let i: u64 = 0

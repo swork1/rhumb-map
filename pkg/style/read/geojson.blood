@@ -1,7 +1,7 @@
 /// Sources of type `geojson`.
 namespace style
 
-priv fn read_geojson(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
     let url = ""
     let credit = ""
     let text: Option<str> = .None
@@ -13,7 +13,11 @@ priv fn read_geojson(source: std.json.Cursor, at: str) -> KnownSource fails { Ba
         let key = field.key_str()?
         match key {
             "data" => match value.kind()? {
-                .Str => { url = value.as_str()?; text = .Some("") }
+                .Str => {
+                    let raw = value.as_str()?
+                    url = if base != "" { tiles.resolve_url(base, raw) } else { raw }
+                    text = .Some("")
+                }
                 .Object => {
                     let raw = value.raw()?
                     text = .Some(std.text.from_utf8_slice(raw) catch { std.Malformed { .. } => fail BadStyle { at: "$at.data", why: "is not UTF-8" } })

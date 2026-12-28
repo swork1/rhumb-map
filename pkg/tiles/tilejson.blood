@@ -3,13 +3,14 @@ namespace tiles
 
 /// Smaller tiles than these would be too many on a screen.
 pub const TILE_LEAST: f64 = 64.0
+priv const PI: f64 = 3.141592653589793
 
 @derive(Eq, Show)
 pub struct BadTileJson {
     pub why: str,
 }
 
-/// Optional source fields from a style or a TileJSON document.
+/// Optional source fields from a style, a TileJSON document, or an ArcGIS VectorTileServer description.
 pub struct Spec {
     pub url: str,
     pub tiles: Vec<str>,
@@ -19,6 +20,7 @@ pub struct Spec {
     pub scheme: Option<Scheme>,
     pub tile_size: Option<f64>,
     pub credit: Option<str>,
+    pub has_tile_map: bool,
 }
 
 /// Resolved settings ready to fetch tiles.
@@ -30,13 +32,14 @@ pub struct SourceInfo {
     pub scheme: Scheme,
     pub tile_size: f64,
     pub credit: str,
+    pub has_tile_map: bool,
 }
 
 pub fn Spec.empty() -> Spec {
-    Spec { url: "", tiles: [], min_zoom: .None, max_zoom: .None, bounds: .None, scheme: .None, tile_size: .None, credit: .None }
+    Spec { url: "", tiles: [], min_zoom: .None, max_zoom: .None, bounds: .None, scheme: .None, tile_size: .None, credit: .None, has_tile_map: false }
 }
 
-/// Parses a TileJSON document, resolving relative tile addresses against `base_url`.
+/// Parses a TileJSON or ArcGIS VectorTileServer description, resolving relative tile addresses against `base_url`.
 pub fn parse_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson } {
     try { read_tilejson(bytes, base_url)? } catch {
         BadTileJson { why } => fail BadTileJson { why },
@@ -51,6 +54,12 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
     let root = std.json.Cursor.new(bytes)
     if root.kind()? != .Object { fail BadTileJson { why: "TileJSON must be an object" } }
     let spec = Spec.empty()
+    let token = query_param(base_url, "token")
+    let arcgis_credit: Option<str> = .None
+    let arcgis_bounds: Option<[f64; 4]> = .None
+    let arcgis_tile_size: Option<f64> = .None
+    let lod_min: Option<u64> = .None
+    let lod_max: Option<u64> = .None
     let fields = root
     while fields.next_field()? is .Some(field) {
         let key = field.key_str()?
@@ -62,19 +71,50 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
                 let list = value
                 while list.next_elem()? is .Some(one) {
                     if one.kind()? != .Str { fail BadTileJson { why: "TileJSON tiles must be strings" } }
-                    spec.tiles.push(resolve_url(base_url, one.as_str()?))
+                    let raw = one.as_str()?
+                    let url = resolve_url(base_url, raw)
+                    if is_relative_url(raw) && token is .Some(tok) && tok != "" {
+                        url = with_query_param(url, "token", tok)
+                    }
+                    spec.tiles.push(url)
                 }
             }
             "minzoom" => { spec.min_zoom = .Some(read_zoom(value, "minzoom")?) }
             "maxzoom" => { spec.max_zoom = .Some(read_zoom(value, "maxzoom")?) }
             "bounds" => { spec.bounds = .Some(read_bounds(value)?) }
             "scheme" => { spec.scheme = .Some(read_scheme(value)?) }
-            "tileSize" => { spec.tile_size = .Some(read_tile_size(value)?) }
+            "tileSize" => { spec.tile_size = .Some(read_tile_size(value, "tileSize")?) }
             "attribution" => {
                 if value.kind()? != .Str { fail BadTileJson { why: "TileJSON attribution must be text" } }
                 spec.credit = .Some(value.as_str()?)
             }
+            "copyrightText" => {
+                if value.kind()? != .Str { fail BadTileJson { why: "TileJSON copyrightText must be text" } }
+                arcgis_credit = .Some(value.as_str()?)
+            }
+            "tileMap" => {
+                if value.kind()? != .Str { fail BadTileJson { why: "TileJSON tileMap must be text" } }
+                if value.as_str()? != "" { spec.has_tile_map = true }
+            }
+            "tileInfo" => {
+                let (rows, lo, hi) = read_tile_info(value)?
+                if rows is .Some(r) { arcgis_tile_size = .Some(r) }
+                lod_min = lo
+                lod_max = hi
+            }
+            "fullExtent" => { arcgis_bounds = .Some(read_extent(value)?) }
             _ => {}
+        }
+    }
+    if spec.credit is .None { spec.credit = arcgis_credit }
+    if spec.bounds is .None { spec.bounds = arcgis_bounds }
+    if spec.tile_size is .None { spec.tile_size = arcgis_tile_size }
+    if spec.max_zoom is .None { spec.max_zoom = lod_max }
+    if spec.min_zoom is .None && lod_min is .Some(lo) {
+        if spec.max_zoom is .Some(hi) {
+            if lo <= hi { spec.min_zoom = .Some(lo) }
+        } else {
+            spec.min_zoom = .Some(lo)
         }
     }
     if spec.tiles.len() == 0 { fail BadTileJson { why: "TileJSON has no tiles" } }
@@ -92,11 +132,117 @@ priv fn read_zoom(value: std.json.Cursor, name: str) -> u64 fails { BadTileJson,
     std.num.min(n, 24.0).floor().to_u64()
 }
 
-priv fn read_tile_size(value: std.json.Cursor) -> f64 fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON tileSize must be a number" } }
+priv fn read_tile_size(value: std.json.Cursor, name: str) -> f64 fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
     let n = value.as_f64()?
-    if !(n >= TILE_LEAST && n <= 4096.0) { fail BadTileJson { why: "TileJSON tileSize must be from 64 to 4096" } }
+    if !(n >= TILE_LEAST && n <= 4096.0) { fail BadTileJson { why: "TileJSON $name must be from 64 to 4096" } }
     n
+}
+
+priv fn read_tile_info(value: std.json.Cursor) -> (Option<f64>, Option<u64>, Option<u64>) fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Object { fail BadTileJson { why: "TileJSON tileInfo must be an object" } }
+    let rows: Option<f64> = .None
+    let lod_min: Option<u64> = .None
+    let lod_max: Option<u64> = .None
+    let fields = value
+    while fields.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        let v = field.value
+        if v.kind()? == .Null { continue }
+        match key {
+            "rows" => { rows = .Some(read_tile_size(v, "tileInfo.rows")?) }
+            "spatialReference" => { check_web_mercator(v, "tileInfo.spatialReference")? }
+            "lods" => {
+                if v.kind()? != .Array { fail BadTileJson { why: "TileJSON tileInfo.lods must be a list" } }
+                let list = v
+                while list.next_elem()? is .Some(one) {
+                    if one.kind()? != .Object { fail BadTileJson { why: "TileJSON tileInfo.lods entries must be objects" } }
+                    if one.get_field("level")? is .Some(level) && level.kind()? != .Null {
+                        let z = read_zoom(level, "tileInfo.lods.level")?
+                        lod_min = if lod_min is .Some(lo) { .Some(std.num.min(lo, z)) } else { .Some(z) }
+                        lod_max = if lod_max is .Some(hi) { .Some(std.num.max(hi, z)) } else { .Some(z) }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    (rows, lod_min, lod_max)
+}
+
+priv fn read_extent(value: std.json.Cursor) -> [f64; 4] fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Object { fail BadTileJson { why: "TileJSON fullExtent must be an object" } }
+    let xmin: Option<f64> = .None
+    let ymin: Option<f64> = .None
+    let xmax: Option<f64> = .None
+    let ymax: Option<f64> = .None
+    let has_sr = false
+    let fields = value
+    while fields.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        let v = field.value
+        if v.kind()? == .Null { continue }
+        match key {
+            "xmin" => { xmin = .Some(read_extent_num(v, "xmin")?) }
+            "ymin" => { ymin = .Some(read_extent_num(v, "ymin")?) }
+            "xmax" => { xmax = .Some(read_extent_num(v, "xmax")?) }
+            "ymax" => { ymax = .Some(read_extent_num(v, "ymax")?) }
+            "spatialReference" => {
+                check_web_mercator(v, "fullExtent.spatialReference")?
+                has_sr = true
+            }
+            _ => {}
+        }
+    }
+    if !has_sr { fail BadTileJson { why: "this projection is not supported" } }
+    let (.Some(x0), .Some(y0), .Some(x1), .Some(y1)) = (xmin, ymin, xmax, ymax) else {
+        fail BadTileJson { why: "TileJSON fullExtent must have xmin, ymin, xmax and ymax" }
+    }
+    if y0 > y1 { fail BadTileJson { why: "TileJSON fullExtent has the south above the north" } }
+    [mercator_lon(x0), mercator_lat(y0), mercator_lon(x1), mercator_lat(y1)]
+}
+
+priv fn read_extent_num(value: std.json.Cursor, name: str) -> f64 fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON fullExtent.$name must be a number" } }
+    let n = value.as_f64()?
+    if !(n == n && n.abs() < 1e12) { fail BadTileJson { why: "TileJSON fullExtent.$name must be a finite number" } }
+    n
+}
+
+priv fn check_web_mercator(value: std.json.Cursor, name: str) fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Object { fail BadTileJson { why: "TileJSON $name must be an object" } }
+    let wkid: Option<i64> = .None
+    let latest_wkid: Option<i64> = .None
+    let fields = value
+    while fields.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        let v = field.value
+        if v.kind()? == .Null { continue }
+        match key {
+            "wkid" => { wkid = .Some(read_wkid(v, "$name.wkid")?) }
+            "latestWkid" => { latest_wkid = .Some(read_wkid(v, "$name.latestWkid")?) }
+            _ => {}
+        }
+    }
+    let chosen = if latest_wkid is .Some(id) { Option<i64>.Some(id) } else { wkid }
+    let .Some(id) = chosen else { fail BadTileJson { why: "this projection is not supported" } }
+    if !is_wm_wkid(id) { fail BadTileJson { why: "projection $id is not supported" } }
+}
+
+priv fn read_wkid(value: std.json.Cursor, name: str) -> i64 fails { BadTileJson, std.json.Bad } {
+    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
+    let n = value.as_f64()?
+    if !(n == n && n.abs() < 1e9 && n == n.trunc()) { fail BadTileJson { why: "TileJSON $name must be a whole number" } }
+    n.to_i64()
+}
+
+priv fn is_wm_wkid(id: i64) -> bool { id == 3857 || id == 102100 || id == 102113 }
+
+priv fn mercator_lon(x: f64) -> f64 { within(x / WORLD_HALF * 180.0, 180.0) }
+
+priv fn mercator_lat(y: f64) -> f64 {
+    let rad = within((y / WORLD_HALF) * PI, 20.0)
+    within((2.0 * rad.exp().atan() - PI / 2.0) * 180.0 / PI, 90.0)
 }
 
 priv fn read_scheme(value: std.json.Cursor) -> Scheme fails { BadTileJson, std.json.Bad } {
@@ -136,6 +282,7 @@ pub fn inline_info(spec: Spec) -> SourceInfo {
         scheme: spec.scheme ?? .Xyz,
         tile_size: spec.tile_size ?? 512.0,
         credit: spec.credit.clone() ?? "",
+        has_tile_map: spec.has_tile_map,
     }
 }
 
@@ -154,6 +301,7 @@ pub fn merge(inline: Spec, fetched: Spec) -> SourceInfo fails { BadTileJson } {
         scheme: inline.scheme ?? fetched.scheme ?? .Xyz,
         tile_size: inline.tile_size ?? fetched.tile_size ?? 512.0,
         credit: inline.credit.clone() ?? fetched.credit.clone() ?? "",
+        has_tile_map: inline.has_tile_map || fetched.has_tile_map,
     }
 }
 

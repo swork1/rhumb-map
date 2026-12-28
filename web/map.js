@@ -249,7 +249,7 @@ export class Map extends Evented {
       // The page can still add listeners after `new Map(...)`, also when the style is there already.
       const json = await (typeof style === "string" ? this.#downloads.text(style) : JSON.stringify(style));
       if (turn !== this.#turn) return;
-      const { error, unsupported } = this.#engine.setStyle(json);
+      const { error, unsupported } = this.#engine.setStyle(json, typeof style === "string" ? style : "");
       if (error) throw new Error(`cannot use this style: ${error}`);
       this.#canvas.forgetShapes();
       unsupported.forEach(warn);

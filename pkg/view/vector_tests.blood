@@ -96,3 +96,52 @@ test "vector TileJSON resolves relative URLs, updates credits and zooms, and sup
     let _ = v.change(r#"["addSource","extra",{"type":"vector","tiles":["/e/{z}/{x}/{y}.mvt"]}]"#)?
     let _ = v.change(r#"["removeSource","extra"]"#)?
 }
+
+test "ArcGIS tileMap source adds f=json, uses copyrightText, and falls back to parent tiles on 404 without looping" {
+    let v = View.new()
+    let style = r#"{"version": 8, "zoom": 2, "sources": {
+        "esri": {"type": "vector", "url": "https://h.example/svc/VectorTileServer/?token=t1"}
+    }, "layers": [
+        {"id": "land", "type": "fill", "source": "esri", "source-layer": "land", "paint": {"fill-color": "green"}}
+    ]}"#
+    let _ = v.set_style(style)?
+    assert !v.draw(512.0, 512.0).complete
+    let meta = v.take_news().orders
+    assert meta.len() == 1 && meta[0].url == "https://h.example/svc/VectorTileServer/?token=t1&f=json"
+    let desc = r#"{"tiles": ["tile/{z}/{y}/{x}.pbf"], "copyrightText": "Arc Credit", "tileMap": "tilemap", "tileInfo": {"rows": 512, "lods": [{"level": 0}, {"level": 4}]}}"#
+    v.give(meta[0].number, true, std.slice.to_vec(std.bytes.of_str(desc)))
+
+    assert !v.draw(512.0, 512.0).complete
+    assert v.credits() == r#"["Arc Credit"]"#
+    let z2 = v.take_news().orders
+    assert z2.len() == 4
+    // Note y before x and token forwarded.
+    assert z2[0].url.contains("tile/2/") && z2[0].url.ends_with(".pbf?token=t1")
+    // Mark all z=2 tiles as 404; should request their parent z=1 tiles without emitting errors.
+    for o in z2 { v.refuse(o.number, "") }
+    assert !v.draw(512.0, 512.0).complete
+    let z1 = v.take_news()
+    assert z1.problems.len() == 0
+    assert z1.orders.len() == 4
+    // Mark all z=1 tiles as 404 too; should walk up to the single z=0 root tile.
+    for o in z1.orders { v.refuse(o.number, "") }
+    assert !v.draw(512.0, 512.0).complete
+    let z0 = v.take_news()
+    assert z0.problems.len() == 0
+    assert z0.orders.len() == 1 && z0.orders[0].url == "https://h.example/svc/VectorTileServer/tile/0/0/0.pbf?token=t1"
+    // Give the z=0 tile; map completes and draws the parent tile standing in for z=2 children.
+    v.give(z0.orders[0].number, true, simple_square_mvt())
+    let d = v.draw(512.0, 512.0)
+    assert d.complete
+    let after = v.take_news()
+    assert after.orders.len() == 0 && after.problems.len() == 0
+    let shown = v.files[0].shown(v.camera(512.0, 512.0))
+    assert shown.len() == 4 && shown.all({ s => s.from.z == 0 })
+    // Panning away and back does not re-request absent 404 tiles.
+    v.jump(.None, .Some(0.0))
+    let _ = v.draw(512.0, 512.0)
+    v.jump(.None, .Some(2.0))
+    let d2 = v.draw(512.0, 512.0)
+    assert d2.complete
+    assert v.take_news().orders.len() == 0
+}

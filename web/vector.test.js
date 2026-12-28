@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { openBrowser } from "../tests/browser/open_browser.js";
@@ -101,4 +102,96 @@ test("404 vector tile is silent, bad TileJSON and corrupt MVT emit one error, an
   assert.equal(errors.length, 2);
   assert.match(errors[0], /\/bad\.json:/);
   assert.match(errors[1], /^tile 12\/801\/1571:/);
+});
+
+test("loads style by URL with relative sprite, glyphs, ArcGIS source, ?f=json, credit, and 404 parent fallback", async () => {
+  const seenUrls = [];
+  const parentTile = readFileSync(join(streetsDir, "12-801-1571.mvt"));
+  const tinyPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const style = {
+    version: 8,
+    sprite: "../sprites/sprite",
+    glyphs: "../fonts/{fontstack}/{range}.pbf",
+    sources: { arc: { type: "vector", url: "../../" } },
+    layers: [
+      { id: "bg", type: "background", paint: { "background-color": "#f8f4ec" } },
+      { id: "building", type: "fill", source: "arc", "source-layer": "building", paint: { "fill-color": "#b09080" } },
+      { id: "roads", type: "line", source: "arc", "source-layer": "transportation", paint: { "line-color": "#404040", "line-width": 2 } },
+      { id: "icons", type: "symbol", source: "arc", "source-layer": "poi", layout: { "icon-image": "dot" } },
+      { id: "labels", type: "symbol", source: "arc", "source-layer": "transportation_name", layout: { "text-field": ["get", "name"], "text-font": ["Test Regular"] } },
+    ],
+  };
+  const arcServer = createServer((req, res) => {
+    seenUrls.push(req.url);
+    res.setHeader("access-control-allow-origin", "*");
+    const url = new URL(req.url, "http://127.0.0.1");
+    if (url.pathname === "/svc/VectorTileServer/resources/styles/root.json") {
+      return res.setHeader("content-type", "application/json").end(JSON.stringify(style));
+    }
+    if (url.pathname === "/svc/VectorTileServer/") {
+      if (url.searchParams.get("f") !== "json") {
+        return res.setHeader("content-type", "text/html").end("<html>ArcGIS HTML</html>");
+      }
+      return res.setHeader("content-type", "application/json").end(JSON.stringify({
+        tiles: ["tile/{z}/{y}/{x}.pbf"],
+        copyrightText: "ArcGIS Test Credit",
+        tileMap: "tilemap",
+        tileInfo: { rows: 512, spatialReference: { wkid: 102100, latestWkid: 3857 }, lods: [{ level: 12 }, { level: 13 }] },
+        fullExtent: { xmin: -20037508.342789244, ymin: -20037508.342789244, xmax: 20037508.342789244, ymax: 20037508.342789244, spatialReference: { wkid: 102100, latestWkid: 3857 } },
+      }));
+    }
+    if (url.pathname === "/svc/VectorTileServer/resources/sprites/sprite.json") {
+      return res.setHeader("content-type", "application/json").end(JSON.stringify({ dot: { x: 0, y: 0, width: 1, height: 1, pixelRatio: 1 } }));
+    }
+    if (url.pathname === "/svc/VectorTileServer/resources/sprites/sprite.png") {
+      return res.setHeader("content-type", "image/png").end(tinyPng);
+    }
+    if (url.pathname.startsWith("/svc/VectorTileServer/resources/fonts/")) {
+      return res.setHeader("content-type", "application/x-protobuf").end(Buffer.alloc(0));
+    }
+    // Serve parent tile 12/1571/801 (y before x), 404 all z=13 tiles so parent stands in.
+    if (url.pathname === "/svc/VectorTileServer/tile/12/1571/801.pbf") {
+      return res.setHeader("content-type", "application/x-protobuf").end(parentTile);
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((resolve) => arcServer.listen(0, "127.0.0.1", resolve));
+  const styleUrl = `http://127.0.0.1:${arcServer.address().port}/svc/VectorTileServer/resources/styles/root.json`;
+  try {
+    const result = await browser.run(async ({ Map }, { styleUrl, center }) => {
+      const container = document.body.appendChild(document.createElement("div"));
+      container.style.cssText = "width: 256px; height: 256px";
+      const errors = [];
+      const map = new Map({
+        container, interactive: false, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0,
+        center, zoom: 13.2, style: styleUrl,
+      });
+      map.on("error", ({ error }) => errors.push(error.message));
+      await map.once("idle");
+      const gl = map.getCanvas().getContext("webgl2");
+      const px = new Uint8Array(256 * 256 * 4);
+      gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const colors = new Set(new Uint32Array(px.buffer)).size;
+      const credits = map.getCredits();
+      const resolvedUrl = map.getStyle().sources.arc.url;
+      map.remove();
+      return { errors, colors, credits, resolvedUrl };
+    }, { styleUrl, center: CENTER });
+    assert.deepEqual(result.errors, []);
+    assert.ok(result.colors > 2, `expected parent tile drawn in place of 404 child, got ${result.colors} colors`);
+    assert.deepEqual(result.credits, ["ArcGIS Test Credit"]);
+    assert.equal(result.resolvedUrl, `http://127.0.0.1:${arcServer.address().port}/svc/VectorTileServer/`);
+    assert.ok(seenUrls.includes("/svc/VectorTileServer/?f=json"), `expected ?f=json request, saw ${seenUrls.join(", ")}`);
+    assert.ok(seenUrls.includes("/svc/VectorTileServer/resources/sprites/sprite.json"));
+    assert.ok(seenUrls.some((u) => u.startsWith("/svc/VectorTileServer/resources/fonts/")));
+    assert.ok(seenUrls.includes("/svc/VectorTileServer/tile/12/1571/801.pbf"));
+    // No duplicate request for the parent tile.
+    assert.equal(seenUrls.filter((u) => u === "/svc/VectorTileServer/tile/12/1571/801.pbf").length, 1);
+  } finally {
+    arcServer.closeAllConnections();
+    arcServer.close();
+  }
 });
