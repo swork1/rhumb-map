@@ -16,6 +16,8 @@ priv fn read_fill(
     let outline = Setting.black()
     let lined = false
     let opacity = Setting.number(1.0, 0.0, 1.0)
+    let pattern = Setting.image()
+    let patterned = false
     let soft = Setting.flag(true)
     let translate = Setting.pair().for_all()
     let place = "$at.paint"
@@ -32,6 +34,10 @@ priv fn read_fill(
                     outline.read(value, place, key, mut missing)?
                 }
                 "fill-opacity" => opacity.read(value, place, key, mut missing)?,
+                "fill-pattern" => {
+                    patterned = value.kind()? != .Null
+                    pattern.read(value, place, key, mut missing)?
+                }
                 "fill-antialias" => soft.read(value, place, key, mut missing)?,
                 // It only says from where `fill-translate` counts.
                 "fill-translate-anchor" => {}
@@ -48,10 +54,11 @@ priv fn read_fill(
         }
     }
     if missing.len() > 0 { return .None }
-    let by_feature = needs_of(if lined { [shade, opacity, outline] } else { [shade, opacity] })
+    let all: Vec<view Setting> = if lined && !patterned { [shade, opacity, outline] } else if patterned { [shade, opacity, pattern] } else { [shade, opacity] }
+    let by_feature = needs_of(all)
     .Some(.Fill { fill: Fill {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        color: shade, opacity, soft, translate,
+        color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, soft, translate,
         outline: if lined { .Some(outline) } else { .None },
         by_feature,
     } })

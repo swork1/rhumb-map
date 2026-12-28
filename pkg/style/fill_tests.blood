@@ -31,13 +31,22 @@ test "edges can have their own color, or be left out" {
     assert hard.edges_at(3.0, .None) is .None
 }
 
+test "a fill pattern has no outline and can differ by feature" {
+    let f = first_fill(Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-pattern": ["step", ["zoom"], "a", 2, ["get", "p"]], "fill-outline-color": "red"}"#))?)?
+    let .Some(p) = f.pattern else { fail std.Malformed { at: 0 } }
+    assert p.images_at(1.0, .None) == ["a"]
+    let feat = expression.Feature { shape: .Area, id: .Null, names: ["p"], values: [.Text { text: "b" }] }
+    assert p.images_at(2.0, .Some(feat)) == ["b"]
+    assert f.edges_at(2.0, .Some(feat)) is .None
+    assert f.by_feature is .Some(_)
+}
+
 test "areas that cannot be drawn yet are left out, and their source is not used" {
     let cases = [
         (r#"{"type": "geojson", "data": {}, "cluster": true}"#, "", "cluster of a source"),
         (r#"{"type": "vector", "tiles": ["/{z}"]}"#, "", "a vector source that is not a .rhumb file"),
         (r#"{"type": "vector", "url": "/a.rhumb", "minzoom": 2}"#, "", "minzoom of a source"),
         (FILE, r#", "source-layer": "land", "filter": ["within", {}]"#, "the expression \"within\" for filter"),
-        (FILE, r#", "source-layer": "land", "paint": {"fill-pattern": "dots"}"#, "fill-pattern"),
         (FILE, r#", "source-layer": "land", "layout": {"fill-sort-key": 1}"#, "fill-sort-key"),
     ]
     for (source, extra, want) in cases {

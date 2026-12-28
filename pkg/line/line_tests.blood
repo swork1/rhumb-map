@@ -84,16 +84,19 @@ test "lines without a length are left out, and a line that goes back is not a pr
 }
 
 test "offset points shift right of the line and miter at bends" {
-    let shifted = offset_points([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], false, 2.0)
+    let shifted = offset_points([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], false, .None, 2.0)
     assert shifted.len() == 3
     assert near(shifted[0].0, 0.0) && near(shifted[0].1, 2.0)
     assert near(shifted[1].0, 8.0) && near(shifted[1].1, 2.0)
     assert near(shifted[2].0, 8.0) && near(shifted[2].1, 10.0)
-    // A clockwise square shrinks inward with a positive offset.
-    let inset = offset_points([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0)], true, 1.0)
+    // A polygon outer ring shrinks inward with a positive offset regardless of input winding.
+    let inset = offset_points([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0)], true, .Some(false), 1.0)
     assert inset.len() == 4
     assert near(inset[0].0, 1.0) && near(inset[0].1, 1.0)
     assert near(inset[2].0, 9.0) && near(inset[2].1, 9.0)
+    let inset_ccw = offset_points([(0.0, 0.0), (0.0, 10.0), (10.0, 10.0), (10.0, 0.0), (0.0, 0.0)], true, .Some(false), 1.0)
+    assert near(inset_ccw[0].0, 9.0) && near(inset_ccw[0].1, 1.0)
+    assert near(inset_ccw[2].0, 1.0) && near(inset_ccw[2].1, 9.0)
 }
 
 test "offset vertices carry the shift vector after group and distance" {

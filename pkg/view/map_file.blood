@@ -95,8 +95,8 @@ priv struct Made {
     size: u64,
     /// The feature that stands for each group. Empty when all look the same.
     groups: Vec<expression.Feature>,
-    /// The layers that have a table for these groups on the graphics card, and the version and zoom that it is for.
-    tables: std.Map<u64, (u64, f64)>,
+    /// The layers that have a table for these groups on the graphics card, and the version, zoom and image version that it is for.
+    tables: std.Map<u64, (u64, f64, u64)>,
     /// For icons and words that are sorted over all tiles, as [[Squares]] says.
     runs: Vec<(f64, u64)>,
     /// The places of its icons or words, as [[Squares]] says, and for each table which of them show, as the graphics card knows it.

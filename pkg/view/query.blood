@@ -173,13 +173,13 @@ priv fn Target.of(box: hit.Box, shown: Shown, eye: camera.Camera, free: bool) ->
 
 /// How far a feature is from the box, in pixels of the page. `.None` when it is not drawn by the layer, or too far away.
 priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, feature: rhumb_tile.Feature, zoom: f64) -> Option<f64> {
-    let parts: Vec<Vec<(f64, f64)>> = []
+    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
     let extent = tile.extent.to_f64()
     let closed = feature.kind == rhumb_tile.AREA
     for i in feature.parts.start..feature.parts.end {
         let part = tile.shapes.parts[i]
         if part.role == .LeftOut && layer.look is .Fill { .. } { continue }
-        parts.push([(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in tile.shapes.points_of(part)])
+        parts.push(([(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in tile.shapes.points_of(part)], part.role == .Hole))
     }
     let far = hit.FAR
     match layer.look {
@@ -188,20 +188,21 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
         .Symbol { .. } => { return .None }
         .Fill { .. } => {
             // Lines are filled when they have triangles, and those of GeoJSON get them.
-            if closed || feature.kind != rhumb_tile.POINT && tile.columns.len() == 0 { far = t.box.to_area(parts) }
+            if closed || feature.kind != rhumb_tile.POINT && tile.columns.len() == 0 { far = t.box.to_area([p.0.clone() for p in parts]) }
         }
         .Line { line: l } => {
             if feature.kind != rhumb_tile.POINT {
                 if l.offset.needs().feature { return .Some(0.0) }
                 let by = l.offset.number_at(zoom, .None) / t.side
-                for part in parts {
-                    let moved = if by != 0.0 { line.offset_points(part, closed, by) } else { part }
+                for (part, hole) in parts {
+                    let kind = if closed { Option<bool>.Some(hole) } else { Option<bool>.None }
+                    let moved = if by != 0.0 { line.offset_points(part, closed, kind, by) } else { part }
                     far = std.num.min(far, t.box.to_line(moved, closed))
                 }
             }
         }
         // Those outside of the tile are in the next one too.
-        .Circle { .. } => { for part in parts { for p in part { if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < 1.0 && p.1 < 1.0 { far = std.num.min(far, t.box.to_point(p)) } } } }
+        .Circle { .. } => { for (part, _) in parts { for p in part { if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < 1.0 && p.1 < 1.0 { far = std.num.min(far, t.box.to_point(p)) } } } }
     }
     far = far * t.side
     if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) }) { .Some(far) } else { .None }
@@ -215,7 +216,8 @@ priv fn Target.offset_distance(t: Target, h: source.Hit, offset: f64) -> f64 {
     let far = hit.FAR
     for part in h.shapes.parts {
         let points = [(p.x.to_f64() / extent, p.y.to_f64() / extent) for p in h.shapes.points_of(part)]
-        let moved = if by != 0.0 { line.offset_points(points, closed, by) } else { points }
+        let kind = if closed { Option<bool>.Some(part.role == .Hole) } else { Option<bool>.None }
+        let moved = if by != 0.0 { line.offset_points(points, closed, kind, by) } else { points }
         far = std.num.min(far, t.box.to_line(moved, closed))
     }
     far * t.side

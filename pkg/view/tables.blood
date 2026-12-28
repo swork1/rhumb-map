@@ -7,23 +7,24 @@ namespace view
 priv const TABLE: f32 = 8.0
 
 /// Brings the tables of a layer up to date in all tiles that are shown.
-/// `looks` adds them for one feature.
+/// `looks` adds them for one feature. `images_version` is 0 when the table does not depend on images.
 pub fn MapFile.fill_tables(
     mut file: MapFile, mut steps: Vec<f32>, shown: Vec<Shown>, wanted: Wanted, layer: style.Layer, needs: expression.Needs, zoom: f64,
-    looks: |mut Vec<f32>, expression.Feature|,
+    images_version: u64,
+    looks: |mut Vec<f32>, camera.Spot, expression.Feature|,
 ) {
     for s in shown {
         let key = place_of(s.from).key()
         let .Some(old) = file.tiles.get_view(key) else { continue }
         let .Some(at) = place_in(old.made, wanted) else { continue }
-        if old.made[at].tables.get_cloned(layer.number) is .Some((version, at_zoom)) && version == layer.version && (at_zoom == zoom || !needs.zoom) { continue }
+        if old.made[at].tables.get_cloned(layer.number) is .Some((version, at_zoom, at_images)) && version == layer.version && (at_zoom == zoom || !needs.zoom) && at_images == images_version { continue }
         let groups = old.made[at].groups
         for n in [TABLE, old.made[at].held.number.to_f32(), layer.number.to_f32(), 0.0] { steps.push(n) }
         let start = steps.len()
-        for g in groups.view_of() { looks(mut steps, g) }
+        for g in groups.view_of() { looks(mut steps, s.from, g) }
         steps[start - 1] = (steps.len() - start).to_f32()
         let .Some(tile) = file.tiles.remove(key) else { continue }
-        tile.made[at].tables.insert(layer.number, (layer.version, zoom))
+        tile.made[at].tables.insert(layer.number, (layer.version, zoom, images_version))
         file.tiles.insert(key, tile)
     }
 }

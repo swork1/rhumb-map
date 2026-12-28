@@ -59,7 +59,6 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
         view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), ..Order.download(o.number, o.url, 0, 0, false) })
     }
     let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
-    add_atlases(mut d.steps, mut view.stock)
     view.drawings += 1
     let shown: Vec<Vec<Shown>> = []
     let tiles: Vec<Vec<Shown>> = []
@@ -81,6 +80,10 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
         let number = s.layers[i].number
         match s.layers[i].look {
             .Background { background: b } => {
+                if b.pattern is .Some(p) {
+                    if add_background_pattern(mut d.steps, b, p, eye, width, height, mut view.stock) { clear = false }
+                    continue
+                }
                 let c = b.color_at(eye.zoom())
                 let premultiplied = times_alpha(c)
                 // Backgrounds under everything else go in the first step.
@@ -89,8 +92,19 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             }
             .Fill { fill: f } => {
                 clear = false
+                if f.pattern is .Some(p) {
+                    if f.by_feature is .Some(needs) {
+                        let stock = std.mem.replace(mut view.stock, Stock.new())
+                        view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom(), stock.images.version) { mut list, spot, one =>
+                            for n in fill_pattern_table(f, p, eye.zoom(), spot, one, mut stock) { list.push(n) }
+                        }
+                        view.stock = stock
+                    }
+                    add_fill_pattern(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, p, number, eye, mut view.stock)
+                    continue
+                }
                 if f.by_feature is .Some(needs) {
-                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom()) { mut list, one =>
+                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
                         for n in looks_of_areas(f, eye.zoom(), one) { list.push(n) }
                     }
                 }
@@ -98,8 +112,19 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             }
             .Line { line: l } => {
                 clear = false
+                if l.pattern is .Some(p) {
+                    if l.by_feature is .Some(needs) {
+                        let stock = std.mem.replace(mut view.stock, Stock.new())
+                        view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), s.layers[i], needs, eye.zoom(), stock.images.version) { mut list, _, one =>
+                            for n in line_pattern_table(l, p, eye.zoom(), one, mut stock) { list.push(n) }
+                        }
+                        view.stock = stock
+                    }
+                    add_line_pattern(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, p, number, eye, mut view.stock)
+                    continue
+                }
                 if l.by_feature is .Some(needs) {
-                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), s.layers[i], needs, eye.zoom()) { mut list, one =>
+                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
                         for n in looks_of_lines(l, eye.zoom(), one) { list.push(n) }
                     }
                 }
@@ -108,7 +133,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             .Circle { circle: c } => {
                 clear = false
                 if c.by_feature is .Some(needs) {
-                    view.files[c.source].fill_tables(mut d.steps, shown[c.source], wanted_circles(c), s.layers[i], needs, eye.zoom()) { mut list, one =>
+                    view.files[c.source].fill_tables(mut d.steps, shown[c.source], wanted_circles(c), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
                         for n in looks_of_circles(c, eye.zoom(), .Some(one)) { list.push(n) }
                     }
                 }
@@ -125,6 +150,15 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
                 }
             }
         }
+    }
+    view.tell_missing()
+    let uploads: Vec<f32> = []
+    add_atlases(mut uploads, mut view.stock)
+    if uploads.len() > 0 {
+        let all = d.steps[0..5].to_vec()
+        for n in uploads { all.push(n) }
+        for i in 5..d.steps.len() { all.push(d.steps[i]) }
+        d.steps = all
     }
     d
 }
@@ -165,7 +199,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
             let (from, wanted, looks, measured, offset) = match layer.look {
                 .Background { .. } => { continue }
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
-                .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_), l.has_offset()),
+                .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),
                 .Symbol { symbol } => {
                     if symbol.source != source { continue }
