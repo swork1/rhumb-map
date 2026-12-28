@@ -111,3 +111,17 @@ test("fingers are told with all their points", async () => {
   }, { interactive: false });
   assert.deepEqual(seen, [["touchstart", { x: 150, y: 50 }, [{ x: 100, y: 50 }, { x: 200, y: 50 }], 2], ["touchend", { x: 200, y: 50 }, [{ x: 200, y: 50 }], 1]]);
 });
+
+test("words can be clicked where they show", async () => {
+  const seen = await run(async ({ map, click }) => {
+    const heard = [];
+    map.addLayer({ id: "names", type: "symbol", source: "dots", layout: { "text-field": "a long name", "text-anchor": "left", "text-size": 20 } });
+    map.on("click", "names", ({ features }) => heard.push([features[0].properties.name, features[0].geometry.coordinates.map(Math.round), features[0].layer.id]));
+    await map.once("idle");
+    click(270, 150);
+    click(180, 150);
+    click(270, 190);
+    return heard;
+  });
+  assert.deepEqual(seen, [["dot", [10, 20], "names"]]);
+});
