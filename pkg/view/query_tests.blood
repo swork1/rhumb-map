@@ -63,3 +63,37 @@ test "a layer that is hidden is not asked, and a wrong question is refused" {
         if why == "" { fail std.NotFound {} }
     }
 }
+
+priv fn dot(n: u64, at: str) -> str { "{\"type\": \"Feature\", \"properties\": {\"n\": $n}, \"geometry\": {\"type\": \"Point\", \"coordinates\": [$at]}}" }
+
+/// Three words, of which the last two are in the same place. A letter is 10 pixels wide at a `text-size` of 24.
+priv fn labels(more: str) -> str {
+    let data = "{\"type\": \"FeatureCollection\", \"features\": [${dot(1, "0, 0")}, ${dot(2, "90, 0")}, ${dot(3, "90, 0")}]}"
+    let layer = "{\"id\": \"w\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": {\"text-field\": \"AA\", \"text-size\": 24$more}}"
+    "{\"version\": 8, \"center\": [0, 0], \"zoom\": 0, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [$layer]}"
+}
+
+test "words are found where they show, also beside their place" {
+    let v = View.new()
+    let _ = v.set_style(labels(""))?
+    assert asked(mut v, "{}")? == ""
+    let _ = v.draw(512.0, 512.0)
+    let _ = draw_letters(mut v, v.take_news())
+    let _ = v.draw(512.0, 512.0)
+    // The third had no room.
+    assert asked(mut v, "{}")? == "2 1"
+    assert asked(mut v, r#"{"box": [266, 256, 266, 256]}"#)? == "1"
+    assert asked(mut v, r#"{"box": [270, 256, 270, 256]}"#)? == ""
+    assert asked(mut v, r#"{"box": [384, 250, 384, 250], "filter": ["<", ["get", "n"], 2]}"#)? == ""
+}
+
+test "the word on top is found first" {
+    // At the same height, that is the first one.
+    let v = View.new()
+    let _ = v.set_style(labels(", \"text-allow-overlap\": true, \"text-anchor\": \"left\""))?
+    let _ = v.draw(512.0, 512.0)
+    let _ = draw_letters(mut v, v.take_news())
+    let _ = v.draw(512.0, 512.0)
+    assert asked(mut v, r#"{"box": [400, 256, 400, 256]}"#)? == "2 3"
+    assert asked(mut v, r#"{"box": [380, 256, 380, 256]}"#)? == ""
+}

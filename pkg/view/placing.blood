@@ -9,6 +9,8 @@ pub struct Spot {
     y: f64,
     /// Those with less of this come first.
     sort: f64,
+    /// The number of its feature, as in [[source.Hit]].
+    feature: u64,
     /// The number of its group of features, which says where it can be.
     group: u64,
     /// In degrees, clockwise.
@@ -275,4 +277,33 @@ priv fn scale_of(made: Made, spot: Spot, layout: style.Layout, zoom: f64) -> f64
     let .Some(words) = layout.words else { return 0.0 }
     let feature = if spot.group < made.groups.len() { Option<view expression.Feature>.Some(made.groups[spot.group]) } else { Option<view expression.Feature>.None }
     words.size.number_at(zoom, feature) / letters.SIZE
+}
+
+/// The numbers of the features in a tile of which the icon or the words show in a box of the screen, each once and the top first. What
+/// counts is the room that they had in the last drawing.
+pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: style.Symbol, layout: style.Layout, layer: u64, eye: camera.Camera) -> Vec<u64> {
+    let inside = symbol.Box { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
+    let all: Vec<(u64, u64)> = []
+    if !file.last.contains(from) { return [] }
+    let (side, left, top) = eye.tile_at(from)
+    for words in [false, true] {
+        let half = file.half_of(from, if words { wanted_words(s) } else { wanted_icons(s) }, layer, true)
+        if words && half.count == 0 { half = file.half_of(from, wanted_word_images(s), layer, true) }
+        let .Some(made) = made_of(file, half) else { continue }
+        let by = if !words { s.icons.translate.pair_at(eye.zoom(), .None) } else if s.words is .Some(shade) { shade.translate.pair_at(eye.zoom(), .None) } else { (0.0f64, 0.0f64) }
+        for i in 0..half.count {
+            if !half.before[i].on { continue }
+            let corner = (left + by.0, top + by.1)
+            let found = if words && file.bent_area(half, i, layout, eye, side, corner) is .Some((area, _)) { area.is_in(inside) } else {
+                let areas = file.boxes_at(half, i, side, corner.0, corner.1)
+                half.before[i].choice < areas.len() && areas[half.before[i].choice].is_in(inside)
+            }
+            if found { all.push((i, made.spots[i].feature)) }
+        }
+    }
+    all.sort_by { a, b => b.0.cmp(a.0) }
+    let known = std.Set<u64>.new()
+    let features: Vec<u64> = []
+    for (_, feature) in all { if known.insert(feature) { features.push(feature) } }
+    features
 }

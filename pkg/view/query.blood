@@ -38,18 +38,41 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
         }
         if layers.len() == 0 { continue }
         let wanted = view.wanted(file)
-        for shown in view.files[file].shown(eye) {
+        let done: Vec<(u64, camera.Spot)> = []
+        // From the top left, wherever the middle of the screen is.
+        let tiles = view.files[file].shown(eye)
+        tiles.sort_by { a, b => a.area.z.cmp(b.area.z).then(a.area.world.cmp(b.area.world)).then(a.area.y.cmp(b.area.y)).then(a.area.x.cmp(b.area.x)) }
+        for shown in tiles {
             let place = place_of(shown.from)
             let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
             for i in layers {
                 let layer = s.layers[i]
+                if layer.look is .Symbol { symbol } {
+                    // It can stand in for several tiles.
+                    if done.contains((i, shown.from)) { continue }
+                    done.push((i, shown.from))
+                }
                 let choice = source.Choice {
                     filter: if layer.filter() is .Some(n) { .Some(s.filters[n].expression) } else { .None },
                     zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false,
                 }
+                if layer.look is .Symbol { symbol } {
+                    let labels = view.files[file].labels_in(q.box, shown.from, symbol, s.layouts[symbol.layout], layer.number, eye)
+                    let numbers = std.Set<u64>.new()
+                    for n in labels { let _ = numbers.insert(n) }
+                    let hits: std.Map<u64, source.Hit> = std.Map.new()
+                    let named = view.files[file].source.hits(number, place, layer.source_layer(), choice) { _, _, n => if numbers.contains(n) { Option<f64>.Some(0.0) } else { Option<f64>.None } }
+                    for h in named { hits.insert(h.number, h.clone()) }
+                    for n in labels {
+                        let .Some(h) = hits.get_view(n) else { continue }
+                        if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
+                        found.push((i, found.len(), describe(h, layer, s, shown.from)))
+                    }
+                    continue
+                }
                 let target = Target.of(q.box, shown, eye, layer.look is .Circle { .. })
                 let .Some(at) = target else { continue }
-                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature => at.measure(layer, tile, feature, eye.zoom()) }
+                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, _ => at.measure(layer, tile, feature, eye.zoom()) }
                 // The last one is drawn on top.
                 for k in 0..hits.len() {
                     let h = hits[hits.len() - 1 - k]
@@ -156,7 +179,7 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
     let far = hit.FAR
     match layer.look {
         .Background { .. } => { return .None }
-        // Not there yet.
+        // Their room on the screen counts, as `labels_in` says.
         .Symbol { .. } => { return .None }
         .Fill { .. } => {
             // Lines are filled when they have triangles, and those of GeoJSON get them.

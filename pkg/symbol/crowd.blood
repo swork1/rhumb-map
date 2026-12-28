@@ -99,6 +99,9 @@ priv fn Crowd.is_free(crowd: Crowd, box: Box, round: bool, touch: Touch) -> bool
     true
 }
 
+/// Whether any of it is in a box.
+pub fn Area.is_in(area: Area, box: Box) -> bool { area.boxes.any({ own => touches(own, area.round, box, false) }) }
+
 priv fn touches(a: Box, a_round: bool, b: Box, b_round: bool) -> bool {
     if a.left > b.right || b.left > a.right || a.top > b.bottom || b.top > a.bottom { return false }
     if !a_round && !b_round { return true }
