@@ -1,0 +1,141 @@
+/// Where along lines icons and words go. Lengths are in pixels of the page.
+namespace symbol
+
+pub struct Along {
+    /// How wide the tile is.
+    pub side: f64,
+    /// How many times as large as usual the tile is, because it has no closer ones.
+    pub larger: f64,
+    /// How far it is from one place to the next. `.None` puts one in the middle of each line.
+    pub spacing: Option<f64>,
+    /// How many degrees a line may turn under words.
+    pub turn: f64,
+}
+
+/// What goes along the lines of a group.
+pub struct Label {
+    /// Its words. Two with the same words are not close to each other.
+    pub text: str,
+    /// How long it is at a `text-size` of 24, and how many times as large it can get.
+    pub length: f64,
+    pub scale: f64,
+}
+
+/// This much of a line may not turn too much under words, at a `text-size` of 24.
+priv const BEND: f64 = 14.4
+/// The first place on a line that begins in the tile is this far behind the start, at that size.
+priv const START: f64 = 48.0
+
+/// A tile gets no more places than this. Without a limit, a tile that is shown much larger than it is meant for could have millions.
+priv const MOST: u64 = 50000
+
+/// The places along lines. `labels` has what each group shows, or `.None` for nothing.
+pub fn anchors_along(routes: Vec<Route>, labels: Vec<Option<Label>>, how: Along) -> Vec<Anchor> {
+    let anchors: Vec<Anchor> = []
+    // Those with the same words, by the square that they are in.
+    let known: std.Map<str, Vec<Anchor>> = std.Map.new()
+    for r in routes {
+        let .Some(label) = labels[r.group] else { continue }
+        let length = label.length * label.scale
+        let window = if label.text == "" { 0.0 } else { BEND * label.scale }
+        // The middle is that of the whole line, also when a part of it is in other tiles.
+        let parts: Vec<Vec<(f64, f64)>> = if how.spacing is .None { [r.points.clone()].to_vec() } else { inside(r.points) }
+        for part in parts {
+            let way = Way.new([(x * how.side, y * how.side) for (x, y) in part])
+            let found: Vec<f64> = []
+            if how.spacing is .Some(spacing) {
+                let cut = part[0].0 == 0.0 || part[0].0 == 1.0 || part[0].1 == 0.0 || part[0].1 == 1.0
+                let every = if spacing - length < spacing / 4.0 { length + spacing / 4.0 } else { spacing }
+                let first = ((if cut { every / 2.0 } else { length / 2.0 + START * label.scale }) * how.larger) % every
+                found = way.places(first, every, length, window, how.turn)
+                if found.len() == 0 && !cut { found = way.places(way.length() / 2.0, std.f64.INFINITY, length, window, how.turn) }
+            } else { found = way.places(way.length() / 2.0, std.f64.INFINITY, length, window, how.turn) }
+            for at in found {
+                let (x, y, turn) = way.at(at)
+                let one = Anchor { x: x / how.side, y: y / how.side, group: r.group, feature: r.feature, turn }
+                if one.x < 0.0 || one.y < 0.0 || one.x >= 1.0 || one.y >= 1.0 { continue }
+                if how.spacing is .Some(spacing) && label.text != "" {
+                    let near = spacing / 2.0 / how.side
+                    let (across, down) = ((one.x / near).floor(), (one.y / near).floor())
+                    let close = false
+                    for right in [-1.0f64, 0.0, 1.0] {
+                        for below in [-1.0f64, 0.0, 1.0] {
+                            let .Some(others) = known.get_view("${across + right} ${down + below} ${label.text}") else { continue }
+                            for o in others { if (o.x - one.x) * (o.x - one.x) + (o.y - one.y) * (o.y - one.y) < near * near { close = true } }
+                        }
+                    }
+                    if close { continue }
+                    let key = "$across $down ${label.text}"
+                    let others = known.remove(key) ?? []
+                    others.push(one)
+                    known.insert(key, others)
+                }
+                anchors.push(one)
+                if anchors.len() == MOST { return anchors }
+            }
+        }
+    }
+    anchors
+}
+
+/// A line, and how far each of its points is from the start.
+priv struct Way {
+    points: Vec<(f64, f64)>,
+    far: Vec<f64>,
+}
+
+priv fn Way.new(points: Vec<(f64, f64)>) -> Way {
+    let far: Vec<f64> = [0.0]
+    for i in 1..points.len() {
+        let (x, y) = (points[i].0 - points[i - 1].0, points[i].1 - points[i - 1].1)
+        far.push(far[i - 1] + (x * x + y * y).sqrt())
+    }
+    Way { points: points.clone(), far }
+}
+
+priv fn Way.length(way: Way) -> f64 { way.far[way.far.len() - 1] }
+
+/// The places from `first` on where a label of this length fits on the line, and where the line does not turn more than `most` degrees
+/// within any stretch as long as `window` under it.
+priv fn Way.places(way: Way, first: f64, every: f64, length: f64, window: f64, most: f64) -> Vec<f64> {
+    let found: Vec<f64> = []
+    let whole = way.length()
+    let at = first
+    while at < whole && every > 0.0 && found.len() < MOST {
+        if at - length / 2.0 >= 0.0 && at + length / 2.0 <= whole && (window == 0.0 || way.is_straight(at - length / 2.0, at + length / 2.0, window, most)) { found.push(at) }
+        at += every
+    }
+    found
+}
+
+priv fn Way.is_straight(way: Way, from: f64, to: f64, window: f64, most: f64) -> bool {
+    let turns: Vec<(f64, f64)> = []
+    for i in 1..way.points.len() - 1 {
+        if way.far[i] <= from { continue }
+        if way.far[i] >= to { break }
+        let turn = (way.direction(i) - way.direction(i - 1)).abs()
+        turns.push((way.far[i], if turn > 180.0 { 360.0 - turn } else { turn }))
+    }
+    let (sum, first) = (0.0f64, 0u64)
+    for (far, turn) in turns {
+        sum += turn
+        while far - turns[first].0 > window { sum -= turns[first].1; first += 1 }
+        if sum > most { return false }
+    }
+    true
+}
+
+/// Which way the line goes after its point `i`, in degrees clockwise from the right.
+priv fn Way.direction(way: Way, i: u64) -> f64 {
+    let (a, b) = (way.points[i], way.points[i + 1])
+    (b.1 - a.1).atan2(b.0 - a.0) * 180.0 / std.f64.PI
+}
+
+/// Where the line is after this length, and which way it goes there.
+priv fn Way.at(way: Way, far: f64) -> (f64, f64, f64) {
+    let i: u64 = 0
+    while i + 2 < way.points.len() && way.far[i + 1] <= far { i += 1 }
+    let (a, b) = (way.points[i], way.points[i + 1])
+    let part = (far - way.far[i]) / (way.far[i + 1] - way.far[i])
+    (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part, way.direction(i))
+}

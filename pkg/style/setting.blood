@@ -69,6 +69,8 @@ pub fn Setting.image() -> Setting { Setting.of(.Image { names: [""] }, 0.0, 0.0)
 pub fn Setting.for_all(s: Setting) -> Setting { Setting { for_all: true, ..s.clone() } }
 
 pub fn Setting.is_always(s: Setting, n: f64) -> bool { s.expression.always() is .Some(value) && value.to_owned() == (expression.Value.Number { n }) }
+/// The word that it always is.
+pub fn Setting.only_word(s: Setting) -> Option<str> { if s.expression.always() is .Some(value) { .Some(value.to_text()) } else { .None } }
 pub fn Setting.is_given(s: Setting) -> bool { s.given }
 pub fn Setting.needs(s: Setting) -> expression.Needs { s.expression.needs.clone() }
 

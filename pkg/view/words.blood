@@ -19,7 +19,7 @@ pub fn MapFile.words_of(
     mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
 ) -> Squares {
     let .Some(words) = layout.words else { return Squares.empty() }
-    let anchors = file.source.anchors(tile, place, w.source_layer, choice, mut groups)
+    let anchors = file.anchors_of(tile, place, w, layout, choice, mut groups, mut stock, mut used, mut counter, mut waits)
     let zoom = choice.zoom
     let drawn: Vec<Drawn> = []
     let images = w.kind is .WordImages { .. }
@@ -45,7 +45,7 @@ pub fn MapFile.words_of(
         }
         for c in colors { groups.features.push(with_color(groups.features[i], c)) }
     }
-    squares_of(layout, words.manners.touch == .Always, anchors, drawn)
+    squares_of(layout, words.manners.touch == .Always, turned(anchors, false, false), drawn)
 }
 
 /// A feature for letters that have a color of their own. It is in a property without a name, where data never has a color.

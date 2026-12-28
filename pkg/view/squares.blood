@@ -64,15 +64,16 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
     })
     let made = Squares.empty()
     for one in all {
-        made.choices.push([Choice { box: c.box.turned(one.turn), ..c } for c in one.choices])
+        made.choices.push([c for c in one.choices])
         made.forms = std.num.max(made.forms, one.forms.len())
     }
     for (sort, i) in order {
         let group = anchors[i].group
         let one = all[group]
         let first = made.spots.len() * made.forms
-        made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, group })
-        for j in 0..one.forms.len() { symbol.add_pieces(mut made.corners, anchors[i], first + j, one.turn, one.forms[j]) }
+        let turn = one.turn + anchors[i].turn
+        made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, group, turn })
+        for j in 0..one.forms.len() { symbol.add_pieces(mut made.corners, anchors[i], first + j, turn, one.forms[j]) }
         if layout.sort is .None || !all_drawn { continue }
         let end = made.corners.len() / symbol.EACH
         let last = made.runs.len()

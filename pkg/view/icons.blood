@@ -15,7 +15,7 @@ pub fn MapFile.icons_of(
     file: MapFile, tile: u64, place: rhumb_tile.Place, w: Wanted, layout: style.Layout, choice: source.Choice, mut groups: source.Groups,
     mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
 ) -> Squares {
-    let anchors = file.source.anchors(tile, place, w.source_layer, choice, mut groups)
+    let anchors = file.anchors_of(tile, place, w, layout, choice, mut groups, mut stock, mut used, mut counter, mut waits)
     let zoom = choice.zoom
     let all: Vec<Drawn> = []
     let count = if choice.looks is .Some(_) { groups.features.len() } else { 1 }
@@ -61,7 +61,8 @@ pub fn MapFile.icons_of(
         }
         all.push(one)
     }
-    squares_of(layout, layout.manners.touch == .Always, anchors, all)
+    let turned_anchors = turned(anchors, layout.follows(zoom), layout.upright.flag_at(zoom))
+    squares_of(layout, layout.manners.touch == .Always, turned_anchors, all)
 }
 
 /// A size at this whole zoom or at the next one. So icons and words have room until then, and none of them comes and goes in between.
@@ -117,7 +118,7 @@ priv fn looks_of_icons(s: style.Shade, layout: style.Layout, all: images.Images,
     if image.traits.sdf { looks[11] = 1.0; return looks }
     let opacity = s.opacity.number_at(zoom, feature).to_f32()
     for i in 0..4 { looks[i] = opacity }
-    if s.size.is_always(1.0) && image.traits.ratio == ratio && layout.turn.number_at(whole_zoom, feature) == 0.0 { looks[11] = 2.0 }
+    if !layout.follows(whole_zoom) && s.size.is_always(1.0) && image.traits.ratio == ratio && layout.turn.number_at(whole_zoom, feature) == 0.0 { looks[11] = 2.0 }
     looks
 }
 
