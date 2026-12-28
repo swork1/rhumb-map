@@ -5,26 +5,22 @@ import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
 import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
-import { Evented } from "./events.js";
 import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
-import { LngLatBounds } from "./lng_lat_bounds.js";
 import { drawLetter } from "./letters.js";
+import { Moves, warn } from "./moves.js";
 import { loadPicture, Pictures, pixelsOf, readPicture } from "./pictures.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
 import { Uploads } from "./uploads.js";
-import { readFit, readTrip } from "./trip.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration"];
 
-const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
-
-export class Map extends Evented {
+export class Map extends Moves {
   #engine;
   #canvas;
   #container;
@@ -50,7 +46,9 @@ export class Map extends Evented {
   #removed = false;
 
   constructor(options) {
-    super();
+    const engine = new Engine();
+    super(engine, { size: () => this.#size(), changed: (events) => this.#tell(events), isRemoved: () => this.#removed });
+    this.#engine = engine;
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
@@ -60,7 +58,6 @@ export class Map extends Evented {
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
-    this.#engine = new Engine();
     this.#engine.limitZoom(minZoom, maxZoom);
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
     this.#engine.keepApart(!crossSourceCollisions);
@@ -134,59 +131,8 @@ export class Map extends Evented {
   getCanvas() { return this.#canvas.element; }
   getCanvasContainer() { return this.#holder; }
   getContainer() { return this.#container; }
-  getCenter() { return new LngLat(...this.#engine.where(this.#size()).slice(0, 2)); }
-  getZoom() { return this.#engine.where(this.#size())[2]; }
   isMoving() { return this.#moving; }
-  getMinZoom() { return this.#engine.where(this.#size())[3]; }
-  getMaxZoom() { return this.#engine.where(this.#size())[4]; }
-  setMinZoom(zoom) { return this.#limitZoom(zoom ?? 0, undefined); }
-  setMaxZoom(zoom) { return this.#limitZoom(undefined, zoom ?? 22); }
-
   isZooming() { return this.#zooming; }
-  // The map lies flat with north on top for now.
-  getBearing() { return 0; }
-  getPitch() { return 0; }
-
-  /** Moves smoothly. `web/trip.js` lists the options. */
-  easeTo(options) { return this.#go(false, options); }
-  /** Zooms out, goes there, and zooms in again. */
-  flyTo(options) { return this.#go(true, options); }
-  panTo(center, options) { return this.easeTo({ ...options, center }); }
-  zoomTo(zoom, options) { return this.easeTo({ ...options, zoom }); }
-  /** Another call before the map is there goes on from where it was going. */
-  zoomIn(options) { return this.zoomTo(this.#engine.where(this.#size())[5] + 1, options); }
-  zoomOut(options) { return this.zoomTo(this.#engine.where(this.#size())[5] - 1, options); }
-
-  /** Shows what is so many pixels to the right and down. */
-  panBy(by, options) {
-    const [right, down] = pointOf(by);
-    return this.panTo(this.getCenter(), { ...options, offset: [-right, -down] });
-  }
-
-  /** Goes to where all of an area can be seen. */
-  fitBounds(area, { linear = false, padding, offset, maxZoom, ...rest } = {}) {
-    const camera = this.cameraForBounds(area, { padding, offset, maxZoom });
-    return camera ? this.#go(!linear, { ...rest, ...camera }) : this;
-  }
-
-  /** The `{ center, zoom }` to see all of an area, or `undefined` when the padding leaves no room for it. */
-  cameraForBounds(area, options) {
-    const found = this.#engine.fit(readFit(area, options), this.#size());
-    if (found) return { center: new LngLat(found[0], found[1]), zoom: found[2] };
-    console.warn("Rhumb Map: the padding leaves no room for the area");
-  }
-
-  /** The area that can be seen. */
-  getBounds() {
-    const { width, height } = this.#size();
-    return new LngLatBounds(this.unproject([0, height]), this.unproject([width, 0]));
-  }
-
-  /** The map stays where it is now. */
-  stop() {
-    if (!this.#removed) this.#tell(this.#engine.stop());
-    return this;
-  }
 
   /** Puts a control in a corner of the map, such as "top-right". */
   addControl(control, corner) { this.#controls.add(control, corner); return this; }
@@ -195,46 +141,6 @@ export class Map extends Evented {
 
   /** The credits that the style and its map files want to be shown, as HTML that nobody checked. */
   getCredits() { return this.#engine.written("credits") ?? []; }
-
-  setCenter(center) { return this.jumpTo({ center }); }
-  setZoom(zoom) { return this.jumpTo({ zoom }); }
-
-  /** Where a place on the earth is on the map, in pixels of the page. */
-  project(place) {
-    const [x, y] = this.#engine.point(LngLat.convert(place), this.#size());
-    return { x, y };
-  }
-
-  /** The place on the earth at a point of the map. */
-  unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
-
-  #limitZoom(...limits) {
-    const before = this.getZoom();
-    this.#engine.limitZoom(...limits);
-    const now = this.getZoom();
-    return now === before ? this : this.setZoom(now);
-  }
-
-  #go(fly, options) {
-    const trip = readTrip(fly, options, warn);
-    // The page hears the end of one movement before the start of the next.
-    this.stop();
-    if (this.#removed) return this;
-    const events = this.#engine.go(trip, this.#size());
-    this.triggerRepaint();
-    this.#tell(events);
-    return this;
-  }
-
-  /** Goes to a place at once. */
-  jumpTo({ center, zoom, ...rest }) {
-    if (this.#removed) return this;
-    for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
-    const events = this.#engine.jump(center && LngLat.convert(center), zoom);
-    this.triggerRepaint();
-    this.#tell(events);
-    return this;
-  }
 
   isStyleLoaded() { return this.#styled; }
   loaded() { return this.#styled && this.#complete && this.#frame === 0; }

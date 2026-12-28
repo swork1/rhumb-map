@@ -8,7 +8,8 @@ command -v node >/dev/null || { echo "check: Node.js is missing. It runs the tes
 scripts/setup-blood.sh # Quick when the pinned compiler is there already.
 
 blood() { for step in check lint test; do echo "blood $step" && .cache/bin/blood "$step" || return 1; done; }
-library() { echo "library" && scripts/setup-samples.sh && scripts/build-wasm.sh && node --test web/*.test.js; }
+# More browsers at once than this only wait for each other, and then some take too long to start.
+library() { echo "library" && scripts/setup-samples.sh && scripts/build-wasm.sh && node --test --test-concurrency=4 web/*.test.js; }
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
