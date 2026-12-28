@@ -14,11 +14,12 @@ void main() {
 const PAINT = `#version 300 es
 precision highp float;
 uniform sampler2D picture;
-in vec2 at;
+uniform highp vec3 part; // what of it to show: left, top, and how wide
+in highp vec2 at;
 out vec4 result;
 ${FOG}
 void main() {
-  result = texture(picture, vec2(at.x, 1.0 - at.y));
+  result = texture(picture, vec2(0, 1) + vec2(1, -1) * (part.xy + at * part.z));
   if (marks.w > 0.0) {
     // The middle of the screen is 1 away.
     vec4 fog = fog_at((1.0 - gl_FragCoord.w) / from.z);
@@ -85,7 +86,7 @@ export class Ground {
   }
 
   /** `net` has the heights, and `order` says which points to draw. */
-  drape(texture, net, order, count, points, matrix, sky) {
+  drape(texture, net, order, count, points, part, matrix, sky) {
     const gl = this.#gl;
     this.#program ??= this.#build();
     gl.useProgram(this.#program);
@@ -97,6 +98,7 @@ export class Ground {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order.turns);
     gl.uniformMatrix4fv(this.#places.matrix, false, matrix);
     gl.uniform1i(this.#places.points, points);
+    gl.uniform3fv(this.#places.part, part);
     giveSky(gl, this.#places, sky);
     gl.drawElements(gl.TRIANGLES, count, order.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
     gl.disable(gl.DEPTH_TEST);
@@ -114,7 +116,7 @@ export class Ground {
     gl.bindAttribLocation(program, HEIGHT, "height");
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the graphics card refused the ground: ${gl.getProgramInfoLog(program)}`);
-    this.#places = Object.fromEntries(["matrix", "points", "colors", "marks", "from"].map((name) => [name, gl.getUniformLocation(program, name)]));
+    this.#places = Object.fromEntries(["matrix", "points", "part", "colors", "marks", "from"].map((name) => [name, gl.getUniformLocation(program, name)]));
     return program;
   }
 }

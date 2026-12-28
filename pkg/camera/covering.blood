@@ -47,6 +47,24 @@ priv fn Camera.spots_of(c: Camera, z: u64) -> Vec<(f64, Spot)> {
     found
 }
 
+/// Where the middle of a tile is from the middle of the screen, on a map that is not turned. The tile is `side` wide.
+priv fn Camera.way_to_middle_of(c: Camera, spot: Spot, side: f64) -> (f64, f64) {
+    let world = c.world()
+    ((spot.x.to_f64() + 0.5) * side + (spot.world.to_f64() - c.x) * world, (spot.y.to_f64() + 0.5) * side - c.y * world)
+}
+
+/// Those of the four tiles in this one that can be seen.
+pub fn Camera.quarters(c: Camera, spot: Spot) -> Vec<Spot> {
+    let (sight, side) = (c.sight(), c.world() / (2u64 << spot.z).to_f64())
+    let seen: Vec<Spot> = []
+    for i in 0..4u64 {
+        let one = Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }
+        let (dx, dy) = c.way_to_middle_of(one, side)
+        if !sight.hides(dx, dy, side / 2.0) { seen.push(one) }
+    }
+    seen
+}
+
 /// Begins with whole worlds, and splits what can be seen until each part is small enough: until it takes as much of the screen as a
 /// tile of a map that is not tilted. Further away it is smaller, and from the side it is flatter. So with a tile of zoom `z`, for which
 /// `far` is the way from the eye to the middle, `distance` that to the tile, and `above` how high the eye is:
@@ -66,8 +84,7 @@ priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64) -> Ve
         next += 1
         let side = world / (1u64 << spot.z).to_f64()
         let half = side / 2.0
-        let dx = (spot.x.to_f64() + 0.5) * side + (spot.world.to_f64() - c.x) * world
-        let dy = (spot.y.to_f64() + 0.5) * side - c.y * world
+        let (dx, dy) = c.way_to_middle_of(spot, side)
         if sight.hides(dx, dy, half) { continue }
         let is_small = if spot.z < min { false } else if spot.z >= max { true } else {
             let (across, along) = (std.num.max((dx - east).abs() - half, 0.0), std.num.max((dy - south).abs() - half, 0.0))

@@ -22,6 +22,8 @@ pub struct Ground {
     high: f64,
     /// The zoom that the pictures of the ground are for.
     zoom: f64,
+    /// Some pictures still wait to be painted for that.
+    behind: bool,
     /// Counts the changes in the looks of features.
     looks: u64,
     /// What the graphics card has of each tile, the last drawing that it was in, and the shape with the order of the points.
@@ -40,7 +42,7 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), slopes: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0 }
+    Ground { source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), slopes: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0 }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
@@ -116,6 +118,46 @@ pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
         if z <= least { return .None }
         z -= 1
     }
+}
+
+/// The heights at the points of a tile: `many` rows of `many`, the first at `left` and `top`, with `step` from one to the next.
+pub fn Ground.rows(g: Ground, grid: view heights.Grid, z: u64, column: u64, row: u64, left: f64, top: f64, step: f64, many: u64) -> Vec<f64> {
+    // Which pixels a point is between, and how far it is from the first one.
+    let columns: Vec<(i64, f64)> = []
+    for i in 0..many {
+        let right = (left + i.to_f64() * step) * grid.width.to_f64() - 0.5
+        columns.push((right.floor().to_i64(), right - right.floor()))
+    }
+    let all: Vec<f64> = Vec.with_capacity(many * many)
+    // Two rows of pixels, and which ones. Points close together are between the same ones.
+    let (first, second): (Vec<f64>, Vec<f64>) = ([], [])
+    let known: Option<i64> = .None
+    for j in 0..many {
+        let down = (top + j.to_f64() * step) * grid.height.to_f64() - 0.5
+        let (low, along) = (down.floor().to_i64(), down - down.floor())
+        if known != .Some(low) {
+            first = if known == .Some(low - 1) { second } else { g.row_of(grid, z, column, row, columns, low) }
+            second = g.row_of(grid, z, column, row, columns, low + 1)
+            known = .Some(low)
+        }
+        for i in 0..many { all.push(first[i] * (1.0 - along) + second[i] * along) }
+    }
+    all
+}
+
+priv fn Ground.row_of(g: Ground, grid: view heights.Grid, z: u64, column: u64, row: u64, columns: Vec<(i64, f64)>, y: i64) -> Vec<f64> {
+    let all: Vec<f64> = Vec.with_capacity(columns.len())
+    let last: Option<i64> = .None
+    let (one, next) = (0.0f64, 0.0f64)
+    for (x, across) in columns {
+        if last != .Some(x) {
+            one = g.pixel(grid, z, column, row, x, y)
+            next = g.pixel(grid, z, column, row, x + 1, y)
+            last = .Some(x)
+        }
+        all.push(one * (1.0 - across) + next * across)
+    }
+    all
 }
 
 /// The height at a point of a tile, from 0 to 1: between the middles of the four pixels around it, also when some are in the next tile.

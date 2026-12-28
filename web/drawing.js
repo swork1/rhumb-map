@@ -215,7 +215,8 @@ export class Drawing {
         this.#tilt = tilt;
       } else if (step === DRAPE) {
         const [number, net, order, count, points] = take(5);
-        this.#ground.drape(this.#rasters.get(number).texture, this.#shapes.get(net), this.#shapes.get(order), count, points, take(16), sky);
+        const part = take(3);
+        this.#ground.drape(this.#rasters.get(number).texture, this.#shapes.get(net), this.#shapes.get(order), count, points, part, take(16), sky);
       } else if (step === HEIGHTS) {
         const [number, side] = take(2);
         this.#rasters.set(number, { texture: this.#ground.heights(side, take(side * side), this.#rasters.get(number)?.texture) });

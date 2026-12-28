@@ -7,7 +7,7 @@ namespace view
 priv const PICTURE: f32 = 29.0
 priv const PICTURE_DONE: f32 = 30.0
 /// Draws one of those over the ground: its number, the shape with the heights, the one with the order of the points, how many of those
-/// there are, how many points the net has on a side, then the matrix.
+/// there are, how many points the net has on a side, which part of the picture is in it (left, top, and how wide), then the matrix.
 priv const DRAPE: f32 = 31.0
 
 /// Into how many parts the net of a tile splits each side.
@@ -21,11 +21,15 @@ priv const GROUND_KEEP: u64 = 12
 priv const NETS_MOST: u64 = 3
 /// While the map zooms, pictures stay as they are for so much of a zoom.
 priv const ZOOM_LATE: f64 = 0.2
+/// How many pictures to paint in one drawing. The others wait for the next one.
+priv const PAINTS_MOST: u64 = 1
 
 /// The picture of a tile, and the steps that it was drawn with.
 pub struct GroundPicture {
     number: u64,
     steps: Vec<f32>,
+    zoom: f64,
+    looks: u64,
 }
 
 /// The net of a tile, and the heights that it was made of.
@@ -94,7 +98,8 @@ pub fn Ground.net(g: Ground, spot: camera.Spot, from: From) -> Vec<f32> {
                 let part = 1.0 / (1u64 << (spot.z - at.z)).to_f64()
                 let left = (spot.x - (at.x << (spot.z - at.z))).to_f64()
                 let top = (spot.y - (at.y << (spot.z - at.z))).to_f64()
-                return net_of(side) { column, row => g.between(grid, at.z, at.x, at.y, (left + column * step) * part, (top + row * step) * part) }
+                let rows = g.rows(grid, at.z, at.x, at.y, left * part, top * part, step * part, PARTS + 1)
+                return net_of(side) { column, row => rows[(row * PARTS.to_f64() + row + column).to_u64()] }
             }
         }
         .Parts => { return net_of(side) { column, row => g.meters_at((spot.x.to_f64() + column * step) * side, std.num.min((spot.y.to_f64() + row * step) * side, 1.0)) ?? g.base } }
@@ -122,7 +127,8 @@ priv fn net_of(side: f64, meters: |f64, f64| -> f64) -> Vec<f32> {
 /// Draws the layers that lie on the ground.
 pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, eye: camera.Camera) {
     let .Some(g) = std.mem.take(mut view.ground) else { return }
-    if !view.motion.moving || (eye.zoom() - g.zoom).abs() > ZOOM_LATE { g.zoom = eye.zoom() }
+    // Pictures for one zoom are finished before those for the next one, or some would never have their turn.
+    if !view.motion.moving || !g.behind && (eye.zoom() - g.zoom).abs() > ZOOM_LATE { g.zoom = eye.zoom() }
     let zoom = g.zoom
     let before = steps.len()
     for i in layers { if s.layers[i].source() is .Some(from) { view.fill_tables_of(mut steps, s.layers[i], shown[from], zoom) } }
@@ -134,29 +140,96 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
         g.order_length = 6 * (POINTS - 1) * (POINTS - 1)
         view.news.shapes.push(Shape { number: g.order, each: 1, numbers: [0.0], order: order_of_net() })
     }
-    let drapes: Vec<f32> = []
     let spots = eye.spots(0, camera.ZOOM_MOST.to_u64())
-    // What is in front comes first, so that nothing behind it shows through.
+    // What is in front comes first, so that nothing behind it shows through, and it is painted first.
     spots.sort_by({ (a: camera.Spot, b: camera.Spot) -> Ordering => if eye.way_to(a) < eye.way_to(b) { .Less } else if eye.way_to(a) > eye.way_to(b) { .Greater } else { .Equal } })
+    let drapes: Vec<f32> = []
+    let painted: u64 = 0
+    let waits = false
     for spot in spots {
         let area = camera.Spot { world: 0, ..spot }
         let key = tiles.tile_key(area.z, area.x, area.y)
-        if g.used.get_cloned(key) != .Some(view.drawings) {
+        if g.used.get_cloned(key) != .Some(view.drawings) || !g.pictures.contains(key) {
             g.used.insert(key, view.drawings)
-            view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom)
+            let old = if g.pictures.get_view(key) is .Some(p) { if p.zoom == zoom && p.looks == g.looks { 2u64 } else { 1 } } else { 0u64 }
+            // While the map zooms out, the tiles in a new one are still there.
+            if old == 0 && painted >= PAINTS_MOST && !g.has_stand_in(area) {
+                let quarters = eye.quarters(spot)
+                if quarters.all({ q => g.has_all_of(q) }) {
+                    for q in quarters {
+                        g.used.insert(tiles.tile_key(q.z, q.x, q.y), view.drawings)
+                        g.push_drape(mut drapes, q, eye, view.drawings)
+                    }
+                    let _ = g.used.remove(key)
+                    waits = true
+                    continue
+                }
+            }
+            // A larger tile can stand in for one that has no picture yet. One with an old picture keeps that for now.
+            if painted < PAINTS_MOST || old == 2 || old == 0 && !g.has_stand_in(area) {
+                // At rest, a change of the style shows everywhere at once.
+                let last = view.motion.moving && painted >= PAINTS_MOST
+                match view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom, last) {
+                    .Painted => { painted += 1 }
+                    .Waits => { waits = true }
+                    .Same => {}
+                }
+            } else { waits = true }
             view.make_net(mut g, area, key)
         }
-        let (.Some(picture), .Some(net)) = (g.pictures.get_view(key), g.nets.get_cloned(key)) else { continue }
-        for n in [DRAPE, picture.number.to_f32(), net.number.to_f32(), g.order.to_f32(), g.order_length.to_f32(), POINTS.to_f32()] { drapes.push(n) }
-        for n in eye.matrix_on_ground(spot) { drapes.push(n) }
+        g.push_drape(mut drapes, spot, eye, view.drawings)
     }
+    g.behind = waits
+    if waits { view.fading = true }
     for n in drapes { steps.push(n) }
     g.let_go(view.drawings, mut view.news)
     view.ground = .Some(g)
 }
 
-/// Draws the picture of a tile again if anything in it changed.
-pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, area: camera.Spot, key: u64, zoom: f64) {
+/// Adds the step that draws a tile over the ground.
+priv fn Ground.push_drape(mut g: Ground, mut drapes: Vec<f32>, spot: camera.Spot, eye: camera.Camera, now: u64) {
+    let .Some(net) = g.nets.get_cloned(tiles.tile_key(spot.z, spot.x, spot.y)) else { return }
+    let .Some((picture, part)) = g.picture_for(spot, now) else { return }
+    for n in [DRAPE, picture.to_f32(), net.number.to_f32(), g.order.to_f32(), g.order_length.to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32()] { drapes.push(n) }
+    for n in eye.matrix_on_ground(spot) { drapes.push(n) }
+}
+
+/// Whether a tile has a picture and a net.
+priv fn Ground.has_all_of(g: Ground, spot: camera.Spot) -> bool {
+    let key = tiles.tile_key(spot.z, spot.x, spot.y)
+    g.pictures.contains(key) && g.nets.contains(key)
+}
+
+/// Whether a larger tile around this one has a picture.
+priv fn Ground.has_stand_in(g: Ground, area: camera.Spot) -> bool {
+    for up in 1..=area.z { if g.pictures.contains(tiles.tile_key(area.z - up, area.x >> up, area.y >> up)) { return true } }
+    false
+}
+
+/// The number of the picture of a tile, or of the smallest one around it, and which part of that is in the tile: left, top, and how wide.
+priv fn Ground.picture_for(mut g: Ground, area: camera.Spot, now: u64) -> Option<(u64, (f64, f64, f64))> {
+    for up in 0..=area.z {
+        let key = tiles.tile_key(area.z - up, area.x >> up, area.y >> up)
+        let .Some(picture) = g.pictures.get_view(key) else { continue }
+        let part = 1.0 / (1u64 << up).to_f64()
+        let found = (picture.number, (area.x.to_f64() * part - (area.x >> up).to_f64(), area.y.to_f64() * part - (area.y >> up).to_f64(), part))
+        // It stays, but it is not on the screen itself.
+        if up > 0 && g.used.get_cloned(key) != .Some(now) { g.used.insert(key, now - 1) }
+        return .Some(found)
+    }
+    .None
+}
+
+/// What became of the picture of a tile.
+@derive(Copy, Eq)
+priv enum Painting {
+    Same
+    Painted
+    Waits
+}
+
+/// Draws the picture of a tile again if anything in it changed, unless it has to wait for the next drawing.
+pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, area: camera.Spot, key: u64, zoom: f64, waits: bool) -> Painting {
     let eye = camera.Camera.over(area, zoom)
     let ratio = (PICTURE_SIDE / eye.tile_at(area).side).to_f32()
     let list: Vec<f32> = [g.looks.to_f32(), view.stock.images.version.to_f32(), PICTURE_SIDE.to_f32(), ratio]
@@ -177,13 +250,18 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
         view.draw_flat(mut list, mut marks, layer, here[from], at_once, eye)
     }
     let number = if g.pictures.get_view(key) is .Some(old) {
-        if old.steps == list { return }
+        if old.steps == list {
+            if g.pictures.remove(key) is .Some(same) { same.zoom = zoom; same.looks = g.looks; g.pictures.insert(key, same) }
+            return .Same
+        }
+        if waits { return .Waits }
         old.number
     } else { view.counter += 1; view.counter }
     for n in [PICTURE, number.to_f32()] { steps.push(n) }
     for n in list[2..] { steps.push(n) }
     steps.push(PICTURE_DONE)
-    g.pictures.insert(key, GroundPicture { number, steps: list })
+    g.pictures.insert(key, GroundPicture { number, steps: list, zoom, looks: g.looks })
+    .Painted
 }
 
 /// Makes the net of a tile, unless it has one of the same heights.
