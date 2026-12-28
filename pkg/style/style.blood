@@ -33,6 +33,8 @@ pub struct Style {
     pub terrain: Option<Terrain>,
     /// Its heights come from another source since someone looked.
     pub terrain_is_new: bool,
+    /// Nothing when what is above the horizon is left as it is.
+    pub sky: Option<Sky>,
     /// What the style asks for that cannot be drawn yet, in words for people.
     pub unsupported: Vec<str>,
 }
@@ -70,6 +72,17 @@ pub struct Terrain {
     pub credit: str,
     /// How many times as high as it is the ground is drawn.
     pub exaggeration: Setting,
+}
+
+pub struct Sky {
+    pub color: Setting,
+    pub horizon: Setting,
+    pub fog: Setting,
+    /// How far up the color of the horizon reaches. 1 is halfway from the middle of the screen to its top.
+    pub blend: Setting,
+    /// Where the fog begins, and where it takes the color of the horizon: from 0 in the middle of the screen to 1 at the horizon.
+    pub fog_from: Setting,
+    pub horizon_from: Setting,
 }
 
 @derive(Copy, Eq, Show)

@@ -202,6 +202,10 @@ export class Map extends Moves {
   setTerrain(terrain) { return this.#change("setTerrain", terrain); }
   getTerrain() { return this.getStyle()?.terrain ?? null; }
 
+  /** What is above the horizon of a tilted map, and its fog: `sky` of a style, or nothing. */
+  setSky(sky) { return this.#change("setSky", sky); }
+  getSky() { return this.getStyle()?.sky; }
+
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
   queryTerrainElevation(place, { exaggerated = true } = {}) {
     const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);

@@ -770,6 +770,16 @@ runtime-styling/visibility-none-to-visible
 runtime-styling/visibility-visible-to-default
 runtime-styling/visibility-visible-to-none
 satellite-v9/z0
+sky/fog-without-terrain
+sky/fog-without-terrain-layer-order
+sky/horizon-color/default
+sky/horizon-color/function
+sky/horizon-high-zoom
+sky/roll/roll-0
+sky/sky-color/default
+sky/sky-color/function
+sky/sky-horizon-blend/default
+sky/sky-horizon-blend/function
 sparse-tileset/overdraw
 sparse-tileset/overdraw204
 sparse-tileset/rasterbase
@@ -811,7 +821,10 @@ symbol-z-order/pitched
 symbol-z-order/viewport-y
 terrain/field-of-view
 terrain/fill-outline
+terrain/fog-sky-blend
 terrain/low-zoom
+terrain/tile-transparency-overlap-fill
+terrain/tile-transparency-overlap-line
 text-anchor/bottom
 text-anchor/bottom-left
 text-anchor/bottom-right

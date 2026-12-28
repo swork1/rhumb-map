@@ -1,5 +1,7 @@
 // Pictures of the ground, and drawing them over hills. `pkg/view/ground/drape.blood` says how.
 
+import { FOG, giveSky } from "./sky.js";
+
 const PLACE = `#version 300 es
 uniform mat4 matrix;
 uniform int points; // on each side of the net, with the ones that hang down
@@ -10,11 +12,19 @@ void main() {
   gl_Position = matrix * vec4(at, height, 1);
 }`;
 const PAINT = `#version 300 es
-precision mediump float;
+precision highp float;
 uniform sampler2D picture;
-in highp vec2 at;
+in vec2 at;
 out vec4 result;
-void main() { result = texture(picture, vec2(at.x, 1.0 - at.y)); }`;
+${FOG}
+void main() {
+  result = texture(picture, vec2(at.x, 1.0 - at.y));
+  if (marks.w > 0.0) {
+    // The middle of the screen is 1 away.
+    vec4 fog = fog_at((1.0 - gl_FragCoord.w) / from.z);
+    result.rgb = mix(result.rgb, fog.rgb * result.a, fog.a);
+  }
+}`;
 const HEIGHT = 3; // Where `drawing.js` puts a single number of a point.
 
 export class Ground {
@@ -65,7 +75,7 @@ export class Ground {
   }
 
   /** `net` has the heights, and `order` says which points to draw. */
-  drape(texture, net, order, count, points, matrix) {
+  drape(texture, net, order, count, points, matrix, sky) {
     const gl = this.#gl;
     this.#program ??= this.#build();
     gl.useProgram(this.#program);
@@ -77,6 +87,7 @@ export class Ground {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order.turns);
     gl.uniformMatrix4fv(this.#places.matrix, false, matrix);
     gl.uniform1i(this.#places.points, points);
+    giveSky(gl, this.#places, sky);
     gl.drawElements(gl.TRIANGLES, count, order.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
     gl.disable(gl.DEPTH_TEST);
   }
@@ -93,7 +104,7 @@ export class Ground {
     gl.bindAttribLocation(program, HEIGHT, "height");
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the graphics card refused the ground: ${gl.getProgramInfoLog(program)}`);
-    this.#places = { matrix: gl.getUniformLocation(program, "matrix"), points: gl.getUniformLocation(program, "points") };
+    this.#places = Object.fromEntries(["matrix", "points", "colors", "marks", "from"].map((name) => [name, gl.getUniformLocation(program, name)]));
     return program;
   }
 }

@@ -4,8 +4,9 @@ import { Atlas } from "./atlas.js";
 import { Ground } from "./ground.js";
 import {
   ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SKY, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
+import { giveSky } from "./sky.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const WHOLE_SCREEN = new Float32Array([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
@@ -100,6 +101,7 @@ export class Drawing {
     const gl = this.#gl;
     this.#ratio = ratio;
     this.#tilt = [1, 0];
+    let sky; // its numbers, if there is one
     const screen = this.#room = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     gl.viewport(0, 0, ...screen);
     let picture; // of the ground, which is being drawn
@@ -211,7 +213,12 @@ export class Drawing {
         this.#tilt = tilt;
       } else if (step === DRAPE) {
         const [number, net, order, count, points] = take(5);
-        this.#ground.drape(this.#rasters.get(number).texture, this.#shapes.get(net), this.#shapes.get(order), count, points, take(16));
+        this.#ground.drape(this.#rasters.get(number).texture, this.#shapes.get(net), this.#shapes.get(order), count, points, take(16), sky);
+      } else if (step === SKY) {
+        const [over] = take(1);
+        sky = take(19);
+        gl.disable(gl.STENCIL_TEST);
+        this.#draw(SKY, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: WHOLE_SCREEN, sky, over });
       } else if (step === RASTER) {
         const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
         const rect = take(4);
@@ -258,7 +265,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -287,6 +294,10 @@ export class Drawing {
     }
     if (color) gl.uniform4fv(places.color, color);
     if (rect) gl.uniform4fv(places.rect, rect);
+    if (sky) {
+      giveSky(gl, places, sky);
+      gl.uniform1i(places.over, over);
+    }
     if (opacity !== undefined) {
       gl.uniform1i(places.atlas, 0);
       gl.uniform1f(places.opacity, opacity);

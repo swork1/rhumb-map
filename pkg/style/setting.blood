@@ -29,6 +29,7 @@ pub struct Setting {
 
 pub fn Setting.number(n: f64, low: f64, high: f64) -> Setting { Setting.of(.Number { n }, low, high) }
 pub fn Setting.black() -> Setting { Setting.of(.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 } }, 0.0, 0.0) }
+pub fn Setting.colored(r: f32, g: f32, b: f32) -> Setting { Setting.of(.Color { color: color.Color { r, g, b, a: 1.0 } }, 0.0, 0.0) }
 pub fn Setting.clear() -> Setting { Setting.of(.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }, 0.0, 0.0) }
 pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).for_all() }
 
