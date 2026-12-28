@@ -41,6 +41,8 @@ pub struct Put {
 pub struct Text {
     pub letters: Vec<Put>,
     pub room: Box,
+    /// How many lines there are.
+    pub lines: u64,
 }
 
 /// How far the top of the letters is above the middle of their line.
@@ -95,7 +97,7 @@ pub fn lay_out(letters: Vec<Letter>, how: Lines) -> Text {
         y += sizes[i].0
     }
     let (left, top) = (-longest * how.align.0, -whole * how.align.1)
-    Text { letters: all, room: Box { left, top, right: left + longest, bottom: top + whole } }
+    Text { letters: all, room: Box { left, top, right: left + longest, bottom: top + whole }, lines: lines.len() }
 }
 
 /// How far it is from a line to the next, and how much of that its letters take. Large letters and images make a line higher.

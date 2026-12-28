@@ -9,8 +9,23 @@ pub struct Spot {
     y: f64,
     /// Those with less of this come first.
     sort: f64,
-    /// The room that it needs around its place, in pixels of the page. `.None` when there is nothing to draw.
-    box: Option<symbol.Box>,
+    /// The number of its group of features, which says where it can be.
+    group: u64,
+}
+
+/// Whether an icon or words show, and which of their choices they have.
+@derive(Copy, Eq)
+priv struct Shows {
+    on: bool,
+    choice: u64,
+}
+
+/// The icons or the words of a layer in a tile.
+priv struct Half {
+    spots: Vec<Spot>,
+    choices: Vec<Vec<Choice>>,
+    /// What they had in the last drawing. Empty when there was none.
+    before: Vec<Shows>,
 }
 
 /// So many copies of the world have tables of their own.
@@ -24,8 +39,8 @@ priv struct Group {
     tile: Shown,
     /// The parts of the tile that show, from 0 to 1: left, top, right and bottom.
     parts: Vec<(f64, f64, f64, f64)>,
-    icons: Vec<Spot>,
-    words: Vec<Spot>,
+    icons: Half,
+    words: Half,
 }
 
 /// What was decided for a layer.
@@ -33,7 +48,7 @@ priv struct Decided {
     /// What it draws, from which source.
     source: u64,
     icons: Wanted,
-    results: Vec<(Vec<bool>, Vec<bool>)>,
+    results: Vec<(Vec<Shows>, Vec<Shows>)>,
 }
 
 /// Fills the tables of what shows. Layers further up come first. Layers with the same icons and words share their room, because a style
@@ -48,7 +63,7 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         if !layer.shows(eye.zoom()) { continue }
         let .Symbol { symbol } = layer.look else { continue }
         let layout = s.layouts[symbol.layout]
-        let groups = view.files[symbol.source].groups_of(shown[symbol.source], symbol)
+        let groups = view.files[symbol.source].groups_of(shown[symbol.source], symbol, layer.number)
         let icons = wanted_icons(symbol)
         let same: Option<u64> = .None
         for j in 0..decided.len() { if decided[j].source == symbol.source && decided[j].icons == icons { same = .Some(j) } }
@@ -67,24 +82,30 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
 }
 
 /// The tiles that show, each once.
-priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, s: style.Symbol) -> Vec<Group> {
+priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, s: style.Symbol, layer: u64) -> Vec<Group> {
     let all: Vec<Group> = []
     for one in shown {
         let part = part_of(one)
         let known = false
         for i in 0..all.len() { if all[i].tile.from == one.from { all[i].parts.push(part); known = true } }
         if known { continue }
-        let words = file.spots_of(one.from, wanted_words(s))
-        if words.len() == 0 { words = file.spots_of(one.from, wanted_word_images(s)) }
-        all.push(Group { tile: one, parts: [part], icons: file.spots_of(one.from, wanted_icons(s)), words })
+        let words = file.half_of(one.from, wanted_words(s), layer)
+        if words.spots.len() == 0 { words = file.half_of(one.from, wanted_word_images(s), layer) }
+        all.push(Group { tile: one, parts: [part], icons: file.half_of(one.from, wanted_icons(s), layer), words })
     }
     all
 }
 
-priv fn MapFile.spots_of(file: MapFile, from: camera.Spot, wanted: Wanted) -> Vec<Spot> {
-    let .Some(tile) = file.tiles.get_view(place_of(from).key()) else { return [] }
-    for m in tile.made { if m.of == wanted { return m.spots.clone() } }
-    []
+priv fn MapFile.half_of(file: MapFile, from: camera.Spot, wanted: Wanted, layer: u64) -> Half {
+    let half = Half { spots: [], choices: [], before: [] }
+    let .Some(tile) = file.tiles.get_view(place_of(from).key()) else { return half }
+    for m in tile.made {
+        if m.of != wanted { continue }
+        half.spots = m.spots.clone()
+        half.choices = m.choices.clone()
+        half.before = m.showing.get_cloned((-table_of(layer, from.world)).to_u64()) ?? []
+    }
+    half
 }
 
 /// Which part of its tile shows. All of it, unless it stands in for a smaller one.
@@ -97,16 +118,18 @@ priv fn part_of(s: Shown) -> (f64, f64, f64, f64) {
 }
 
 /// For each group, which icons show, and which words.
-priv fn place_groups(mut crowd: symbol.Crowd, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, eye: camera.Camera) -> Vec<(Vec<bool>, Vec<bool>)> {
-    let results: Vec<(Vec<bool>, Vec<bool>)> = []
+priv fn place_groups(mut crowd: symbol.Crowd, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, eye: camera.Camera) -> Vec<(Vec<Shows>, Vec<Shows>)> {
+    let results: Vec<(Vec<Shows>, Vec<Shows>)> = []
+    let hidden = Shows { on: false, choice: 0 }
     let order: Vec<(f64, u64, u64)> = []
     for g in 0..groups.len() {
-        let count = std.num.max(groups[g].icons.len(), groups[g].words.len())
-        results.push((std.Vec.filled(groups[g].icons.len(), false), std.Vec.filled(groups[g].words.len(), false)))
+        let (icons, words) = (groups[g].icons.spots.view_of(), groups[g].words.spots.view_of())
+        let count = std.num.max(icons.len(), words.len())
+        results.push((std.Vec.filled(icons.len(), hidden), std.Vec.filled(words.len(), hidden)))
         for i in 0..count {
             // Of what is sorted by its height, the last one is on top.
             let at = if layout.by_height { count - 1 - i } else { i }
-            let spot = if groups[g].icons.len() > 0 { groups[g].icons[at] } else { groups[g].words[at] }
+            let spot = if icons.len() > 0 { icons[at] } else { words[at] }
             if groups[g].parts.any({ p => spot.x >= p.0 && spot.y >= p.1 && spot.x < p.2 && spot.y < p.3 }) { order.push((spot.sort, g, at)) }
         }
     }
@@ -122,29 +145,41 @@ priv fn place_groups(mut crowd: symbol.Crowd, groups: Vec<Group>, s: style.Symbo
     for (_, g, i) in order {
         let (side, left, top) = corners[g]
         let group = groups[g]
-        let icon = if i < group.icons.len() { box_at(group.icons[i], side, left + icon_by.0, top + icon_by.1) } else { Option<symbol.Box>.None }
-        let words = if i < group.words.len() { box_at(group.words[i], side, left + words_by.0, top + words_by.1) } else { Option<symbol.Box>.None }
-        let (icon_shows, words_show) = crowd.place(icon, layout.manners, words, words_manners)
-        if i < group.icons.len() { results[g].0[i] = icon_shows }
-        if i < group.words.len() { results[g].1[i] = words_show }
+        let icon = group.icons.boxes_at(i, side, left + icon_by.0, top + icon_by.1)
+        let words = group.words.boxes_at(i, side, left + words_by.0, top + words_by.1)
+        let now = if i < group.words.before.len() && group.words.before[i].on { Option<u64>.Some(group.words.before[i].choice) } else { Option<u64>.None }
+        let found = crowd.place(icon, layout.manners, words, words_manners, now)
+        if icon.len() > 0 { results[g].0[i] = Shows { on: found.icon, choice: if icon.len() > 1 { found.side } else { 0 } } }
+        if words.len() > 0 { results[g].1[i] = Shows { on: found.words, choice: found.side } }
     }
     results
 }
 
-priv fn box_at(spot: Spot, side: f64, left: f64, top: f64) -> Option<symbol.Box> {
-    if spot.box is .Some(box) { .Some(box.moved((left + spot.x * side, top + spot.y * side))) } else { .None }
+/// The boxes on the screen that an icon or words can have.
+priv fn Half.boxes_at(half: Half, i: u64, side: f64, left: f64, top: f64) -> Vec<symbol.Box> {
+    if i >= half.spots.len() { return [] }
+    let spot = half.spots[i]
+    [c.box.moved((left + spot.x * side, top + spot.y * side)) for c in half.choices[spot.group]]
 }
 
-/// Fills the table of a shape, unless the graphics card has the same already. Each icon or word has four numbers: the first is 1 if it
-/// shows, and the others are for later.
-priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: camera.Spot, wanted: Wanted, table: f64, shows: Vec<bool>) {
+/// Fills the table of a shape, unless the graphics card has the same already. Each form of an icon or
+/// words has four numbers: the first is 1 if it shows, then how far it moves to the right and down. The last one is for later.
+priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: camera.Spot, wanted: Wanted, table: f64, shows: Vec<Shows>) {
     let key = place_of(from).key()
     let .Some(old) = file.tiles.get_view(key) else { return }
     let .Some(at) = place_in(old.made, wanted) else { return }
     let name = (-table).to_u64()
     if old.made[at].showing.get_view(name) is .Some(before) && before == shows { return }
-    for n in [TABLE, old.made[at].held.number.to_f32(), table.to_f32(), 4.0 * shows.len().to_f32()] { steps.push(n) }
-    for one in shows { for n in [if one { 1.0f32 } else { 0.0 }, 0.0, 0.0, 0.0] { steps.push(n) } }
+    let made = old.made[at]
+    for n in [TABLE, made.held.number.to_f32(), table.to_f32(), 4.0 * (shows.len() * made.forms).to_f32()] { steps.push(n) }
+    for i in 0..shows.len() {
+        let choices = made.choices[made.spots[i].group].view_of()
+        for form in 0..made.forms {
+            let on = shows[i].on && choices[shows[i].choice].form == form
+            let (right, down) = if on { choices[shows[i].choice].shift } else { (0.0f64, 0.0f64) }
+            for n in [if on { 1.0f32 } else { 0.0 }, right.to_f32(), down.to_f32(), 0.0] { steps.push(n) }
+        }
+    }
     let .Some(tile) = file.tiles.remove(key) else { return }
     tile.made[at].showing.insert(name, shows.clone())
     file.tiles.insert(key, tile)

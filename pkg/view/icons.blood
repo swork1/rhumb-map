@@ -25,31 +25,38 @@ pub fn MapFile.icons_of(
             if stock.images.find(name) is .None && !used.any({ u => u.0 == name }) { used.push((name.clone(), 0)) }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
-        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), box: .None, pieces: [] }
+        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [] }
         let slot = if name != "" { stock.atlas.slot(stock.images, name) } else { Option<images.Slot>.None }
         if slot is .Some(at) && stock.images.find(name) is .Some(image) {
             if !used.any({ u => u.0 == name }) { used.push((name, at.id)) }
-            let (right, down) = align_of(layout.align.word_at(zoom, feature))
+            let (right, down) = symbol.align_of(layout.align.word_at(zoom, feature))
             let (beside, below) = layout.offset.pair_at(zoom, feature)
             let whole = symbol.Image {
                 left: at.x.to_f64(), top: at.y.to_f64(), width: at.width.to_f64(), height: at.height.to_f64(), ratio: image.traits.ratio,
                 stretch_x: image.traits.stretch_x.clone(), stretch_y: image.traits.stretch_y.clone(), content: image.traits.content,
             }
             let room = if layout.has_fit() && layout.words is .Some(words) { room_of(layout, words, zoom, feature, mut stock, mut used, mut counter) } else { Room.Free }
+            let pieces: Vec<symbol.Piece> = []
             match room {
-                .Free => one.pieces.push(whole.plain((right, down), (beside, below))),
-                .Around { text } => {
+                .Free => pieces.push(whole.plain((right, down), (beside, below))),
+                .Around { text, .. } => {
                     let fit = layout.fit.word_at(zoom, .None)
-                    let sides = align_of(words_align(layout, zoom, feature))
+                    let sides = symbol.align_of(words_align(layout, zoom, feature))
                     let box = if fit == "both" { whole.box_for(text, follow_of(image.traits.fit_width), follow_of(image.traits.fit_height), sides) } else { whole.keep(text, fit == "height", fit == "width") }
                     // Only what does not stretch gets larger with `icon-size`.
                     let size = layout.size.number_at(zoom, feature)
-                    if size > 0.0 { one.pieces = whole.around(box.shrunk(size).moved((beside, below)), sides) }
+                    if size > 0.0 { pieces = whole.around(box.shrunk(size).moved((beside, below)), sides) }
                 }
                 .NotYet => { waits = true }
             }
-            if whole.box_of(one.pieces) is .Some(box) {
-                one.box = .Some(box.scaled(largest(layout.size, zoom, feature)).with_room(layout.padding.padding_at(zoom, feature)))
+            if whole.box_of(pieces) is .Some(box) {
+                let size = largest(layout.size, zoom, feature)
+                let needed = box.scaled(size).with_room(layout.padding.padding_at(zoom, feature))
+                one.choices = [Choice { box: needed, shift: (0.0, 0.0), form: 0 }]
+                if room is .Around { shifts, .. } && shifts.len() > 1 && size > 0.0 {
+                    one.choices = [Choice { box: needed.moved(by), shift: (by.0 / size, by.1 / size), form: 0 } for by in shifts]
+                }
+                one.forms = [pieces]
             }
         }
         all.push(one)
@@ -68,7 +75,8 @@ priv enum Room {
     Free
     /// Letters are still to come.
     NotYet
-    Around { text: symbol.Box }
+    /// With several shifts, the words are on one of several sides, and the icon goes with them.
+    Around { text: symbol.Box, shifts: Vec<(f64, f64)> }
 }
 
 priv fn room_of(
@@ -76,7 +84,7 @@ priv fn room_of(
 ) -> Room {
     let colors: Vec<color.Color> = []
     let .Some(written) = write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) else { return .NotYet }
-    if written.pieces.len() + written.images.len() == 0 { return .Free }
+    if written.is_empty() { return .Free }
     // The words can grow until the next whole zoom, and must not get larger than what is around them.
     let scale = largest(words.size, zoom, feature) / letters.SIZE
     let sides = layout.fit_room.numbers_at(zoom)
@@ -87,21 +95,14 @@ priv fn room_of(
     .Around { text: symbol.Box {
         left: room.left * scale - more[3] * across, top: room.top * scale - more[0] * down,
         right: room.right * scale + more[1] * across, bottom: room.bottom * scale + more[2] * down,
-    } }
+    }, shifts: [(s.shift.0 * scale, s.shift.1 * scale) for s in written.sides] }
 }
 
 priv fn words_align(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> str {
-    if layout.words is .Some(words) { words.align.word_at(zoom, feature) } else { "center" }
+    if layout.words is .Some(words) { if words.has_sides() { "center" } else { words.align.word_at(zoom, feature) } } else { "center" }
 }
 
 priv fn follow_of(fit: images.Fit) -> symbol.Follow { match fit { .Any => .Any, .Larger => .Larger, .Shape => .Shape } }
-
-/// How much of an icon or a word is to the left of its place, and above it.
-priv fn align_of(word: str) -> (f64, f64) {
-    let right = if word.ends_with("left") { 0.0f64 } else if word.ends_with("right") { 1.0f64 } else { 0.5f64 }
-    let down = if word.starts_with("top") { 0.0f64 } else if word.starts_with("bottom") { 1.0f64 } else { 0.5f64 }
-    (right, down)
-}
 
 /// Whether other images are there than when the tile was made.
 pub fn Tile.has_other_images(tile: Tile, stock: Stock) -> bool {

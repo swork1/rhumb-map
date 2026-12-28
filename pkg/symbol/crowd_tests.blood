@@ -1,11 +1,11 @@
 namespace symbol
 
-priv fn box(left: f64, top: f64) -> Option<Box> { .Some(Box { left, top, right: left + 20.0, bottom: top + 10.0 }) }
+priv fn box(left: f64, top: f64) -> Vec<Box> { [Box { left, top, right: left + 20.0, bottom: top + 10.0 }] }
 
 priv const FIRM: Manners = Manners { touch: .Never, ignored: false, optional: false }
 
 /// Whether words show there.
-priv fn words(mut crowd: Crowd, left: f64, top: f64, manners: Manners) -> bool { crowd.place(.None, FIRM, box(left, top), manners).1 }
+priv fn words(mut crowd: Crowd, left: f64, top: f64, manners: Manners) -> bool { crowd.place([], FIRM, box(left, top), manners, .None).words }
 
 test "words that would touch others are left out" {
     let crowd = Crowd.new(300.0, 200.0)
@@ -32,12 +32,12 @@ test "some words may touch others, or be touched" {
 
 test "an icon and its words show together, unless one of them is optional" {
     let crowd = Crowd.new(300.0, 200.0)
-    assert crowd.place(box(50.0, 50.0), FIRM, box(55.0, 50.0), FIRM) == (true, true)
+    assert crowd.place(box(50.0, 50.0), FIRM, box(55.0, 50.0), FIRM, .None) == (Outcome { icon: true, words: true, side: 0 })
     // There is room for the icon, but not for the words.
-    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), FIRM) == (false, false)
+    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), FIRM, .None) == (Outcome { icon: false, words: false, side: 0 })
     let optional = Manners { optional: true, ..FIRM }
-    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), optional) == (true, false)
-    assert crowd.place(box(20.0, 50.0), optional, box(100.0, 50.0), FIRM) == (false, true)
+    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), optional, .None) == (Outcome { icon: true, words: false, side: 0 })
+    assert crowd.place(box(20.0, 50.0), optional, box(100.0, 50.0), FIRM, .None) == (Outcome { icon: false, words: true, side: 0 })
 }
 
 test "what turns needs another box" {
@@ -46,4 +46,27 @@ test "what turns needs another box" {
     let off = [turned.left + 5.0, turned.top, turned.right - 5.0, turned.bottom - 20.0]
     assert off.all({ n => n.abs() < 0.000001 })
     assert one.with_room([1.0, 2.0, 3.0, 4.0]) == (Box { left: -4.0, top: -6.0, right: 22.0, bottom: 8.0 })
+}
+
+test "words go to another side of their place when there is no room" {
+    let crowd = Crowd.new(300.0, 200.0)
+    let sides = [box(50.0, 50.0)[0], box(80.0, 50.0)[0], box(50.0, 80.0)[0]]
+    let none: Vec<Box> = []
+    assert crowd.place(none, FIRM, sides, FIRM, .None) == (Outcome { icon: false, words: true, side: 0 })
+    // They stay on the side that they were on, if they can.
+    assert crowd.place(none, FIRM, sides, FIRM, .Some(2)) == (Outcome { icon: false, words: true, side: 2 })
+    assert crowd.place(none, FIRM, sides, FIRM, .Some(0)) == (Outcome { icon: false, words: true, side: 1 })
+    assert !crowd.place(none, FIRM, sides, FIRM, .None).words
+    // Words that may touch others also look for room first.
+    let free = Manners { touch: .Always, ..FIRM }
+    assert crowd.place(none, FIRM, [box(50.0, 50.0)[0], box(150.0, 50.0)[0]], free, .None).side == 1
+    assert crowd.place(none, FIRM, sides, free, .None) == (Outcome { icon: false, words: true, side: 0 })
+    // An icon around the words goes with them.
+    let icons = [box(0.0, 150.0)[0], box(50.0, 85.0)[0], box(200.0, 150.0)[0]]
+    assert crowd.place(icons, FIRM, [box(50.0, 50.0)[0], box(250.0, 100.0)[0], box(200.0, 150.0)[0]], FIRM, .None) == (Outcome { icon: true, words: true, side: 2 })
+}
+
+test "an offset goes to the side that the words are on" {
+    assert far_of("top-left", (-3.0, 10.0)) == (3.0, 3.0) && far_of("bottom", (3.0, 10.0)) == (0.0, -3.0) && far_of("center", (3.0, 10.0)) == (0.0, 0.0)
+    assert align_of("bottom-right") == (1.0, 1.0) && align_of("left") == (0.0, 0.5)
 }

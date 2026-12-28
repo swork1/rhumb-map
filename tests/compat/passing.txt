@@ -202,6 +202,8 @@ icon-size/property-function-sdf
 icon-size/stretchable-image
 icon-text-fit/both
 icon-text-fit/both-collision
+icon-text-fit/both-collision-variable-anchor
+icon-text-fit/both-collision-variable-anchor-text-fit
 icon-text-fit/both-icon-size
 icon-text-fit/both-padding
 icon-text-fit/both-text-anchor
@@ -413,6 +415,7 @@ runtime-styling/layout-property-property-expression-to-property-expression
 runtime-styling/layout-property-property-expression-to-zoom-expression
 runtime-styling/layout-property-property-function-to-default
 runtime-styling/layout-property-property-function-to-literal
+runtime-styling/layout-property-text-variable-anchor
 runtime-styling/layout-property-zoom-and-property-expression-to-property-expression
 runtime-styling/layout-property-zoom-and-property-expression-to-zoom-and-property-expression
 runtime-styling/layout-property-zoom-and-property-expression-to-zoom-expression
@@ -551,6 +554,7 @@ text-field/formatted
 text-field/formatted-images-constant-size
 text-field/formatted-images-mixed
 text-field/formatted-images-multiline
+text-field/formatted-images-variable-anchors-justification
 text-field/formatted-images-zoom-dependent-size
 text-field/formatted-text-color
 text-field/formatted-text-color-overrides
@@ -614,6 +618,21 @@ text-size/nan
 text-size/property-function
 text-tile-edge-clipping/offset-and-large-icon
 text-transform/property-function
+text-variable-anchor-offset/all-anchors
+text-variable-anchor-offset/databind-coalesce
+text-variable-anchor-offset/icon-image
+text-variable-anchor-offset/icon-image-all-anchors
+text-variable-anchor-offset/icon-image-offset
+text-variable-anchor-offset/text-allow-overlap
+text-variable-anchor/all-anchors-offset
+text-variable-anchor/all-anchors-offset-zero
+text-variable-anchor/all-anchors-radial-offset-zero
+text-variable-anchor/all-anchors-two-dimentional-offset
+text-variable-anchor/all-anchors-two-dimentional-offset-negative
+text-variable-anchor/all-anchors-two-dimentional-offset-zero
+text-variable-anchor/icon-image
+text-variable-anchor/icon-image-all-anchors
+text-variable-anchor/text-allow-overlap
 visibility/background/none
 visibility/background/visible
 visibility/circle/none

@@ -19,18 +19,35 @@ priv const PUT_LETTER: f32 = 20.0
 priv struct Drawn {
     sort: f64,
     turn: f64,
-    /// The room that it needs, before it turns. `.None` when there is nothing to draw.
-    box: Option<symbol.Box>,
-    pieces: Vec<symbol.Piece>,
+    /// Where it can be. Empty when there is nothing to draw.
+    choices: Vec<Choice>,
+    /// Its forms. There is more than one when a text with several lines can be on several sides, because its lines start elsewhere then.
+    forms: Vec<Vec<symbol.Piece>>,
+}
+
+/// A place for an icon or words.
+@derive(Copy)
+priv struct Choice {
+    /// The room that it needs around its place, in pixels of the page.
+    box: symbol.Box,
+    /// How far its pieces move to get there, before they get their size.
+    shift: (f64, f64),
+    form: u64,
 }
 
 pub struct Squares {
     corners: Vec<f32>,
     /// For those that are sorted over all tiles: the key, and after which corner those with this key end.
     runs: Vec<(f64, u64)>,
-    /// All places in the order in which they are drawn. The eighth number of a corner says which of them it belongs to.
+    /// All places in the order in which they are drawn.
     spots: Vec<Spot>,
+    /// For each group of features, where its icon or words can be.
+    choices: Vec<Vec<Choice>>,
+    /// How many forms there are at most. The eighth number of a corner is that of its place times this, and then the number of its form.
+    forms: u64,
 }
+
+pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], choices: [], forms: 1 } }
 
 priv fn sort_of(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> f64 { if layout.sort is .Some(s) { s.number_at(zoom, feature) } else { 0.0 } }
 
@@ -45,14 +62,17 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
         if layout.by_height && anchors[a.1].feature != anchors[b.1].feature { return anchors[b.1].feature.cmp(anchors[a.1].feature) }
         a.1.cmp(b.1)
     })
-    let made = Squares { corners: [], runs: [], spots: [] }
+    let made = Squares.empty()
+    for one in all {
+        made.choices.push([Choice { box: c.box.turned(one.turn), ..c } for c in one.choices])
+        made.forms = std.num.max(made.forms, one.forms.len())
+    }
     for (sort, i) in order {
         let group = anchors[i].group
         let one = all[group]
-        let box = if one.box is .Some(b) { Option<symbol.Box>.Some(b.turned(one.turn)) } else { Option<symbol.Box>.None }
-        made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, box })
-        if one.pieces.len() == 0 { continue }
-        symbol.add_pieces(mut made.corners, anchors[i], made.spots.len() - 1, one.turn, one.pieces)
+        let first = made.spots.len() * made.forms
+        made.spots.push(Spot { x: anchors[i].x, y: anchors[i].y, sort: one.sort, group })
+        for j in 0..one.forms.len() { symbol.add_pieces(mut made.corners, anchors[i], first + j, one.turn, one.forms[j]) }
         if layout.sort is .None || !all_drawn { continue }
         let end = made.corners.len() / symbol.EACH
         let last = made.runs.len()

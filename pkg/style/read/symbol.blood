@@ -164,7 +164,7 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
     // A text that cannot be read yet looks empty.
     if !words.text.is_empty() || missing_words.any({ what => what.ends_with("for text-field") }) {
         for what in missing_words { missing.push(what.clone()) }
-        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.letters, words.size, words.padding])
+        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.sides, words.places, words.letters, words.size, words.padding])
         if layout.sort is .Some(s) { words.needs.join(s.needs()) }
         let for_fit = words.needs.clone()
         for_fit.join(layout.fit_room.needs())
@@ -183,7 +183,7 @@ pub fn Words.new() -> Words {
         most: Setting.number(10.0, 0.0, SYMBOL_MOST), height: Setting.number(1.2, -SYMBOL_MOST, SYMBOL_MOST), spacing: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
         justify: Setting.word(["center", "left", "right", "auto"]), align: Setting.word([a.clone() for a in ANCHORS]),
         turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY), offset: Setting.pair(), away: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
-        letters: Setting.word(["none", "uppercase", "lowercase"]), manners: overlap().manners(), padding: Setting.number(2.0, 0.0, SYMBOL_MOST).for_all(), needs: Setting.black().needs(),
+        sides: Setting.some([a.clone() for a in ANCHORS]).for_all(), places: Setting.places(), letters: Setting.word(["none", "uppercase", "lowercase"]), manners: overlap().manners(), padding: Setting.number(2.0, 0.0, SYMBOL_MOST).for_all(), needs: Setting.black().needs(),
     }
 }
 
@@ -200,6 +200,8 @@ pub fn Words.read(mut w: Words, value: std.json.Cursor, place: str, key: str, mu
         "text-rotate" => w.turn.read(value, place, key, mut missing)?,
         "text-offset" => w.offset.read(value, place, key, mut missing)?,
         "text-radial-offset" => w.away.read(value, place, key, mut missing)?,
+        "text-variable-anchor" => w.sides.read(value, place, key, mut missing)?,
+        "text-variable-anchor-offset" => w.places.read(value, place, key, mut missing)?,
         "text-padding" => w.padding.read(value, place, key, mut missing)?,
         "text-transform" => w.letters.read(value, place, key, mut missing)?,
         // Like those of icons, these matter only on a map that is turned or tilted, or along lines.

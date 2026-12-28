@@ -1,6 +1,16 @@
 /// A setting of a layer. Its value can change with the zoom, and most can differ by feature.
 namespace style
 
+/// How a style writes it, when that is not only as its type.
+@derive(Copy, Eq)
+priv enum Form {
+    Plain
+    /// A number or a list of up to four, as for the padding in CSS.
+    Padding
+    /// A list of places around a point, each with an offset after it.
+    Places
+}
+
 pub struct Setting {
     expression: expression.Expression,
     /// The value when the expression has none.
@@ -12,8 +22,7 @@ pub struct Setting {
     for_all: bool,
     /// The style says something about it.
     given: bool,
-    /// It is a number or a list of up to four, as for the padding in CSS.
-    sides: bool,
+    form: Form,
     /// The only words that it can be, or empty.
     words: Vec<str>,
 }
@@ -27,14 +36,20 @@ pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).fo
 pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
 
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
-    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, sides: false, words: [] }
+    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, form: .Plain, words: [] }
 }
 
 /// Four numbers: above, on the right, below and on the left.
 pub fn Setting.sides() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }, .Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
 
 /// How far something is from its sides. It can be one number for all.
-pub fn Setting.padding(n: f64) -> Setting { Setting { sides: true, ..Setting.of(.Number { n }, -std.f64.INFINITY, std.f64.INFINITY) } }
+pub fn Setting.padding(n: f64) -> Setting { Setting { form: .Padding, ..Setting.of(.Number { n }, -std.f64.INFINITY, std.f64.INFINITY) } }
+
+/// Places around a point, and how far to the right and down from each.
+pub fn Setting.places() -> Setting { Setting { form: .Places, ..Setting.of(.List { items: [] }, 0.0, 0.0) } }
+
+/// Some of these words.
+pub fn Setting.some(words: Vec<str>) -> Setting { Setting { words: words.clone(), ..Setting.of(.List { items: [.Text { text: "" }] }, 0.0, 0.0) } }
 
 /// Two numbers: to the right and down.
 pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
@@ -125,6 +140,24 @@ pub fn Setting.fonts_at(s: Setting, zoom: f64, feature: Option<view expression.F
 /// It never says anything.
 pub fn Setting.is_empty(s: Setting) -> bool { s.expression.always() is .Some(value) && value.to_text() == "" && !s.has_images() }
 
+/// The words of a list.
+pub fn Setting.words_at(s: Setting, zoom: f64) -> Vec<str> {
+    let .List { items } = s.value(zoom, .None) else { return [] }
+    [item.to_text() for item in items if s.words.contains(item.to_text())]
+}
+
+/// Places around a point, each with its offset.
+pub fn Setting.places_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> Vec<(str, (f64, f64))> {
+    let value = s.value(zoom, feature)
+    if !is_places(value) { return [] }
+    let .List { items } = value else { return [] }
+    let all: Vec<(str, (f64, f64))> = []
+    for i in 0..items.len() / 2 {
+        if items[2 * i + 1] is .List { items: offset } && offset[0] is .Number { n: right } && offset[1] is .Number { n: down } { all.push((items[2 * i].to_text(), (right, down))) }
+    }
+    all
+}
+
 /// The image to take is the first of these that is there. Empty when none is wanted.
 pub fn Setting.images_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> Vec<str> {
     if s.value(zoom, feature) is .Image { names } { [name.clone() for name in names if name != ""] } else { [] }
@@ -137,7 +170,16 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     let given = expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?)
     if given is .Null { return }
     let at = "$place.$key"
-    if s.sides && given is .List { items } && items.all({ item => item is .Number { .. } }) {
+    if s.form == .Places && given is .List { items } && items.len() > 0 && is_side(items[0].to_text()) && !is_places(given) {
+        fail BadStyle { at, why: "must have an offset of two numbers after each place" }
+    }
+    if s.form == .Places && given is .List { items } && items.len() > 0 && items[0].to_text().starts_with("interpolate") { missing.push("interpolate for $key"); return }
+    if s.form == .Places && is_places(given) {
+        s.given = true
+        s.expression = expression.Expression.constant(given)
+        return
+    }
+    if s.form == .Padding && given is .List { items } && items.all({ item => item is .Number { .. } }) {
         if items.len() == 0 || items.len() > 4 { fail BadStyle { at, why: "must be a number, or up to four" } }
         s.given = true
         s.expression = expression.Expression.constant(given)
@@ -146,6 +188,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     let lists = s.otherwise is .List { .. }
     let fonts = s.otherwise is .List { items } && items.len() > 0 && items[0] is .Text { .. }
     if fonts && given is .List { items } && are_names(items) {
+        if s.words.len() > 0 { for i in 0..items.len() { if !s.words.contains(items[i].to_text()) { fail BadStyle { at: "$at[$i]", why: "must be \"${std.text.join(s.words, "\", \"")}\"" } } } }
         s.given = true
         s.expression = expression.Expression.constant(given)
         return
@@ -162,7 +205,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
         return
     }
     let read = try {
-        let want = if s.sides { expression.Type.Any } else if fonts { expression.Type.list(.Text) } else if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
+        let want = if s.form != .Plain { expression.Type.Any } else if fonts { expression.Type.list(.Text) } else if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
         let e = if want == .Image || want == .Formatted { expression.Expression.read_with_tokens(given, want)? } else { expression.Expression.read(given, want)? }
         if given is .List { .. } { e.check_zoom()? }
         e
@@ -182,7 +225,19 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     s.expression = read
 }
 
-/// Names of fonts, and not an expression that gives some.
+priv fn is_side(word: str) -> bool { ANCHORS.any({ a => a == word }) }
+
+priv fn is_places(value: expression.Value) -> bool {
+    let .List { items } = value else { return false }
+    if items.len() == 0 || items.len() % 2 != 0 { return false }
+    for i in 0..items.len() / 2 {
+        if !is_side(items[2 * i].to_text()) { return false }
+        if !(items[2 * i + 1] is .List { items: offset } && offset.len() == 2 && offset[0] is .Number { .. } && offset[1] is .Number { .. }) { return false }
+    }
+    true
+}
+
+/// Names of fonts or other words, and not an expression that gives some.
 priv fn are_names(items: Vec<expression.Value>) -> bool {
     items.len() > 0 && items.all({ item => item is .Text { .. } }) && !(items[0].to_text() == "get" || items[0].to_text() == "var")
 }
