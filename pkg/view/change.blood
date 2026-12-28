@@ -19,6 +19,7 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
         }
         s.sources[i].forget_data()
     }
+    if s.terrain_is_new { view.renew_ground(s); s.terrain_is_new = false }
     view.style = .Some(s)
     for i in 0..view.files.len() {
         if view.files[i].raster is .Some(_) { continue }

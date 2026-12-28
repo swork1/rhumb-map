@@ -187,6 +187,14 @@ export class Engine {
     wasm.map_give_picture(this.#map, BigInt(download), width, height);
   }
 
+  /** Brings the pixels of a picture of heights. */
+  giveHeights(download, { width, height, data }) {
+    memory.withBytes(data, (at, size) => wasm.map_give_heights(this.#map, BigInt(download), width, height, at, size));
+  }
+
+  /** How high a place is in meters, as it is drawn or as it is. NaN when that is not known. */
+  height({ lng, lat }, exaggerated) { return wasm.map_height(this.#map, lng, lat, exaggerated ? 1 : 0); }
+
   /** Brings a letter that was drawn: what `drawLetter` gives. */
   giveLetter(number, { filled, width, height, left, top, advance }) {
     memory.withBytes(filled, (at, size) => wasm.map_give_letter(this.#map, BigInt(number), width, height, left, top, advance, at, size));

@@ -1,0 +1,102 @@
+/// The heights of the ground: which tiles of them are here, and how high a place is.
+namespace view
+
+/// How many tiles of heights to keep that are not needed now.
+priv const HEIGHTS_KEEP: u64 = 16
+
+pub struct Ground {
+    source: RasterSource,
+    encoding: heights.Encoding,
+    /// By the keys of the tiles in `source`.
+    grids: std.Map<u64, heights.Grid>,
+}
+
+pub fn Ground.new(from: style.Terrain) -> Ground {
+    let source = RasterSource.new(from.spec)
+    source.for_heights = true
+    source.keep = HEIGHTS_KEEP
+    Ground { source, encoding: from.encoding, grids: std.Map.new() }
+}
+
+/// Asks for the heights of what can be seen. Returns whether they are all here.
+pub fn Ground.load(mut g: Ground, eye: camera.Camera, ratio: f64, drawings: u64, mut news: News, mut counter: u64) -> bool {
+    let settled = g.source.load(eye, ratio, mut news, mut counter)
+    for s in g.source.spots(eye) { g.source.used.insert(tiles.tile_key(s.z, s.x, s.y), drawings) }
+    g.source.evict(drawings, mut news)
+    for key in g.grids.keys() { if !g.source.tiles.contains(key) { let _ = g.grids.remove(key) } }
+    settled
+}
+
+/// Takes the pixels of a picture of heights. Returns false when nobody waits for it.
+pub fn Ground.give(mut g: Ground, number: u64, width: u64, height: u64, pixels: [u8], now: f64, mut news: News) -> bool {
+    let .Some(key) = g.source.place_of_order(number) else { return false }
+    let .Some(grid) = heights.Grid.read(width, height, pixels, g.encoding) else { return g.source.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
+    g.grids.insert(key, grid)
+    g.source.give_picture(number, now)
+}
+
+/// How high the ground is at a place of the world, from 0 to 1, in meters. Nothing when that is not known yet.
+pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
+    if !(y >= 0.0 && y <= 1.0) { return .None }
+    let inside = x - x.floor()
+    let z = g.source.most_zoom()
+    loop {
+        let side = (1u64 << z).to_f64()
+        let column = std.num.min((inside * side).to_u64(), (1u64 << z) - 1)
+        let row = std.num.min((y * side).to_u64(), (1u64 << z) - 1)
+        if g.grids.get_view(tiles.tile_key(z, column, row)) is .Some(grid) {
+            return .Some(g.between(grid, z, column, row, inside * side - column.to_f64(), y * side - row.to_f64()))
+        }
+        if z == 0 { return .None }
+        z -= 1
+    }
+}
+
+/// The height at a point of a tile, from 0 to 1: between the middles of the four pixels around it, also when some are in the next tile.
+priv fn Ground.between(g: Ground, grid: view heights.Grid, z: u64, column: u64, row: u64, x: f64, y: f64) -> f64 {
+    let (right, down) = (x * grid.width.to_f64() - 0.5, y * grid.height.to_f64() - 0.5)
+    let (left, top) = (right.floor(), down.floor())
+    let (across, along) = (right - left, down - top)
+    let rows = [0.0f64, 0.0]
+    for i in 0..2u64 {
+        let low = top.to_i64() + i.to_i64()
+        rows[i] = g.pixel(grid, z, column, row, left.to_i64(), low) * (1.0 - across) + g.pixel(grid, z, column, row, left.to_i64() + 1, low) * across
+    }
+    rows[0] * (1.0 - along) + rows[1] * along
+}
+
+/// The height of a pixel, which can be one beside the tile. If the next tile is not here, that is as high as the last one in this.
+priv fn Ground.pixel(g: Ground, grid: view heights.Grid, z: u64, column: u64, row: u64, x: i64, y: i64) -> f64 {
+    let (width, height) = (grid.width.to_i64(), grid.height.to_i64())
+    if x >= 0 && x < width && y >= 0 && y < height { return grid.at(x, y) }
+    let across = (1u64 << z).to_i64()
+    let over = if x < 0 { -1i64 } else if x >= width { 1 } else { 0 }
+    let under = row.to_i64() + (if y < 0 { -1i64 } else if y >= height { 1 } else { 0 })
+    if under < 0 || under >= across { return grid.at(x, y) }
+    let next = (column.to_i64() + over + across) % across
+    let .Some(other) = g.grids.get_view(tiles.tile_key(z, next.to_u64(), under.to_u64())) else { return grid.at(x, y) }
+    if other.width != grid.width || other.height != grid.height { return grid.at(x, y) }
+    other.at((x + width) % width, (y + height) % height)
+}
+
+/// How high a place is in meters, as it is or as it is drawn. Nothing without heights.
+pub fn View.height_at(view: View, place: camera.Center, exaggerated: bool) -> Option<f64> {
+    let .Some(g) = view.ground else { return .None }
+    let .Some(s) = view.style else { return .None }
+    let .Some(t) = s.terrain else { return .None }
+    let b = camera.box_of([place.lon, place.lat, place.lon, place.lat])
+    let .Some(meters) = g.meters_at(b[0], b[1]) else { return .None }
+    .Some(if exaggerated { meters * t.exaggeration.number_at(view.zoom ?? 0.0, .None) } else { meters })
+}
+
+pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, pixels: [u8]) {
+    let .Some(g) = std.mem.take(mut view.ground) else { return }
+    let _ = g.give(number, width, height, pixels, view.clock.now, mut view.news)
+    view.ground = .Some(g)
+}
+
+/// Starts over with the heights that the style asks for. Without any, the ground is flat.
+pub fn View.renew_ground(mut view: View, s: style.Style) {
+    if std.mem.take(mut view.ground) is .Some(old) { old.source.drop_into(mut view.news.gone_pictures, mut view.news.cancel) }
+    if s.terrain is .Some(t) { view.ground = .Some(Ground.new(t)) }
+}

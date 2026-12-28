@@ -1,0 +1,32 @@
+namespace style
+
+priv fn with_ground(source: str, terrain: str) -> str { "{\"version\": 8, \"sources\": {\"t\": $source}, \"terrain\": $terrain, \"layers\": []}" }
+
+test "heights come from a source with one of three encodings" {
+    for (more, encoding) in [("", heights.MAPBOX), (", \"encoding\": \"terrarium\"", heights.TERRARIUM), (", \"encoding\": \"custom\", \"redFactor\": 2, \"baseShift\": 5", heights.Encoding { red: 2.0, green: 1.0, blue: 1.0, base: 5.0 })] {
+        let s = Style.from_json(with_ground("{\"type\": \"raster-dem\", \"tiles\": [\"/{z}/{x}/{y}.png\"]$more}", r#"{"source": "t", "exaggeration": 2}"#))?
+        let .Some(t) = s.terrain else { fail std.Malformed { at: 0 } }
+        assert t.encoding == encoding && t.exaggeration.number_at(3.0, .None) == 2.0 && t.spec.tiles == ["/{z}/{x}/{y}.png"]
+    }
+    assert Style.from_json(with_ground(r#"{"type": "raster-dem", "url": "/a"}"#, "null"))?.terrain is .None
+}
+
+test "terrain needs a source of heights" {
+    assert error(with_ground(r#"{"type": "raster-dem", "url": "/a"}"#, r#"{"source": "u"}"#)) == "terrain.source is \"u\", which is not in sources"
+    assert error(with_ground(r#"{"type": "raster", "url": "/a"}"#, r#"{"source": "t"}"#)) == "terrain.source must be a raster-dem source"
+    assert error(with_ground(r#"{"type": "raster-dem", "url": "/a", "encoding": "x"}"#, "null")) == "sources.t.encoding must be \"mapbox\", \"terrarium\" or \"custom\""
+    assert error(with_ground(r#"{"type": "raster-dem", "url": "/a"}"#, "{}")) == "terrain has no source"
+}
+
+test "the terrain can change, and keeps its source" {
+    let s = Style.from_json(with_ground(r#"{"type": "raster-dem", "url": "/a"}"#, "null"))?
+    let _ = s.change(r#"["setTerrain", {"source": "t"}]"#)?
+    assert s.terrain is .Some(_) && s.terrain_is_new && s.to_json().contains("\"terrain\":{\"source\": \"t\"}")
+    s.terrain_is_new = false
+    let refused = try { let _ = s.change(r#"["removeSource", "t"]"#)?; "" } catch { BadStyle { at, why } => "$at $why" }
+    assert refused == "source \"t\" is used by the terrain"
+    let _ = s.change(r#"["setTerrain", {"source": "t", "exaggeration": 3}]"#)?
+    assert !s.terrain_is_new
+    let _ = s.change(r#"["setTerrain", null]"#)?
+    assert s.terrain is .None && s.terrain_is_new && !s.to_json().contains("terrain")
+}

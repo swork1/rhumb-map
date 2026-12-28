@@ -1,0 +1,41 @@
+namespace view
+
+priv const GROUND: str = r#"{"version": 8, "zoom": 2, "sources": {
+    "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 1, "encoding": "terrarium", "attribution": "Heights"}
+}, "terrain": {"source": "t", "exaggeration": 2}, "layers": []}"#
+
+/// So many pixels on each side, all this high.
+priv fn plain(side: u64, meters: u64) -> Vec<u8> {
+    let all: Vec<u8> = []
+    for _ in 0..side * side { for n in [(128 + meters / 256).to_u8(), (meters % 256).to_u8(), 0u8, 255u8] { all.push(n) } }
+    all
+}
+
+test "heights are downloaded, and say how high a place is" {
+    let v = View.new()
+    let _ = v.set_style(GROUND)?
+    assert !v.draw(512.0, 512.0).complete
+    let orders = v.take_news().orders
+    // One for four times as much ground as the tiles that are drawn.
+    assert orders.len() == 4 && orders.all({ o => o.heights && o.picture })
+    let west = camera.Center { lon: -90.0, lat: 45.0 }
+    assert v.height_at(west, true) is .None && v.credits() == "[\"Heights\"]"
+    for o in orders { v.give_heights(o.number, 4, 4, plain(4, if o.url.contains("/1/0/") { 1000 } else { 2000 })) }
+    assert v.draw(512.0, 512.0).complete
+    assert v.height_at(west, false) == .Some(1000.0) && v.height_at(west, true) == .Some(2000.0)
+    // On the edge between two tiles it is in the middle, and it knows the pixels on both sides.
+    assert v.height_at(camera.Center { lon: 0.0, lat: 45.0 }, false) == .Some(1500.0)
+    assert v.height_at(camera.Center { lon: -11.25, lat: 45.0 }, false) == .Some(1250.0)
+    let _ = v.change(r#"["setTerrain", null]"#)?
+    assert v.height_at(west, false) is .None && v.credits() == "[]"
+}
+
+test "a picture of heights that cannot be read is told, and the map goes on" {
+    let v = View.new()
+    let _ = v.set_style(GROUND)?
+    let _ = v.draw(512.0, 512.0)
+    for o in v.take_news().orders { v.give_heights(o.number, 9, 9, []) }
+    let _ = v.draw(512.0, 512.0)
+    let news = v.take_news()
+    assert news.problems.len() == 4 && news.problems[0].ends_with("a picture of 9 by 9 pixels cannot be used")
+}

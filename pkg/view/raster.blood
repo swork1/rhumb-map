@@ -21,6 +21,10 @@ pub struct RasterSource {
     missing: std.Set<u64>,
     /// The tiles that the server says are empty.
     blank: std.Set<u64>,
+    /// The colors of its pictures are heights.
+    for_heights: bool,
+    /// How many tiles to keep that are not needed now.
+    keep: u64,
 }
 
 @derive(Copy)
@@ -42,6 +46,8 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         loading: std.Map.new(),
         missing: std.Set.new(),
         blank: std.Set.new(),
+        for_heights: false,
+        keep: RASTER_KEEP,
     }
 }
 
@@ -51,6 +57,7 @@ pub fn RasterSource.credit(r: RasterSource) -> Option<str> {
 
 pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spot> {
     let .Some(info) = r.info else { return [] }
+    if r.for_heights { return tiles.cover_heights(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds) }
     tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
 }
 
@@ -65,7 +72,7 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
         }
         return false
     }
-    let seen = tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
+    let seen = r.spots(eye)
     let wanted = std.Set<u64>.new()
     let spots = r.with_those_above(seen, info.min_zoom, mut wanted)
     for key in r.loading.keys() {
@@ -80,7 +87,7 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
         let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, ratio)
         counter += 1
         r.loading.insert(key, counter)
-        news.orders.push(Order.raster(counter, url))
+        news.orders.push(Order { heights: r.for_heights, ..Order.raster(counter, url) })
     }
     r.loading.len() == 0
 }
@@ -154,6 +161,15 @@ pub fn RasterSource.give_meta(mut r: RasterSource, number: u64, bytes: [u8], mut
     true
 }
 
+/// The key of the tile that an order is for.
+pub fn RasterSource.place_of_order(r: RasterSource, number: u64) -> Option<u64> {
+    for key in r.loading.keys() { if r.loading.get_cloned(key) == .Some(number) { return .Some(key) } }
+    .None
+}
+
+/// The closest zoom that it has tiles of.
+pub fn RasterSource.most_zoom(r: RasterSource) -> u64 { if r.info is .Some(info) { std.num.min(info.max_zoom, 30) } else { 0 } }
+
 pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f64) -> bool {
     for key in r.loading.keys() {
         if r.loading.get_cloned(key) != .Some(number) { continue }
@@ -191,9 +207,9 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
         if used == now { continue }
         unused.push((used, key))
     }
-    if unused.len() <= RASTER_KEEP { return }
+    if unused.len() <= r.keep { return }
     unused.sort()
-    let drop_count = unused.len() - RASTER_KEEP
+    let drop_count = unused.len() - r.keep
     for i in 0..drop_count {
         let key = unused[i].1
         if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }

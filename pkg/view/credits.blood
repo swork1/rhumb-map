@@ -13,5 +13,10 @@ pub fn View.credits(view: View) -> str {
         let credit = if s.sources[i].credit != "" { s.sources[i].credit.clone() } else { own ?? "" }
         if credit != "" && !all.contains(credit) { all.push(credit) }
     }
+    if s.terrain is .Some(t) {
+        let own = if view.ground is .Some(g) { g.source.credit() } else { Option<str>.None }
+        let credit = if t.credit != "" { t.credit.clone() } else { own ?? "" }
+        if credit != "" && !all.contains(credit) { all.push(credit) }
+    }
     std.json.encode(all)
 }

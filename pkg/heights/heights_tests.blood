@@ -1,0 +1,17 @@
+namespace heights
+
+test "colors are heights" {
+    // Mapbox: 1, 134, 160 is no height at all, and one more blue is ten centimeters.
+    let .Some(m) = Grid.read(2, 1, [1, 134, 160, 255, 1, 134, 161, 255], MAPBOX) else { fail std.Malformed { at: 0 } }
+    assert m.at(0, 0).abs() < 0.001 && (m.at(1, 0) - 0.1).abs() < 0.001
+    let .Some(t) = Grid.read(1, 2, [128, 0, 0, 255, 131, 232, 128, 255], TERRARIUM) else { fail std.Malformed { at: 0 } }
+    assert t.at(0, 0) == 0.0 && t.at(0, 1) == 1000.5 && t.range == (0.0, 1000.5)
+    // Beside the picture.
+    assert t.at(-5, -1) == 0.0 && t.at(9, 9) == 1000.5
+}
+
+test "a picture that is not as large as it says is refused" {
+    assert Grid.read(2, 2, [0, 0, 0, 0], MAPBOX) is .None
+    assert Grid.read(0, 0, [], MAPBOX) is .None
+    assert Grid.read(std.u64.MAX, 4, [], MAPBOX) is .None
+}

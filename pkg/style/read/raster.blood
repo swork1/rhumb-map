@@ -8,7 +8,7 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
     while fields.next_field()? is .Some(field) {
         let value = field.value
         let key = field.key_str()?
-        if key == "type" || key == "volatile" { continue }
+        if key == "type" || key == "volatile" || !for_vector && is_of_heights(key) { continue }
         if value.kind()? == .Null { continue }
         match key {
             "url" => {
@@ -71,7 +71,7 @@ priv fn read_raster_source(source: std.json.Cursor, at: str, base: str) -> Known
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec), vector: .None },
+        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec), vector: .None, heights: .None },
         text: "",
         missing: if missing.len() > 0 { missing[0].clone() } else { "" },
     }
@@ -135,7 +135,7 @@ priv fn check_raster_source(from: From, known: Vec<KnownSource>, at: str, mut mi
     for one in known {
         if one.source.id != id { continue }
         if one.missing != "" { missing.push(one.missing.clone()); return }
-        if one.source.raster is .None { fail BadStyle { at: "$at.source", why: "must be a raster source" } }
+        if one.source.raster is .None || one.source.heights is .Some(_) { fail BadStyle { at: "$at.source", why: "must be a raster source" } }
         return
     }
     fail BadStyle { at: "$at.source", why: "is \"$id\", which is not in sources" }

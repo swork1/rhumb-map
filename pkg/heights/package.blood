@@ -1,0 +1,5 @@
+/// The heights of the ground in one tile, read from the colors of a picture.
+Package {
+    name: "heights"
+    caps: []
+}

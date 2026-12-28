@@ -29,6 +29,10 @@ pub struct Style {
     pub sprites: Vec<Sprite>,
     /// The address of the files with letters, with `{fontstack}` and `{range}` in it.
     pub glyphs: Option<str>,
+    /// Nothing when the ground is flat.
+    pub terrain: Option<Terrain>,
+    /// Its heights come from another source since someone looked.
+    pub terrain_is_new: bool,
     /// What the style asks for that cannot be drawn yet, in words for people.
     pub unsupported: Vec<str>,
 }
@@ -53,6 +57,19 @@ pub struct Source {
     pub raster: Option<tiles.Spec>,
     /// Nothing unless it is a vector tile source that is not a `.rhumb` file.
     pub vector: Option<tiles.Spec>,
+    /// How the colors of a raster source are heights. Nothing when it has pictures to look at.
+    pub heights: Option<heights.Encoding>,
+}
+
+/// Where the heights of the ground come from.
+pub struct Terrain {
+    /// The id of the source.
+    source: str,
+    pub spec: tiles.Spec,
+    pub encoding: heights.Encoding,
+    pub credit: str,
+    /// How many times as high as it is the ground is drawn.
+    pub exaggeration: Setting,
 }
 
 @derive(Copy, Eq, Show)

@@ -261,6 +261,12 @@ pub fn cover(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, b
     filter_bounds(eye.spots_of(z), bounds)
 }
 
+/// The same for heights of the ground. They change slowly, so one for every four pixels of the page is enough.
+pub fn cover_heights(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
+    let z = std.num.max((eye.zoom() + (128.0 / tile_size).log2()).floor(), min_zoom.to_f64()).to_u64()
+    filter_bounds(eye.spots_of(std.num.min(z, max_zoom)), bounds)
+}
+
 priv fn filter_bounds(move spots: Vec<camera.Spot>, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     let .Some(b) = bounds.map({ move x => camera.box_of(x) }) else { return spots }
     [s for s in spots if spot_in_bounds(s, b)]
