@@ -18,7 +18,7 @@ export async function draw({ width, height, center, zoom, pixelRatio = 1, layers
     const areas = layers.map((layer) => (library === maplibre && layer.type === "fill" ? { filter: ["==", ["geometry-type"], "Polygon"], ...layer } : layer));
     const style = { version: 8, sources: { sample: source }, layers: areas };
     const options = { container, style, center, zoom, pixelRatio, interactive: false, attributionControl: false };
-    const map = new library.Map(library === rhumb ? { ...options, ...drawing } : { ...options, fadeDuration: 0, canvasContextAttributes: drawing });
+    const map = new library.Map(library === rhumb ? { ...options, fadeDuration: 0, ...drawing } : { ...options, fadeDuration: 0, canvasContextAttributes: drawing });
     const failure = new Promise((_, reject) => map.on("error", ({ error }) => { if (error.status !== 404) reject(error); }));
     await Promise.race([map.once("idle"), failure]);
     pictures.push(readMap(map));

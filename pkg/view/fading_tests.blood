@@ -1,0 +1,95 @@
+namespace view
+
+test "what comes gets clearer, and goes back from there when it turns around" {
+    let clock = Clock { now: 1000.0, lasts: 300.0 }
+    let one = clock.next(HIDDEN, true, 2, 0.0, false)
+    assert one.on && one.choice == 2 && clock.strength(one) == 0.0 && clock.is_fading(one)
+    clock.now = 1100.0
+    assert (clock.strength(one) - 1.0 / 3.0).abs() < 0.001
+    let same = clock.next(one, true, 1, 0.0, false)
+    assert same.since == one.since && same.choice == 1
+    let going = clock.next(one, false, 0, 0.0, false)
+    assert !going.on && going.choice == 2 && (clock.strength(going) - 1.0 / 3.0).abs() < 0.001 && going.mark() < 0.0
+    clock.now = 1150.0
+    assert (clock.strength(going) - 1.0 / 6.0).abs() < 0.001
+    clock.now = 1201.0
+    assert clock.next(going, false, 0, 0.0, false) == HIDDEN && !clock.is_fading(going)
+    // Without fading, everything is there or gone at once.
+    let still = Clock { now: 1.0, lasts: 0.0 }
+    let shown = still.next(HIDDEN, true, 0, 0.0, false)
+    assert still.strength(shown) == 1.0 && !still.is_fading(shown) && still.next(shown, false, 0, 0.0, false) == HIDDEN
+}
+
+/// A map with one word at a place, on a screen of the size of a tile at zoom 0.
+priv fn with_a_word(more: str) -> str {
+    let data = "{\"type\": \"Feature\", \"properties\": {\"name\": \"A\"}, \"geometry\": {\"type\": \"Point\", \"coordinates\": [20, 20]}}"
+    let layer = "{\"id\": \"w\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": {\"text-field\": [\"get\", \"name\"]$more}}"
+    "{\"version\": 8, \"center\": [20, 20], \"zoom\": 0.9, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [$layer]}"
+}
+
+/// Draws at a time, with the letters that it asks for.
+priv fn draw_at(mut v: View, time: f64) {
+    v.tick(time)
+    let _ = v.draw(512.0, 512.0)
+    if draw_letters(mut v, v.take_news()).len() > 0 { let _ = v.draw(512.0, 512.0) }
+}
+
+/// How much there is to see of all words together.
+priv fn all_strength(v: View) -> f64 {
+    let sum = 0.0f64
+    for key in v.files[0].tiles.keys() {
+        let .Some(tile) = v.files[0].tiles.get_view(key) else { continue }
+        for m in tile.made { for name in m.showing.keys() { if m.showing.get_view(name) is .Some(all) { for s in all { sum += v.clock.strength(s) } } } }
+    }
+    sum
+}
+
+test "a word comes slowly, and stays as it is when another tile takes over" {
+    let v = View.new()
+    v.fade(300.0)
+    let _ = v.set_style(with_a_word(""))?
+    draw_at(mut v, 1000.0)
+    assert all_strength(v) == 0.0 && v.fading
+    draw_at(mut v, 1150.0)
+    assert (all_strength(v) - 0.5).abs() < 0.001 && v.fading
+    let tiles = v.files[0].tiles.keys().len()
+    v.zoom = .Some(1.1)
+    draw_at(mut v, 1225.0)
+    assert v.files[0].tiles.keys().len() > tiles && (all_strength(v) - 0.75).abs() < 0.001
+    draw_at(mut v, 1400.0)
+    assert all_strength(v) == 1.0 && !v.fading
+}
+
+test "a word that is not in the next tile goes slowly" {
+    let v = View.new()
+    v.fade(300.0)
+    let _ = v.set_style(with_a_word(", \"text-field\": [\"step\", [\"zoom\"], \"A\", 1, \"\"]"))?
+    draw_at(mut v, 1000.0)
+    draw_at(mut v, 1500.0)
+    assert all_strength(v) == 1.0
+    v.zoom = .Some(1.1)
+    draw_at(mut v, 1600.0)
+    draw_at(mut v, 1750.0)
+    assert (all_strength(v) - 0.5).abs() < 0.001 && v.fading
+    draw_at(mut v, 2000.0)
+    assert all_strength(v) == 0.0 && !v.fading
+}
+
+test "a word keeps showing when other data comes that has it too" {
+    let v = View.new()
+    v.fade(300.0)
+    let _ = v.set_style(with_a_word(""))?
+    draw_at(mut v, 1000.0)
+    draw_at(mut v, 1500.0)
+    let _ = v.change("[\"setData\", \"s\", {\"type\": \"Feature\", \"properties\": {\"name\": \"A\"}, \"geometry\": {\"type\": \"Point\", \"coordinates\": [20, 20.1]}}]")?
+    draw_at(mut v, 1510.0)
+    assert all_strength(v) == 1.0
+}
+
+test "what may always touch others is there at once" {
+    let v = View.new()
+    v.fade(300.0)
+    let _ = v.set_style(with_a_word(", \"text-allow-overlap\": true"))?
+    draw_at(mut v, 1000.0)
+    assert all_strength(v) == 1.0 && !v.fading
+}

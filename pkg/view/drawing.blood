@@ -60,13 +60,18 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     add_atlases(mut d.steps, mut view.stock)
     view.drawings += 1
     let shown: Vec<Vec<Shown>> = []
+    let tiles: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
         let now = view.files[i].shown(eye)
-        view.files[i].let_go(now, view.drawings, KEEP, mut view.news)
+        view.files[i].let_go_of_old(view.clock, mut view.news)
+        let with_symbols = view.files[i].tiles_with_symbols(now, view.clock, view.stock)
+        view.files[i].let_go(with_symbols, view.drawings, KEEP, mut view.news)
         shown.push(now)
+        tiles.push(with_symbols)
     }
     let .Some(s) = view.style else { return d }
-    view.place_symbols(mut d.steps, shown, eye)
+    view.place_symbols(mut d.steps, shown, tiles, eye)
+    if view.last_layers.len() > 0 { for n in [TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks { of: .None, first: 1, next: 1 }
     let clear = true
     for i in 0..s.layers.len() {
@@ -109,9 +114,13 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             }
             .Symbol { symbol } => {
                 clear = false
-                view.draw_icons(mut d.steps, mut marks, shown[symbol.source], symbol, s.layouts[symbol.layout], s.layers[i], eye)
-                view.draw_words(mut d.steps, mut marks, shown[symbol.source], symbol, s.layers[i], eye)
-                if s.layouts[symbol.layout].has_images_in_words() { view.draw_word_images(mut d.steps, mut marks, shown[symbol.source], symbol, s.layouts[symbol.layout], s.layers[i], eye) }
+                let from = tiles[symbol.source]
+                let layout = s.layouts[symbol.layout]
+                for old in [true, false] {
+                    view.draw_icons(mut d.steps, from, symbol, layout, s.layers[i], old, eye)
+                    view.draw_words(mut d.steps, from, symbol, s.layers[i], old, eye)
+                    if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
+                }
             }
         }
     }
@@ -129,7 +138,7 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
         view.files[i].make_room(spots, view.asked)
         let here = true
         for spot in spots {
-            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), mut view.stock, mut view.news, mut view.counter) { here = false }
+            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), mut view.stock, mut view.news, mut view.counter, view.clock.lasts > 0.0) { here = false }
         }
         // What is drawn comes first.
         if view.asked && here { for spot in spots { if !view.files[i].load_all(place_of(spot), wanted) { here = false } } }
@@ -187,8 +196,8 @@ priv fn add_making(mut all: Vec<Making>, new: Making) {
     all.push(new.clone())
 }
 
-priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter } }
-priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind }, filter: l.filter } }
+priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter, old: false } }
+priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind }, filter: l.filter, old: false } }
 
 priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y } }
 

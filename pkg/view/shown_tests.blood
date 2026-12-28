@@ -7,7 +7,7 @@ priv fn with_tiles(places: Vec<(u64, u64, u64)>) -> MapFile {
     for i in 0..places.len() {
         let (z, x, y) = places[i]
         let held = Held { number: i + 1, triangles: 3, edges: 0 }
-        let made: Vec<Made> = [Made { of: Wanted { source_layer: "a", kind: .Areas, filter: .None }, held, size: 100, groups: [], tables: std.Map.new(), runs: [], spots: [], choices: [], bent: [], lines: [], numbers: 0, showing: std.Map.new() }]
+        let made: Vec<Made> = [Made { of: Wanted { source_layer: "a", kind: .Areas, filter: .None, old: false }, held, size: 100, groups: [], tables: std.Map.new(), runs: [], spots: [], choices: [], names: [], bent: [], lines: [], numbers: 0, showing: std.Map.new() }]
         file.tiles.insert(rhumb_tile.Place { z, x, y }.key(), Tile { done: [], made, size: 100, zoom: 0.0, images: [], images_version: 0, waits: false, letters_seen: (0, 0) })
         file.used.insert(rhumb_tile.Place { z, x, y }.key(), i)
     }

@@ -14,9 +14,13 @@ priv const SQUARES: f32 = 18.0
 priv const SQUARES_BY: f32 = 19.0
 /// Puts a letter in the atlas of letters: where it goes, its width and height, and its pixels.
 priv const PUT_LETTER: f32 = 20.0
+/// The time for the icons and words that follow, and how long they take to come or go.
+priv const TIME: f32 = 21.0
 
 /// What a feature gets at each of its places.
 priv struct Drawn {
+    /// The words, or the name of the image. By this it is found again in another tile.
+    name: str,
     sort: f64,
     turn: f64,
     /// Where it can be. Empty when there is nothing to draw.
@@ -47,6 +51,8 @@ pub struct Squares {
     spots: Vec<Spot>,
     /// For each group of features, where its icon or words can be.
     choices: Vec<Vec<Choice>>,
+    /// The words of each group, or the name of its image.
+    names: Vec<str>,
     /// For each group, how its letters follow their line. There are lines only if they do.
     bent: Vec<Vec<symbol.Bent>>,
     lines: Vec<symbol.Line>,
@@ -54,7 +60,7 @@ pub struct Squares {
     numbers: u64,
 }
 
-pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], choices: [], bent: [], lines: [], numbers: 0 } }
+pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], choices: [], names: [], bent: [], lines: [], numbers: 0 } }
 
 priv fn sort_of(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> f64 { if layout.sort is .Some(s) { s.number_at(zoom, feature) } else { 0.0 } }
 
@@ -72,6 +78,7 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
     let made = Squares.empty()
     for one in all {
         made.choices.push(one.choices.clone())
+        made.names.push(one.name.clone())
         made.bent.push(one.bent.clone())
     }
     for (sort, i) in order {
@@ -131,14 +138,16 @@ priv struct Paint {
     looks: [f32; 12],
 }
 
-priv fn add_squares(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, s: style.Symbol, wanted: Wanted, shade: style.Shade, paint: Paint, eye: camera.Camera) {
+priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: style.Symbol, wanted: Wanted, shade: style.Shade, paint: Paint, eye: camera.Camera) {
     let (right, down) = shade.translate.pair_at(eye.zoom(), .None)
     let sorted: Vec<(f64, u64, Vec<f32>)> = []
-    ready(mut steps, mut marks, file, shown, s.source, wanted, eye) { mut list, r =>
-        // Like circles, they may reach into the next tile.
-        let free = Ready { mark: if r.whole { 0 } else { r.mark }, matrix: eye.shifted(r.matrix, right, down), ..r }
-        let runs = file.runs(r.place, wanted)
-        if runs.len() == 0 { add_run(mut list, free, 0, r.held.triangles, paint); return }
+    for tile in shown {
+        let place = place_of(tile.from)
+        let .Some(held) = file.held(place, wanted) else { continue }
+        // They may reach into the next tile, so nothing is cut off.
+        let free = Ready { place, world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix: eye.shifted(eye.matrix(tile.from), right, down) }
+        let runs = file.runs(place, wanted)
+        if runs.len() == 0 { add_run(mut steps, free, 0, held.triangles, paint); continue }
         let first: u64 = 0
         for (key, end) in runs {
             let one: Vec<f32> = []

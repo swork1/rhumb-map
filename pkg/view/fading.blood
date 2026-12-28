@@ -1,0 +1,172 @@
+/// How icons and words come and go. The graphics card works out how clear each of them is from when it began to come or go, so a table
+/// stays the same while they do. When another tile takes over, a label that is also in there goes on as it was, and the others in the
+/// old tile stay until they are gone.
+namespace view
+
+/// Whether an icon or words show, and which of their choices they have. For words that follow a line, that is what [[number_of]] says,
+/// and their letters are elsewhere at each zoom.
+@derive(Copy, Eq, Show)
+pub struct Shows {
+    pub on: bool,
+    pub choice: u64,
+    pub zoom: f64,
+    /// When it began to come, or to go if it is not on. 0 when there is nothing of it to see.
+    pub since: f64,
+}
+
+/// What the table says of it.
+pub fn Shows.mark(s: Shows) -> f64 { if s.on { s.since } else { -s.since } }
+
+pub const HIDDEN: Shows = Shows { on: false, choice: 0, zoom: 0.0, since: 0.0 }
+
+/// The time of a drawing, and how long it takes to come or go, in milliseconds.
+@derive(Copy)
+pub struct Clock {
+    pub now: f64,
+    pub lasts: f64,
+}
+
+/// How much of it can be seen, from 0 to 1.
+pub fn Clock.strength(clock: Clock, s: Shows) -> f64 {
+    if s.since == 0.0 { return 0.0 }
+    let part = if clock.lasts > 0.0 { std.num.min(std.num.max((clock.now - s.since) / clock.lasts, 0.0), 1.0) } else { 1.0 }
+    if s.on { part } else { 1.0 - part }
+}
+
+pub fn Clock.is_fading(clock: Clock, s: Shows) -> bool { s.since > 0.0 && clock.now - s.since < clock.lasts }
+
+/// What it is in this drawing. What turns around halfway goes back from there. With `at_once` it does not fade.
+pub fn Clock.next(clock: Clock, before: Shows, on: bool, choice: u64, zoom: f64, at_once: bool) -> Shows {
+    let strength = clock.strength(before)
+    if on {
+        let since = if before.on { before.since } else if at_once { clock.now - clock.lasts } else { clock.now - strength * clock.lasts }
+        return Shows { on, choice, zoom, since }
+    }
+    if at_once || strength == 0.0 || clock.lasts == 0.0 { return HIDDEN }
+    Shows { on, choice: before.choice, zoom, since: if before.on { clock.now - (1.0 - strength) * clock.lasts } else { before.since } }
+}
+
+/// The time goes on. It never goes back, and is always more than fading takes, so that nothing began at 0.
+pub fn View.tick(mut view: View, time: f64) { view.clock.now = std.num.max(view.clock.now, time + view.clock.lasts + 1.0) }
+
+/// How long icons and words take to come or go.
+pub fn View.fade(mut view: View, lasts: f64) {
+    if !(lasts >= 0.0 && lasts < 1e6) { return }
+    view.clock.lasts = lasts
+    view.tick(0.0)
+}
+
+/// An icon or words that could be seen in the last drawing, and of which the tile does not count any more.
+pub struct Lost {
+    layer: u64,
+    world: i64,
+    /// Words, or else an icon.
+    words: bool,
+    name: str,
+    /// Where on the map it is, from 0 to 1.
+    x: f64,
+    y: f64,
+    shows: Shows,
+    /// Its group and its number there, if it can still be drawn.
+    at: Option<(u64, u64)>,
+}
+
+/// How far the same label may be from its place in another tile, in pixels of the page. Tiles round their places.
+priv const NEAR: f64 = 4.0
+
+/// The first that is close to this place and has this name. It counts only once.
+priv fn take_lost(mut lost: Vec<Lost>, named: std.Map<str, Vec<u64>>, name: str, world: i64, x: f64, y: f64, near: f64) -> Option<Shows> {
+    let .Some(all) = named.get_view(name) else { return .None }
+    for i in all {
+        let one = lost[i]
+        if one.shows.since == 0.0 || one.world != world || (one.x - x).abs() > near || (one.y - y).abs() > near { continue }
+        let shows = one.shows
+        lost[i].shows = HIDDEN
+        return .Some(shows)
+    }
+    .None
+}
+
+/// Icons, or with `words` those, go on as the ones of the same name and place that are lost.
+priv fn go_on_as(mut before: Vec<(Vec<Shows>, Vec<Shows>)>, mut lost: Vec<Lost>, words: bool, file: MapFile, groups: Vec<Group>, order: Vec<(f64, u64, u64)>, clock: Clock, near: f64) {
+    let named: std.Map<str, Vec<u64>> = std.Map.new()
+    for i in 0..lost.len() {
+        if lost[i].words != words { continue }
+        let same = named.remove(lost[i].name) ?? []
+        same.push(i)
+        named.insert(lost[i].name.clone(), same)
+    }
+    if named.len() == 0 { return }
+    for (_, g, i) in order {
+        let own = if words { before[g].1.view_of() } else { before[g].0.view_of() }
+        if i >= own.len() || clock.strength(own[i]) > 0.0 { continue }
+        let .Some(made) = made_of(file, if words { groups[g].words } else { groups[g].icons }) else { continue }
+        let spot = made.spots[i]
+        let from = groups[g].tile.from
+        let side = 1.0 / (1u64 << from.z).to_f64()
+        let (x, y) = ((from.x.to_f64() + spot.x) * side, (from.y.to_f64() + spot.y) * side)
+        let .Some(shows) = take_lost(mut lost, named, made.names[spot.group], from.world, x, y, near) else { continue }
+        if words { before[g].1[i] = shows } else { before[g].0[i] = shows }
+    }
+}
+
+/// The tiles of which icons and words are drawn, each once: those that show, and those of the last drawing in which some still go.
+pub fn MapFile.tiles_with_symbols(file: MapFile, shown: Vec<Shown>, clock: Clock, stock: Stock) -> Vec<Shown> {
+    let all: Vec<Shown> = []
+    for s in shown { if !all.any({ a => a.from == s.from }) { all.push(Shown { area: s.from, from: s.from }) } }
+    if clock.lasts == 0.0 { return all }
+    for spot in file.last {
+        if all.any({ a => a.from == spot }) { continue }
+        let .Some(tile) = file.tiles.get_view(place_of(spot).key()) else { continue }
+        // What it draws may be elsewhere now.
+        if tile.has_old_places(stock) { continue }
+        if tile.made.any({ m => can_be_seen(m, clock) }) { all.push(Shown { area: spot, from: spot }) }
+    }
+    all
+}
+
+/// Whether images or letters may have other places in the atlas than when it was made.
+pub fn Tile.has_old_places(tile: Tile, stock: Stock) -> bool { tile.letters_seen.0 != stock.letters.atlas.start || tile.has_other_images(stock) }
+
+priv fn can_be_seen(m: Made, clock: Clock) -> bool {
+    for name in m.showing.keys() { if m.showing.get_view(name) is .Some(all) && all.any({ s => s.on || clock.is_fading(s) }) { return true } }
+    false
+}
+
+/// Lets go of the icons and words that a tile had at another zoom, once they are gone.
+pub fn MapFile.let_go_of_old(mut file: MapFile, clock: Clock, mut news: News) {
+    for spot in file.last.clone() {
+        let key = place_of(spot).key()
+        let .Some(old) = file.tiles.get_view(key) else { continue }
+        if !old.made.any({ m => m.of.old && !can_be_seen(m, clock) }) { continue }
+        let .Some(tile) = file.tiles.remove(key) else { continue }
+        let made = std.mem.take(mut tile.made)
+        tile.size = 0
+        for m in made { if m.of.old && !can_be_seen(m, clock) { news.gone.push(m.held.number) } else { tile.add(m) } }
+        file.tiles.insert(key, tile)
+    }
+}
+
+/// Remembers the icons and words that show, before their shapes go. Those that are `kept` stay.
+pub fn MapFile.remember(mut file: MapFile, kept: Vec<Making>) {
+    for spot in file.last {
+        let .Some(tile) = file.tiles.get_view(place_of(spot).key()) else { continue }
+        let side = 1.0 / (1u64 << spot.z).to_f64()
+        for m in tile.made {
+            if m.of.old || m.of.kind is .WordImages { .. } || kept.any({ k => k.of == m.of }) { continue }
+            for name in m.showing.keys() {
+                let layer = name / WORLDS
+                let .Some(all) = m.showing.get_view(name) else { continue }
+                if (-table_of(layer, spot.world)).to_u64() != name { continue }
+                for i in 0..all.len() {
+                    if !all[i].on { continue }
+                    let at = m.spots[i]
+                    file.lost.push(Lost {
+                        layer, world: spot.world, words: m.of.kind is .Words { .. }, name: m.names[at.group].clone(),
+                        x: (spot.x.to_f64() + at.x) * side, y: (spot.y.to_f64() + at.y) * side, shows: all[i], at: .None,
+                    })
+                }
+            }
+        }
+    }
+}

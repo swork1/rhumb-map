@@ -351,6 +351,14 @@ pub fn map_choose_fonts(map: u64, fonts: [u8]) {
 @export("map_keep_apart")
 pub fn map_keep_apart(map: u64, sources: u32) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.keep_apart(sources != 0) } }
 
+/// How long icons and words take to come or go, in milliseconds.
+@export("map_fade")
+pub fn map_fade(map: u64, lasts: f64) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.fade(lasts) } }
+
+/// 1 when icons or words were coming or going in the last drawing, so another has to follow.
+@export("map_fading")
+pub fn map_fading(map: u64) -> u32 { std.hot.with_box<Held, u32>(map) { held => if held.view.fading { 1 } else { 0 } } }
+
 /// Says why a download did not come.
 @export("map_refuse")
 pub fn map_refuse(map: u64, download: u64, why: [u8]) {

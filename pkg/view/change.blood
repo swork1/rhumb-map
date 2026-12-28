@@ -38,6 +38,7 @@ pub fn MapFile.change_data(mut file: MapFile, from: style.Source, mut news: News
 }
 
 pub fn MapFile.drop_tiles(mut file: MapFile, mut news: News) {
+    file.remember([])
     for key in file.tiles.keys() {
         let .Some(tile) = file.tiles.remove(key) else { continue }
         for m in tile.made { news.gone.push(m.held.number) }
@@ -47,6 +48,7 @@ pub fn MapFile.drop_tiles(mut file: MapFile, mut news: News) {
 
 /// Lets go of all shapes that no layer draws any more.
 pub fn MapFile.keep_only(mut file: MapFile, wanted: Vec<Making>, mut news: News) {
+    file.remember(wanted)
     for key in file.tiles.keys() {
         let .Some(old) = file.tiles.remove(key) else { continue }
         let tile = Tile { done: [], made: [], size: 0, zoom: old.zoom, images: old.images.clone(), images_version: old.images_version, waits: old.waits, letters_seen: old.letters_seen }
