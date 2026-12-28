@@ -35,6 +35,12 @@ pub struct Put {
     pub y: f64,
 }
 
+/// Where all letters of a text go, and the room that its lines take.
+pub struct Text {
+    pub letters: Vec<Put>,
+    pub room: Box,
+}
+
 /// How far the top of the letters is above the middle of their line.
 priv const MIDDLE: f64 = 17.0
 /// How high letters are at a scale of 1.
@@ -55,7 +61,7 @@ priv struct Break {
     badness: f64,
 }
 
-pub fn lay_out(letters: Vec<Letter>, how: Lines) -> Vec<Put> {
+pub fn lay_out(letters: Vec<Letter>, how: Lines) -> Text {
     let all: Vec<Put> = []
     let lines: Vec<(u64, u64)> = []
     let start: u64 = 0
@@ -90,7 +96,8 @@ pub fn lay_out(letters: Vec<Letter>, how: Lines) -> Vec<Put> {
         }
         y += scales[i] * how.height
     }
-    all
+    let (left, top) = (-longest * how.align.0, -whole * how.align.1)
+    Text { letters: all, room: Box { left, top, right: left + longest, bottom: top + whole } }
 }
 
 priv fn length_of(letters: Vec<Letter>, from: u64, to: u64, spacing: f64) -> f64 {

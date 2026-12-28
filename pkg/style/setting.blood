@@ -21,12 +21,15 @@ pub fn Setting.black() -> Setting { Setting.of(.Color { color: color.Color { r: 
 pub fn Setting.clear() -> Setting { Setting.of(.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }, 0.0, 0.0) }
 pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).for_all() }
 
-/// A list of numbers that are not less than 0.
+/// Numbers that are not less than 0.
 pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
 
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
     Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, words: [] }
 }
+
+/// Four numbers: above, on the right, below and on the left.
+pub fn Setting.sides() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }, .Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
 
 /// Two numbers: to the right and down.
 pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
@@ -73,7 +76,7 @@ pub fn Setting.color_at(s: Setting, zoom: f64, feature: Option<view expression.F
 
 pub fn Setting.numbers_at(s: Setting, zoom: f64) -> Vec<f64> {
     let .List { items } = s.value(zoom, .None) else { return [] }
-    [if n > 0.0 { n } else { 0.0 } for item in items if item is .Number { n }]
+    [if n > s.low { n } else { s.low } for item in items if item is .Number { n }]
 }
 
 pub fn Setting.pair_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> (f64, f64) {
@@ -127,6 +130,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
             if !(items[i] is .Number { n } && n >= s.low) { fail BadStyle { at: "$at[$i]", why: if s.low == 0.0 { "must be a number of at least 0" } else { "must be a number" } } }
         }
         if pair && items.len() != 2 { fail BadStyle { at, why: "must be two numbers" } }
+        if s.otherwise is .List { items: sides } && sides.len() == 4 && items.len() != 4 { fail BadStyle { at, why: "must be four numbers" } }
         s.expression = expression.Expression.constant(given)
         return
     }

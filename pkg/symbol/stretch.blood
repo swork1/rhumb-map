@@ -1,0 +1,122 @@
+/// Icons that grow around words. A sheet can say which parts of an image may stretch, so that its corners keep their shape, and where
+/// in it the words go: https://maplibre.org/maplibre-style-spec/sprite/
+namespace symbol
+
+/// An image in an atlas. Its lengths are in pixels there.
+pub struct Image {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+    /// How many of those go in one pixel of the page.
+    pub ratio: f64,
+    /// The parts that may stretch to the right and down, each with its start and its end. Without any, all of it does.
+    pub stretch_x: Vec<(f64, f64)>,
+    pub stretch_y: Vec<(f64, f64)>,
+    /// The left, top, right and bottom of where the words go. Without it, that is all of the image.
+    pub content: Option<[f64; 4]>,
+}
+
+/// In pixels of the page, to the right of a place and below it.
+@derive(Copy, Eq, Show)
+pub struct Box {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+pub fn Box.moved(box: Box, by: (f64, f64)) -> Box { Box { left: box.left + by.0, top: box.top + by.1, right: box.right + by.0, bottom: box.bottom + by.1 } }
+
+pub fn Box.shrunk(box: Box, by: f64) -> Box { Box { left: box.left / by, top: box.top / by, right: box.right / by, bottom: box.bottom / by } }
+
+/// The image at its own size, with this much of it to the left of its place and above it.
+pub fn Image.plain(image: Image, align: (f64, f64), offset: (f64, f64)) -> Piece {
+    let at = (offset.0 - align.0 * image.width / image.ratio, offset.1 - align.1 * image.height / image.ratio)
+    Piece.whole((image.left, image.top), (image.width, image.height), image.ratio, at, .None)
+}
+
+/// The image with its content around a box. When what cannot stretch is larger than the box, so much of the rest is to the left of it
+/// and above it.
+pub fn Image.around(image: Image, box: Box, align: (f64, f64)) -> Vec<Piece> {
+    let content = image.content ?? [0.0, 0.0, image.width, image.height]
+    let across = cuts(image.stretch_x, image.width, (content[0], content[2]), image.ratio, (box.left, box.right), align.0)
+    let down = cuts(image.stretch_y, image.height, (content[1], content[3]), image.ratio, (box.top, box.bottom), align.1)
+    let pieces: Vec<Piece> = []
+    for j in 0..down.len() - 1 {
+        for i in 0..across.len() - 1 {
+            let (a, b, c, d) = (across[i], across[i + 1], down[j], down[j + 1])
+            if b.0 <= a.0 || d.0 <= c.0 { continue }
+            pieces.push(Piece {
+                from: (image.left + a.0, image.top + c.0), size: (b.0 - a.0, d.0 - c.0), at: (a.1, c.1), room: (b.1 - a.1, d.1 - c.1), group: .None,
+            })
+        }
+    }
+    pieces
+}
+
+/// Where an image is cut along one side: for each cut, where it is in the image, and where on the page. The first and the last are in
+/// the empty pixels around it.
+priv fn cuts(given: Vec<(f64, f64)>, length: f64, content: (f64, f64), ratio: f64, room: (f64, f64), before: f64) -> Vec<(f64, f64)> {
+    // Also the empty pixels around it.
+    let whole: Vec<(f64, f64)> = [(-1.0, length + 1.0)]
+    let parts = if given.len() > 0 { given.clone() } else { whole }
+    let inside = stretched_up_to(parts, content.1) - stretched_up_to(parts, content.0)
+    let fixed = (content.1 - content.0 - inside) / ratio
+    let missing = std.num.max(fixed - (room.1 - room.0), 0.0)
+    let first = room.0 - missing * before
+    // How many pixels of the page one that stretches gets, so that the content is as long as the room for it.
+    let each = if inside > 0.0 { (room.1 - room.0 + missing - fixed) / inside } else { 1.0 / ratio }
+    let start = stretched_up_to(parts, content.0)
+    let all: Vec<f64> = [-1.0]
+    for (from, to) in parts { all.push(from); all.push(to) }
+    all.push(length + 1.0)
+    let done: Vec<(f64, f64)> = []
+    for at in all {
+        let stretched = stretched_up_to(parts, at) - start
+        done.push((at, first + stretched * each + (at - content.0 - stretched) / ratio))
+    }
+    done
+}
+
+/// How much of what is before this can stretch.
+priv fn stretched_up_to(parts: Vec<(f64, f64)>, at: f64) -> f64 {
+    let sum: f64 = 0.0
+    for (from, to) in parts { if at > from { sum += std.num.min(at, to) - from } }
+    sum
+}
+
+/// How a side of an image follows the size of a text, when both do.
+@derive(Copy, Eq, Show)
+pub enum Follow {
+    Any
+    /// It can be longer than in the shape of the image, but not shorter.
+    Larger
+    /// It is as long as in the shape of the image.
+    Shape
+}
+
+/// The box for the content of an image that goes around this text. If it has another size than the text, so much of the difference is to
+/// the left of the text and above it.
+pub fn Image.box_for(image: Image, text: Box, across: Follow, down: Follow, align: (f64, f64)) -> Box {
+    let content = image.content ?? [0.0, 0.0, image.width, image.height]
+    let (own_width, own_height) = (content[2] - content[0], content[3] - content[1])
+    let (width, height) = (text.right - text.left, text.bottom - text.top)
+    if own_width <= 0.0 || own_height <= 0.0 { return text }
+    if down == .Shape {
+        let shaped = height * own_width / own_height
+        if across == .Shape || across == .Larger && shaped > width { width = shaped }
+    } else if down == .Larger && across == .Shape { height = std.num.max(height, width * own_height / own_width) }
+    let left = text.left - (width - (text.right - text.left)) * align.0
+    let top = text.top - (height - (text.bottom - text.top)) * align.1
+    Box { left, top, right: left + width, bottom: top + height }
+}
+
+/// The box with the width of the image, or with its height, and the text in the middle of that.
+pub fn Image.keep(image: Image, text: Box, width: bool, height: bool) -> Box {
+    let box = text
+    let (x, y) = (image.width / image.ratio / 2.0, image.height / image.ratio / 2.0)
+    if width { let middle = (text.left + text.right) / 2.0; box.left = middle - x; box.right = middle + x }
+    if height { let middle = (text.top + text.bottom) / 2.0; box.top = middle - y; box.bottom = middle + y }
+    box
+}

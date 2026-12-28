@@ -98,7 +98,7 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
     let text = if given is .Some(object) { text_of(object)? } else { "{}" }
     let layout = Layout {
         text: text.clone(), image: Setting.image(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY),
-        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), sort: .None, by_height: false, all_drawn: false, needs: Setting.black().needs(), words: .None,
+        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), fit: Setting.word(["none", "width", "height", "both"]).for_all(), fit_room: Setting.sides().for_all(), sort: .None, by_height: false, all_drawn: false, needs: Setting.black().needs(), words: .None,
     }
     let place = "$at.layout"
     let words = Words.new()
@@ -138,9 +138,8 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                 // These say how much room an icon needs, or matter only on a map that is turned or tilted, or for icons along lines.
                 "visibility" | "icon-padding" | "icon-optional" | "symbol-avoid-edges" | "symbol-spacing" => {}
                 "icon-rotation-alignment" | "icon-pitch-alignment" | "icon-keep-upright" => {}
-                // Without words there is nothing to go around.
-                "icon-text-fit" => { if value.kind()? != .Null && !(value.kind()? == .Str && value.as_str()? == "none") { missing_words.push(key.clone()) } }
-                "icon-text-fit-padding" => {}
+                "icon-text-fit" => layout.fit.read(value, place, key, mut missing)?,
+                "icon-text-fit-padding" => layout.fit_room.read(value, place, key, mut missing)?,
                 _ => {
                     if key.starts_with("text-") { words.read(value, place, key, mut missing_words)? }
                     else if value.kind()? != .Null { missing.push(key.clone()) }
@@ -159,7 +158,10 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
         for what in missing_words { missing.push(what.clone()) }
         words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.letters])
         if layout.sort is .Some(s) { words.needs.join(s.needs()) }
+        let for_fit = words.needs.clone()
+        for needs in [words.size.needs(), layout.size.needs(), layout.fit_room.needs()] { for_fit.join(needs) }
         layout.words = .Some(words)
+        if layout.has_fit() { layout.needs.join(for_fit) }
     }
     for i in 0..style.layouts.len() { if style.layouts[i].text == text { return i } }
     if style.free_layouts.try_pop() is .Some(i) { style.layouts[i] = layout; return i }

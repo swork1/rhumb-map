@@ -38,6 +38,10 @@ pub struct Layout {
     pub offset: Setting,
     /// Which side of the icon is at its place.
     pub align: Setting,
+    /// Whether it grows around the words: "none", "width", "height" or "both".
+    pub fit: Setting,
+    /// How much room it leaves around them then: above, on the right, below and on the left.
+    pub fit_room: Setting,
     /// Those with more of this are drawn later.
     pub sort: Option<Setting>,
     /// Those further down are drawn later.
@@ -80,4 +84,6 @@ pub fn Shade.halo_at(s: Shade, zoom: f64, feature: Option<view expression.Featur
 /// Whether any of it has a halo.
 pub fn Shade.has_halo(s: Shade) -> bool { !s.halo_width.is_always(0.0) && s.halo.is_given() }
 
+/// Whether its icons depend on the words.
+pub fn Layout.has_fit(layout: Layout) -> bool { layout.words is .Some(_) && layout.has_icons() && layout.fit.word_at(0.0, .None) != "none" }
 pub fn Layout.has_icons(layout: Layout) -> bool { layout.image.is_given() }

@@ -10,10 +10,10 @@ priv fn icon_of(layout: style.Layout, all: images.Images, zoom: f64, feature: Op
     if names.len() > 0 { names[0].clone() } else { "" }
 }
 
-/// Makes the squares of the icons in a tile. `used` gets the images that it depends on, with what `Atlas.id_of` says of them.
+/// Makes the squares of the icons in a tile. Icons around words of which letters are still to come are left out, and `waits` says so. `used` gets the images that it depends on, with what `Atlas.id_of` says of them.
 pub fn MapFile.icons_of(
     file: MapFile, tile: u64, place: rhumb_tile.Place, w: Wanted, layout: style.Layout, choice: source.Choice, mut groups: source.Groups,
-    mut stock: Stock, mut used: Vec<(str, u64)>,
+    mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
 ) -> Squares {
     let anchors = file.source.anchors(tile, place, w.source_layer, choice, mut groups)
     let zoom = choice.zoom
@@ -31,15 +31,62 @@ pub fn MapFile.icons_of(
             if !used.any({ u => u.0 == name }) { used.push((name, at.id)) }
             let (right, down) = align_of(layout.align.word_at(zoom, feature))
             let (beside, below) = layout.offset.pair_at(zoom, feature)
-            let (width, height, ratio) = (at.width.to_f64(), at.height.to_f64(), image.traits.ratio)
-            one.pieces.push(symbol.Piece {
-                left: at.x.to_f64(), top: at.y.to_f64(), width, height, ratio, at: (beside - right * width / ratio, below - down * height / ratio), group: .None,
-            })
+            let whole = symbol.Image {
+                left: at.x.to_f64(), top: at.y.to_f64(), width: at.width.to_f64(), height: at.height.to_f64(), ratio: image.traits.ratio,
+                stretch_x: image.traits.stretch_x.clone(), stretch_y: image.traits.stretch_y.clone(), content: image.traits.content,
+            }
+            let room = if layout.has_fit() && layout.words is .Some(words) { room_of(layout, words, zoom, feature, mut stock.letters, mut counter) } else { Room.Free }
+            match room {
+                .Free => one.pieces.push(whole.plain((right, down), (beside, below))),
+                .Around { text } => {
+                    let fit = layout.fit.word_at(zoom, .None)
+                    let sides = align_of(words_align(layout, zoom, feature))
+                    let box = if fit == "both" { whole.box_for(text, follow_of(image.traits.fit_width), follow_of(image.traits.fit_height), sides) } else { whole.keep(text, fit == "height", fit == "width") }
+                    // Only what does not stretch gets larger with `icon-size`.
+                    let size = layout.size.number_at(zoom, feature)
+                    if size > 0.0 { one.pieces = whole.around(box.shrunk(size).moved((beside, below)), sides) }
+                }
+                .NotYet => { waits = true }
+            }
         }
         all.push(one)
     }
     squares_of(layout, layout.all_drawn, anchors, all)
 }
+
+/// What an icon goes around.
+priv enum Room {
+    /// Nothing: there are no words.
+    Free
+    /// Letters are still to come.
+    NotYet
+    Around { text: symbol.Box }
+}
+
+priv fn room_of(
+    layout: style.Layout, words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut all: letters.Letters, mut counter: u64,
+) -> Room {
+    let colors: Vec<color.Color> = []
+    let .Some(written) = write(words, zoom, feature, mut all, mut counter, mut colors) else { return .NotYet }
+    if written.pieces.len() == 0 { return .Free }
+    // The words can grow until the next whole zoom, and must not get larger than what is around them.
+    let scale = std.num.max(words.size.number_at(zoom, feature), words.size.number_at(zoom + 1.0, feature)) / letters.SIZE
+    let sides = layout.fit_room.numbers_at(zoom)
+    let more = if sides.len() == 4 { [sides[0], sides[1], sides[2], sides[3]] } else { [0.0f64, 0.0, 0.0, 0.0] }
+    let fit = layout.fit.word_at(zoom, .None)
+    let (across, down) = (if fit == "height" { 0.0f64 } else { 1.0 }, if fit == "width" { 0.0f64 } else { 1.0 })
+    let room = written.room
+    .Around { text: symbol.Box {
+        left: room.left * scale - more[3] * across, top: room.top * scale - more[0] * down,
+        right: room.right * scale + more[1] * across, bottom: room.bottom * scale + more[2] * down,
+    } }
+}
+
+priv fn words_align(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> str {
+    if layout.words is .Some(words) { words.align.word_at(zoom, feature) } else { "center" }
+}
+
+priv fn follow_of(fit: images.Fit) -> symbol.Follow { match fit { .Any => .Any, .Larger => .Larger, .Shape => .Shape } }
 
 /// How much of an icon or a word is to the left of its place, and above it.
 priv fn align_of(word: str) -> (f64, f64) {
