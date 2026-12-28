@@ -3,6 +3,8 @@ namespace view
 
 priv fn wanted_words(s: style.Symbol) -> Wanted { Wanted { source_layer: s.source_layer.clone(), kind: .Words { layout: s.layout }, filter: s.filter } }
 
+priv fn wanted_word_images(s: style.Symbol) -> Wanted { Wanted { kind: .WordImages { layout: s.layout }, ..wanted_words(s) } }
+
 /// What the words of a layer and their looks depend on.
 priv fn needs_of_words(shade: style.Shade, layout: style.Layout) -> Option<expression.Needs> {
     let .Some(words) = layout.words else { return .None }
@@ -11,23 +13,24 @@ priv fn needs_of_words(shade: style.Shade, layout: style.Layout) -> Option<expre
     if all.feature { .Some(all) } else { .None }
 }
 
-/// Makes the squares of the words in a tile. Words of which letters are still to come are left out, and `waits` says so.
+/// Makes the squares of the words in a tile, or of the images in them. `used` gets those images, as for icons. Words of which letters are still to come are left out, and `waits` says so.
 pub fn MapFile.words_of(
     file: MapFile, tile: u64, place: rhumb_tile.Place, w: Wanted, layout: style.Layout, choice: source.Choice, mut groups: source.Groups,
-    mut all: letters.Letters, mut counter: u64, mut waits: bool,
+    mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
 ) -> Squares {
     let .Some(words) = layout.words else { return Squares { corners: [], runs: [] } }
     let anchors = file.source.anchors(tile, place, w.source_layer, choice, mut groups)
     let zoom = choice.zoom
     let drawn: Vec<Drawn> = []
+    let images = w.kind is .WordImages { .. }
     let count = if choice.looks is .Some(_) { groups.features.len() } else { 1 }
     for i in 0..count {
         let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
         let colors: Vec<color.Color> = []
         let pieces: Vec<symbol.Piece> = []
-        if write(words, zoom, feature, mut all, mut counter, mut colors) is .Some(written) { pieces = written.pieces } else { waits = true }
+        if write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) { pieces = if images { written.images } else { written.pieces } } else { waits = true }
         drawn.push(Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), pieces })
-        if i >= groups.features.len() { continue }
+        if images || i >= groups.features.len() { continue }
         // The number of a color in this text becomes that of its group.
         let first = groups.features.len()
         for j in 0..drawn[i].pieces.len() { if drawn[i].pieces[j].group is .Some(n) { drawn[i].pieces[j].group = .Some(first + n) } }
@@ -57,12 +60,14 @@ priv struct Part {
 /// The letters of a text, each at its place, and the room that they take there.
 priv struct Written {
     pieces: Vec<symbol.Piece>,
+    /// The images in it.
+    images: Vec<symbol.Piece>,
     room: symbol.Box,
 }
 
 /// `.None` while letters are still to come. `colors` gets those that parts of the text have, and `Piece.group` is the number in there.
 priv fn write(
-    words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut all: letters.Letters, mut counter: u64, mut colors: Vec<color.Color>,
+    words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut colors: Vec<color.Color>,
 ) -> Option<Written> {
     let usual = words.fonts.fonts_at(zoom, feature)
     let form = words.letters.word_at(zoom, feature)
@@ -71,16 +76,27 @@ priv fn write(
     let text: Vec<symbol.Letter> = []
     // For each letter, which part it is in.
     let part_of: Vec<u64> = []
+    let found: Vec<images.Slot> = []
+    // An image is as large as it is, whatever the size of the text.
+    let size = words.size.number_at(zoom, feature)
+    let by = if size > 0.0 { letters.SIZE / size } else { 1.0 }
     for section in words.text.sections_at(zoom, feature) {
         let written = match form { "uppercase" => section.text.upper(), "lowercase" => section.text.lower(), _ => section.text.clone() }
         let fonts = section.fonts.clone() ?? usual.clone()
         let down = match section.align.clone() ?? "bottom" { "top" => 0.0f64, "center" => 0.5f64, _ => 1.0f64 }
+        if section.images.len() > 0 {
+            let .Some((slot, ratio)) = image_in(section.images, mut stock, mut used) else { continue }
+            text.push(symbol.Letter { code: symbol.IMAGE, advance: slot.width.to_f64() / ratio, scale: (section.scale ?? 1.0) * by, high: slot.height.to_f64() / ratio, down })
+            part_of.push(found.len())
+            found.push(slot)
+            continue
+        }
         for c in written.chars() {
             let code = c.to_u64()
             // All that are missing are asked for at once.
-            if all.find(fonts, code, mut counter) == .NotYet { here = false }
-            let advance = if all.get(fonts, code) is .Some(letter) { letter.advance } else { 0.0 }
-            text.push(symbol.Letter { code, advance, scale: section.scale ?? 1.0, down })
+            if stock.letters.find(fonts, code, mut counter) == .NotYet { here = false }
+            let advance = if stock.letters.get(fonts, code) is .Some(letter) { letter.advance } else { 0.0 }
+            text.push(symbol.Letter { code, advance, scale: section.scale ?? 1.0, high: symbol.LETTER, down })
             part_of.push(parts.len())
         }
         if section.color is .Some(c) { colors.push(c) }
@@ -97,20 +113,40 @@ priv fn write(
     let (beside, below) = words.offset.pair_at(zoom, feature)
     let offset = if words.away.is_given() { away_of(align, words.away.number_at(zoom, feature) * letters.SIZE) } else { (beside * letters.SIZE, below * letters.SIZE) }
     let pieces: Vec<symbol.Piece> = []
+    let images: Vec<symbol.Piece> = []
     let laid = symbol.lay_out(text, lines)
     for put in laid.letters {
         let (code, scale) = (text[put.letter].code, text[put.letter].scale)
+        if code == symbol.IMAGE {
+            let slot = found[part_of[put.letter]]
+            let ratio = slot.width.to_f64() / text[put.letter].advance / scale
+            images.push(symbol.Piece.whole((slot.x.to_f64(), slot.y.to_f64()), (slot.width.to_f64(), slot.height.to_f64()), ratio, (put.x + IMAGE_AT.0 * scale + offset.0, put.y + IMAGE_AT.1 * scale + offset.1), .None))
+            continue
+        }
         let part = parts[part_of[put.letter]].clone()
-        let .Some(spot) = all.spot(part.fonts, code) else { continue }
-        let .Some(letter) = all.get(part.fonts, code) else { continue }
+        let .Some(spot) = stock.letters.spot(part.fonts, code) else { continue }
+        let .Some(letter) = stock.letters.get(part.fonts, code) else { continue }
         let border = letters.BORDER.to_f64()
         pieces.push(symbol.Piece.whole(
             (spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale,
             (put.x + (letter.left - border) * scale + offset.0, put.y - (letter.top + border) * scale + offset.1), part.group,
         ))
     }
-    .Some(Written { pieces, room: laid.room.moved(offset) })
+    .Some(Written { pieces, images, room: laid.room.moved(offset) })
 }
+
+/// The first of these images that is there and has colors, and how many of its pixels go in one of the page.
+priv fn image_in(names: Vec<str>, mut stock: Stock, mut used: Vec<(str, u64)>) -> Option<(images.Slot, f64)> {
+    for name in names {
+        let slot = stock.atlas.slot(stock.images, name)
+        if !used.any({ u => u.0 == name }) { used.push((name.clone(), stock.atlas.id_of(stock.images, name))) }
+        if slot is .Some(s) && stock.images.find(name) is .Some(image) && !image.traits.sdf { return .Some((s, image.traits.ratio)) }
+    }
+    .None
+}
+
+/// How far an image is to the right of its place in the line, and below it, in pixels of the page. That puts it beside the letters.
+priv const IMAGE_AT: (f64, f64) = (1.0, 3.0)
 
 /// How much room there is above and below the letters in their line.
 priv const LINE_ROOM: f64 = 7.0
@@ -143,4 +179,48 @@ pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, mut marks: Marks, sh
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, .None) / letters.SIZE, zoom, .None)
     let paint = Paint { atlas: 1.0, halos_first: shade.has_halo(), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, mut marks, view.files[s.source], shown, s, wanted, shade, paint, eye)
+}
+
+/// The images in the words of a layer. They have their own colors.
+pub fn View.draw_word_images(
+    mut view: View, mut steps: Vec<f32>, mut marks: Marks, shown: Vec<Shown>, s: style.Symbol, layout: style.Layout, layer: style.Layer, eye: camera.Camera,
+) {
+    let .Some(shade) = s.words else { return }
+    let .Some(words) = layout.words else { return }
+    let zoom = eye.zoom()
+    let ratio = view.ratio
+    let wanted = wanted_word_images(s)
+    if shade.by_feature is .Some(needs) {
+        let all = std.mem.replace(mut view.stock.images, images.Images.new())
+        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom) { mut list, one =>
+            for n in looks_of_images(shade, words, all, ratio, zoom, .Some(one)) { list.push(n) }
+        }
+        view.stock.images = all
+    }
+    let looks = looks_of_images(shade, words, view.stock.images, ratio, zoom, .None)
+    let paint = Paint { atlas: 0.0, halos_first: false, layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    add_squares(mut steps, mut marks, view.files[s.source], shown, s, wanted, shade, paint, eye)
+}
+
+priv fn looks_of_images(shade: style.Shade, words: style.Words, all: images.Images, ratio: f64, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
+    let looks = looks_of_shade(shade, shade.size.number_at(zoom, feature) / letters.SIZE, zoom, feature)
+    let opacity = shade.opacity.number_at(zoom, feature).to_f32()
+    for i in 0..4 { looks[i] = opacity }
+    looks[11] = if fits_pixels(words, all, ratio, zoom.floor(), feature) { 2.0 } else { 0.0 }
+    looks
+}
+
+/// Whether a pixel of the screen gets one pixel, or a whole number of them, of each image in a text.
+priv fn fits_pixels(words: style.Words, all: images.Images, ratio: f64, zoom: f64, feature: Option<view expression.Feature>) -> bool {
+    if words.size.needs().zoom { return false }
+    for section in words.text.sections_at(zoom, feature) {
+        if section.images.len() == 0 { continue }
+        if (section.scale ?? 1.0) != 1.0 { return false }
+        for name in section.images {
+            let .Some(image) = all.find(name) else { continue }
+            let pixels = image.traits.ratio / ratio
+            if pixels < 1.0 || pixels != pixels.floor() { return false }
+        }
+    }
+    true
 }

@@ -1,6 +1,6 @@
 namespace symbol
 
-priv fn letter(code: u64) -> Letter { Letter { code, advance: 10.0, scale: 1.0, down: 1.0 } }
+priv fn letter(code: u64) -> Letter { Letter { code, advance: 10.0, scale: 1.0, high: LETTER, down: 1.0 } }
 
 /// Each letter takes 10 pixels.
 priv fn laid(text: str, how: Lines) -> Vec<str> {
@@ -51,4 +51,16 @@ test "larger letters make their line higher, and the others stand beside them as
     let all = lay_out([letter(65), large, Letter { down: 0.5, ..letter(65) }, Letter { down: 0.0, ..letter(65) }, letter(10), letter(65)], plain(1000.0)).letters
     assert [p.x for p in all] == [0.0, 10.0, 30.0, 40.0, 0.0]
     assert [p.y for p in all] == [24.0, 0.0, 12.0, 0.0, 60.0]
+}
+
+test "an image in a text makes its line higher when it is higher than the letters, and the line can end after it" {
+    let image = Letter { code: IMAGE, high: 40.0, ..letter(65) }
+    let all = lay_out([letter(65), image, letter(65)], plain(20.0))
+    assert [p.x for p in all.letters] == [0.0, 10.0, 0.0]
+    // The letter stands at the bottom of the image, and the next line has its usual height below it.
+    let y = [p.y for p in all.letters]
+    assert (y[0] - y[1], y[2] - y[0]) == (16.0, 30.0)
+    assert all.room.bottom - all.room.top == 76.0
+    let small = lay_out([letter(65), Letter { high: 12.0, ..image }], plain(1000.0)).letters
+    assert small[1].y - small[0].y == 12.0
 }

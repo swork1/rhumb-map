@@ -110,6 +110,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
                 clear = false
                 view.draw_icons(mut d.steps, mut marks, shown[symbol.source], symbol, s.layouts[symbol.layout], s.layers[i], eye)
                 view.draw_words(mut d.steps, mut marks, shown[symbol.source], symbol, s.layers[i], eye)
+                if s.layouts[symbol.layout].has_images_in_words() { view.draw_word_images(mut d.steps, mut marks, shown[symbol.source], symbol, s.layouts[symbol.layout], s.layers[i], eye) }
             }
         }
     }
@@ -158,7 +159,10 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
                     if symbol.source != source { continue }
                     let layout = s.layouts[symbol.layout]
                     if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: symbol.icons.by_feature.clone(), measured: false }) }
-                    if symbol.words is .Some(shade) { add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false }) }
+                    if symbol.words is .Some(shade) {
+                        add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false })
+                        if layout.has_images_in_words() { add_making(mut all, Making { of: wanted_word_images(symbol), looks: needs_of_words(shade, layout), measured: false }) }
+                    }
                     continue
                 }
             }
