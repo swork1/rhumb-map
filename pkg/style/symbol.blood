@@ -86,4 +86,5 @@ pub fn Shade.has_halo(s: Shade) -> bool { !s.halo_width.is_always(0.0) && s.halo
 
 /// Whether its icons depend on the words.
 pub fn Layout.has_fit(layout: Layout) -> bool { layout.words is .Some(_) && layout.has_icons() && layout.fit.word_at(0.0, .None) != "none" }
+pub fn Layout.has_images_in_words(layout: Layout) -> bool { layout.words is .Some(words) && words.text.has_images() }
 pub fn Layout.has_icons(layout: Layout) -> bool { layout.image.is_given() }

@@ -35,7 +35,7 @@ pub fn MapFile.icons_of(
                 left: at.x.to_f64(), top: at.y.to_f64(), width: at.width.to_f64(), height: at.height.to_f64(), ratio: image.traits.ratio,
                 stretch_x: image.traits.stretch_x.clone(), stretch_y: image.traits.stretch_y.clone(), content: image.traits.content,
             }
-            let room = if layout.has_fit() && layout.words is .Some(words) { room_of(layout, words, zoom, feature, mut stock.letters, mut counter) } else { Room.Free }
+            let room = if layout.has_fit() && layout.words is .Some(words) { room_of(layout, words, zoom, feature, mut stock, mut used, mut counter) } else { Room.Free }
             match room {
                 .Free => one.pieces.push(whole.plain((right, down), (beside, below))),
                 .Around { text } => {
@@ -64,11 +64,11 @@ priv enum Room {
 }
 
 priv fn room_of(
-    layout: style.Layout, words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut all: letters.Letters, mut counter: u64,
+    layout: style.Layout, words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64,
 ) -> Room {
     let colors: Vec<color.Color> = []
-    let .Some(written) = write(words, zoom, feature, mut all, mut counter, mut colors) else { return .NotYet }
-    if written.pieces.len() == 0 { return .Free }
+    let .Some(written) = write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) else { return .NotYet }
+    if written.pieces.len() + written.images.len() == 0 { return .Free }
     // The words can grow until the next whole zoom, and must not get larger than what is around them.
     let scale = std.num.max(words.size.number_at(zoom, feature), words.size.number_at(zoom + 1.0, feature)) / letters.SIZE
     let sides = layout.fit_room.numbers_at(zoom)

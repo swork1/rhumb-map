@@ -57,6 +57,8 @@ pub enum Kind {
     /// With one of the layouts of the style.
     Icons { layout: u64 }
     Words { layout: u64 }
+    /// The images in words.
+    WordImages { layout: u64 }
 }
 
 @derive(Eq)
@@ -135,7 +137,7 @@ pub fn MapFile.load(
         if !old_words { tile.waits = old.waits }
         if !other_images { tile.images = old.images.clone() }
         for m in old.made {
-            let same = (old.zoom == whole_zoom || !m.of.changes(s)) && !(other_images && m.of.kind is .Icons { .. }) && !(old_words && m.of.needs_letters(s))
+            let same = (old.zoom == whole_zoom || !m.of.changes(s)) && !(other_images && m.of.needs_images(s)) && !(old_words && m.of.needs_letters(s))
             if same && old.done.any({ d => d.of == m.of && wanted.contains(d) }) { tile.add(m) } else { news.gone.push(m.held.number) }
         }
     }
@@ -158,8 +160,8 @@ pub fn MapFile.load(
                 runs = icons.runs
                 let corners = icons.corners.len() / symbol.EACH
                 (Shape { number: own, each: symbol.EACH, numbers: icons.corners }, corners)
-            } else if w.of.kind is .Words { layout } {
-                let words = file.words_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock.letters, mut counter, mut tile.waits)
+            } else if w.of.words_layout() is .Some(layout) {
+                let words = file.words_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock, mut tile.images, mut counter, mut tile.waits)
                 runs = words.runs
                 let corners = words.corners.len() / symbol.EACH
                 (Shape { number: own, each: symbol.EACH, numbers: words.corners }, corners)
@@ -200,12 +202,22 @@ pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64
 /// Whether its shapes are different at another zoom.
 pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
     if w.filter is .Some(n) && s.filters[n].expression.needs.zoom { return true }
-    match w.kind { .Icons { layout } => s.layouts[layout].needs.zoom, .Words { layout } => s.layouts[layout].words is .Some(words) && words.needs.zoom, _ => false }
+    if w.kind is .Icons { layout } { return s.layouts[layout].needs.zoom }
+    w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.needs.zoom || words.text.has_images() && words.size.needs().zoom)
 }
 
 /// Whether it has words, or icons that go around some.
 priv fn Wanted.needs_letters(w: Wanted, s: style.Style) -> bool {
-    match w.kind { .Words { .. } => true, .Icons { layout } => s.layouts[layout].has_fit(), _ => false }
+    match w.kind { .Icons { layout } => s.layouts[layout].has_fit(), _ => w.words_layout() is .Some(_) }
+}
+
+/// Whether it has icons, or words that may have images in them.
+priv fn Wanted.needs_images(w: Wanted, s: style.Style) -> bool {
+    w.kind is .Icons { .. } || w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && words.text.has_images()
+}
+
+priv fn Wanted.words_layout(w: Wanted) -> Option<u64> {
+    match w.kind { .Words { layout } => .Some(layout), .WordImages { layout } => .Some(layout), _ => .None }
 }
 
 /// Makes a shape, and counts the points that belong to triangles.
@@ -228,7 +240,7 @@ pub fn MapFile.shape_of(
             (Shape { number, each, numbers: lines.corners }, corners)
         }
         // These need more, so `load` makes them.
-        .Icons { .. } | .Words { .. } => (Shape { number, each: symbol.EACH, numbers: [] }, 0),
+        .Icons { .. } | .Words { .. } | .WordImages { .. } => (Shape { number, each: symbol.EACH, numbers: [] }, 0),
         .Circles => {
             let circles = file.source.circles(tile, place, w.source_layer, choice, mut groups)
             let each = circles.each()

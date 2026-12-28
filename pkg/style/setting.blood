@@ -92,6 +92,9 @@ pub fn Setting.sections_at(s: Setting, zoom: f64, feature: Option<view expressio
     if s.value(zoom, feature) is .Formatted { sections } { sections } else { [] }
 }
 
+/// Whether some part of the text may be an image.
+pub fn Setting.has_images(s: Setting) -> bool { s.expression.has_images() }
+
 /// Whether some part of the text may have a color of its own.
 pub fn Setting.has_own_colors(s: Setting) -> bool { s.expression.has_own_colors() }
 
@@ -102,7 +105,7 @@ pub fn Setting.fonts_at(s: Setting, zoom: f64, feature: Option<view expression.F
 }
 
 /// It never says anything.
-pub fn Setting.is_empty(s: Setting) -> bool { s.expression.always() is .Some(value) && value.to_text() == "" }
+pub fn Setting.is_empty(s: Setting) -> bool { s.expression.always() is .Some(value) && value.to_text() == "" && !s.has_images() }
 
 /// The image to take is the first of these that is there. Empty when none is wanted.
 pub fn Setting.images_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> Vec<str> {
@@ -138,7 +141,6 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
         let want = if fonts { expression.Type.list(.Text) } else if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
         let e = if want == .Image || want == .Formatted { expression.Expression.read_with_tokens(given, want)? } else { expression.Expression.read(given, want)? }
         if given is .List { .. } { e.check_zoom()? }
-        if e.has_images() { fail expression.NotYet { what: "an image in a text" } }
         e
     } catch {
         expression.Wrong { at: inside, why } => fail BadStyle { at: "$at$inside", why },
