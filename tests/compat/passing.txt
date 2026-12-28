@@ -363,6 +363,9 @@ raster-extent/minzoom
 raster-hue-rotate/default
 raster-hue-rotate/function
 raster-hue-rotate/literal
+raster-loading/missing
+raster-masking/overlapping
+raster-masking/overlapping-vector
 raster-opacity/default
 raster-opacity/function
 raster-opacity/literal
@@ -618,6 +621,7 @@ runtime-styling/visibility-visible-to-default
 runtime-styling/visibility-visible-to-none
 satellite-v9/z0
 sparse-tileset/rasterbase
+sparse-tileset/rasterfallback
 sparse-tileset/rasterfallback204
 sprites/1x-screen-1x-icon
 sprites/1x-screen-2x-icon

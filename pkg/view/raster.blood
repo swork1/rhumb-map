@@ -17,7 +17,10 @@ pub struct RasterSource {
     tiles: std.Map<u64, RasterTile>,
     used: std.Map<u64, u64>,
     loading: std.Map<u64, u64>,
+    /// The tiles that could not be had. The ones above them stand in.
     missing: std.Set<u64>,
+    /// The tiles that the server says are empty.
+    blank: std.Set<u64>,
 }
 
 @derive(Copy)
@@ -38,6 +41,7 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         used: std.Map.new(),
         loading: std.Map.new(),
         missing: std.Set.new(),
+        blank: std.Set.new(),
     }
 }
 
@@ -61,16 +65,18 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
         }
         return false
     }
-    let spots = tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
+    let seen = tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
     let wanted = std.Set<u64>.new()
-    for s in spots { let _ = wanted.insert(tiles.tile_key(s.z, s.x, s.y)) }
+    let spots = r.with_those_above(seen, info.min_zoom, mut wanted)
     for key in r.loading.keys() {
         if wanted.contains(key) { continue }
         if r.loading.remove(key) is .Some(number) { news.cancel.push(number) }
     }
+    // What could not be had is asked for again when it comes back into view.
+    r.missing = r.missing.intersection(wanted)
     for s in spots {
         let key = tiles.tile_key(s.z, s.x, s.y)
-        if r.tiles.contains(key) || r.loading.contains(key) || r.missing.contains(key) { continue }
+        if r.tiles.contains(key) || r.loading.contains(key) || r.missing.contains(key) || r.blank.contains(key) { continue }
         let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, ratio)
         counter += 1
         r.loading.insert(key, counter)
@@ -97,6 +103,33 @@ pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cance
     }
     r.used = std.Map.new()
     r.missing = std.Set.new()
+    r.blank = std.Set.new()
+}
+
+/// These tiles, and for each that could not be had the nearest one above it that may be there. `wanted` gets their keys.
+priv fn RasterSource.with_those_above(r: RasterSource, spots: Vec<camera.Spot>, min_zoom: u64, mut wanted: std.Set<u64>) -> Vec<camera.Spot> {
+    let all: Vec<camera.Spot> = []
+    for s in spots {
+        let one = s
+        loop {
+            let key = tiles.tile_key(one.z, one.x, one.y)
+            if wanted.insert(key) { all.push(one) }
+            if !r.missing.contains(key) || one.z <= min_zoom { break }
+            one = camera.Spot { z: one.z - 1, x: one.x / 2, y: one.y / 2, world: one.world }
+        }
+    }
+    all
+}
+
+/// The server says that there is nothing in this tile.
+pub fn RasterSource.give_nothing(mut r: RasterSource, number: u64) -> bool {
+    for key in r.loading.keys() {
+        if r.loading.get_cloned(key) != .Some(number) { continue }
+        let _ = r.loading.remove(key)
+        let _ = r.blank.insert(key)
+        return true
+    }
+    false
 }
 
 pub fn MapFile.drop_raster(mut file: MapFile, mut gone: Vec<u64>, mut cancel: Vec<u64>) {
@@ -200,8 +233,8 @@ pub fn RasterSource.draw_layer(
                 fading = true
                 r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
             }
-            emit_raster(mut steps, tile.texture, (opacity * fade).to_f32(), look, [0.0, 0.0, 1.0, 1.0], raster_matrix(eye, spot))
-        } else if opacity > 0.0 {
+            emit_raster(mut steps, tile.texture, (opacity * fade).to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(spot))
+        } else if opacity > 0.0 && !r.blank.contains(key) {
             r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
         }
     }
@@ -222,7 +255,7 @@ priv fn RasterSource.draw_fallback(
         let key = tiles.tile_key(above.z, above.x, above.y)
         if r.tiles.get_view(key) is .Some(parent) {
             r.used.insert(key, drawings)
-            emit_raster(mut steps, parent.texture, opacity.to_f32(), look, uv_rect(spot, above), raster_matrix(eye, spot))
+            emit_raster(mut steps, parent.texture, opacity.to_f32(), look, uv_rect(spot, above), eye.matrix(spot))
             return
         }
     }
@@ -245,7 +278,7 @@ priv fn RasterSource.draw_children(
         let key = tiles.tile_key(child.z, child.x, child.y)
         if r.tiles.get_view(key) is .Some(tile) {
             r.used.insert(key, drawings)
-            emit_raster(mut steps, tile.texture, opacity.to_f32(), look, [0.0, 0.0, 1.0, 1.0], raster_matrix(eye, child))
+            emit_raster(mut steps, tile.texture, opacity.to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(child))
         } else {
             r.draw_children(mut steps, child, deeper - 1, eye, opacity, look, drawings)
         }
@@ -271,23 +304,4 @@ priv fn emit_raster(mut steps: Vec<f32>, texture: u64, opacity: f32, look: [f32;
 
 priv fn spot_from_key(key: u64) -> camera.Spot {
     camera.Spot { z: key >> 50, x: (key >> 25) & 0x1ffffff, y: key & 0x1ffffff, world: 0 }
-}
-
-/// Tile matrix with the viewport center snapped to an integer logical pixel so raster texels align sharply.
-priv fn raster_matrix(eye: camera.Camera, spot: camera.Spot) -> [f32; 16] {
-    let m = eye.matrix(spot)
-    let world = eye.world()
-    let (ox, oy) = eye.point_of(eye.center())
-    let center = eye.center()
-    let cx = (center.lon / 360.0 + 0.5) * world
-    let cy = mercator_y(center.lat) * world
-    let dx = cx - cx.round()
-    let dy = cy - cy.round()
-    if ox <= 0.0 || oy <= 0.0 { return m }
-    eye.shifted(m, dx, dy)
-}
-
-priv fn mercator_y(lat: f64) -> f64 {
-    let angle = std.num.max(-85.0511287798066, std.num.min(85.0511287798066, lat)) * RASTER_PI / 180.0
-    0.5 - (RASTER_PI / 4.0 + angle / 2.0).tan().ln() / (2.0 * RASTER_PI)
 }

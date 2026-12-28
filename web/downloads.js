@@ -28,11 +28,12 @@ export class Downloads {
     });
   }
 
-  /** Bytes `start` up to `end` of a file, or all of it when `end` is 0, or `whole` when the server sent all of it. `undefined` when it was stopped. */
-  part(url, start, end, number) {
+  /** Bytes `start` up to `end` of a file, or all of it when `end` is 0, or `whole` when the server sent all of it. `undefined` when it was stopped.
+   *  With `tile` there may be nothing at the address, and then it is `missing`. */
+  part(url, start, end, number, tile) {
     return this.#get(url, end ? { headers: { Range: `bytes=${start}-${end - 1}` } } : {}, number, async (answer) => {
+      if (tile && answer.status === 404) return { missing: true };
       if (!answer.ok) throw new Error(`the server answered ${answer.status}`);
-      if (answer.status === 204) return { whole: true, empty: true, bytes: new Uint8Array() };
       const whole = answer.status !== 206;
       if (whole && answer.headers.get("content-length") > MOST) {
         answer.body?.cancel();

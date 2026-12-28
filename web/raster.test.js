@@ -63,7 +63,7 @@ test("draws inline raster tiles, TileJSON with relative URLs, TMS, and paint cha
   assert.deepEqual(seen.credits, ["Sat"]);
 });
 
-test("bad TileJSON, 404 tiles, and corrupt images emit errors and still reach idle", async () => {
+test("bad TileJSON and corrupt images emit errors, a missing tile does not, and all reach idle", async () => {
   const errors = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));
     container.style.cssText = "width: 64px; height: 64px";
@@ -84,8 +84,7 @@ test("bad TileJSON, 404 tiles, and corrupt images emit errors and still reach id
     }
     return found;
   });
-  assert.equal(errors.length, 3);
+  assert.equal(errors.length, 2);
   assert.match(errors[0], /\/bad\.json:/);
-  assert.match(errors[1], /404/);
-  assert.match(errors[2], /^tile 0\/0\/0:/);
+  assert.match(errors[1], /^tile 0\/0\/0:/);
 });

@@ -185,8 +185,8 @@ void main() {
     vec3 k = vec3(sqrt(1.0 / 3.0));
     rgb = rgb * co + cross(k, rgb) * si + k * dot(k, rgb) * (1.0 - co);
   }
-  float sat = adjust.w > 0.0 ? 1.0 - 1.0 / (1.001 - adjust.w) : -adjust.w;
-  rgb += ((rgb.r + rgb.g + rgb.b) / 3.0 - rgb) * sat;
+  float more = adjust.w > 0.0 ? 1.0 / max(1.0 - adjust.w, 0.001) : 1.0 + adjust.w; // How far a color is from gray, times this.
+  rgb = mix(vec3((rgb.r + rgb.g + rgb.b) / 3.0), rgb, more);
   rgb = contrast > 0.0 ? (rgb - 0.5) / max(1.0 - contrast, 1e-6) + 0.5 : (rgb - 0.5) * (1.0 + contrast) + 0.5;
   rgb = mix(vec3(adjust.y), vec3(adjust.z), clamp(rgb, 0.0, 1.0));
   float a = c.a * opacity;

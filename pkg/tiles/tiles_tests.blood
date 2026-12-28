@@ -45,6 +45,9 @@ test "TileJSON parses valid files and rejects bad ones" {
     assert merged.bounds == .Some([0.0, 0.0, 1.0, 1.0])
     assert merged.min_zoom == 2 && merged.scheme == .Tms
 
+    let far = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["a"], "maxzoom": 30, "bounds": [-180.001, -91, 181, 91]}"#), "/t.json")?
+    assert far.max_zoom == .Some(24) && far.bounds == .Some([-180.0, -90.0, 180.0, 90.0])
+
     for bad in [
         "not json",
         "[]",
@@ -55,7 +58,7 @@ test "TileJSON parses valid files and rejects bad ones" {
         r#"{"tiles": ["a"], "scheme": "bad"}"#,
         r#"{"tiles": ["a"], "bounds": [0, 1, 2]}"#,
         r#"{"tiles": ["a"], "bounds": [0, 10, 1, 5]}"#,
-        r#"{"tiles": ["a"], "tileSize": 0}"#,
+        r#"{"tiles": ["a"], "tileSize": 1}"#,
     ] {
         assert (try parse_tilejson(std.bytes.of_str(bad), "/t.json")).is_err()
     }

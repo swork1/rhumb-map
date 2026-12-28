@@ -110,7 +110,13 @@ pub fn Camera.world(c: Camera) -> f64 { TILE * (2.0f64).pow(c.zoom) }
 /// larger. Further away than `min` there are none.
 pub fn Camera.spots(c: Camera, min: u64, max: u64) -> Vec<Spot> {
     let z = std.num.min(c.zoom.floor().to_u64(), max)
-    if z < min || c.width <= 0.0 || c.height <= 0.0 { return [] }
+    if z < min { return [] }
+    c.spots_of(z)
+}
+
+/// The tiles of zoom `z` that can be seen, nearest to the middle first.
+pub fn Camera.spots_of(c: Camera, z: u64) -> Vec<Spot> {
+    if c.width <= 0.0 || c.height <= 0.0 { return [] }
     let across: u64 = 1 << z
     let side = across.to_f64()
     let half_width = c.width / 2.0 / c.world()
@@ -148,6 +154,12 @@ pub fn Camera.matrix(c: Camera, spot: Spot) -> [f32; 16] {
         x.to_f32(), y.to_f32(), 0.0, 1.0,
     ]
 }
+
+/// The camera with its middle on a whole pixel, less than a pixel away. Pictures are sharpest there.
+pub fn Camera.on_pixels(c: Camera) -> Camera { Camera { x: (c.x * c.world()).round() / c.world(), y: (c.y * c.world()).round() / c.world(), ..c } }
+
+/// The parts of the world inside `[west, south, east, north]` degrees, from 0 to 1: left, top, right and bottom.
+pub fn box_of(b: [f64; 4]) -> [f64; 4] { [b[0] / 360.0 + 0.5, north_to_south(b[3]), b[2] / 360.0 + 0.5, north_to_south(b[1])] }
 
 priv fn within(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if x > high { high } else { x } }
 

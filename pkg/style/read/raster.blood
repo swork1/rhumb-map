@@ -18,7 +18,7 @@ priv fn read_raster_source(source: std.json.Cursor, at: str) -> KnownSource fail
                 while list.next_elem()? is .Some(one) { spec.tiles.push(words(one, "$at.tiles")?) }
             }
             "tileSize" => {
-                let size = number(value, "$at.tileSize", 1.0, 4096.0)?
+                let size = number(value, "$at.tileSize", tiles.TILE_LEAST, 4096.0)?
                 spec.tile_size = .Some(size)
             }
             "minzoom" => { spec.min_zoom = .Some(number(value, "$at.minzoom", 0.0, 24.0)?.floor().to_u64()) }

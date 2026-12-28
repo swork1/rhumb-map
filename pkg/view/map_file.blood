@@ -332,7 +332,7 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
     if view.give_sheet(number, bytes) || view.give_letters(number, bytes) { return }
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let hit = r.give_meta(number, bytes, mut view.news)
+            let hit = r.give_meta(number, bytes, mut view.news) || r.give_nothing(number)
             view.files[i].raster = .Some(r)
             if hit { return }
         }

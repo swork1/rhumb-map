@@ -132,7 +132,8 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
             .Raster { raster: r } => {
                 clear = false
                 if std.mem.take(mut view.files[r.source].raster) is .Some(src) {
-                    src.draw_layer(mut d.steps, r, eye, view.clock, view.drawings, mut view.fading)
+                    // While the map moves, pictures stay exactly under the lines. At rest they are sharp.
+                    src.draw_layer(mut d.steps, r, if view.motion.moving { eye } else { eye.on_pixels() }, view.clock, view.drawings, mut view.fading)
                     view.files[r.source].raster = .Some(src)
                 }
             }

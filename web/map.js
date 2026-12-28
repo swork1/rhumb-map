@@ -398,16 +398,19 @@ export class Map extends Evented {
   /** Downloads a part of a map file, and draws again with it. */
   async #bring({ number, url, start, end, picture, raster }) {
     try {
-      const part = await this.#downloads.part(url, start, end, number);
+      const part = await this.#downloads.part(url, start, end, number, raster);
       if (!part) return;
       if (!picture) this.#engine.give(number, part.whole, part.bytes);
       else if (raster) {
-        if (part.empty) { this.#engine.refuse(number, ""); this.triggerRepaint(); return; }
+        const nothing = part.missing || part.bytes.length === 0;
+        if (part.missing) this.#engine.refuse(number, "");
+        else if (nothing) this.#engine.give(number, true, part.bytes);
+        if (nothing) return this.triggerRepaint();
         const bitmap = await createImageBitmap(new Blob([part.bytes]));
         const { width, height } = bitmap;
         try {
           if (this.#removed) return;
-          if (!(width > 0 && height > 0 && width <= 8192 && height <= 8192)) throw new Error(`a tile of ${width} by ${height} pixels cannot be used`);
+          if (!(width > 0 && height > 0 && width <= 4096 && height <= 4096)) throw new Error(`a tile of ${width} by ${height} pixels cannot be used`);
           this.#canvas.addRaster(number, bitmap);
         } finally {
           bitmap.close();

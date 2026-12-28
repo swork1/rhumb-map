@@ -1,8 +1,6 @@
 /// Tile URL templates, relative address resolution, and which tiles cover a view.
 namespace tiles
 
-priv const PI: f64 = 3.141592653589793
-priv const LAT_MOST: f64 = 85.0511287798066
 /// Half the circumference of the Earth in Web Mercator meters (EPSG:3857).
 priv const WORLD_HALF: f64 = 20037508.342789244
 priv const HEX: str = "0123456789abcdef"
@@ -175,50 +173,10 @@ pub fn covering_zoom(zoom: f64, tile_size: f64, max_zoom: u64) -> Option<u64> {
 pub fn cover(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     let .Some(z) = covering_zoom(eye.zoom(), tile_size, max_zoom) else { return [] }
     if z < min_zoom { return [] }
-    let box = bounds.map({ move b => mercator_bounds(b) })
-    let spots = spots_at_zoom(eye, z)
+    let box = bounds.map({ move b => camera.box_of(b) })
+    let spots = eye.spots_of(z)
     let .Some(b) = box else { return spots }
     [s for s in spots if spot_in_bounds(s, b)]
-}
-
-/// Like `camera.Camera.spots`, but at a chosen tile zoom `z` (even when rounded up above floor).
-pub fn spots_at_zoom(eye: camera.Camera, z: u64) -> Vec<camera.Spot> {
-    let world = eye.world()
-    let center = eye.center()
-    let (sw, sh) = screen_size(eye)
-    if sw <= 0.0 || sh <= 0.0 { return [] }
-    let cx = center.lon / 360.0 + 0.5
-    let cy = lat_to_y(center.lat)
-    let half_w = sw / 2.0 / world
-    let half_h = sh / 2.0 / world
-    let across: u64 = 1u64 << std.num.min(z, 30)
-    let side = across.to_f64()
-    let left = ((cx - half_w) * side).floor().to_i64()
-    let right = ((cx + half_w) * side).ceil().to_i64()
-    let top = clamp(((cy - half_h) * side).floor(), 0.0, side - 1.0).to_u64()
-    let bottom = clamp(((cy + half_h) * side).ceil(), 1.0, side).to_u64()
-    let found: Vec<(f64, camera.Spot)> = []
-    let n = across.to_i64()
-    for column in left..right {
-        for y in top..bottom {
-            let w = if column >= 0 { column / n } else { -((n - 1 - column) / n) }
-            let dx = column.to_f64() + 0.5 - cx * side
-            let dy = y.to_f64() + 0.5 - cy * side
-            found.push((dx * dx + dy * dy, camera.Spot { z, x: (column - w * n).to_u64(), y, world: w }))
-        }
-    }
-    found.sort_by({ (a: (f64, camera.Spot), b: (f64, camera.Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
-    [spot for (_, spot) in found]
-}
-
-priv fn screen_size(eye: camera.Camera) -> (f64, f64) {
-    let (ox, oy) = eye.point_of(eye.center())
-    (ox * 2.0, oy * 2.0)
-}
-
-/// Converts `[west, south, east, north]` degrees to `[min_x, min_y, max_x, max_y]` in Mercator `[0, 1]`.
-pub fn mercator_bounds(b: [f64; 4]) -> [f64; 4] {
-    [b[0] / 360.0 + 0.5, lat_to_y(b[3]), b[2] / 360.0 + 0.5, lat_to_y(b[1])]
 }
 
 priv fn spot_in_bounds(s: camera.Spot, b: [f64; 4]) -> bool {
@@ -230,10 +188,3 @@ priv fn spot_in_bounds(s: camera.Spot, b: [f64; 4]) -> bool {
     if y1 <= b[1] || y0 >= b[3] { return false }
     if b[0] <= b[2] { x1 > b[0] && x0 < b[2] } else { x1 > b[0] || x0 < b[2] }
 }
-
-priv fn lat_to_y(lat: f64) -> f64 {
-    let angle = clamp(lat, -LAT_MOST, LAT_MOST) * PI / 180.0
-    0.5 - (PI / 4.0 + angle / 2.0).tan().ln() / (2.0 * PI)
-}
-
-priv fn clamp(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if x > high { high } else { x } }
