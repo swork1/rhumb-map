@@ -1,0 +1,110 @@
+namespace view
+
+priv const AWAY_STYLE: str = r#"{"version": 8, "zoom": 0, "sources": {"v": {"type": "vector", "tiles": ["/{z}/{x}/{y}.mvt"], "maxzoom": 1}}, "layers": [
+    {"id": "a", "type": "fill", "source": "v", "source-layer": "land", "filter": ["==", ["id"], 7], "paint": {"fill-color": ["case", ["==", ["id"], 7], "red", "blue"]}},
+    {"id": "b", "type": "line", "source": "v", "source-layer": "land", "layout": {"line-join": "round"}, "paint": {"line-dasharray": [2, 1]}},
+    {"id": "c", "type": "circle", "source": "v", "source-layer": "land"}, {"id": "d", "type": "fill", "source": "v", "source-layer": "none"}
+]}"#
+
+/// A map that has its tile at zoom 0.
+priv fn with_a_tile(sends: bool) -> View fails { style.BadStyle } {
+    let v = View.new()
+    v.send_jobs(sends)
+    let _ = v.set_style(AWAY_STYLE)?
+    let _ = v.draw(512.0, 512.0)
+    v.give(v.take_news().orders[0].number, true, simple_square_mvt())
+    v
+}
+
+test "another thread makes the same shapes as the map itself" {
+    let here = with_a_tile(false)?
+    let usual = here.draw(512.0, 512.0)
+    assert usual.complete
+    let own = here.take_news().shapes
+
+    let v = with_a_tile(true)?
+    assert !v.draw(512.0, 512.0).complete
+    let news = v.take_news()
+    assert news.shapes.len() == 0 && news.jobs.len() == 1
+    // It is asked for once.
+    assert !v.draw(512.0, 512.0).complete && v.take_news().jobs.len() == 0
+    let done = workshop.do_job(news.jobs[0].bytes)
+    assert done.problem == "" && done.shapes.len() == own.len() && own.len() == 3
+    for i in 0..own.len() { assert done.shapes[i].points.each == own[i].each && done.shapes[i].points.numbers == own[i].numbers }
+    assert v.give_job(news.jobs[0].number, done.to_json())
+    let drawing = v.draw(512.0, 512.0)
+    assert drawing.complete
+    let told = v.take_news().shapes
+    assert told.len() == 3 && told.all({ s => s.numbers.len() == 0 })
+    assert [s.number for s in told] == [s.number for s in done.shapes]
+    assert shapes_shown(v) == 3 && drawing.steps.len() == usual.steps.len()
+}
+
+test "shapes that come back too late are let go of" {
+    let v = with_a_tile(true)?
+    let _ = v.draw(512.0, 512.0)
+    let job = v.take_news().jobs[0].clone()
+    let done = workshop.do_job(job.bytes)
+    // The tile is not on the screen any more.
+    v.jump(.None, .Some(1.0))
+    assert v.give_job(job.number, done.to_json())
+    let _ = v.draw(512.0, 512.0)
+    assert v.take_news().gone == [s.number for s in done.shapes]
+
+    // The map has another style.
+    v = with_a_tile(true)?
+    let _ = v.draw(512.0, 512.0)
+    job = v.take_news().jobs[0].clone()
+    let _ = v.set_style(AWAY_STYLE)?
+    assert !v.give_job(job.number, done.to_json()) && v.away == 0
+
+    // The layer changed.
+    v = with_a_tile(true)?
+    let _ = v.draw(512.0, 512.0)
+    job = v.take_news().jobs[0].clone()
+    let _ = v.change(r#"["setFilter", "a", ["has", "x"]]"#)?
+    assert v.give_job(job.number, workshop.do_job(job.bytes).to_json())
+    assert !v.draw(512.0, 512.0).complete
+    let next = v.take_news()
+    assert next.jobs.len() == 1 && next.gone.len() == 3
+}
+
+test "tiles that come back together are finished one after the other" {
+    let v = with_a_tile(true)?
+    v.jump(.None, .Some(1.0))
+    let _ = v.draw(512.0, 512.0)
+    let first = v.take_news()
+    for o in first.orders { v.give(o.number, true, simple_square_mvt()) }
+    let jobs = first.jobs.clone()
+    let made: u64 = 0
+    let sent = jobs.len()
+    for _ in 0..20u64 {
+        for j in jobs { let _ = v.give_job(j.number, workshop.do_job(j.bytes).to_json()) }
+        let _ = v.draw_after(0, 512.0, 512.0)
+        let _ = v.prepare(512.0, 512.0)
+        let news = v.take_news()
+        assert news.gone.len() == 0
+        made += news.shapes.len()
+        sent += news.jobs.len()
+        jobs = news.jobs.clone()
+    }
+    assert v.draw(512.0, 512.0).complete
+    assert (sent, made) == (4, 12)
+}
+
+test "without another thread the map goes on by itself" {
+    let v = with_a_tile(true)?
+    let _ = v.draw(512.0, 512.0)
+    let _ = v.take_news()
+    v.send_jobs(false)
+    assert v.draw(512.0, 512.0).complete && v.take_news().shapes.len() == 3
+}
+
+test "a job that is damaged gives nothing" {
+    let v = with_a_tile(true)?
+    let _ = v.draw(512.0, 512.0)
+    let bytes = v.take_news().jobs[0].bytes.clone()
+    for n in 0..bytes.len() { let _ = workshop.do_job(bytes[0..n]) }
+    assert workshop.do_job(bytes[0..20]).shapes.len() == 0
+    assert workshop.do_job([255, 255, 255, 255, 1]).shapes.len() == 0
+}

@@ -17,6 +17,7 @@ pkg/*   one job each: all the real work
 - A package may use others in `pkg/`, but never in a circle, and never `wasm/`.
 - Packages declare `caps: []`, so the compiler stops them from touching files or the network. Work out what is needed, and let `web/` get it.
 - All maps on a page share one copy of the WebAssembly: browsers run out of room after about a hundred copies. JavaScript holds a number that stands for the map in there, and gives it back when the map is removed.
+- Only the shapes of vector tiles from a server are made in another thread, with a WebAssembly of its own. It remembers nothing: a job has the whole tile in it. If the browser starts no thread, the map makes them itself, a little in each picture.
 - Blood decides what is drawn and in which order, as a list of numbers. JavaScript only follows it. The browser downloads what the news after each drawing asks for, and then draws again.
 - What a style asks for is drawn right, or it is left out and named in a warning. It is never drawn wrong without a word.
 - `wasm/` turns bytes and numbers into calls to the packages. It makes no decisions.
@@ -41,6 +42,7 @@ pkg/*   one job each: all the real work
 | Room for many small pictures in one large one, for icons and for letters | `pkg/shelves/` |
 | The images for icons and patterns: their names, sizes and sheets, and where each lies in the one picture that the graphics card has. The page keeps the pixels, in `web/pictures.js` | `pkg/images/` |
 | How far a feature is from a point or a box | `pkg/hit/` |
+| Turning areas, lines and circles of a tile into shapes, also in another thread. `web/workshop.js` starts that | `pkg/workshop/` |
 | What a map remembers, how it moves, and what to draw next. Which features are in a place is in `query.blood` | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |

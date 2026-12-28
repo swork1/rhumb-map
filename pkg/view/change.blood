@@ -44,6 +44,7 @@ pub fn MapFile.change_data(mut file: MapFile, from: style.Source, mut news: News
 pub fn MapFile.drop_tiles(mut file: MapFile, mut news: News) {
     file.remember([])
     file.forget_half(mut news)
+    file.drop_errands(mut news)
     for key in file.tiles.keys() {
         let .Some(tile) = file.tiles.remove(key) else { continue }
         for m in tile.made { news.gone.push(m.held.number) }

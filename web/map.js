@@ -253,6 +253,7 @@ export class Map extends Evented {
       const { error, unsupported } = this.#engine.setStyle(json, typeof style === "string" ? style : "");
       if (error) throw new Error(`cannot use this style: ${error}`);
       this.#canvas.forgetShapes();
+      this.#engine.forgetShapes();
       unsupported.forEach(warn);
     } catch (error) {
       if (turn === this.#turn) this.fire("error", { error });
@@ -398,6 +399,7 @@ export class Map extends Evented {
 
   /** Downloads a part of a map file, and draws again with it. */
   async #bring({ number, url, start, end, picture, raster, tile }) {
+    if (tile && !raster) this.#engine.expectWork();
     try {
       const part = await this.#downloads.part(url, start, end, number, raster || tile);
       if (!part) return;
@@ -460,13 +462,14 @@ export class Map extends Evented {
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
     if (this.#engine.isFading()) this.triggerRepaint();
-    const { downloads, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
+    const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) { this.#pictures.drop(number); this.#canvas.dropRaster(number); }
     this.#canvas.draw(steps, this.#pictures);
     this.#complete = complete;
+    for (const job of jobs) this.#engine.work(job).then(() => this.triggerRepaint());
     for (const order of downloads) {
       if (!order.letter) this.#bring(order);
       else {
