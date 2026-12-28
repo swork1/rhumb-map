@@ -1,7 +1,7 @@
 namespace symbol
 
 /// A line to the right that turns down, with a place 10 pixels before the turn.
-priv fn corner() -> (Line, Spot) { (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5)] }, Spot { at: (0.4, 0.0), after: 0, side: 100.0 }) }
+priv fn corner() -> (Line, Spot) { (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5)] }, Spot { at: (0.4, 0.0), after: 0, side: 100.0, turn: (1.0, 0.0) }) }
 
 priv fn is_near(lie: Option<Lie>, x: f64, y: f64, turn: f64) -> bool {
     lie is .Some(l) && (l.x - x).abs() < 0.001 && (l.y - y).abs() < 0.001 && (l.turn - turn).abs() < 0.001
@@ -19,13 +19,13 @@ test "letters follow a line around a corner, and do not leave it" {
 }
 
 test "a line that turns straight back keeps letters in order" {
-    let (line, on) = (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.0, 0.0)] }, Spot { at: (0.4, 0.0), after: 0, side: 100.0 })
+    let (line, on) = (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.0, 0.0)] }, Spot { at: (0.4, 0.0), after: 0, side: 100.0, turn: (1.0, 0.0) })
     let found = [line.lie(on, far, 5.0) for far in [0.0f64, 5.0, 9.0]]
     assert is_near(found[0], 0.0, 5.0, 0.0) && is_near(found[1], 5.0, 5.0, 0.0) && is_near(found[2], 9.0, 5.0, 0.0)
 }
 
 test "words are never upside down, unless the style says so" {
-    let (line, left) = (Line { points: [(1.0, 0.5), (0.0, 0.5)] }, Spot { at: (0.5, 0.5), after: 0, side: 100.0 })
+    let (line, left) = (Line { points: [(1.0, 0.5), (0.0, 0.5)] }, Spot { at: (0.5, 0.5), after: 0, side: 100.0, turn: (1.0, 0.0) })
     let f = Bent { letters: [-10.0, 10.0], start: -10.0, end: 10.0, starts: [0.0, 0.0], offset: (0.0, 5.0), high: 24.0, stand: [] }
     assert f.way(.None, line, left, 1.0, true) == .Some(Course { back: true, down: false })
     assert f.way(.None, line, left, 1.0, false) == .Some(Course { back: false, down: false })
@@ -37,13 +37,13 @@ test "words are never upside down, unless the style says so" {
 }
 
 test "a place right at a corner is on both of its sides" {
-    let (line, on) = (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5)] }, Spot { at: (0.5, 0.0), after: 1, side: 100.0 })
+    let (line, on) = (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5)] }, Spot { at: (0.5, 0.0), after: 1, side: 100.0, turn: (1.0, 0.0) })
     assert is_near(line.lie(on, 5.0, -4.0), 4.0, 5.0, 90.0)
     assert is_near(line.lie(on, -5.0, -4.0), -5.0, -4.0, 0.0)
 }
 
 test "Chinese letters stand on a line that goes down, and are read from above" {
-    let (line, up) = (Line { points: [(0.5, 1.0), (0.5, 0.0)] }, Spot { at: (0.5, 0.5), after: 0, side: 100.0 })
+    let (line, up) = (Line { points: [(0.5, 1.0), (0.5, 0.0)] }, Spot { at: (0.5, 0.5), after: 0, side: 100.0, turn: (1.0, 0.0) })
     let f = Bent { letters: [-10.0, 10.0], start: -10.0, end: 10.0, starts: [0.0, 0.0], offset: (0.0, 0.0), high: 24.0, stand: [] }
     let standing = Bent { stand: [true, false], ..f.clone() }
     assert f.way(.Some(standing), line, up, 1.0, true) == .Some(Course { back: true, down: true })

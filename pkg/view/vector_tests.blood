@@ -39,7 +39,7 @@ test "vector tiles use floor zoom, cancel out-of-view requests, handle 404 silen
     assert z1[0].tile && !z1[0].raster && !z1[0].picture
 
     // Zoom out: pending z=1 orders are cancelled and z=0 is requested.
-    v.jump(.None, .Some(0.9))
+    v.jump(.None, .Some(0.9), .None)
     assert !v.draw(512.0, 512.0).complete
     let news = v.take_news()
     assert news.cancel.len() == 4
@@ -52,7 +52,7 @@ test "vector tiles use floor zoom, cancel out-of-view requests, handle 404 silen
     assert after404.orders.len() == 0 && after404.problems.len() == 0
 
     // Empty body also marks tile blank silently.
-    v.jump(.None, .Some(1.0))
+    v.jump(.None, .Some(1.0), .None)
     let _ = v.draw(512.0, 512.0)
     let orders = v.take_news().orders
     assert orders.len() == 4
@@ -66,9 +66,9 @@ test "vector tiles use floor zoom, cancel out-of-view requests, handle 404 silen
     assert err.orders.len() == 0
 
     // Move away and back: the 500 tile is retried, while blank and loaded tiles are not.
-    v.jump(.None, .Some(0.0))
+    v.jump(.None, .Some(0.0), .None)
     let _ = v.draw(512.0, 512.0)
-    v.jump(.None, .Some(1.0))
+    v.jump(.None, .Some(1.0), .None)
     let _ = v.draw(512.0, 512.0)
     let retry = v.take_news().orders
     assert retry.len() == 1 && retry[0].url == orders[1].url
@@ -138,9 +138,9 @@ test "ArcGIS tileMap source adds f=json, uses copyrightText, and falls back to p
     let shown = v.files[0].shown(v.camera(512.0, 512.0))
     assert shown.len() == 4 && shown.all({ s => s.from.z == 0 })
     // Panning away and back does not re-request absent 404 tiles.
-    v.jump(.None, .Some(0.0))
+    v.jump(.None, .Some(0.0), .None)
     let _ = v.draw(512.0, 512.0)
-    v.jump(.None, .Some(2.0))
+    v.jump(.None, .Some(2.0), .None)
     let d2 = v.draw(512.0, 512.0)
     assert d2.complete
     assert v.take_news().orders.len() == 0

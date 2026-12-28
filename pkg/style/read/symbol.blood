@@ -61,7 +61,7 @@ priv fn read_symbol(
 pub fn Shade.new() -> Shade {
     Shade {
         color: Setting.black(), opacity: Setting.number(1.0, 0.0, 1.0), halo: Setting.clear(), halo_width: Setting.number(0.0, 0.0, SYMBOL_MOST),
-        halo_blur: Setting.number(0.0, 0.0, SYMBOL_MOST), translate: Setting.pair().for_all(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), by_feature: .None,
+        halo_blur: Setting.number(0.0, 0.0, SYMBOL_MOST), translate: Shift.none(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), by_feature: .None,
     }
 }
 
@@ -75,9 +75,9 @@ pub fn Shade.read(mut s: Shade, value: std.json.Cursor, place: str, key: str, mu
         "halo-color" => s.halo.read(value, place, key, mut missing)?,
         "halo-width" => s.halo_width.read(value, place, key, mut missing)?,
         "halo-blur" => s.halo_blur.read(value, place, key, mut missing)?,
-        "translate" => s.translate.read(value, place, key, mut missing)?,
+        "translate" => s.translate.by.read(value, place, key, mut missing)?,
         // It only says from where the one before counts.
-        "translate-anchor" => {}
+        "translate-anchor" => s.translate.anchor.read(value, place, key, mut missing)?,
         // How fast a later change shows.
         _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
     }

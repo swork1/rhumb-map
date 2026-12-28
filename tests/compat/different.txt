@@ -16,3 +16,9 @@ symbol-placement/line-overscaled The same, for icons along lines.
 symbol-spacing/line-overscaled The same.
 symbol-placement/line-center-upperright The same, for the middles of lines.
 line-translate/function MapLibre leaves gaps between tiles when it moves lines. We do not.
+line-translate-anchor/map The same.
+line-translate-anchor/viewport The same.
+raster-rotation/45 One tile cannot be had. We show a part of a tile from further away there, and MapLibre shows nothing.
+raster-rotation/90 The same.
+raster-rotation/270 The same.
+text-variable-anchor/translate-variants/rotated On a turned map, the corners are north and south of the world. Our background fills them, and MapLibre leaves them empty.

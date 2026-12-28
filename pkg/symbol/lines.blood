@@ -137,10 +137,10 @@ pub fn line_ends(letters: Vec<Letter>, how: Lines) -> Vec<u64> {
         if i + 1 == letters.len() { break }
         let next = letters[i + 1].code
         let anywhere = breaks_anywhere(code)
-        if !anywhere && !breaks_after(code) { continue }
+        if !anywhere && !breaks_after(code) && next != 0x28 { continue }
         let cost: f64 = 0.0
         if code == NEW_LINE { cost += FORCED }
-        if code == 0x28 || code == 0xFF08 { cost += AFTER_OPEN }
+        if code == 0xFF08 { cost += AFTER_OPEN }
         if next == 0x29 || next == 0xFF09 { cost += AFTER_OPEN }
         if anywhere && asked_for { cost += NOT_ASKED_FOR }
         breaks.push(best_break(breaks, i + 1, at, target, cost, false))
@@ -177,9 +177,9 @@ priv const NEW_LINE: u64 = 10
 
 pub fn is_space(code: u64) -> bool { code >= 9 && code <= 13 || code == 32 }
 
-/// Whether a line can end after this: an image, a space, a sign, or a hyphen.
+/// Whether a line can end after this: an image, a space, a sign, or a hyphen. It can also end before a bracket opens.
 priv fn breaks_after(code: u64) -> bool {
-    match code { IMAGE | 10 | 32 | 38 | 40 | 41 | 43 | 45 | 47 | 0xAD | 0xB7 | 0x200B | 0x2010 | 0x2013 | 0x2027 => true, _ => false }
+    match code { IMAGE | 10 | 32 | 38 | 41 | 43 | 45 | 47 | 0xAD | 0xB7 | 0x200B | 0x2010 | 0x2013 | 0x2027 => true, _ => false }
 }
 
 /// The parts of Unicode without spaces between the words, where a line can end after any letter: the first and the last of each.

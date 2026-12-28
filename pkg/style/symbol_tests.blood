@@ -21,7 +21,7 @@ test "a symbol layer has icons, and how they lie" {
     assert layout.offset.pair_at(3.0, .None) == (3.0, -4.0)
     assert layout.align.word_at(3.0, .None) == "top"
     assert layout.manners.touch == .Always && layout.by_height
-    assert look.icons.translate.pair_at(3.0, .None) == (1.0, 2.0)
+    assert look.icons.translate.by.pair_at(3.0, .None) == (1.0, 2.0)
     assert look.icons.size.number_at(3.0, .None) == 2.0
     assert look.icons.color_at(3.0, .None) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
     assert look.icons.by_feature is .Some(needs) && needs.names == ["kind"]

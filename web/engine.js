@@ -11,7 +11,7 @@ wasm.__wasm_call_ctors?.();
 const memory = new Memory(wasm);
 
 // In the order of `pkg/view/motion.blood`.
-const EVENTS = ["movestart", "zoomstart", "dragstart", "move", "zoom", "drag", "dragend", "zoomend", "moveend"];
+const EVENTS = ["movestart", "zoomstart", "rotatestart", "dragstart", "move", "zoom", "rotate", "drag", "dragend", "zoomend", "rotateend", "moveend"];
 const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 
 /** The part of one map that is in the WebAssembly. */
@@ -29,9 +29,9 @@ export class Engine {
     this.#map = undefined;
   }
 
-  /** Goes to a place and a zoom. Without one of them, it stays as it is, or as the style says. Returns the events. */
-  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN) {
-    return events(wasm.map_jump(this.#map, lng, lat, zoom));
+  /** Goes to a place and a zoom, with a direction on top. Without one of them, it stays as it is, or as the style says. Returns the events. */
+  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN) {
+    return events(wasm.map_jump(this.#map, lng, lat, zoom, bearing));
   }
 
   limitZoom(least = NaN, most = NaN) {
@@ -70,9 +70,9 @@ export class Engine {
     return events(wasm.map_go_on(this.#map, time, width, height));
   }
 
-  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to]` */
+  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing]` */
   where({ width, height }) {
-    return memory.doubles(6, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return memory.doubles(7, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */

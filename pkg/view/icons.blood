@@ -70,8 +70,7 @@ pub fn MapFile.icons_of(
         }
         all.push(one)
     }
-    let turned_anchors = turned(places.anchors, layout.follows(zoom), layout.upright.flag_at(zoom))
-    squares_of(layout, layout.manners.touch == .Always, turned_anchors, all)
+    squares_of(layout, layout.manners.touch == .Always, turned(places.anchors, layout.follows(zoom)), all)
 }
 
 /// A size at this whole zoom or at the next one. So icons and words have room until then, and none of them comes and goes in between.
@@ -119,7 +118,7 @@ pub fn Tile.has_other_images(tile: Tile, stock: Stock) -> bool {
     tile.images_version != stock.images.version && tile.images.any({ u => stock.atlas.id_of(stock.images, u.0) != u.1 })
 }
 
-priv fn looks_of_icons(s: style.Shade, layout: style.Layout, all: images.Images, ratio: f64, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
+priv fn looks_of_icons(s: style.Shade, layout: style.Layout, all: images.Images, straight: bool, ratio: f64, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
     let looks = looks_of_shade(s, s.size.number_at(zoom, feature), zoom, feature)
     let whole_zoom = zoom.floor()
     looks[11] = 0.0
@@ -127,7 +126,7 @@ priv fn looks_of_icons(s: style.Shade, layout: style.Layout, all: images.Images,
     if image.traits.sdf { looks[11] = 1.0; return looks }
     let opacity = s.opacity.number_at(zoom, feature).to_f32()
     for i in 0..4 { looks[i] = opacity }
-    if !layout.follows(whole_zoom) && s.size.is_always(1.0) && image.traits.ratio == ratio && layout.turn.number_at(whole_zoom, feature) == 0.0 { looks[11] = 2.0 }
+    if straight && !layout.follows(whole_zoom) && s.size.is_always(1.0) && image.traits.ratio == ratio && layout.turn.number_at(whole_zoom, feature) == 0.0 { looks[11] = 2.0 }
     looks
 }
 
@@ -135,16 +134,17 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
     if !layout.has_icons() { return }
     let zoom = eye.zoom()
     let ratio = view.ratio
+    let straight = !layout.icons_turn(zoom) || eye.bearing() == 0.0
     let wanted = wanted_icons(s).aged(old)
     if s.icons.by_feature is .Some(needs) {
         let all = std.mem.replace(mut view.stock.images, images.Images.new())
         view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom, 0) { mut list, _, one =>
-            for n in looks_of_icons(s.icons, layout, all, ratio, zoom, .Some(one)) { list.push(n) }
+            for n in looks_of_icons(s.icons, layout, all, straight, ratio, zoom, .Some(one)) { list.push(n) }
         }
         view.stock.images = all
     }
-    let looks = looks_of_icons(s.icons, layout, view.stock.images, ratio, zoom, .None)
+    let looks = looks_of_icons(s.icons, layout, view.stock.images, straight, ratio, zoom, .None)
     let differs = s.icons.by_feature is .Some(_)
-    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, layer: if differs { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.icons_turn(zoom), layer: if differs { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, s.icons, paint, eye)
 }

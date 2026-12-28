@@ -5,6 +5,8 @@ pub struct Travel {
     from: Camera,
     to: Camera,
     flight: Option<Flight>,
+    /// A place of the world that stays at a point of the screen, on a way without a detour.
+    around: Option<((f64, f64), (f64, f64))>,
 }
 
 /// The way that looks smoothest: it goes up, across and down again. From "Smooth and efficient zooming and panning" by Jarke J.
@@ -25,7 +27,14 @@ priv struct Flight {
 priv const NEAR: f64 = 0.000001
 
 /// Goes there without a detour. If the zoom changes, one place stays where it is on the screen.
-pub fn Travel.straight(from: Camera, to: Camera) -> Travel { Travel { from, to: to.near(from), flight: .None } }
+pub fn Travel.straight(from: Camera, to: Camera) -> Travel { Travel { from, to: to.near(from), flight: .None, around: .None } }
+
+/// Zooms and turns around a point of the screen.
+pub fn Travel.around(from: Camera, zoom: f64, bearing: f64, x: f64, y: f64) -> Travel {
+    let place = from.spot_at(x, y)
+    let to = from.zoomed(zoom, x, y).facing(bearing).holding(place, x, y)
+    Travel { from, to: to.near(from), flight: .None, around: .Some((place, (x, y))) }
+}
 
 /// Flies there. `curve` is how far it goes up, unless `peak` says to which zoom.
 pub fn Travel.flight(from: Camera, to: Camera, curve: f64, peak: Option<f64>) -> Travel {
@@ -35,7 +44,7 @@ pub fn Travel.flight(from: Camera, to: Camera, curve: f64, peak: Option<f64>) ->
     let (w0, w1) = (size / from.world(), size / goal.world())
     let (dx, dy) = (goal.x - from.x, goal.y - from.y)
     let u1 = (dx * dx + dy * dy).sqrt()
-    if u1 < NEAR * w0 { return Travel { from, to: goal, flight: .Some(Flight { rho, w0, u1: 0.0, r0: 0.0, length: (w0 / w1).ln() / rho }) } }
+    if u1 < NEAR * w0 { return Travel { from, to: goal, flight: .Some(Flight { rho, w0, u1: 0.0, r0: 0.0, length: (w0 / w1).ln() / rho }), around: .None } }
     if peak is .Some(zoom) {
         let highest = std.num.max(size / (TILE * (2.0f64).pow(zoom)), std.num.max(w0, w1))
         rho = (highest / u1 * 2.0).sqrt()
@@ -45,7 +54,7 @@ pub fn Travel.flight(from: Camera, to: Camera, curve: f64, peak: Option<f64>) ->
     let b0 = (w1 * w1 - w0 * w0 + far) / (2.0 * w0 * square * u1)
     let b1 = (w1 * w1 - w0 * w0 - far) / (2.0 * w1 * square * u1)
     let (r0, r1) = (-asinh(b0), -asinh(b1))
-    Travel { from, to: goal, flight: .Some(Flight { rho, w0, u1, r0, length: (r1 - r0) / rho }) }
+    Travel { from, to: goal, flight: .Some(Flight { rho, w0, u1, r0, length: (r1 - r0) / rho }), around: .None }
 }
 
 /// How long the way of a flight is. A way of 1 crosses about `rho` screens.
@@ -54,12 +63,17 @@ pub fn Travel.length(t: Travel) -> f64 { if t.flight is .Some(f) { f.length.abs(
 /// Whether the zoom changes on the way.
 pub fn Travel.zooms(t: Travel) -> bool { t.from.zoom != t.to.zoom || t.flight is .Some(_) }
 
+/// Whether another direction comes on top on the way.
+pub fn Travel.turns(t: Travel) -> bool { t.from.bearing != t.to.bearing }
+
 pub fn Travel.goal(t: Travel) -> Camera { t.to }
 
 /// Where it is after a part of the way, from 0 to 1. An own easing of the page can go beyond both.
 pub fn Travel.at(t: Travel, part: f64) -> Camera {
     if part == 1.0 { return t.to }
-    let new = t.from
+    // The shorter way around.
+    let turn = t.to.bearing - t.from.bearing
+    let new = t.from.facing(t.from.bearing + (turn - 360.0 * (turn / 360.0).round()) * part)
     if t.flight is .Some(f) {
         let s = part * f.length
         let (across, larger) = if f.u1 == 0.0 { (part, (-f.rho * s).exp()) } else {
@@ -69,6 +83,9 @@ pub fn Travel.at(t: Travel, part: f64) -> Camera {
         new.zoom = within(t.from.zoom - larger.log2(), 0.0, ZOOM_MOST)
         new.x += (t.to.x - t.from.x) * across
         new.y += (t.to.y - t.from.y) * across
+    } else if t.around is .Some((place, (x, y))) {
+        new.zoom = within(t.from.zoom + (t.to.zoom - t.from.zoom) * part, 0.0, ZOOM_MOST)
+        return new.holding(place, x, y)
     } else {
         new.zoom = within(t.from.zoom + (t.to.zoom - t.from.zoom) * part, 0.0, ZOOM_MOST)
         let all = 1.0 / t.from.world() - 1.0 / t.to.world()

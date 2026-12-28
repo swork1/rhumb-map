@@ -15,7 +15,7 @@ import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
 import { Uploads } from "./uploads.js";
 
-const OPTIONS = ["container", "style", "center", "zoom", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
+const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration"];
@@ -38,6 +38,7 @@ export class Map extends Moves {
   #loaded = false;
   #moving = false;
   #zooming = false;
+  #rotating = false;
   #input;
   #pointing = new AbortController();
   #controls;
@@ -47,12 +48,12 @@ export class Map extends Moves {
 
   constructor(options) {
     const engine = new Engine();
-    super(engine, { size: () => this.#size(), changed: (events) => this.#tell(events), isRemoved: () => this.#removed });
+    super(engine, { size: () => this.#size(), changed: (events) => this.#tell(events), isRemoved: () => this.#removed, snap: options.bearingSnap ?? 7 });
     this.#engine = engine;
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
-    const { container, style, center, zoom, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
+    const { container, style, center, zoom, bearing, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
       interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300 } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
@@ -62,7 +63,7 @@ export class Map extends Moves {
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
     this.#engine.keepApart(!crossSourceCollisions);
     this.#engine.fade(fadeDuration);
-    this.#engine.jump(start, zoom);
+    this.#engine.jump(start, zoom, bearing);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = document.createElement("div");
@@ -78,7 +79,7 @@ export class Map extends Moves {
       this.triggerRepaint();
     });
     this.#fit();
-    if (bounds) this.jumpTo(this.cameraForBounds(bounds, fitBoundsOptions) ?? {});
+    if (bounds) this.jumpTo(this.cameraForBounds(bounds, { bearing, ...fitBoundsOptions }) ?? {});
     if (trackResize) {
       this.#sizes = new ResizeObserver(() => {
         const { clientWidth, clientHeight } = this.#container;
@@ -133,6 +134,7 @@ export class Map extends Moves {
   getContainer() { return this.#container; }
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
+  isRotating() { return this.#rotating; }
 
   /** Puts a control in a corner of the map, such as "top-right". */
   addControl(control, corner) { this.#controls.add(control, corner); return this; }
@@ -364,6 +366,8 @@ export class Map extends Moves {
       if (type === "moveend") this.#moving = false;
       if (type === "zoomstart") this.#zooming = true;
       if (type === "zoomend") this.#zooming = false;
+      if (type === "rotatestart") this.#rotating = true;
+      if (type === "rotateend") this.#rotating = false;
       this.fire(type);
     }
   }

@@ -102,3 +102,17 @@ test("a marker can be dragged, and the map stays", async () => {
   // Without a drag of its own, it lets the map have it, which the next drawing shows.
   assert.deepEqual(seen.seen, [250, 180, false, 10, 200]);
 });
+
+test("a marker turns with the map only when it should", async () => {
+  const seen = await run(({ map, Marker }) => {
+    const marker = new Marker({ rotation: 10 }).setLngLat([10, 20]).addTo(map);
+    const angle = () => Number(/rotate\((.*)deg\)/.exec(marker.getElement().style.transform)?.[1] ?? 0);
+    map.setBearing(30);
+    const seen = [marker.getRotationAlignment(), angle()];
+    marker.setRotationAlignment("map");
+    seen.push(angle());
+    map.setBearing(-60);
+    return [...seen, angle()];
+  });
+  assert.deepEqual(seen, ["auto", 10, -20, 70]);
+});

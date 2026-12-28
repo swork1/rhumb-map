@@ -15,6 +15,7 @@ background-opacity/zero
 background-pattern/@2x
 background-pattern/literal
 background-pattern/missing
+background-pattern/rotated
 background-pattern/zoomed
 circle-blur/blending
 circle-blur/default
@@ -61,6 +62,8 @@ circle-stroke-width/function
 circle-stroke-width/literal
 circle-stroke-width/property-function
 circle-stroke-width/zoom-and-property-function
+circle-translate-anchor/map
+circle-translate-anchor/viewport
 circle-translate/default
 circle-translate/function
 circle-translate/literal
@@ -176,6 +179,8 @@ fill-pattern/opacity
 fill-pattern/precision
 fill-pattern/uneven-pattern
 fill-pattern/zoomed
+fill-translate-anchor/map
+fill-translate-anchor/viewport
 fill-translate/default
 fill-translate/function
 fill-translate/literal
@@ -248,9 +253,16 @@ icon-overlap/always
 icon-overlap/cooperative
 icon-overlap/default
 icon-overlap/never
+icon-pitch-alignment/auto-rotation-alignment-viewport
 icon-pixelratio-mismatch/default
 icon-rotate/literal
 icon-rotate/property-function
+icon-rotation-alignment/auto-symbol-placement-line
+icon-rotation-alignment/auto-symbol-placement-point
+icon-rotation-alignment/map-symbol-placement-line
+icon-rotation-alignment/map-symbol-placement-point
+icon-rotation-alignment/viewport-symbol-placement-line
+icon-rotation-alignment/viewport-symbol-placement-point
 icon-size/camera-function-high-base-plain
 icon-size/camera-function-high-base-sdf
 icon-size/camera-function-plain
@@ -304,6 +316,8 @@ icon-text-fit/width
 icon-text-fit/width-padding
 icon-text-fit/width-text-anchor
 icon-text-fit/width-text-anchor-padding
+icon-translate-anchor/map
+icon-translate-anchor/viewport
 line-blur/default
 line-blur/function
 line-blur/literal
@@ -423,8 +437,11 @@ query/regressions/mapbox-gl-js#6075
 query/regressions/maplibre-gl-js#8542
 query/regressions/maplibre-gl-js#8542-2
 query/regressions/maplibre-gl-js#8874
+query/symbol/filtered-rotated-after-insert
 query/symbol/overlapping-layers
 query/symbol/panned-after-insert
+query/symbol/rotated-after-insert
+query/symbol/rotated-sort
 query/symbol/tile-boundary
 query/world-wrapping/box
 query/world-wrapping/point
@@ -453,6 +470,7 @@ raster-resampling/default
 raster-resampling/function
 raster-resampling/literal
 raster-rotation/0
+raster-rotation/180
 raster-saturation/default
 raster-saturation/function
 raster-saturation/literal
@@ -465,9 +483,12 @@ regressions/mapbox-gl-js#2787
 regressions/mapbox-gl-js#2846
 regressions/mapbox-gl-js#2929
 regressions/mapbox-gl-js#3107
+regressions/mapbox-gl-js#3365
 regressions/mapbox-gl-js#3394
 regressions/mapbox-gl-js#3426
 regressions/mapbox-gl-js#3612
+regressions/mapbox-gl-js#3614
+regressions/mapbox-gl-js#3623
 regressions/mapbox-gl-js#3633
 regressions/mapbox-gl-js#3682
 regressions/mapbox-gl-js#3723
@@ -528,6 +549,7 @@ regressions/mapbox-gl-native#7357
 regressions/mapbox-gl-native#7714
 regressions/mapbox-gl-native#7792
 regressions/mapbox-gl-native#8078
+regressions/mapbox-gl-native#8303
 regressions/mapbox-gl-native#8460
 regressions/mapbox-gl-native#8505
 regressions/mapbox-gl-native#8871
@@ -766,6 +788,8 @@ text-anchor/right
 text-anchor/top
 text-anchor/top-left
 text-anchor/top-right
+text-breaking/left-parenthesis
+text-breaking/whitespace
 text-color/default
 text-color/function
 text-color/literal
@@ -774,6 +798,7 @@ text-color/translucent
 text-color/transparent
 text-field/formatted
 text-field/formatted-images-constant-size
+text-field/formatted-images-line
 text-field/formatted-images-mixed
 text-field/formatted-images-multiline
 text-field/formatted-images-variable-anchors-justification
@@ -808,6 +833,10 @@ text-justify/auto
 text-justify/left
 text-justify/property-function
 text-justify/right
+text-keep-upright/line-placement-true-offset
+text-keep-upright/line-placement-true-text-anchor
+text-keep-upright/point-placement-align-map-false
+text-keep-upright/point-placement-align-map-true
 text-keep-upright/point-placement-align-viewport-false
 text-keep-upright/point-placement-align-viewport-true
 text-letter-spacing/function-close
@@ -873,6 +902,14 @@ text-rotate/anchor-top
 text-rotate/function
 text-rotate/literal
 text-rotate/property-function
+text-rotation-alignment/auto-symbol-placement-line
+text-rotation-alignment/auto-symbol-placement-point
+text-rotation-alignment/map-symbol-placement-line
+text-rotation-alignment/map-symbol-placement-point
+text-rotation-alignment/viewport-glyph-symbol-placement-line
+text-rotation-alignment/viewport-glyph-symbol-placement-point
+text-rotation-alignment/viewport-symbol-placement-line
+text-rotation-alignment/viewport-symbol-placement-point
 text-size/camera-function-high-base
 text-size/camera-function-interval
 text-size/composite-expression
@@ -888,6 +925,8 @@ text-tile-edge-clipping/offset-and-large-icon
 text-transform/lowercase
 text-transform/property-function
 text-transform/uppercase
+text-translate-anchor/map
+text-translate-anchor/viewport
 text-translate/default
 text-translate/function
 text-translate/literal
@@ -897,6 +936,8 @@ text-variable-anchor-offset/icon-image
 text-variable-anchor-offset/icon-image-all-anchors
 text-variable-anchor-offset/icon-image-offset
 text-variable-anchor-offset/no-animate-zoom
+text-variable-anchor-offset/rotated
+text-variable-anchor-offset/rotated-with-map
 text-variable-anchor-offset/single-justification
 text-variable-anchor-offset/single-line
 text-variable-anchor-offset/text-allow-overlap
@@ -911,6 +952,8 @@ text-variable-anchor/all-anchors-two-dimentional-offset-zero
 text-variable-anchor/icon-image
 text-variable-anchor/icon-image-all-anchors
 text-variable-anchor/no-animate-zoom
+text-variable-anchor/rotated
+text-variable-anchor/rotated-with-map
 text-variable-anchor/single-justification
 text-variable-anchor/single-line
 text-variable-anchor/text-allow-overlap
@@ -948,6 +991,7 @@ visibility/heatmap/none
 visibility/hillshade/none
 visibility/icon/none
 visibility/line/none
+visibility/line/visible
 visibility/raster/none
 visibility/raster/visible
 visibility/symbol/none

@@ -50,10 +50,10 @@ test "a background is the same everywhere" {
     assert error(with_layers(r#"{"id": "a", "type": "background", "paint": {"background-color": ["get", "x"]}}"#)) == "layers[0].paint.background-color cannot differ by feature"
 }
 
-test "a background can have a pattern, which counts as a shaped layer when turned" {
-    let s = Style.from_json(r#"{"version": 8, "sources": {}, "bearing": 45, "layers": [
+test "a background can have a pattern, which counts as a shaped layer when tilted" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {}, "pitch": 45, "layers": [
         {"id": "b", "type": "background", "paint": {"background-pattern": "dots", "background-opacity": 0.5}}]}"#)?
-    assert s.unsupported == ["bearing"]
+    assert s.unsupported == ["pitch"]
     let .Background { background: b } = s.layers[0].look else { fail std.Malformed { at: 0 } }
     let .Some(p) = b.pattern else { fail std.Malformed { at: 0 } }
     assert p.images_at(0.0, .None) == ["dots"] && b.opacity_at(0.0) == 0.5

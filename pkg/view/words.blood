@@ -51,7 +51,7 @@ pub fn MapFile.words_of(
         }
         for c in colors { groups.features.push(with_color(groups.features[i], c)) }
     }
-    let made = squares_of(layout, words.manners.touch == .Always, turned(places.anchors, false, false), drawn)
+    let made = squares_of(layout, words.manners.touch == .Always, turned(places.anchors, false), drawn)
     if lying == .Bent { made.lines = places.lines }
     made
 }
@@ -327,7 +327,7 @@ priv const ENDLESS: f64 = 1e9
 /// How far an image is to the right of its place in the line, and below it, in pixels of the page. That puts it beside the letters.
 priv const IMAGE_AT: (f64, f64) = (1.0, 3.0)
 
-pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s: style.Symbol, layer: style.Layer, old: bool, eye: camera.Camera) {
+pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s: style.Symbol, layout: style.Layout, layer: style.Layer, old: bool, eye: camera.Camera) {
     let .Some(shade) = s.words else { return }
     let zoom = eye.zoom()
     let wanted = wanted_words(s).aged(old)
@@ -343,7 +343,7 @@ pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
         }
     }
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, .None) / letters.SIZE, zoom, .None)
-    let paint = Paint { of: layer.number, atlas: 1.0, halos_first: shade.has_halo(), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 1.0, halos_first: shade.has_halo(), with_map: layout.words_turn(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, shade, paint, eye)
 }
 
@@ -355,24 +355,25 @@ pub fn View.draw_word_images(
     let .Some(words) = layout.words else { return }
     let zoom = eye.zoom()
     let ratio = view.ratio
+    let straight = layout.lying(zoom) != .Bent && (!layout.words_turn(zoom) || eye.bearing() == 0.0)
     let wanted = wanted_word_images(s).aged(old)
     if shade.by_feature is .Some(needs) {
         let all = std.mem.replace(mut view.stock.images, images.Images.new())
         view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom, 0) { mut list, _, one =>
-            for n in looks_of_images(shade, words, all, ratio, zoom, .Some(one)) { list.push(n) }
+            for n in looks_of_images(shade, words, all, straight, ratio, zoom, .Some(one)) { list.push(n) }
         }
         view.stock.images = all
     }
-    let looks = looks_of_images(shade, words, view.stock.images, ratio, zoom, .None)
-    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let looks = looks_of_images(shade, words, view.stock.images, straight, ratio, zoom, .None)
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.words_turn(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, shade, paint, eye)
 }
 
-priv fn looks_of_images(shade: style.Shade, words: style.Words, all: images.Images, ratio: f64, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
+priv fn looks_of_images(shade: style.Shade, words: style.Words, all: images.Images, straight: bool, ratio: f64, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, feature) / letters.SIZE, zoom, feature)
     let opacity = shade.opacity.number_at(zoom, feature).to_f32()
     for i in 0..4 { looks[i] = opacity }
-    looks[11] = if fits_pixels(words, all, ratio, zoom.floor(), feature) { 2.0 } else { 0.0 }
+    looks[11] = if straight && fits_pixels(words, all, ratio, zoom.floor(), feature) { 2.0 } else { 0.0 }
     looks
 }
 

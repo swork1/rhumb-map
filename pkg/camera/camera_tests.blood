@@ -64,3 +64,41 @@ test "zooming keeps the place under the finger" {
     assert near(before.lon, there.lon) && near(before.lat, there.lat)
     assert c.zoomed(99.0, 0.0, 0.0).zoom() == ZOOM_MOST
 }
+
+test "with east on top, north is on the left" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 4.0, 800.0, 600.0).facing(90.0)
+    let (x, y) = c.point_of(Center { lon: 0.0, lat: 10.0 })
+    assert x < 300.0 && near(y, 300.0)
+    let (right, up) = c.point_of(Center { lon: 10.0, lat: 0.0 })
+    assert near(right, 400.0) && up < 200.0
+    for (given, wanted) in [(0.0f64, 0.0f64), (270.0, -90.0), (-180.0, 180.0), (725.0, 5.0)] { assert near(c.facing(given).bearing(), wanted) }
+}
+
+test "a turned map finds places back, and turns and zooms around a point" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0).facing(35.0)
+    let place = c.place_at(700.0, 100.0)
+    let closer = c.moved(30.0, -40.0).point_of(place)
+    assert near(closer.0, 730.0) && near(closer.1, 60.0)
+    for eye in [c, c.turned(-120.0, 700.0, 100.0), c.zoomed(7.5, 700.0, 100.0)] {
+        let (x, y) = eye.point_of(place)
+        assert near(x, 700.0) && near(y, 100.0)
+    }
+}
+
+test "the tiles of a turned map cover the screen, and all of them touch it" {
+    for bearing in [30.0f64, 45.0, 90.0, 135.0, -100.0] {
+        let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 6.3, 900.0, 400.0).facing(bearing)
+        let frames = [c.tile_at(s) for s in c.spots(0, 14)]
+        assert frames.len() < 16
+        for i in 0..10 {
+            for j in 0..5 {
+                let (x, y) = (i.to_f64() * 100.0, j.to_f64() * 100.0)
+                assert frames.any({ f => let (across, down) = f.back(x, y); across > -0.000001 && down > -0.000001 && across < 1.000001 && down < 1.000001 })
+            }
+        }
+        for f in frames {
+            let corners = [f.at(0.0, 0.0), f.at(1.0, 0.0), f.at(0.0, 1.0), f.at(1.0, 1.0)]
+            assert corners.any({ p => p.0 > 0.0 }) && corners.any({ p => p.0 < 900.0 }) && corners.any({ p => p.1 > 0.0 }) && corners.any({ p => p.1 < 400.0 })
+        }
+    }
+}

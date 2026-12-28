@@ -165,3 +165,52 @@ test("an area grows, and knows its edges", () => {
   assert.ok(area.contains([0, 5]) && !area.contains([4, 5]) && !area.isEmpty());
   assert.ok(new LngLatBounds([170, 0], [-170, 5]).contains([179, 1]));
 });
+
+test("a map turns, at once or smoothly, and says so", async () => {
+  const seen = await run(({ map, wait }) => {
+    const heard = [];
+    for (const type of ["movestart", "rotatestart", "rotate", "zoom", "rotateend", "moveend"]) map.on(type, () => { if (heard.at(-1) !== type) heard.push(type); });
+    const seen = { start: map.getBearing(), other: map.setBearing(270).getBearing(), jump: heard.splice(0) };
+    map.setBearing(170).rotateTo(-170, { duration: 100 });
+    wait(50);
+    seen.middle = [map.isRotating(), Math.abs(map.getBearing()) > 170, map.isZooming()];
+    wait(100);
+    seen.end = [map.isRotating(), map.getBearing()];
+    map.setBearing(5).snapToNorth({ duration: 100 });
+    wait(200);
+    seen.near = map.getBearing();
+    map.setBearing(9).snapToNorth({ duration: 100 });
+    wait(200);
+    seen.far = Math.round(map.getBearing());
+    map.resetNorth({ duration: 100 });
+    wait(200);
+    return { ...seen, north: map.getBearing() };
+  }, { bearing: 30 });
+  assert.deepEqual(seen, {
+    start: 30, other: -90, jump: ["movestart", "rotatestart", "rotate", "rotateend", "moveend"],
+    middle: [true, true, false], end: [false, -170], near: 0, far: 9, north: 0,
+  });
+});
+
+test("a turned map knows its places", async () => {
+  const seen = await run(({ map, wait }) => {
+    const rounded = (point) => [point.x, point.y].map(Math.round);
+    const seen = [rounded(map.project(map.unproject([320, 40])))];
+    // North is on the left.
+    const north = map.project([10, 25]);
+    seen.push([north.x < 150, Math.round(north.y)]);
+    const bounds = map.getBounds();
+    seen.push([[0, 0], [400, 0], [0, 300], [400, 300]].every((corner) => bounds.contains(map.unproject([corner[0] * 0.999 + 0.2, corner[1] * 0.999 + 0.15]))));
+    // It turns around a place.
+    const place = map.unproject([320, 40]);
+    map.easeTo({ bearing: 45, zoom: 5, around: place, duration: 100 });
+    wait(50);
+    seen.push(rounded(map.project(place)));
+    wait(100);
+    seen.push(rounded(map.project(place)));
+    map.fitBounds([[5, 15], [20, 25]], { bearing: 90, animate: false });
+    seen.push([map.getBearing(), Math.round(map.project([20, 20]).y)]);
+    return seen;
+  }, { bearing: 90 });
+  assert.deepEqual(seen, [[320, 40], [true, 150], true, [320, 40], [320, 40], [90, 0]]);
+});
