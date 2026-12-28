@@ -31,6 +31,29 @@ pub fn MapFile.shown(file: MapFile, eye: camera.Camera) -> Vec<Shown> {
 
 pub fn MapFile.has(file: MapFile, spot: camera.Spot) -> bool { file.tiles.contains(place_of(spot).key()) }
 
+/// Whether any of these tiles has a shape that a layer draws. Most layers of a large style have none at most zooms, and this is
+/// much faster than working out how they look.
+pub fn MapFile.has_shapes(file: MapFile, tiles: [Shown], layer: style.Layer) -> bool {
+    tiles.any({ t => file.tiles.get_view(place_of(t.from).key()) is .Some(tile) && tile.made.any({ m => m.of.is_for(layer.look) }) })
+}
+
+/// Whether a layer with this look draws it.
+priv fn Wanted.is_for(w: Wanted, look: style.Look) -> bool {
+    match look {
+        .Background { .. } | .Raster { .. } => false,
+        .Fill { fill: f } => w.kind == .Areas && w.filter == f.filter && w.source_layer == f.source_layer,
+        .Line { line: l } => w.kind is .Lines { kind } && kind == l.kind && w.filter == l.filter && w.source_layer == l.source_layer,
+        .Circle { circle: c } => w.kind == .Circles && w.filter == c.filter && w.source_layer == c.source_layer,
+        .Symbol { symbol: s } => {
+            let of_layout = match w.kind {
+                .Icons { layout } | .Words { layout } | .WordImages { layout } => layout == s.layout,
+                _ => false,
+            }
+            of_layout && w.filter == s.filter && w.source_layer == s.source_layer
+        }
+    }
+}
+
 pub fn MapFile.add_closer(file: MapFile, mut all: Vec<Shown>, spot: camera.Spot, deeper: u64) {
     if deeper == 0 { return }
     for i in 0..4u64 {

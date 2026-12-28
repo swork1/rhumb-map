@@ -38,7 +38,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
             layers.push(i)
         }
         if layers.len() == 0 { continue }
-        let wanted = view.wanted(file)
+        let wanted = view.files[file].wanted.clone()
         let done: Vec<(u64, camera.Spot)> = []
         // The layer, tile and number of what was found. A copy of the world has the same features again.
         let known: std.Set<(u64, u64, u64)> = std.Set.new()

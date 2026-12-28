@@ -11,9 +11,11 @@
   button { font: inherit; padding: 8px 12px }
 </style>
 <div id="map"></div>
-<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="world">World</button> <span id="says"></span></div>
+<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="world">World</button> <button id="speed">Speed</button> <span id="says"></span>
+  <div id="tracker" hidden><canvas id="bars" width="300" height="100"></canvas><br><button id="test">Test</button> <button id="send">Send</button> <button id="clear">Clear</button></div></div>
 <script type="module">
   import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
+  import { watch } from "/speed.js";
   const back = (color) => ({ id: "back", type: "background", paint: { "background-color": color } });
   const fill = (name, color, line) => ({ id: name, type: "fill", source: "map", "source-layer": name,
     paint: { "fill-color": color, ...(line && { "fill-outline-color": line }) } });
@@ -60,17 +62,13 @@
   });
   map.once("idle", () => map.queryRenderedFeatures([0, 0])); // Then the details are here at the first tap.
 
-  // How many pictures the map drew in the last second of this move, and the longest wait between two of them. A finger that
-  // stays still also waits, but not for the map.
-  let times = [];
-  map.on("movestart", () => { times = []; });
-  map.on("move", () => {
-    const now = performance.now();
-    times = [...times.filter((time) => now - time < 1000), now];
-    if (times.length < 6) return;
-    const longest = Math.max(...times.slice(1).map((time, i) => time - times[i]));
-    says.textContent = `${Math.round((1000 * (times.length - 1)) / (now - times[0]))} a second, longest wait ${Math.round(longest)} ms`;
-  });
+  // How smooth the map is, and what the slow pictures were busy with. "Test" zooms in a fixed way. "Send" keeps what was measured
+  // in .cache/speed on the computer that serves this page.
+  const tracker = document.getElementById("tracker");
+  const speed = watch(map, document.getElementById("bars"), (text) => { if (!tracker.hidden) says.textContent = text; });
+  document.getElementById("speed").onclick = () => { tracker.hidden = !tracker.hidden; };
+  for (const name of ["test", "send", "clear"]) document.getElementById(name).onclick = () => speed[name]();
+  Object.assign(window, { map, speed, show });
   map.on("error", ({ error }) => { says.textContent = error.message; });
 </script>
 </html>

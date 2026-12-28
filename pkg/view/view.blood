@@ -12,6 +12,8 @@ pub struct View {
     news: News,
     /// Counts the shapes and orders, so that no two ever have the same number.
     counter: u64,
+    /// Counts the steps that it took to make tiles.
+    made: u64,
     stock: Stock,
     /// The names of missing images that the page heard of.
     told: std.Set<str>,
@@ -81,7 +83,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, motion: Motion.new(), files: [], news: News.new(), counter: 0, made: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
 }
 
 pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
@@ -117,6 +119,7 @@ pub fn View.set_style_from(mut view: View, text: str, base: str) -> Vec<str> fai
     view.files = [MapFile.new(s, mut view.news) for s in new.sources]
     for i in 0..new.sources.len() { new.sources[i].change = .Nothing; new.sources[i].forget_data() }
     view.style = .Some(new)
+    for i in 0..view.files.len() { let wanted = view.wanted(i); view.files[i].wish(wanted) }
     unsupported
 }
 

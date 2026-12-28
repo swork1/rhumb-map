@@ -42,7 +42,19 @@ pub struct Drawing {
 }
 
 /// Works out what to draw on a screen of this size, and asks for what is missing.
-pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
+pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing { view.draw_after(std.u64.MAX, width, height) }
+
+/// Makes one shape that the screen needs. Returns false when there is nothing to make, or nothing to make it of.
+pub fn View.prepare(mut view: View, width: f64, height: f64) -> bool {
+    let before = view.made
+    let eye = view.camera(width, height)
+    view.stock.atlas.follow(view.stock.images)
+    let _ = view.load(eye, 1)
+    view.made != before
+}
+
+/// The same as [[View.draw]], but makes only so many shapes.
+pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> Drawing {
     let eye = view.camera(width, height)
     let sheets_here = view.load_sheets()
     view.stock.atlas.follow(view.stock.images)
@@ -52,7 +64,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
         view.stock.letters.make_room()
         if view.stock.letters.atlas.start != start { view.emptied = view.drawings }
     }
-    let complete = view.load(eye) && sheets_here
+    let complete = view.load(eye, steps) && sheets_here
     view.tell_missing()
     if view.stock.letters.take_joined() { view.news.unsupported.push("words in Arabic, Hebrew, Hindi and scripts like these, of which the letters are not joined or in the right order") }
     for o in view.stock.letters.take_orders() {
@@ -85,6 +97,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
+        if s.layers[i].source() is .Some(from) && view.files[from].raster is .None && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
             .Background { background: b } => {
                 if b.pattern is .Some(p) {
@@ -179,31 +192,34 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
 }
 
 /// Reads the tiles that can be seen, as far as they are here. Returns whether they all are.
-priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
+priv fn View.load(mut view: View, eye: camera.Camera, steps: u64) -> bool {
     let complete = true
     let .Some(s) = view.style else { return true }
+    let by = Maker {
+        stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0,
+    }
     for i in 0..view.files.len() {
         if !view.shows(i, eye.zoom()) {
             if std.mem.take(mut view.files[i].raster) is .Some(r) {
-                r.cancel_pending(mut view.news)
+                r.cancel_pending(mut by.news)
                 view.files[i].raster = .Some(r)
             }
             if std.mem.take(mut view.files[i].vector) is .Some(v) {
-                v.cancel_pending(mut view.news)
+                v.cancel_pending(mut by.news)
                 view.files[i].vector = .Some(v)
             }
             continue
         }
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let settled = r.load(eye, view.ratio, mut view.news, mut view.counter)
+            let settled = r.load(eye, view.ratio, mut by.news, mut by.counter)
             view.files[i].raster = .Some(r)
             view.files[i].settled = settled
             if !settled { complete = false }
             continue
         }
-        let wanted = view.wanted(i)
+        let wanted = std.mem.take(mut view.files[i].wanted)
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
-            let (v_settled, spots) = v.load(eye, view.files[i].source, mut view.news, mut view.counter)
+            let (v_settled, spots) = v.load(eye, view.files[i].source, mut by.news, mut by.counter)
             view.files[i].vector = .Some(v)
             view.files[i].make_room(spots, view.asked)
             let here = true
@@ -213,9 +229,10 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
                     (vv.is_missing(spot), vv.is_absent(spot), vv.is_blank(spot))
                 } else { (false, false, false) }
                 if is_missing || is_absent { continue }
-                if is_blank { view.files[i].mark_blank(place, wanted, view.stock); continue }
-                if !view.files[i].load(place, wanted, s, eye.zoom(), mut view.stock, mut view.news, mut view.counter, view.clock.lasts > 0.0) { here = false }
+                if is_blank { view.files[i].mark_blank(place, by.stock); continue }
+                if !view.files[i].load(place, wanted, s, eye.zoom(), mut by) { here = false }
             }
+            view.files[i].wanted = wanted
             view.files[i].settled = here && v_settled
             if !view.files[i].settled { complete = false }
             continue
@@ -224,14 +241,19 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
         view.files[i].make_room(spots, view.asked)
         let here = true
         for spot in spots {
-            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), mut view.stock, mut view.news, mut view.counter, view.clock.lasts > 0.0) { here = false }
+            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), mut by) { here = false }
         }
         // What is drawn comes first.
         if view.asked && here { for spot in spots { if !view.files[i].load_all(place_of(spot), wanted) { here = false } } }
-        view.files[i].order(mut view.news, mut view.counter)
+        view.files[i].wanted = wanted
+        view.files[i].order(mut by.news, mut by.counter)
         view.files[i].settled = here && !view.files[i].is_waiting()
         if !view.files[i].settled { complete = false }
     }
+    view.made += steps - by.steps
+    view.counter = by.counter
+    view.stock = by.stock
+    view.news = by.news
     complete
 }
 
@@ -254,16 +276,17 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
                 .Symbol { symbol } => {
                     if symbol.source != source { continue }
                     let layout = s.layouts[symbol.layout]
-                    if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: symbol.icons.by_feature.clone(), measured: false, offset: false }) }
+                    let zooms = (layer.min_zoom, layer.max_zoom)
+                    if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: symbol.icons.by_feature.clone(), measured: false, offset: false, zooms }) }
                     if symbol.words is .Some(shade) {
-                        add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false })
-                        if layout.has_images_in_words() { add_making(mut all, Making { of: wanted_word_images(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false }) }
+                        add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false, zooms })
+                        if layout.has_images_in_words() { add_making(mut all, Making { of: wanted_word_images(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false, zooms }) }
                     }
                     continue
                 }
             }
             if from != source { continue }
-            add_making(mut all, Making { of: wanted, looks, measured, offset })
+            add_making(mut all, Making { of: wanted, looks, measured, offset, zooms: (layer.min_zoom, layer.max_zoom) })
         }
     }
     all
@@ -275,6 +298,7 @@ priv fn add_making(mut all: Vec<Making>, new: Making) {
         if all[i].of != new.of { continue }
         all[i].measured = all[i].measured || new.measured
         all[i].offset = all[i].offset || new.offset
+        all[i].zooms = (std.num.min(all[i].zooms.0, new.zooms.0), std.num.max(all[i].zooms.1, new.zooms.1))
         let .Some(needs) = new.looks.clone() else { return }
         if all[i].looks is .Some(old) { needs.join(old) }
         all[i].looks = .Some(needs)

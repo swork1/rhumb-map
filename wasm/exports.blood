@@ -259,13 +259,19 @@ pub fn map_answer(map: u64, mut out: [u8]) {
     let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(answer))
 }
 
-/// Works out what to draw on a screen of this size, in pixels of the page. `ratio` is how many pixels it has for one of those. Returns how many numbers `map_steps` gives. They
+/// Makes one shape that a screen of this size needs. Returns 0 when nothing is left to make for now.
+@export("map_prepare")
+pub fn map_prepare(map: u64, width: f64, height: f64) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held => if held.view.prepare(width, height) { 1u32 } else { 0 } }
+}
+
+/// Works out what to draw on a screen of this size, in pixels of the page. `ratio` is how many pixels it has for one of those. Shapes that `map_prepare` did not make yet are left out. Returns how many numbers `map_steps` gives. They
 /// are below 0 when something is still on its way.
 @export("map_draw")
 pub fn map_draw(map: u64, width: f64, height: f64, ratio: f64) -> i32 {
     std.hot.with_box_mut<Held, i32>(map) { mut held =>
         held.view.ratio = ratio
-        let drawing = held.view.draw(width, height)
+        let drawing = held.view.draw_after(0, width, height)
         let count = drawing.steps.len().to_i32()
         held.steps = drawing.steps
         if drawing.complete { count } else { -count }

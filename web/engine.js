@@ -112,6 +112,13 @@ export class Engine {
     return this.#pair((at) => wasm.map_point(this.#map, lng, lat, width, height, at, 2));
   }
 
+  /** Makes shapes for at most about so many milliseconds. Returns whether there may be more to make. */
+  prepare({ width, height }, time) {
+    const end = performance.now() + time;
+    while (wasm.map_prepare(this.#map, width, height) === 1) if (performance.now() > end) return true;
+    return false;
+  }
+
   /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
   draw({ width, height }, ratio = 1) {
     const count = wasm.map_draw(this.#map, width, height, ratio);

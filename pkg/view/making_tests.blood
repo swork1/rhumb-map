@@ -1,0 +1,46 @@
+namespace view
+
+/// A map of an area that two layers draw, the second one as lines.
+priv fn with_an_area(paint: str) -> str {
+    let data = r#"{"type": "Polygon", "coordinates": [[[-20, -20], [20, -20], [20, 20], [-20, 20], [-20, -20]]]}"#
+    let layers = "{\"id\": \"a\", \"type\": \"fill\", \"source\": \"s\"$paint}, {\"id\": \"b\", \"type\": \"line\", \"source\": \"s\"}"
+    "{\"version\": 8, \"center\": [0, 0], \"zoom\": 0, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [$layers]}"
+}
+
+/// How many shapes there are to see.
+priv fn shapes_shown(v: View) -> u64 {
+    let sum: u64 = 0
+    for key in v.files[0].tiles.keys() { if v.files[0].tiles.get_view(key) is .Some(tile) { sum += tile.made.len() } }
+    sum
+}
+
+test "a tile is made a shape at a time, and shows when it has them all" {
+    let v = View.new()
+    let _ = v.set_style(with_an_area(""))?
+    assert !v.draw_after(0, 512.0, 512.0).complete && shapes_shown(v) == 0
+    assert v.prepare(512.0, 512.0) && v.take_news().shapes.len() == 1
+    assert !v.draw_after(0, 512.0, 512.0).complete && shapes_shown(v) == 0
+    assert v.prepare(512.0, 512.0) && v.take_news().shapes.len() == 1
+    assert v.draw_after(0, 512.0, 512.0).complete && shapes_shown(v) == 2
+    assert !v.prepare(512.0, 512.0)
+}
+
+test "a tile that is half made is let go of when the data changes" {
+    let v = View.new()
+    let _ = v.set_style(with_an_area(""))?
+    assert v.prepare(512.0, 512.0)
+    let first = v.take_news().shapes[0].number
+    let news = News.new()
+    v.files[0].drop_tiles(mut news)
+    assert news.gone == [first]
+    assert v.prepare(512.0, 512.0) && v.prepare(512.0, 512.0) && !v.prepare(512.0, 512.0)
+    assert shapes_shown(v) == 2
+}
+
+test "only what shows near the zoom of a tile is made" {
+    let v = View.new()
+    let _ = v.set_style(with_an_area(", \"minzoom\": 3"))?
+    assert v.draw(512.0, 512.0).complete && shapes_shown(v) == 1
+    v.zoom = .Some(3.0)
+    assert v.draw(512.0, 512.0).complete && v.take_news().shapes.len() > 2
+}

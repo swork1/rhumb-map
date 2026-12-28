@@ -6,6 +6,11 @@ pub struct MapFile {
     source: source.Source,
     raster: Option<RasterSource>,
     vector: Option<VectorTiles>,
+    /// All that the style makes of a tile, and how often that was worked out.
+    wanted: Vec<Making>,
+    wishes: u64,
+    /// The tile that is being made, a step at a time.
+    half: Option<Unfinished>,
     orders: Vec<OnItsWay>,
     /// The tiles of which everything is here about the layers in `full_of`, by the key of their place.
     full: std.Set<u64>,
@@ -31,6 +36,8 @@ priv struct OnItsWay {
 pub struct Tile {
     /// What was made of it. There is no shape where nothing came of that.
     done: Vec<Making>,
+    /// The [[MapFile.wishes]] that this was last compared with.
+    wishes: u64,
     made: Vec<Made>,
     /// How many bytes its shapes have on the graphics card.
     size: u64,
@@ -66,14 +73,15 @@ pub enum Kind {
     WordImages { layout: u64 }
 }
 
+/// These are compared often, and names take the longest, so the name comes last.
 @derive(Eq)
 pub struct Wanted {
-    pub source_layer: str,
     pub kind: Kind,
     /// Which of the style's filters the features go through.
     pub filter: Option<u64>,
     /// It is what a tile had at another zoom, and stays only until it faded.
     pub old: bool,
+    pub source_layer: str,
 }
 
 pub fn Wanted.aged(w: Wanted, old: bool) -> Wanted { Wanted { old, ..w.clone() } }
@@ -87,7 +95,12 @@ pub struct Making {
     pub measured: bool,
     /// Whether any of them has an offset.
     pub offset: bool,
+    /// The first zoom at which any of them shows, and the first at which none does any more.
+    pub zooms: (f64, f64),
 }
+
+/// Whether any layer that draws it shows between this whole zoom and the next.
+pub fn Making.shows_in(m: Making, whole_zoom: f64) -> bool { m.zooms.0 < whole_zoom + 1.0 && m.zooms.1 > whole_zoom }
 
 pub fn Making.needed(m: Making) -> Option<view expression.Needs> { if m.looks is .Some(needs) { .Some(needs) } else { .None } }
 
@@ -124,97 +137,7 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, vector, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
-}
-
-/// Reads the tile at a place, unless its shapes are ready. Returns false while parts of the file have to come first.
-/// `wanted` is all that the style makes of a tile.
-pub fn MapFile.load(
-    mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>, s: style.Style, zoom: f64, mut stock: Stock,
-    mut news: News, mut counter: u64, fading: bool,
-) -> bool {
-    let filters = s.filters.view_of()
-    let key = place.key()
-    let whole_zoom = file.zoom_in(place, zoom)
-    if file.tiles.get_view(key) is .Some(old) {
-        let same = (old.zoom == whole_zoom || !wanted.any({ w => w.measured || w.of.changes(s) })) && !old.has_other_images(stock) && !old.has_old_words(stock)
-        if same && wanted.all({ w => old.done.contains(w) }) { return !old.waits }
-    }
-    let questions: Vec<source.Question> = []
-    let is_mvt = file.vector is .Some(_)
-    for w in wanted {
-        let layer = w.of.source_layer.clone()
-        if is_mvt && !questions.any({ q => q.layer == layer }) {
-            questions.push(source.Question { layer: layer.clone(), needs: expression.Needs { zoom: false, feature: false, id: false, names: [], all: false } })
-        }
-        if w.of.filter is .Some(n) { questions.push(source.Question { layer: layer.clone(), needs: filters[n].expression.needs.clone() }) }
-        if w.looks is .Some(needs) { questions.push(source.Question { layer, needs: needs.clone() }) }
-    }
-    let found = try { file.source.find(place, questions)? } catch {
-        // The other tiles may be fine. This one stays empty, so that it is said only once.
-        rhumb_tile.Bad { why } => {
-            let where_from = if file.url != "" { " of ${file.url}" } else { "" }
-            news.problems.push("tile ${place.z}/${place.x}/${place.y}$where_from: $why")
-            source.Found.Nothing
-        }
-    }
-    if found == .NotYet { return false }
-    let tile = Tile { done: wanted.clone(), made: [], size: 0, zoom: whole_zoom, images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) }
-    // Shapes that are still the same stay.
-    if file.tiles.remove(key) is .Some(old) {
-        let other_images = old.has_other_images(stock)
-        let old_words = old.has_old_words(stock)
-        if !old_words { tile.waits = old.waits }
-        if !other_images { tile.images = old.images.clone() }
-        for m in old.made {
-            let same = (old.zoom == whole_zoom || !m.of.changes(s)) && !(other_images && m.of.needs_images(s)) && !(old_words && m.of.needs_letters(s))
-            if same && old.done.any({ d => d.of == m.of && wanted.contains(d) && (old.zoom == whole_zoom || !d.measured) }) { tile.add(m); continue }
-            // At another zoom the old icons and words go slowly, unless what they draw is elsewhere now.
-            let fades = fading && (m.of.kind is .Icons { .. } || m.of.words_layout() is .Some(_)) && !old.has_old_places(stock)
-            if fades && (m.of.old || !old.made.any({ other => other.of == m.of.aged(true) })) { tile.add(Made { of: m.of.aged(true), ..m.clone() }) } else { news.gone.push(m.held.number) }
-        }
-    }
-    if found is .Tile { number } {
-        if file.source.is_mvt() {
-            for w in wanted { if w.of.kind == .Areas { file.source.fold_layer(w.of.source_layer) } }
-        } else if wanted.any({ w => w.of.kind == .Areas }) { file.source.fold_areas() }
-        for w in wanted {
-            if tile.made.any({ m => m.of == w.of }) { continue }
-            counter += 1
-            let own = counter
-            let choice = source.Choice {
-                filter: if w.of.filter is .Some(n) { .Some(filters[n].expression) } else { .None },
-                zoom: whole_zoom,
-                looks: w.needed(),
-                measured: w.measured,
-                offset: w.offset,
-            }
-            let groups = source.Groups.new()
-            let squares = Squares.empty()
-            let (shape, triangles) = if w.of.kind is .Icons { layout } {
-                squares = file.icons_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock, mut tile.images, mut counter, mut tile.waits)
-                let numbers = std.mem.take(mut squares.corners)
-                let corners = numbers.len() / symbol.EACH
-                (Shape { number: own, each: symbol.EACH, numbers }, corners)
-            } else if w.of.words_layout() is .Some(layout) {
-                squares = file.words_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock, mut tile.images, mut counter, mut tile.waits)
-                let numbers = std.mem.take(mut squares.corners)
-                let corners = numbers.len() / symbol.EACH
-                (Shape { number: own, each: symbol.EACH, numbers }, corners)
-            } else { file.shape_of(own, number, place, w.of, choice, mut groups) }
-            let points = shape.numbers.len() / shape.each
-            if points == 0 { continue }
-            tile.add(Made {
-                of: w.of.clone(), held: Held { number: own, triangles, edges: points - triangles }, size: 4 * shape.numbers.len(),
-                groups: groups.features, tables: std.Map.new(), runs: squares.runs.clone(), spots: squares.spots.clone(), choices: squares.choices.clone(), names: squares.names.clone(), bent: squares.bent.clone(), lines: squares.lines.clone(), numbers: squares.numbers, showing: std.Map.new(),
-            })
-            news.shapes.push(shape)
-        }
-    }
-    for (name, id) in tile.images { if id == 0 && !stock.missing.contains(name) { stock.missing.push(name.clone()) } }
-    let here = !tile.waits
-    file.tiles.insert(key, tile)
-    here
+    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
 }
 
 /// Whether its words have to be made again: letters came that it waits for, or all lost their places.
@@ -223,16 +146,16 @@ pub fn Tile.has_old_words(tile: Tile, stock: Stock) -> bool {
     start != stock.letters.atlas.start || tile.waits && version != stock.letters.version
 }
 
-pub fn Tile.add(mut tile: Tile, made: Made) {
+pub fn Tile.add(mut tile: Tile, move made: Made) {
     tile.size += made.size
-    tile.made.push(made.clone())
+    tile.made.push(made)
 }
 
-/// The whole zoom that a tile is for. Only the closest tiles are also used for closer zooms.
+/// The whole zoom that a tile is for. Only the closest tiles are also used for closer zooms, and those with nothing closer below them.
 pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64 {
     let own = place.z.to_f64()
     let .Some((_, most)) = file.source.zooms() else { return own }
-    if place.z == most && zoom > own { zoom.floor() } else { own }
+    if zoom > own && (place.z == most || file.vector is .Some(v) && v.ends_at(place)) { zoom.floor() } else { own }
 }
 
 /// Whether its shapes are different at another zoom.
@@ -243,16 +166,16 @@ pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
 }
 
 /// Whether it has words, or icons that depend on some.
-priv fn Wanted.needs_letters(w: Wanted, s: style.Style) -> bool {
+pub fn Wanted.needs_letters(w: Wanted, s: style.Style) -> bool {
     match w.kind { .Icons { layout } => s.layouts[layout].has_fit() || s.layouts[layout].has_lines() && s.layouts[layout].words is .Some(_), _ => w.words_layout() is .Some(_) }
 }
 
 /// Whether it has icons, or words that depend on images.
-priv fn Wanted.needs_images(w: Wanted, s: style.Style) -> bool {
+pub fn Wanted.needs_images(w: Wanted, s: style.Style) -> bool {
     w.kind is .Icons { .. } || w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.text.has_images() || s.layouts[layout].has_lines() && s.layouts[layout].has_icons())
 }
 
-priv fn Wanted.words_layout(w: Wanted) -> Option<u64> {
+pub fn Wanted.words_layout(w: Wanted) -> Option<u64> {
     match w.kind { .Words { layout } => .Some(layout), .WordImages { layout } => .Some(layout), _ => .None }
 }
 
@@ -296,10 +219,10 @@ pub fn MapFile.order(mut file: MapFile, mut news: News, mut counter: u64) {
 }
 
 /// Marks a tile place as empty so fallback tiles do not keep showing there.
-pub fn MapFile.mark_blank(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>, stock: Stock) {
+pub fn MapFile.mark_blank(mut file: MapFile, place: rhumb_tile.Place, stock: Stock) {
     let key = place.key()
     if file.tiles.contains(key) { return }
-    file.tiles.insert(key, Tile { done: wanted.clone(), made: [], size: 0, zoom: place.z.to_f64(), images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) })
+    file.tiles.insert(key, Tile { done: [], wishes: file.wishes, made: [], size: 0, zoom: place.z.to_f64(), images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) })
 }
 
 /// Lets go of what was read, when that is much, but never while tiles are on their way. What a page can ask about has to
@@ -322,6 +245,7 @@ pub fn View.renew_shapes(mut view: View) {
     let cancel = std.mem.take(mut view.news.cancel)
     for i in 0..view.files.len() {
         view.files[i].tiles = std.Map.new()
+        view.files[i].half = .None
         view.files[i].drop_raster(mut gone, mut cancel)
     }
     view.news.gone_pictures = gone

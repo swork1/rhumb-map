@@ -70,9 +70,10 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         let layer = s.layers[s.layers.len() - 1 - i]
         if !layer.shows(eye.zoom()) { continue }
         let .Symbol { symbol } = layer.look else { continue }
-        let layout = s.layouts[symbol.layout]
-        let groups = view.files[symbol.source].groups_of(shown[symbol.source], tiles[symbol.source], symbol, layer.number, view.last_layers.contains(layer.number))
         layers.push(layer.number)
+        if !view.files[symbol.source].has_shapes(tiles[symbol.source], layer) { continue }
+        let layout = s.layouts[symbol.layout]
+        let groups = view.files[symbol.source].groups_of(shown[symbol.source], tiles[symbol.source], symbol, layer, view.last_layers.contains(layer.number))
         let icons = wanted_icons(symbol)
         let same: Option<u64> = .None
         for j in 0..decided.len() { if decided[j].source == symbol.source && decided[j].icons == icons { same = .Some(j) } }
@@ -97,9 +98,11 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
 }
 
 /// The groups of all tiles. `drawn` says that the last drawing had this layer.
-priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, s: style.Symbol, layer: u64, drawn: bool) -> Vec<Group> {
+priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, s: style.Symbol, of: style.Layer, drawn: bool) -> Vec<Group> {
     let all: Vec<Group> = []
+    let layer = of.number
     for tile in tiles {
+        if !file.has_shapes([tile], of) { continue }
         let known = drawn && file.last.contains(tile.from)
         for old in [false, true] {
             let words = file.half_of(tile.from, wanted_words(s).aged(old), layer, known)

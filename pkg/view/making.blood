@@ -1,0 +1,178 @@
+/// Makes the shapes of tiles in small steps, so that a map that moves never waits long for them. A tile that is made again stays as it
+/// was until the last step.
+namespace view
+
+/// A tile that has only some of its shapes yet.
+pub struct Unfinished {
+    key: u64,
+    /// With the new shapes only.
+    tile: Tile,
+    /// The tile that it takes the place of, as [[MapFile.is_old]] says, and which shapes of that stay.
+    over: (bool, bool),
+    kept: Vec<Wanted>,
+    /// All shapes to make, and how many of them are done.
+    wanted: Vec<Making>,
+    next: u64,
+}
+
+/// What it takes to make a tile.
+pub struct Maker {
+    pub stock: Stock,
+    pub news: News,
+    pub counter: u64,
+    /// How many more steps can be done now. Each makes at most one shape.
+    pub steps: u64,
+    /// Icons and words that a tile had at another zoom go slowly.
+    pub fading: bool,
+}
+
+/// Goes on to make the tile at a place, unless its shapes are ready. Returns false while something of it is still to come.
+/// `all` is all that the style makes of a tile. What no layer shows at the zoom of the tile is left out.
+pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>, s: style.Style, zoom: f64, mut by: Maker) -> bool {
+    let key = place.key()
+    let whole_zoom = file.zoom_in(place, zoom)
+    if file.tiles.get_view(key) is .Some(old) {
+        if old.wishes == file.wishes && old.zoom == whole_zoom && old.images_version == by.stock.images.version && !old.has_old_words(by.stock) { return !old.waits }
+    }
+    if file.source.is_mvt() && !file.source.has_mvt(key) { return false }
+    let half = if file.take_half(key, whole_zoom, by.stock) is .Some(same) { same } else {
+        let wanted = [w.clone() for w in all if w.shows_in(whole_zoom)]
+        let kept = if file.tiles.get_view(key) is .Some(old) { old.kept(wanted, whole_zoom, s, by.stock) } else { Vec<Wanted>.new() }
+        if file.tiles.contains(key) && kept.len() == wanted.len() {
+            let .Some(checked) = file.tiles.remove(key) else { return false }
+            checked.wishes = file.wishes
+            checked.zoom = whole_zoom
+            checked.images_version = by.stock.images.version
+            let here = !checked.waits
+            file.tiles.insert(key, checked)
+            return here
+        }
+        Unfinished { key, tile: Tile.empty(file.wishes, whole_zoom, by.stock), over: file.is_old(key, by.stock), wanted, kept, next: 0 }
+    }
+    // The parts of a map file have to be asked for, also when there is no time to make anything of them.
+    let is_mvt = file.source.is_mvt()
+    let found = if is_mvt { source.Found.Tile { number: 0 } } else { file.find(place, half.wanted, s, mut by.news) }
+    if found == .NotYet || by.steps == 0 {
+        if half.next > 0 { file.half = .Some(half) }
+        return false
+    }
+    file.forget_half(mut by.news)
+    if found is .Tile { number } {
+        while half.next < half.wanted.len() {
+            let w = half.wanted[half.next].clone()
+            if half.kept.contains(w.of) { half.next += 1; continue }
+            if by.steps == 0 { file.half = .Some(half); return false }
+            by.steps -= 1
+            half.next += 1
+            let ready = if is_mvt { file.find(place, [w.clone()].to_vec(), s, mut by.news) } else { found }
+            if ready is .Tile { .. } {
+                if w.of.kind == .Areas { if is_mvt { file.source.fold_layer(w.of.source_layer) } else { file.source.fold_areas() } }
+                file.make(number, place, w, whole_zoom, s, mut half.tile, mut by)
+            }
+        }
+    }
+    file.finish(key, half.tile, half.wanted, half.kept, mut by)
+}
+
+/// The tile that is being made, if it is this one and nothing changed since.
+priv fn MapFile.take_half(mut file: MapFile, key: u64, whole_zoom: f64, stock: Stock) -> Option<Unfinished> {
+    let .Some(half) = file.half else { return .None }
+    if half.key != key || half.tile.wishes != file.wishes || half.tile.zoom != whole_zoom || half.tile.has_old_places(stock) || half.over != file.is_old(key, stock) { return .None }
+    std.mem.take(mut file.half)
+}
+
+/// Whether there is a tile at this place already, and whether its words have to be made again.
+priv fn MapFile.is_old(file: MapFile, key: u64, stock: Stock) -> (bool, bool) {
+    if file.tiles.get_view(key) is .Some(old) { (true, old.has_old_words(stock)) } else { (false, false) }
+}
+
+/// Lets go of the tile that is being made.
+pub fn MapFile.forget_half(mut file: MapFile, mut news: News) {
+    if std.mem.take(mut file.half) is .Some(half) { for m in half.tile.made { news.gone.push(m.held.number) } }
+}
+
+/// Which of these a tile has already, with nothing about them that changed.
+priv fn Tile.kept(tile: Tile, wanted: Vec<Making>, whole_zoom: f64, s: style.Style, stock: Stock) -> Vec<Wanted> {
+    let (other_images, old_words) = (tile.has_other_images(stock), tile.has_old_words(stock))
+    [w.of.clone() for w in wanted if (tile.zoom == whole_zoom || !w.measured && !w.of.changes(s)) && !(other_images && w.of.needs_images(s))
+        && !(old_words && w.of.needs_letters(s)) && tile.done.contains(w)]
+}
+
+priv fn Tile.empty(wishes: u64, zoom: f64, stock: Stock) -> Tile {
+    Tile { done: [], wishes, made: [], size: 0, zoom, images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) }
+}
+
+/// Gets what the file says about these.
+priv fn MapFile.find(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>, s: style.Style, mut news: News) -> source.Found {
+    let questions: Vec<source.Question> = []
+    let is_mvt = file.source.is_mvt()
+    for w in wanted {
+        let layer = w.of.source_layer.clone()
+        if is_mvt { questions.push(source.Question { layer: layer.clone(), needs: expression.Needs { zoom: false, feature: false, id: false, names: [], all: false } }) }
+        if w.of.filter is .Some(n) { questions.push(source.Question { layer: layer.clone(), needs: s.filters[n].expression.needs.clone() }) }
+        if w.looks is .Some(needs) { questions.push(source.Question { layer, needs: needs.clone() }) }
+    }
+    try { file.source.find(place, questions)? } catch {
+        // The other tiles may be fine. This one stays empty, so that it is said only once.
+        rhumb_tile.Bad { why } => {
+            let where_from = if file.url != "" { " of ${file.url}" } else { "" }
+            news.problems.push("tile ${place.z}/${place.x}/${place.y}$where_from: $why")
+            source.Found.Nothing
+        }
+    }
+}
+
+/// Makes one shape.
+priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w: Making, whole_zoom: f64, s: style.Style, mut tile: Tile, mut by: Maker) {
+    by.counter += 1
+    let own = by.counter
+    let choice = source.Choice {
+        filter: if w.of.filter is .Some(n) { .Some(s.filters[n].expression) } else { .None },
+        zoom: whole_zoom, looks: w.needed(), measured: w.measured, offset: w.offset,
+    }
+    let groups = source.Groups.new()
+    let squares = Squares.empty()
+    let (shape, triangles) = if w.of.kind is .Icons { layout } {
+        squares = file.icons_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut by.stock, mut tile.images, mut by.counter, mut tile.waits)
+        let numbers = std.mem.take(mut squares.corners)
+        let corners = numbers.len() / symbol.EACH
+        (Shape { number: own, each: symbol.EACH, numbers }, corners)
+    } else if w.of.words_layout() is .Some(layout) {
+        squares = file.words_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut by.stock, mut tile.images, mut by.counter, mut tile.waits)
+        let numbers = std.mem.take(mut squares.corners)
+        let corners = numbers.len() / symbol.EACH
+        (Shape { number: own, each: symbol.EACH, numbers }, corners)
+    } else { file.shape_of(own, number, place, w.of, choice, mut groups) }
+    let points = shape.numbers.len() / shape.each
+    if points == 0 { return }
+    tile.add(Made {
+        of: w.of.clone(), held: Held { number: own, triangles, edges: points - triangles }, size: 4 * shape.numbers.len(),
+        groups: groups.features, tables: std.Map.new(), runs: squares.runs, spots: squares.spots, choices: squares.choices, names: squares.names,
+        bent: squares.bent, lines: squares.lines, numbers: squares.numbers, showing: std.Map.new(),
+    })
+    by.news.shapes.push(shape)
+}
+
+/// Puts a tile with all its new shapes in the place of the old one, of which it gets the shapes that are `kept`. Returns whether nothing is
+/// still to come.
+priv fn MapFile.finish(mut file: MapFile, key: u64, move tile: Tile, wanted: Vec<Making>, kept: Vec<Wanted>, mut by: Maker) -> bool {
+    tile.done = wanted.clone()
+    if file.tiles.remove(key) is .Some(old) {
+        if !old.has_old_words(by.stock) && old.waits { tile.waits = true }
+        if !old.has_other_images(by.stock) { for u in old.images { if !tile.images.contains(u) { tile.images.push(u.clone()) } } }
+        let lost_places = old.has_old_places(by.stock)
+        let aged = [m.of.clone() for m in old.made if m.of.old]
+        let made = std.mem.take(mut old.made)
+        made.reverse()
+        while made.try_pop() is .Some(m) {
+            if kept.contains(m.of) { tile.add(move m); continue }
+            // At another zoom the old icons and words go slowly, unless what they draw is elsewhere now.
+            let fades = by.fading && (m.of.kind is .Icons { .. } || m.of.words_layout() is .Some(_)) && !lost_places
+            if fades && (m.of.old || !aged.contains(m.of.aged(true))) { m.of.old = true; tile.add(move m) } else { by.news.gone.push(m.held.number) }
+        }
+    }
+    for (name, id) in tile.images { if id == 0 && !by.stock.missing.contains(name) { by.stock.missing.push(name.clone()) } }
+    let here = !tile.waits
+    file.tiles.insert(key, tile)
+    here
+}
