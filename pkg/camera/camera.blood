@@ -49,32 +49,43 @@ pub struct Frame {
     pub side: f64,
     left: f64,
     top: f64,
+    /// How much higher the ground is than in the middle of the screen, in pixels of the page, and how much that is more for one of those
+    /// further to the right or down. It is only right around one place, as [[Frame.on]] says.
+    higher: f64,
+    climb: (f64, f64),
+    /// How many pixels a meter up is.
+    rise: f64,
     eye: Camera,
 }
 
 /// The point of the screen for a point of the tile, from 0 to 1.
 pub fn Frame.at(f: Frame, x: f64, y: f64) -> (f64, f64) {
     let (right, down) = f.turn(x * f.side, y * f.side)
-    f.eye.seen(f.left + right, f.top + down)
+    f.eye.seen(f.left + right, f.top + down, f.higher)
 }
 
 /// How large something is there, next to the same thing in the middle of the screen.
-pub fn Frame.scale_at(f: Frame, x: f64, y: f64) -> f64 { 1.0 / f.eye.distance(f.top + f.turn(x * f.side, y * f.side).1) }
+pub fn Frame.scale_at(f: Frame, x: f64, y: f64) -> f64 { 1.0 / f.eye.distance(f.top + f.turn(x * f.side, y * f.side).1, f.higher) }
 
 /// The tile as if it was moved to the right and down by so many pixels before the map is tilted.
 pub fn Frame.moved(f: Frame, by: (f64, f64)) -> Frame { Frame { left: f.left + by.0, top: f.top + by.1, ..f } }
 
 /// The point of the screen that is so far to the right and down of a point of the tile, before the map is tilted.
-pub fn Frame.beside(f: Frame, x: f64, y: f64, right: f64, down: f64) -> (f64, f64) { f.moved((right, down)).at(x, y) }
+pub fn Frame.beside(f: Frame, x: f64, y: f64, right: f64, down: f64) -> (f64, f64) { Frame { higher: f.higher + right * f.climb.0 + down * f.climb.1, ..f.moved((right, down)) }.at(x, y) }
 
 /// How far to the right and how far down on the screen something close to a point of the tile gets when it goes one pixel of the map east or south.
 pub fn Frame.slopes_at(f: Frame, x: f64, y: f64) -> ((f64, f64), (f64, f64)) {
     let (right, down) = f.turn(x * f.side, y * f.side)
-    let distance = f.eye.distance(f.top + down)
-    let nearer = (f.left + right) * f.eye.lean_of() / (distance * distance)
-    let (east, south) = (f.turn(1.0, 0.0), f.turn(0.0, 1.0))
-    let lower = f.eye.up / (distance * distance)
-    ((east.0 / distance + east.1 * nearer, south.0 / distance + south.1 * nearer), (east.1 * lower, south.1 * lower))
+    let distance = f.eye.distance(f.top + down, f.higher)
+    let (across, along) = ((f.left + right) / distance, ((f.top + down) * f.eye.up - f.higher * f.eye.lean) / distance)
+    let slopes = [(0.0f64, 0.0f64), (0.0, 0.0)]
+    for i in 0..2u64 {
+        let (more, lower) = if i == 0 { f.turn(1.0, 0.0) } else { f.turn(0.0, 1.0) }
+        let up = more * f.climb.0 + lower * f.climb.1
+        let nearer = lower * f.eye.lean_of() + up * f.eye.nearer_up()
+        slopes[i] = ((more + across * nearer) / distance, (lower * f.eye.up - up * f.eye.lean + along * nearer) / distance)
+    }
+    ((slopes[0].0, slopes[1].0), (slopes[0].1, slopes[1].1))
 }
 
 /// The point of the tile for a point of the screen.
@@ -121,8 +132,8 @@ pub fn Camera.tilted(c: Camera, pitch: f64) -> Camera {
 /// How far the map is tilted, in degrees.
 pub fn Camera.pitch(c: Camera) -> f64 { c.pitch }
 
-/// How far the eye is from what is so far below the middle of the screen on the map before it is tilted. It is 1 in the middle.
-priv fn Camera.distance(c: Camera, down: f64) -> f64 { std.num.max(1.0 - down * c.lean_of(), NEAREST) }
+/// How far the eye is from what is so far below the middle of the screen on the map before it is tilted, and so much higher. It is 1 in the middle.
+priv fn Camera.distance(c: Camera, down: f64, higher: f64) -> f64 { std.num.max(1.0 - down * c.lean_of() - higher * c.nearer_up(), NEAREST) }
 
 /// How much nearer a pixel further down is.
 pub fn Camera.lean_of(c: Camera) -> f64 { if c.height > 0.0 { c.lean / (c.height * AWAY) } else { 0.0 } }
@@ -130,10 +141,10 @@ pub fn Camera.lean_of(c: Camera) -> f64 { if c.height > 0.0 { c.lean / (c.height
 /// What a tilted map does to what is drawn on it: how much lower it gets, and how much nearer a pixel further down is.
 pub fn Camera.tilt(c: Camera) -> (f64, f64) { (c.up, c.lean_of()) }
 
-/// The point of the screen for one of the map before it is tilted, which is from the middle.
-pub fn Camera.seen(c: Camera, right: f64, down: f64) -> (f64, f64) {
-    let distance = c.distance(down)
-    (right / distance + c.width / 2.0, down * c.up / distance + c.height / 2.0)
+/// The point of the screen for one of the map before it is tilted, which is from the middle, and so many pixels higher than that.
+pub fn Camera.seen(c: Camera, right: f64, down: f64, higher: f64) -> (f64, f64) {
+    let distance = c.distance(down, higher)
+    (right / distance + c.width / 2.0, (down * c.up - higher * c.lean) / distance + c.height / 2.0)
 }
 
 /// The other way around. Above the horizon, this is as far away as can be seen.
@@ -209,13 +220,13 @@ pub fn Camera.place_at(c: Camera, x: f64, y: f64) -> Center { let (east, south) 
 /// Where a place is on the screen, or beside it.
 pub fn Camera.point_of(c: Camera, place: Center) -> (f64, f64) {
     let (right, down) = c.on_screen((place.lon / 360.0 + 0.5 - c.x) * c.world(), (north_to_south(place.lat) - c.y) * c.world())
-    c.seen(right, down)
+    c.seen(right, down, 0.0)
 }
 
 pub fn Camera.tile_at(c: Camera, spot: Spot) -> Frame {
     let side = c.world() / (1u64 << spot.z).to_f64()
     let (right, down) = c.on_screen(spot.x.to_f64() * side + (spot.world.to_f64() - c.x) * c.world(), spot.y.to_f64() * side - c.y * c.world())
-    Frame { side, left: right, top: down, eye: c }
+    Frame { side, left: right, top: down, higher: 0.0, climb: (0.0, 0.0), rise: c.rise(), eye: c }
 }
 
 /// The place at a point of a tile, from 0 to 1.

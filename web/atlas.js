@@ -2,11 +2,11 @@
 // the looks are.
 
 // A corner goes `beside` its place in pixels of the page, before the size, and `around` is where it is in the atlas.
-export const SQUARE_PLACE = `
+export const square_place = (stands) => `
 uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
-uniform vec2 tilt; // How much lower the map gets when it is tilted, and how much nearer a pixel further down is.
+${stands}
 uniform vec3 turn; // The cosine and sine of how far they turn with the map, and 1 when they lie on it.
 in vec2 point;
 in vec2 beside;
@@ -31,7 +31,7 @@ void main() {
   color = look(0);
   halo = look(1);
   sizes = look(2);
-  gl_Position = matrix * vec4(point, 0, 1);
+  gl_Position = matrix * vec4(point, height_at(point), 1);
   int number = int(group.y);
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
   float over = radians(own.w);
@@ -40,9 +40,9 @@ void main() {
   float far = max(gl_Position.w, 0.01), larger = min(0.5 + 0.5 / far, 4.0);
   // What lies on the map has less room for its soft edge from top to bottom.
   fine = ratio * larger * (turn.z != 0.0 ? tilt.x : 1.0);
-  vec4 by = vec4(vec2(away.x * turn.x + away.y * turn.y, away.x * turn.y - away.y * turn.x) * sizes.x * larger * 2.0 * ratio / size * far, 0, 0);
-  if (turn.z != 0.0) by = vec4(by.x, by.y * tilt.x, 0, by.y * size.y / 2.0 / ratio * tilt.y);
-  gl_Position += by;
+  vec2 by = vec2(away.x * turn.x + away.y * turn.y, away.y * turn.x - away.x * turn.y) * sizes.x * larger * far;
+  if (turn.z != 0.0) gl_Position = on_ground(gl_Position, point, by);
+  else gl_Position.xy += by * vec2(1, -1) * 2.0 * ratio / size;
   place = around;
   strength = time.y > 0.0 ? clamp((time.x - abs(own.x)) / time.y, 0.0, 1.0) : 1.0;
   if (own.x < 0.0) strength = 1.0 - strength;

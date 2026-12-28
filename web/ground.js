@@ -74,6 +74,16 @@ export class Ground {
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
+  /** Puts the heights of a tile, so many on a side, in a table, or in `old`. */
+  heights(side, all, old) {
+    const gl = this.#gl;
+    const texture = old ?? gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, side, side, 0, gl.RED, gl.FLOAT, all);
+    for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.NEAREST);
+    return texture;
+  }
+
   /** `net` has the heights, and `order` says which points to draw. */
   drape(texture, net, order, count, points, matrix, sky) {
     const gl = this.#gl;

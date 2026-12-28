@@ -77,3 +77,55 @@ test("the map lies on the hills", async () => {
   assert.deepEqual(seen.flat, [[0, 0, 0, 0], [0, 0, 255, 255]]);
   assert.deepEqual(seen.hilly, [[0, 0, 255, 255], [0, 0, 255, 255]]);
 });
+
+test("icons and circles stand on the hills, and hide behind them", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    // A wall of about 3000 meters from west to east, up to 11 degrees north of the equator.
+    const picture = document.createElement("canvas");
+    picture.width = picture.height = 64;
+    const drawing = picture.getContext("2d");
+    for (const [color, from, high] of [["rgb(1, 134, 160)", 0, 64], ["rgb(2, 0, 0)", 30, 2]]) {
+      drawing.fillStyle = color;
+      drawing.fillRect(0, from, 64, high);
+    }
+    const point = (...coordinates) => ({ type: "Point", coordinates });
+    const map = new Map({ container, attributionControl: false, interactive: false, preserveDrawingBuffer: true, fadeDuration: 0, zoom: 2, center: [0, -4], pitch: 60,
+      style: { version: 8, sources: { heights: { type: "raster-dem", tiles: [picture.toDataURL()], maxzoom: 0 }, icon: { type: "geojson", data: point(-4, 5.6) }, circle: { type: "geojson", data: point(4, 5.6) } },
+        layers: [{ id: "c", type: "circle", source: "circle", paint: { "circle-color": "#0f0", "circle-radius": 4 } },
+          { id: "i", type: "symbol", source: "icon", layout: { "icon-image": "red" } }] } });
+    map.addImage("red", { width: 8, height: 8, data: new Uint8Array(256).map((_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0) });
+    // The middle of what has only this color, from the top.
+    const row = (channel) => {
+      const gl = map.getCanvas().getContext("webgl2");
+      const all = new Uint8Array(64 * 64 * 4);
+      gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, all);
+      const rows = [];
+      for (let i = 0; i < 64 * 64; i++) if (all[4 * i + channel] > 200 && all[4 * i + 1 - channel] < 50) rows.push(63 - Math.floor(i / 64));
+      return rows.length ? rows.reduce((sum, one) => sum + one) / rows.length : null;
+    };
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    const rows = [[row(0), row(1)]];
+    const look = async (terrain) => {
+      map.setTerrain(terrain);
+      await map.once("idle");
+      rows.push([row(0), row(1)]);
+    };
+    await look({ source: "heights", exaggeration: 100 });
+    map.jumpTo({ center: [0, 17] });
+    map.getSource("icon").setData(point(-4, 20));
+    map.getSource("circle").setData(point(4, 20));
+    await look({ source: "heights", exaggeration: 250 });
+    await look();
+    map.remove();
+    return { rows, errors };
+  });
+  assert.deepEqual(seen.errors, []);
+  const [flat, hilly, behind, without] = seen.rows;
+  const said = JSON.stringify(seen.rows);
+  for (const i of [0, 1]) assert.ok(flat[i] !== null && hilly[i] < flat[i] - 3 && behind[i] === null && without[i] !== null, said);
+  assert.ok(Math.abs(hilly[0] - hilly[1]) < 1, said);
+});

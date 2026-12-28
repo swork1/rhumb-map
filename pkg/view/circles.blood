@@ -19,15 +19,33 @@ priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expres
     ]
 }
 
-priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, c: style.Circle, layer: u64, eye: camera.Camera) {
+priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, c: style.Circle, layer: u64, ground: Option<Ground>, eye: camera.Camera) {
     let looks = looks_of_circles(c, eye.zoom(), .None)
     let differs = c.by_feature is .Some(_)
+    if ground is .Some(_) {
+        let by = shift_of(c.translate, eye)
+        let drawn: Vec<camera.Spot> = []
+        for tile in shown {
+            // Marks are flat, so what stands in for another tile is drawn once, and all of it.
+            if drawn.contains(tile.from) { continue }
+            drawn.push(tile.from)
+            let .Some(held) = file.held(place_of(tile.from), wanted_circles(c)) else { continue }
+            stand_on(mut steps, ground, tile.from)
+            let matrix = eye.with_heights(eye.shifted(eye.matrix(tile.from), by.0, by.1))
+            add_circles_of(mut steps, Ready { place: place_of(tile.from), world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix }, looks, if differs { .Some(layer) } else { .None })
+        }
+        return
+    }
     ready(mut steps, mut marks, file, shown, c.source, wanted_circles(c), shift_of(c.translate, eye), eye) { mut list, r =>
         // A circle may reach into the next tile. Only what stands in for another tile stays inside.
-        let free = Ready { mark: if r.whole { 0 } else { r.mark }, ..r }
-        if differs { add_points_by(mut list, CIRCLES_BY, free, 0, r.held.triangles, layer); return }
-        for n in [CIRCLES, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), free.mark.to_f32()] { list.push(n) }
-        for n in looks { list.push(n) }
-        for n in r.matrix { list.push(n) }
+        add_circles_of(mut list, Ready { mark: if r.whole { 0 } else { r.mark }, ..r }, looks, if differs { .Some(layer) } else { .None })
     }
+}
+
+/// With a `layer`, the looks are in its table.
+priv fn add_circles_of(mut steps: Vec<f32>, r: Ready, looks: [f32; 12], layer: Option<u64>) {
+    if layer is .Some(number) { add_points_by(mut steps, CIRCLES_BY, r, 0, r.held.triangles, number); return }
+    for n in [CIRCLES, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32()] { steps.push(n) }
+    for n in looks { steps.push(n) }
+    for n in r.matrix { steps.push(n) }
 }

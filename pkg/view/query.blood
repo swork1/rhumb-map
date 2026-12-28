@@ -60,7 +60,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false, offset: false,
                 }
                 if layer.look is .Symbol { symbol } {
-                    let labels = view.files[file].labels_in(q.box, shown.from, symbol, s.layouts[symbol.layout], layer.number, eye)
+                    let labels = view.files[file].labels_in(q.box, shown.from, symbol, s.layouts[symbol.layout], layer.number, view.ground, eye)
                     let numbers = std.Set<u64>.new()
                     for n in labels { let _ = numbers.insert(n) }
                     let hits: std.Map<u64, source.Hit> = std.Map.new()

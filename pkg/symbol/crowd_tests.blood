@@ -5,7 +5,8 @@ priv fn box(left: f64, top: f64) -> Vec<Area> { [Area.of(Box { left, top, right:
 priv const FIRM: Manners = Manners { touch: .Never, ignored: false, optional: false }
 
 /// Whether words show there.
-priv fn words(mut crowd: Crowd, left: f64, top: f64, manners: Manners) -> bool { crowd.place([], FIRM, box(left, top), manners, .None).words }
+priv fn nothing_hides() -> bool { false }
+priv fn words(mut crowd: Crowd, left: f64, top: f64, manners: Manners) -> bool { crowd.place([], FIRM, box(left, top), manners, .None, nothing_hides).words }
 
 test "words that would touch others are left out" {
     let crowd = Crowd.new(300.0, 200.0)
@@ -32,12 +33,12 @@ test "some words may touch others, or be touched" {
 
 test "an icon and its words show together, unless one of them is optional" {
     let crowd = Crowd.new(300.0, 200.0)
-    assert crowd.place(box(50.0, 50.0), FIRM, box(55.0, 50.0), FIRM, .None) == (Outcome { icon: true, words: true, side: 0 })
+    assert crowd.place(box(50.0, 50.0), FIRM, box(55.0, 50.0), FIRM, .None, nothing_hides) == (Outcome { icon: true, words: true, side: 0 })
     // There is room for the icon, but not for the words.
-    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), FIRM, .None) == (Outcome { icon: false, words: false, side: 0 })
+    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), FIRM, .None, nothing_hides) == (Outcome { icon: false, words: false, side: 0 })
     let optional = Manners { optional: true, ..FIRM }
-    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), optional, .None) == (Outcome { icon: true, words: false, side: 0 })
-    assert crowd.place(box(20.0, 50.0), optional, box(100.0, 50.0), FIRM, .None) == (Outcome { icon: false, words: true, side: 0 })
+    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), optional, .None, nothing_hides) == (Outcome { icon: true, words: false, side: 0 })
+    assert crowd.place(box(20.0, 50.0), optional, box(100.0, 50.0), FIRM, .None, nothing_hides) == (Outcome { icon: false, words: true, side: 0 })
 }
 
 test "what turns needs another box" {
@@ -52,18 +53,18 @@ test "words go to another side of their place when there is no room" {
     let crowd = Crowd.new(300.0, 200.0)
     let sides = [box(50.0, 50.0)[0].clone(), box(80.0, 50.0)[0].clone(), box(50.0, 80.0)[0].clone()]
     let none: Vec<Area> = []
-    assert crowd.place(none, FIRM, sides, FIRM, .None) == (Outcome { icon: false, words: true, side: 0 })
+    assert crowd.place(none, FIRM, sides, FIRM, .None, nothing_hides) == (Outcome { icon: false, words: true, side: 0 })
     // They stay on the side that they were on, if they can.
-    assert crowd.place(none, FIRM, sides, FIRM, .Some(2)) == (Outcome { icon: false, words: true, side: 2 })
-    assert crowd.place(none, FIRM, sides, FIRM, .Some(0)) == (Outcome { icon: false, words: true, side: 1 })
-    assert !crowd.place(none, FIRM, sides, FIRM, .None).words
+    assert crowd.place(none, FIRM, sides, FIRM, .Some(2), nothing_hides) == (Outcome { icon: false, words: true, side: 2 })
+    assert crowd.place(none, FIRM, sides, FIRM, .Some(0), nothing_hides) == (Outcome { icon: false, words: true, side: 1 })
+    assert !crowd.place(none, FIRM, sides, FIRM, .None, nothing_hides).words
     // Words that may touch others also look for room first.
     let free = Manners { touch: .Always, ..FIRM }
-    assert crowd.place(none, FIRM, [box(50.0, 50.0)[0].clone(), box(150.0, 50.0)[0].clone()], free, .None).side == 1
-    assert crowd.place(none, FIRM, sides, free, .None) == (Outcome { icon: false, words: true, side: 0 })
+    assert crowd.place(none, FIRM, [box(50.0, 50.0)[0].clone(), box(150.0, 50.0)[0].clone()], free, .None, nothing_hides).side == 1
+    assert crowd.place(none, FIRM, sides, free, .None, nothing_hides) == (Outcome { icon: false, words: true, side: 0 })
     // An icon around the words goes with them.
     let icons = [box(0.0, 150.0)[0].clone(), box(50.0, 85.0)[0].clone(), box(200.0, 150.0)[0].clone()]
-    assert crowd.place(icons, FIRM, [box(50.0, 50.0)[0].clone(), box(250.0, 100.0)[0].clone(), box(200.0, 150.0)[0].clone()], FIRM, .None) == (Outcome { icon: true, words: true, side: 2 })
+    assert crowd.place(icons, FIRM, [box(50.0, 50.0)[0].clone(), box(250.0, 100.0)[0].clone(), box(200.0, 150.0)[0].clone()], FIRM, .None, nothing_hides) == (Outcome { icon: true, words: true, side: 2 })
 }
 
 test "an offset goes to the side that the words are on" {
@@ -75,9 +76,9 @@ priv fn round(x: f64, y: f64) -> Vec<Area> { [Area { boxes: [Box { left: x - 10.
 
 test "circles touch where they are round, and not at the corners of their boxes" {
     let crowd = Crowd.new(300.0, 200.0)
-    assert crowd.place([], FIRM, round(50.0, 50.0), FIRM, .None).words
-    assert !crowd.place([], FIRM, round(63.0, 63.0), FIRM, .None).words
-    assert crowd.place([], FIRM, round(65.0, 65.0), FIRM, .None).words
+    assert crowd.place([], FIRM, round(50.0, 50.0), FIRM, .None, nothing_hides).words
+    assert !crowd.place([], FIRM, round(63.0, 63.0), FIRM, .None, nothing_hides).words
+    assert crowd.place([], FIRM, round(65.0, 65.0), FIRM, .None, nothing_hides).words
     // A box next to the corner is free, and one next to the side is not.
     assert words(mut crowd, 22.0, 32.0, FIRM) && !words(mut crowd, 22.0, 45.0, FIRM)
 }

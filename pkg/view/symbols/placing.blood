@@ -85,16 +85,16 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         let same: Option<u64> = .None
         for j in 0..decided.len() { if decided[j].source == symbol.source && decided[j].icons == icons { same = .Some(j) } }
         if same is .None {
-            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, eye, view.clock, layer.number)
+            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, eye, view.clock, layer.number, view.ground)
             for (one, two) in results { for all in [one.view_of(), two.view_of()] { if all.any({ s => view.clock.is_fading(s) }) { view.fading = true } } }
             decided.push(Decided { source: symbol.source, icons: icons.clone(), results })
         }
         let results = decided[same ?? decided.len() - 1].results
         for j in 0..groups.len() {
             let (from, table) = (groups[j].tile.from, table_of(layer.number, groups[j].tile.from.world))
-            view.files[symbol.source].tell_what_shows(mut steps, from, icons.aged(groups[j].old), table, results[j].0, layout, eye)
-            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_words(symbol).aged(groups[j].old), table, results[j].1, layout, eye)
-            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_word_images(symbol).aged(groups[j].old), table, results[j].1, layout, eye)
+            view.files[symbol.source].tell_what_shows(mut steps, from, icons.aged(groups[j].old), table, results[j].0, layout, slopes_of(view.ground, from), eye)
+            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_words(symbol).aged(groups[j].old), table, results[j].1, layout, slopes_of(view.ground, from), eye)
+            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_word_images(symbol).aged(groups[j].old), table, results[j].1, layout, slopes_of(view.ground, from), eye)
         }
     }
     view.last_layers = layers
@@ -196,7 +196,7 @@ priv fn part_of(s: Shown) -> (f64, f64, f64, f64) {
 }
 
 /// For each group, which icons show, and which words.
-priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, eye: camera.Camera, clock: Clock, layer: u64) -> Vec<(Vec<Shows>, Vec<Shows>)> {
+priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, eye: camera.Camera, clock: Clock, layer: u64, ground: Option<Ground>) -> Vec<(Vec<Shows>, Vec<Shows>)> {
     let results: Vec<(Vec<Shows>, Vec<Shows>)> = []
     let before: Vec<(Vec<Shows>, Vec<Shows>)> = [(g.icons.before.clone(), g.words.before.clone()) for g in groups]
     let lost: Vec<Lost> = []
@@ -237,15 +237,22 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     let leans = (leans(layout, false, eye), leans(layout, true, eye))
     let frames = [(eye.tile_at(g.tile.from).moved(icon_by), eye.tile_at(g.tile.from).moved(words_by)) for g in groups]
     for (_, g, i) in order {
-        let frame = frames[g]
         let group = groups[g]
+        let slopes = slopes_of(ground, group.tile.from)
+        let frame = frames[g]
+        let (x, y) = (0.0f64, 0.0f64)
+        if slopes is .Some(_) && made_of(file, if i < group.icons.count { group.icons } else { group.words }) is .Some(made) {
+            x = made.spots[i].x
+            y = made.spots[i].y
+            frame = (standing_at(frame.0, slopes, x, y), standing_at(frame.1, slopes, x, y))
+        }
         let icon = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), if layout.icons_turn(eye.zoom()) { -eye.bearing() } else { 0.0 })
         let bent = file.bent_area(group.words, i, layout, eye, frame.1)
         let words = if bent is .Some((area, _)) { [area.clone()].to_vec() } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), if layout.words_turn(eye.zoom()) { -eye.bearing() } else { 0.0 }) }
         let now = if i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
-        let found = crowd.place(icon, layout.manners, words, words_manners, now)
+        let found = crowd.place(icon, layout.manners, words, words_manners, now) { is_behind_hills(ground, frame.0, x, y, eye) }
         if icon.len() > 0 { results[g].0[i] = clock.next(before[g].0[i], found.icon, if icon.len() > 1 { found.side } else { 0 }, if leans.0 { file.lies_at(group.icons, i, frame.0, flips) } else { flips }, at_once) }
-        if words.len() > 0 { results[g].1[i] = clock.next(before[g].1[i], found.words, if bent is .Some((_, way)) { way } else { found.side }, if bent is .Some(_) && eye.pitch() != 0.0 || leans.1 { file.lies_at(group.words, i, frame.1, bends) } else { bends }, at_once) }
+        if words.len() > 0 { results[g].1[i] = clock.next(before[g].1[i], found.words, if bent is .Some((_, way)) { way } else { found.side }, if bent is .Some(_) && !eye.is_even() || leans.1 { file.lies_at(group.words, i, frame.1, bends) } else { bends }, at_once) }
     }
     for one in lost {
         let .Some((g, i)) = one.at else { continue }
@@ -281,7 +288,7 @@ priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame,
 /// Whether icons, or words, face the screen and turn with the map or their line, which goes another way there than on the map.
 priv fn leans(layout: style.Layout, words: bool, eye: camera.Camera) -> bool {
     let zoom = eye.zoom()
-    eye.pitch() != 0.0 && if words { layout.words_turn(zoom) && !layout.words_lie(zoom) } else { layout.icons_turn(zoom) && !layout.icons_lie(zoom) }
+    !eye.is_even() && if words { layout.words_turn(zoom) && !layout.words_lie(zoom) } else { layout.icons_turn(zoom) && !layout.icons_lie(zoom) }
 }
 
 /// How much further what follows a line has to turn on the screen than on the map before it is tilted, in degrees.
@@ -305,12 +312,12 @@ priv fn on_screen(box: symbol.Box, spot: Spot, frame: camera.Frame) -> symbol.Bo
 /// Fills the table of a shape, unless the graphics card has the same already. Each form of an icon or
 /// words, or each letter that follows a line, has four numbers: the first is when it began to come, or below 0 when it began to go, then how far it moves to the right and down,
 /// before it gets its size, and how far it turns, in degrees.
-priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: camera.Spot, wanted: Wanted, table: f64, shows: Vec<Shows>, layout: style.Layout, eye: camera.Camera) {
+priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: camera.Spot, wanted: Wanted, table: f64, shows: Vec<Shows>, layout: style.Layout, slopes: Option<view Slopes>, eye: camera.Camera) {
     let key = place_of(from).key()
     let .Some(old) = file.tiles.get_view(key) else { return }
     let .Some(at) = place_in(old.made, wanted) else { return }
     let lying = layout.words_lie(eye.zoom())
-    let frame = eye.tile_at(from)
+    let flat = eye.tile_at(from)
     let leans = leans(layout, !(wanted.kind is .Icons { .. }), eye)
     let flips = wanted.kind is .Icons { .. } && layout.follows(eye.zoom()) && layout.upright.flag_at(eye.zoom())
     let name = (-table).to_u64()
@@ -319,6 +326,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
     for n in [TABLE, made.held.number.to_f32(), table.to_f32(), 4.0 * made.numbers.to_f32()] { steps.push(n) }
     for i in 0..shows.len() {
         let spot = made.spots[i]
+        let frame = if shows[i].since > 0.0 { standing_at(flat, slopes, spot.x, spot.y) } else { flat }
         let bent_forms = made.bent[spot.group].view_of()
         for form in 0..bent_forms.len() {
             let bent = bent_forms[form]
@@ -399,7 +407,7 @@ priv fn scale_of(made: Made, spot: Spot, layout: style.Layout, zoom: f64) -> f64
 
 /// The numbers of the features in a tile of which the icon or the words show in a box of the screen, each once and the top first. What
 /// counts is the room that they had in the last drawing.
-pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: style.Symbol, layout: style.Layout, layer: u64, eye: camera.Camera) -> Vec<u64> {
+pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: style.Symbol, layout: style.Layout, layer: u64, ground: Option<Ground>, eye: camera.Camera) -> Vec<u64> {
     let inside = symbol.Box { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
     let all: Vec<(u64, u64)> = []
     if !file.last.contains(from) { return [] }
@@ -408,10 +416,11 @@ pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: styl
         if words && half.count == 0 { half = file.half_of(from, wanted_word_images(s), layer, true) }
         let .Some(made) = made_of(file, half) else { continue }
         let by = if !words { shift_of(s.icons.translate, eye) } else if s.words is .Some(shade) { shift_of(shade.translate, eye) } else { (0.0f64, 0.0f64) }
-        let frame = eye.tile_at(from).moved(by)
+        let flat = eye.tile_at(from).moved(by)
         let ranks: Vec<(u64, u64)> = []
         for i in 0..half.count {
             if !half.before[i].on { continue }
+            let frame = standing_at(flat, slopes_of(ground, from), made.spots[i].x, made.spots[i].y)
             let found = if words && file.bent_area(half, i, layout, eye, frame) is .Some((area, _)) { area.is_in(inside) } else {
                 let areas = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, if words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()) { -eye.bearing() } else { 0.0 })
                 half.before[i].choice < areas.len() && areas[half.before[i].choice].is_in(inside)

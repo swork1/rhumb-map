@@ -3,8 +3,8 @@
 import { Atlas } from "./atlas.js";
 import { Ground } from "./ground.js";
 import {
-  ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SKY, SORT, SQUARES, SQUARES_BY, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+  ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 import { giveSky } from "./sky.js";
 
@@ -19,6 +19,7 @@ export class Drawing {
   #ratio;
   #tilt; // how much lower the map gets when it is tilted, and how much nearer a pixel further down is
   #square;
+  #stand; // the heights that the next shapes stand on, and into how many parts they split each side
   #atlases;
   #shapes = new Map(); // number of a shape to where its points are, and its tables
   #rasters = new Map();
@@ -101,6 +102,7 @@ export class Drawing {
     const gl = this.#gl;
     this.#ratio = ratio;
     this.#tilt = [1, 0];
+    this.#stand = [undefined, 0];
     let sky; // its numbers, if there is one
     const screen = this.#room = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     gl.viewport(0, 0, ...screen);
@@ -214,6 +216,12 @@ export class Drawing {
       } else if (step === DRAPE) {
         const [number, net, order, count, points] = take(5);
         this.#ground.drape(this.#rasters.get(number).texture, this.#shapes.get(net), this.#shapes.get(order), count, points, take(16), sky);
+      } else if (step === HEIGHTS) {
+        const [number, side] = take(2);
+        this.#rasters.set(number, { texture: this.#ground.heights(side, take(side * side), this.#rasters.get(number)?.texture) });
+      } else if (step === STAND) {
+        const [number, split] = take(2);
+        this.#stand = number ? [this.#rasters.get(number).texture, split] : [undefined, 0];
       } else if (step === SKY) {
         const [over] = take(1);
         sky = take(19);
@@ -275,6 +283,16 @@ export class Drawing {
     gl.uniform2fv(places.size, this.#room);
     gl.uniform1f(places.ratio, this.#ratio);
     gl.uniform2fv(places.tilt, this.#tilt);
+    if (places.split) {
+      gl.uniform1f(places.split, this.#stand[1]);
+      gl.uniform1i(places.heights, 3);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.#stand[0] ?? null);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    // What is behind a mountain is hidden.
+    const deep = this.#stand[1] > 0 && (step === CIRCLES || step === CIRCLES_BY);
+    if (deep) { gl.enable(gl.DEPTH_TEST); gl.depthMask(false); }
     if (patAtlas || pat) {
       this.#atlases[0].bind();
       gl.activeTexture(gl.TEXTURE0);
@@ -315,6 +333,7 @@ export class Drawing {
     if (typeof offset === "number") gl.uniform1f(places.offset, offset);
     if (turns) gl.drawElements(kind, count, wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, first * (wide ? 4 : 2));
     else gl.drawArrays(kind, first, count);
+    if (deep) { gl.disable(gl.DEPTH_TEST); gl.depthMask(true); }
   }
 
   /** `points` and `room` can also be only how many bytes there will be. */

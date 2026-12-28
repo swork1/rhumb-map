@@ -25,20 +25,20 @@ pub struct Ground {
     /// What the graphics card has of each tile, the last drawing that it was in, and the shape with the order of the points.
     pictures: std.Map<u64, GroundPicture>,
     nets: std.Map<u64, Net>,
+    /// The heights under what stands on the ground, by the tiles of its sources.
+    slopes: std.Map<u64, Slopes>,
     used: std.Map<u64, u64>,
     order: u64,
     order_length: u64,
     /// How many nets the last drawing made.
     made: u64,
-    /// The page heard of what is left out.
-    told: bool,
 }
 
 pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, low: 0.0, high: 0.0, zoom: 0.0, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0, told: false }
+    Ground { source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, low: 0.0, high: 0.0, zoom: 0.0, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), slopes: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0 }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
