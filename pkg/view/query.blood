@@ -128,7 +128,7 @@ pub fn MapFile.find_all(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<
 
 /// Gets everything about a tile, once. Returns false while some of it is on its way.
 pub fn MapFile.load_all(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>) -> bool {
-    if file.source.is_geojson() { return true }
+    if file.source.is_geojson() || file.source.is_mvt() { return true }
     let layers = [w.of.source_layer.clone() for w in wanted]
     if file.full_of != layers { file.full = std.Set.new(); file.full_of = layers }
     if file.full.contains(place.key()) { return true }
@@ -185,8 +185,8 @@ priv fn Target.measure(t: Target, layer: style.Layer, tile: rhumb_tile.Layer, fe
         // Their room on the screen counts, as `labels_in` says.
         .Symbol { .. } => { return .None }
         .Fill { .. } => {
-            // Lines are filled when they have triangles, and those of GeoJSON get them.
-            if closed || feature.kind != rhumb_tile.POINT && tile.columns.len() == 0 { far = t.box.to_area(parts) }
+            // Lines are filled when they have triangles, as in GeoJSON.
+            if closed || feature.triangles.len() > 0 { far = t.box.to_area(parts) }
         }
         .Line { .. } => { if feature.kind != rhumb_tile.POINT { for part in parts { far = std.num.min(far, t.box.to_line(part, closed)) } } }
         // Those outside of the tile are in the next one too.

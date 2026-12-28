@@ -3,10 +3,18 @@ namespace geojson
 
 /// Fills in the triangles, once. Lines get them too, as if they were closed: maps are often drawn with outlines that are lines.
 pub fn Piece.fold_areas(mut piece: Piece) {
-    let shapes = std.mem.replace(mut piece.layer.shapes, rhumb_tile.Shapes.new())
+    let layer = std.mem.replace(mut piece.layer, rhumb_tile.Layer { name: 0, extent: 0, version: 0, grows: false, shapes: rhumb_tile.Shapes.new(), ids: [], columns: [] })
+    fold_triangles(mut layer, false)
+    piece.layer = layer
+}
+
+/// Fills in the triangles of `layer`, once. When `areas_only` is true, only polygon features are triangulated.
+pub fn fold_triangles(mut layer: rhumb_tile.Layer, areas_only: bool) {
+    let shapes = std.mem.replace(mut layer.shapes, rhumb_tile.Shapes.new())
     if shapes.triangles.len() == 0 {
         for i in 0..shapes.features.len() {
-            if shapes.features[i].kind == rhumb_tile.POINT { continue }
+            let kind = shapes.features[i].kind
+            if kind == rhumb_tile.POINT || areas_only && kind != rhumb_tile.AREA { continue }
             let parts = shapes.features[i].parts
             let start = shapes.triangles.len()
             let from = parts.start
@@ -14,13 +22,13 @@ pub fn Piece.fold_areas(mut piece: Piece) {
                 // An outline, then its holes.
                 let end = from + 1
                 while end < parts.end && shapes.parts[end].role == .Hole { end += 1 }
-                add_triangles(mut shapes, from, end)
+                if !areas_only || shapes.parts[from].role == .Outline { add_triangles(mut shapes, from, end) }
                 from = end
             }
             shapes.features[i].triangles = rhumb_tile.Run { start, end: shapes.triangles.len() }
         }
     }
-    piece.layer.shapes = shapes
+    layer.shapes = shapes
 }
 
 priv fn add_triangles(mut shapes: rhumb_tile.Shapes, from: u64, end: u64) {

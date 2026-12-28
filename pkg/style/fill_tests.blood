@@ -34,7 +34,7 @@ test "edges can have their own color, or be left out" {
 test "areas that cannot be drawn yet are left out, and their source is not used" {
     let cases = [
         (r#"{"type": "geojson", "data": {}, "cluster": true}"#, "", "cluster of a source"),
-        (r#"{"type": "vector", "tiles": ["/{z}"]}"#, "", "a vector source that is not a .rhumb file"),
+        (r#"{"type": "vector", "tiles": ["/{z}"], "encoding": "mlt"}"#, "", "encoding of a source"),
         (r#"{"type": "vector", "url": "/a.rhumb", "minzoom": 2}"#, "", "minzoom of a source"),
         (FILE, r#", "source-layer": "land", "filter": ["within", {}]"#, "the expression \"within\" for filter"),
         (FILE, r#", "source-layer": "land", "paint": {"fill-pattern": "dots"}"#, "fill-pattern"),

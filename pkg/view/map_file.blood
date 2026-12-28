@@ -5,6 +5,7 @@ pub struct MapFile {
     url: str,
     source: source.Source,
     raster: Option<RasterSource>,
+    vector: Option<VectorTiles>,
     orders: Vec<OnItsWay>,
     /// The tiles of which everything is here about the layers in `full_of`, by the key of their place.
     full: std.Set<u64>,
@@ -110,13 +111,18 @@ priv struct Made {
 
 pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
     let raster = if from.raster is .Some(spec) { Option<RasterSource>.Some(RasterSource.new(spec)) } else { Option<RasterSource>.None }
-    let source = if from.geojson is .Some(g) { source.Source.from_geojson(g.options.clone()) } else { source.Source.new() }
+    let vector = if from.vector is .Some(spec) { Option<VectorTiles>.Some(VectorTiles.new(spec)) } else { Option<VectorTiles>.None }
+    let source = if from.geojson is .Some(g) { source.Source.from_geojson(g.options.clone()) }
+        else if vector is .Some(v) {
+            let (min_zoom, max_zoom) = v.zooms() ?? (0, 22)
+            source.Source.from_mvt(min_zoom, max_zoom)
+        } else { source.Source.new() }
     if from.geojson is .Some(g) && g.text != "" {
         try { source.read(std.bytes.of_str(g.text))? } catch {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
+    MapFile { url: from.url.clone(), source, raster, vector, orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
 }
 
 /// Reads the tile at a place, unless its shapes are ready. Returns false while parts of the file have to come first.
@@ -133,15 +139,20 @@ pub fn MapFile.load(
         if same && wanted.all({ w => old.done.contains(w) }) { return !old.waits }
     }
     let questions: Vec<source.Question> = []
+    let is_mvt = file.vector is .Some(_)
     for w in wanted {
         let layer = w.of.source_layer.clone()
+        if is_mvt && !questions.any({ q => q.layer == layer }) {
+            questions.push(source.Question { layer: layer.clone(), needs: expression.Needs { zoom: false, feature: false, id: false, names: [], all: false } })
+        }
         if w.of.filter is .Some(n) { questions.push(source.Question { layer: layer.clone(), needs: filters[n].expression.needs.clone() }) }
         if w.looks is .Some(needs) { questions.push(source.Question { layer, needs: needs.clone() }) }
     }
     let found = try { file.source.find(place, questions)? } catch {
         // The other tiles may be fine. This one stays empty, so that it is said only once.
         rhumb_tile.Bad { why } => {
-            news.problems.push("tile ${place.z}/${place.x}/${place.y} of ${file.url}: $why")
+            let where_from = if file.url != "" { " of ${file.url}" } else { "" }
+            news.problems.push("tile ${place.z}/${place.x}/${place.y}$where_from: $why")
             source.Found.Nothing
         }
     }
@@ -162,7 +173,9 @@ pub fn MapFile.load(
         }
     }
     if found is .Tile { number } {
-        if wanted.any({ w => w.of.kind == .Areas }) { file.source.fold_areas() }
+        if file.source.is_mvt() {
+            for w in wanted { if w.of.kind == .Areas { file.source.fold_layer(w.of.source_layer) } }
+        } else if wanted.any({ w => w.of.kind == .Areas }) { file.source.fold_areas() }
         for w in wanted {
             if tile.made.any({ m => m.of == w.of }) { continue }
             counter += 1
@@ -279,9 +292,23 @@ pub fn MapFile.order(mut file: MapFile, mut news: News, mut counter: u64) {
     }
 }
 
+/// Marks a tile place as empty so fallback tiles do not keep showing there.
+pub fn MapFile.mark_blank(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Making>, stock: Stock) {
+    let key = place.key()
+    if file.tiles.contains(key) { return }
+    file.tiles.insert(key, Tile { done: wanted.clone(), made: [], size: 0, zoom: place.z.to_f64(), images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) })
+}
+
 /// Lets go of what was read, when that is much, but never while tiles are on their way. What a page can ask about has to
 /// stay, so if it asks, this waits until there are other tiles to get.
 pub fn MapFile.make_room(mut file: MapFile, spots: Vec<camera.Spot>, asked: bool) {
+    if file.source.is_mvt() {
+        let active = std.Set<u64>.new()
+        for spot in spots { let _ = active.insert(place_of(spot).key()) }
+        for key in file.tiles.keys() { let _ = active.insert(key) }
+        file.source.tidy_mvt(KEEP, active)
+        return
+    }
     if !file.settled || asked && !spots.any({ spot => !file.full.contains(place_of(spot).key()) }) { return }
     if file.source.tidy() { file.full = std.Set.new() }
 }
@@ -303,6 +330,7 @@ pub fn View.renew_shapes(mut view: View) {
 
 /// The tiles of the file that can be seen. None before its start is here.
 pub fn MapFile.spots(file: MapFile, eye: camera.Camera) -> Vec<camera.Spot> {
+    if file.vector is .Some(v) { return v.spots(eye) }
     let .Some((min, max)) = file.source.zooms() else { return [] }
     eye.spots(min, max)
 }
@@ -336,6 +364,11 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
             view.files[i].raster = .Some(r)
             if hit { return }
         }
+        if std.mem.take(mut view.files[i].vector) is .Some(v) {
+            let hit = v.give(number, move bytes.clone(), mut view.files[i].source, mut view.news)
+            view.files[i].vector = .Some(v)
+            if hit { return }
+        }
         let .Some(at) = view.files[i].settle(number) else { continue }
         let had_data = view.files[i].source.zooms() is .Some(_)
         try { view.files[i].source.give(at, whole, move bytes)? } catch {
@@ -354,6 +387,11 @@ pub fn View.refuse(mut view: View, number: u64, why: str) {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
             let hit = r.refuse(number, why, mut view.news)
             view.files[i].raster = .Some(r)
+            if hit { return }
+        }
+        if std.mem.take(mut view.files[i].vector) is .Some(v) {
+            let hit = v.refuse(number, why, mut view.news)
+            view.files[i].vector = .Some(v)
             if hit { return }
         }
         let .Some(at) = view.files[i].settle(number) else { continue }

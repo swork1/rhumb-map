@@ -16,6 +16,11 @@ pub fn tile_key(z: u64, x: u64, y: u64) -> u64 {
     (z << 50) | ((x & 0x1ffffff) << 25) | (y & 0x1ffffff)
 }
 
+/// The tile coordinate encoded by [[tile_key]].
+pub fn key_spot(key: u64) -> camera.Spot {
+    camera.Spot { z: key >> 50, x: (key >> 25) & 0x1ffffff, y: key & 0x1ffffff, world: 0 }
+}
+
 /// Builds the address of a tile from a list of templates.
 pub fn tile_url(templates: [str], z: u64, x: u64, y: u64, scheme: Scheme, ratio: f64) -> str {
     if templates.len() == 0 { return "" }
@@ -169,13 +174,20 @@ pub fn covering_zoom(zoom: f64, tile_size: f64, max_zoom: u64) -> Option<u64> {
     .Some(std.num.min(z.to_u64(), max_zoom))
 }
 
+/// The tiles that cover `eye` for a vector source, using the floor of the zoom and optional `[w, s, e, n]` bounds.
+pub fn cover_vector(eye: camera.Camera, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
+    filter_bounds(eye.spots(min_zoom, max_zoom), bounds)
+}
+
 /// The tiles that cover `eye` for a source with this tile size, zoom range and optional `[w, s, e, n]` bounds.
 pub fn cover(eye: camera.Camera, tile_size: f64, min_zoom: u64, max_zoom: u64, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
     let .Some(z) = covering_zoom(eye.zoom(), tile_size, max_zoom) else { return [] }
     if z < min_zoom { return [] }
-    let box = bounds.map({ move b => camera.box_of(b) })
-    let spots = eye.spots_of(z)
-    let .Some(b) = box else { return spots }
+    filter_bounds(eye.spots_of(z), bounds)
+}
+
+priv fn filter_bounds(move spots: Vec<camera.Spot>, bounds: Option<[f64; 4]>) -> Vec<camera.Spot> {
+    let .Some(b) = bounds.map({ move x => camera.box_of(x) }) else { return spots }
     [s for s in spots if spot_in_bounds(s, b)]
 }
 

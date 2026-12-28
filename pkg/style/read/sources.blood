@@ -46,6 +46,10 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
     let credit = ""
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at)? }
+    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "vector" {
+        let is_file = source.get_field("url")? is .Some(u) && u.kind()? == .Str && is_map_file(u.as_str()?)
+        if !is_file { return read_vector_source(source, at)? }
+    }
     let fields = source
     while fields.next_field()? is .Some(field) {
         let key = field.key_str()?
@@ -64,7 +68,18 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None }, text: "", missing }
+    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None }, text: "", missing }
+}
+
+priv fn read_vector_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let (spec, missing) = read_tile_spec(source, at, true)?
+    let credit = spec.credit.clone() ?? ""
+    let url = spec.url.clone()
+    KnownSource {
+        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .None, vector: .Some(spec) },
+        text: "",
+        missing: if missing.len() > 0 { missing[0].clone() } else { "" },
+    }
 }
 
 /// Whether the address ends in `.rhumb`, before any `?` or `#`.

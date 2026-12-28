@@ -1,0 +1,98 @@
+namespace view
+
+priv const VEC_STYLE: str = r#"{"version": 8, "zoom": 1, "sources": {
+    "v": {"type": "vector", "tiles": ["/v/{z}/{x}/{y}.mvt"], "minzoom": 0, "maxzoom": 1, "attribution": "Vec"}
+}, "layers": [
+    {"id": "land", "type": "fill", "source": "v", "source-layer": "land", "paint": {"fill-color": "green"}}
+]}"#
+
+priv const VEC_TILEJSON: str = r#"{"version": 8, "zoom": 0, "sources": {
+    "v": {"type": "vector", "url": "/maps/tiles.json", "bounds": [-180, -85, 180, 85]}
+}, "layers": [
+    {"id": "land", "type": "fill", "source": "v", "source-layer": "land", "paint": {"fill-color": "green"}}
+]}"#
+
+priv fn simple_square_mvt() -> Vec<u8> {
+    // Layer "land" (version 2, extent 4096) with one CW square polygon, id 7.
+    [
+        0x1au8, 0x21,
+        0x78, 0x02,
+        0x0a, 0x04, 'l', 'a', 'n', 'd',
+        0x28, 0x80, 0x20,
+        0x12, 0x14,
+        0x08, 0x07,
+        0x18, 0x03,
+        0x22, 0x0e,
+        0x09, 0x00, 0x00,
+        0x1a, 0xa0, 0x1f, 0x00, 0x00, 0xa0, 0x1f, 0x9f, 0x1f, 0x00,
+        0x0f,
+    ].to_vec()
+}
+
+test "vector tiles use floor zoom, cancel out-of-view requests, handle 404 silently, and retry 500 on return" {
+    let v = View.new()
+    assert v.set_style(VEC_STYLE)?.len() == 0
+    assert v.credits() == r#"["Vec"]"#
+    assert !v.draw(512.0, 512.0).complete
+    let z1 = v.take_news().orders
+    assert z1.len() == 4
+    assert z1[0].tile && !z1[0].raster && !z1[0].picture
+
+    // Zoom out: pending z=1 orders are cancelled and z=0 is requested.
+    v.jump(.None, .Some(0.9))
+    assert !v.draw(512.0, 512.0).complete
+    let news = v.take_news()
+    assert news.cancel.len() == 4
+    assert news.orders.len() == 1 && news.orders[0].url == "/v/0/0/0.mvt"
+
+    // 404 marks tile blank: no error, no retry, complete.
+    v.refuse(news.orders[0].number, "")
+    assert v.draw(512.0, 512.0).complete
+    let after404 = v.take_news()
+    assert after404.orders.len() == 0 && after404.problems.len() == 0
+
+    // Empty body also marks tile blank silently.
+    v.jump(.None, .Some(1.0))
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 4
+    v.give(orders[0].number, true, [])
+    v.refuse(orders[1].number, "500")
+    v.give(orders[2].number, true, simple_square_mvt())
+    v.give(orders[3].number, true, simple_square_mvt())
+    assert v.draw(512.0, 512.0).complete
+    let err = v.take_news()
+    assert err.problems.len() == 1
+    assert err.orders.len() == 0
+
+    // Move away and back: the 500 tile is retried, while blank and loaded tiles are not.
+    v.jump(.None, .Some(0.0))
+    let _ = v.draw(512.0, 512.0)
+    v.jump(.None, .Some(1.0))
+    let _ = v.draw(512.0, 512.0)
+    let retry = v.take_news().orders
+    assert retry.len() == 1 && retry[0].url == orders[1].url
+}
+
+test "vector TileJSON resolves relative URLs, updates credits and zooms, and supports addSource/removeSource" {
+    let v = View.new()
+    let _ = v.set_style(VEC_TILEJSON)?
+    assert !v.draw(512.0, 512.0).complete
+    let meta = v.take_news().orders
+    assert meta.len() == 1 && meta[0].url == "/maps/tiles.json" && !meta[0].tile
+    v.give(meta[0].number, true, std.slice.to_vec(std.bytes.of_str(r#"{"tiles": ["{z}/{x}/{y}.mvt"], "maxzoom": 4, "attribution": "Server"}"#)))
+    assert !v.draw(512.0, 512.0).complete
+    assert v.credits() == r#"["Server"]"#
+    let t = v.take_news().orders
+    assert t.len() == 1 && t[0].url == "/maps/0/0/0.mvt" && t[0].tile
+
+    v.give(t[0].number, true, simple_square_mvt())
+    assert v.draw(512.0, 512.0).complete
+    let found = v.query(r#"{"box":[10,10,20,20]}"#, 512.0, 512.0)?
+    assert found.contains("\"id\":7")
+    assert found.contains("\"sourceLayer\":\"land\"")
+
+    // Runtime add/remove vector source.
+    let _ = v.change(r#"["addSource","extra",{"type":"vector","tiles":["/e/{z}/{x}/{y}.mvt"]}]"#)?
+    let _ = v.change(r#"["removeSource","extra"]"#)?
+}

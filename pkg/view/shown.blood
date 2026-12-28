@@ -58,6 +58,7 @@ pub fn MapFile.let_go(mut file: MapFile, shown: Vec<Shown>, now: u64, keep: u64,
         if size <= keep { return }
         let .Some(tile) = file.tiles.remove(key) else { continue }
         let _ = file.used.remove(key)
+        file.source.drop_mvt(key)
         for m in tile.made { news.gone.push(m.held.number) }
         size -= bytes
     }

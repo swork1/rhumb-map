@@ -29,6 +29,24 @@ pub fn Source.hits(
         }
         return found
     }
+    if s.mvt is .Some(m) {
+        if m.current is .Some(key) && m.tiles.get_view(key) is .Some(tile) {
+            let all = expression.Needs { zoom: false, feature: true, id: true, names: [], all: true }
+            let before: u64 = 0
+            for layer in tile.layers {
+                if tile.words.text(layer.name) != name { continue }
+                let chosen = choose(choice, tile.words, layer, mut Groups.new())
+                let columns = columns_for(all, tile.words, layer)
+                for i in 0..layer.shapes.features.len() {
+                    if chosen[i] is .None { continue }
+                    let .Some(far) = measure(layer, layer.shapes.features[i], before + i) else { continue }
+                    found.push(Hit { number: before + i, feature: feature(tile.words, layer, columns, i), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
+                }
+                before += layer.shapes.features.len()
+            }
+        }
+        return found
+    }
     let .Some(map) = s.map else { return found }
     let all = expression.Needs { zoom: false, feature: true, id: true, names: [], all: true }
     let before: u64 = 0

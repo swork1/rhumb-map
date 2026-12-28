@@ -1,6 +1,23 @@
 Lock {
   deps: [
     LockedDep {
+      name: "geo"
+      url: "https://github.com/swork1/rhumb-tiler"
+      version: "0.1.0"
+      commit: "fed3766ff26c4e72730ca40d54969a0dcad9b8a7"
+      hash: "blake3:60efd4a037866cb3380cdc3da0db4a6b0823aca52ccd369a3cbb78c8219d9168"
+      path: "pkg/geo"
+    }
+    LockedDep {
+      name: "mvt"
+      url: "https://github.com/swork1/rhumb-tiler"
+      version: "0.1.0"
+      commit: "fed3766ff26c4e72730ca40d54969a0dcad9b8a7"
+      hash: "blake3:6ae60ff46ae89ed1426a300670703e399a9c1a932fa79d2ddc2125011ba85a74"
+      path: "pkg/mvt"
+      deps: ["geo"]
+    }
+    LockedDep {
       name: "rhumb_tile"
       url: "https://github.com/swork1/rhumb-tile"
       version: "0.1.0"

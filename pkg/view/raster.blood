@@ -158,7 +158,7 @@ pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f6
     for key in r.loading.keys() {
         if r.loading.get_cloned(key) != .Some(number) { continue }
         let _ = r.loading.remove(key)
-        let spot = spot_from_key(key)
+        let spot = tiles.key_spot(key)
         r.tiles.insert(key, RasterTile { spot, texture: number, loaded_at })
         return true
     }
@@ -176,7 +176,7 @@ pub fn RasterSource.refuse(mut r: RasterSource, number: u64, why: str, mut news:
         if r.loading.get_cloned(key) != .Some(number) { continue }
         let _ = r.loading.remove(key)
         let _ = r.missing.insert(key)
-        let spot = spot_from_key(key)
+        let spot = tiles.key_spot(key)
         if why != "" { news.problems.push("tile ${spot.z}/${spot.x}/${spot.y}: $why") }
         return true
     }
@@ -300,8 +300,4 @@ priv fn emit_raster(mut steps: Vec<f32>, texture: u64, opacity: f32, look: [f32;
     for n in look { steps.push(n) }
     for n in uv { steps.push(n) }
     for n in matrix { steps.push(n) }
-}
-
-priv fn spot_from_key(key: u64) -> camera.Spot {
-    camera.Spot { z: key >> 50, x: (key >> 25) & 0x1ffffff, y: key & 0x1ffffff, world: 0 }
 }

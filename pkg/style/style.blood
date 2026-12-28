@@ -48,6 +48,8 @@ pub struct Source {
     pub geojson: Option<GeoJson>,
     /// Nothing unless it is a raster tile source.
     pub raster: Option<tiles.Spec>,
+    /// Nothing unless it is a vector tile source that is not a `.rhumb` file.
+    pub vector: Option<tiles.Spec>,
 }
 
 @derive(Copy, Eq, Show)
