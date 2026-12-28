@@ -1,0 +1,122 @@
+/// Letters that follow the bends of a line. Lengths are in pixels of the page.
+namespace symbol
+
+/// How the letters of a text follow a line, at a `text-size` of 24.
+pub struct Bent {
+    /// How far the middle of each letter is along the line from the place of the text.
+    pub letters: Vec<f64>,
+    /// How far below the line each letter begins. If letters are turned one by one, that is around there.
+    pub starts: Vec<f64>,
+    /// The same for the first and the last one of the whole text, which may also be an image.
+    pub start: f64,
+    pub end: f64,
+    /// How far the text is moved along the line, and beside it: to the right of who goes along.
+    pub offset: (f64, f64),
+    /// How high it is.
+    pub high: f64,
+}
+
+/// A line, with the tile from 0 to 1.
+pub struct Line {
+    pub points: Vec<(f64, f64)>,
+}
+
+/// A place on a line.
+@derive(Copy)
+pub struct Spot {
+    /// The place, and after which of the points it is.
+    pub at: (f64, f64),
+    pub after: u64,
+    /// How wide the tile is.
+    pub side: f64,
+}
+
+/// Where a letter is, from the place of its text, and how far it is turned, in degrees clockwise.
+@derive(Copy, Eq, Show)
+pub struct Lie {
+    pub x: f64,
+    pub y: f64,
+    pub turn: f64,
+}
+
+/// The place that is so far along a line that runs so far `beside` this one. It is before the start when `far` is less than 0.
+/// `.None` when the line is not that long.
+pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
+    let forward = far >= 0.0
+    let left = far.abs()
+    let i = s.after
+    // A place right at a corner is on both parts.
+    if !forward && i > 0 && is_here(line.point(s, i)) { i -= 1 }
+    if forward && i + 2 < line.points.len() && is_here(line.point(s, i + 1)) { i += 1 }
+    let side = line.side_of(s, i)
+    let now = (side.0 * beside, side.1 * beside)
+    while true {
+        let end = line.point(s, if forward { i + 1 } else { i })
+        let is_last = if forward { i + 2 >= line.points.len() } else { i == 0 }
+        let next = if is_last { side } else { line.side_of(s, if forward { i + 1 } else { i - 1 }) }
+        // Where the lines beside both parts cross. A line that turns back has no such place.
+        let same = 1.0 + side.0 * next.0 + side.1 * next.1
+        let corner = if same < 0.001 { (end.0 + side.0 * beside, end.1 + side.1 * beside) } else { (end.0 + (side.0 + next.0) * beside / same, end.1 + (side.1 + next.1) * beside / same) }
+        let (x, y) = (corner.0 - now.0, corner.1 - now.1)
+        let length = (x * x + y * y).sqrt()
+        if left <= length {
+            let part = if length > 0.0 { left / length } else { 0.0 }
+            return .Some(Lie { x: now.0 + x * part, y: now.1 + y * part, turn: (-side.0).atan2(side.1) * 180.0 / std.f64.PI })
+        }
+        if is_last { return .None }
+        left -= length
+        now = corner
+        side = next
+        i = if forward { i + 1 } else { i - 1 }
+    }
+    .None
+}
+
+priv fn is_here(p: (f64, f64)) -> bool { p.0.abs() < 0.001 && p.1.abs() < 0.001 }
+
+/// A point of the line, from the place.
+priv fn Line.point(line: Line, s: Spot, i: u64) -> (f64, f64) { ((line.points[i].0 - s.at.0) * s.side, (line.points[i].1 - s.at.1) * s.side) }
+
+/// Straight to the right of who goes along the line after its point `i`. It is as long as 1.
+priv fn Line.side_of(line: Line, s: Spot, i: u64) -> (f64, f64) {
+    let (a, b) = (line.point(s, i), line.point(s, i + 1))
+    let (x, y) = (b.0 - a.0, b.1 - a.1)
+    let length = (x * x + y * y).sqrt()
+    if length > 0.0 { (-y / length, x / length) } else { (0.0, 1.0) }
+}
+
+/// Where a letter is. `back` is for a text that goes against its line, so that it is not upside down. It stays on the same side of the
+/// line, so a text that is moved above a line can be below it then.
+priv fn Bent.lie(f: Bent, line: Line, on: Spot, letter: f64, scale: f64, back: bool) -> Option<Lie> {
+    if !back { return line.lie(on, (letter + f.offset.0) * scale, f.offset.1 * scale) }
+    let .Some(lie) = line.lie(on, (f.offset.0 - letter) * scale, f.offset.1 * scale) else { return .None }
+    .Some(Lie { turn: lie.turn + 180.0, ..lie })
+}
+
+/// Whether a text of this size has to go against its line. `.None` when it does not fit on it.
+pub fn Bent.goes_back(f: Bent, line: Line, on: Spot, scale: f64, upright: bool) -> Option<bool> {
+    let .Some(first) = f.lie(line, on, f.start, scale, false) else { return .None }
+    let .Some(last) = f.lie(line, on, f.end, scale, false) else { return .None }
+    let left = if f.start == f.end { line.side_of(on, on.after).1 < 0.0 } else { first.x > last.x }
+    if !upright || !left { return .Some(false) }
+    if f.lie(line, on, f.start, scale, true) is .None || f.lie(line, on, f.end, scale, true) is .None { .None } else { .Some(true) }
+}
+
+/// The places of all letters. Empty when the text does not fit on its line.
+pub fn Bent.lies(f: Bent, line: Line, on: Spot, scale: f64, back: bool) -> Vec<Lie> {
+    if f.lie(line, on, f.start, scale, back) is .None || f.lie(line, on, f.end, scale, back) is .None { return [] }
+    [lie for letter in f.letters if f.lie(line, on, letter, scale, back) is .Some(lie)]
+}
+
+/// Circles that cover the text, with their middles from its place.
+pub fn Bent.circles(f: Bent, line: Line, on: Spot, scale: f64, back: bool, radius: f64) -> Vec<(f64, f64)> {
+    let all: Vec<(f64, f64)> = []
+    let length = (f.end - f.start) * scale
+    // Each reaches to the middle of the next. A very long text gets no more than this.
+    let count = std.num.min((length / std.num.max(radius, 1.0)).ceil(), 1000.0).to_u64()
+    for i in 0..count + 1 {
+        let part = if count == 0 { 0.0 } else { i.to_f64() / count.to_f64() }
+        if f.lie(line, on, f.start + (f.end - f.start) * part, scale, back) is .Some(lie) { all.push((lie.x, lie.y)) }
+    }
+    all
+}

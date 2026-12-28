@@ -25,13 +25,21 @@ pub struct Crowd {
     across: u64,
     down: u64,
     cells: Vec<Vec<u64>>,
-    boxes: Vec<(Box, Touch)>,
+    boxes: Vec<(Box, bool, Touch)>,
 }
+
+/// The room that an icon or words need: boxes, or the circles that fit in them.
+pub struct Area {
+    pub boxes: Vec<Box>,
+    pub round: bool,
+}
+
+pub fn Area.of(box: Box) -> Area { Area { boxes: [box], round: false } }
 
 /// In pixels of the page.
 priv const CELL: f64 = 64.0
 /// So far around the screen, icons and words take room too. So those at the sides stay when the map moves a little.
-priv const AROUND: f64 = 100.0
+pub const AROUND: f64 = 100.0
 
 pub fn Crowd.new(width: f64, height: f64) -> Crowd {
     let across = ((width + 2.0 * AROUND) / CELL).ceil().to_u64()
@@ -41,7 +49,7 @@ pub fn Crowd.new(width: f64, height: f64) -> Crowd {
     Crowd { across, down, cells, boxes: [] }
 }
 
-/// What shows at a place, and on which side of it the words are: the number of their box.
+/// What shows at a place, and on which side of it the words are: the number of their area.
 @derive(Copy, Eq, Show)
 pub struct Outcome {
     pub icon: bool,
@@ -49,9 +57,9 @@ pub struct Outcome {
     pub side: u64,
 }
 
-/// Finds room for the icon and the words of a place. The words have a box for each side that they can be on, and the first one with
+/// Finds room for the icon and the words of a place. The words have an area for each side that they can be on, and the first one with
 /// room counts, after the one that they are on now. An icon that goes around the words has as many. Those that show take their room.
-pub fn Crowd.place(mut crowd: Crowd, icon: [Box], icon_manners: Manners, words: [Box], words_manners: Manners, now: Option<u64>) -> Outcome {
+pub fn Crowd.place(mut crowd: Crowd, icon: [Area], icon_manners: Manners, words: [Area], words_manners: Manners, now: Option<u64>) -> Outcome {
     let around = words.len() > 1 && icon.len() == words.len()
     let side: Option<u64> = .None
     if words.len() > 1 {
@@ -72,25 +80,42 @@ pub fn Crowd.place(mut crowd: Crowd, icon: [Box], icon_manners: Manners, words: 
     Outcome { icon: icon_shows, words: words_show, side: side ?? 0 }
 }
 
-priv fn Crowd.has_room(crowd: Crowd, box: Box, touch: Touch) -> bool {
-    if touch == .Always { return true }
-    let .Some((left, top, right, bottom)) = crowd.cells_of(box) else { return false }
+priv fn Crowd.has_room(crowd: Crowd, area: Area, touch: Touch) -> bool {
+    // Words along a line may reach further than what counts of the screen.
+    touch == .Always || area.boxes.any({ box => crowd.cells_of(box) is .Some(_) }) && area.boxes.all({ box => crowd.is_free(box, area.round, touch) })
+}
+
+priv fn Crowd.is_free(crowd: Crowd, box: Box, round: bool, touch: Touch) -> bool {
+    let .Some((left, top, right, bottom)) = crowd.cells_of(box) else { return true }
     for y in top..bottom + 1 {
         for x in left..right + 1 {
             for i in crowd.cells[y * crowd.across + x] {
-                let (other, manners) = crowd.boxes[i]
+                let (other, other_round, manners) = crowd.boxes[i]
                 if touch == .Others && manners != .Never { continue }
-                if box.left <= other.right && other.left <= box.right && box.top <= other.bottom && other.top <= box.bottom { return false }
+                if touches(box, round, other, other_round) { return false }
             }
         }
     }
     true
 }
 
-priv fn Crowd.take(mut crowd: Crowd, box: Box, touch: Touch) {
-    let .Some((left, top, right, bottom)) = crowd.cells_of(box) else { return }
-    crowd.boxes.push((box, touch))
-    for y in top..bottom + 1 { for x in left..right + 1 { crowd.cells[y * crowd.across + x].push(crowd.boxes.len() - 1) } }
+priv fn touches(a: Box, a_round: bool, b: Box, b_round: bool) -> bool {
+    if a.left > b.right || b.left > a.right || a.top > b.bottom || b.top > a.bottom { return false }
+    if !a_round && !b_round { return true }
+    // From the middle of a circle to the closest place in the other box, or to the middle of the other circle.
+    let (circle, other, both) = if a_round { (a, b, b_round) } else { (b, a, false) }
+    let (x, y) = ((circle.left + circle.right) / 2.0, (circle.top + circle.bottom) / 2.0)
+    let (far, near) = (if both { (circle.right - circle.left + other.right - other.left) / 2.0 } else { (circle.right - circle.left) / 2.0 },
+        if both { ((other.left + other.right) / 2.0, (other.top + other.bottom) / 2.0) } else { (std.num.min(std.num.max(x, other.left), other.right), std.num.min(std.num.max(y, other.top), other.bottom)) })
+    (x - near.0) * (x - near.0) + (y - near.1) * (y - near.1) <= far * far
+}
+
+priv fn Crowd.take(mut crowd: Crowd, area: Area, touch: Touch) {
+    for box in area.boxes {
+        let .Some((left, top, right, bottom)) = crowd.cells_of(box) else { continue }
+        crowd.boxes.push((box, area.round, touch))
+        for y in top..bottom + 1 { for x in left..right + 1 { crowd.cells[y * crowd.across + x].push(crowd.boxes.len() - 1) } }
+    }
 }
 
 /// The first and the last cell across and down that a box is in: left, top, right and bottom. `.None` when it is too far away.

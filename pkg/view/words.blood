@@ -19,21 +19,23 @@ pub fn MapFile.words_of(
     mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
 ) -> Squares {
     let .Some(words) = layout.words else { return Squares.empty() }
-    let anchors = file.anchors_of(tile, place, w, layout, choice, mut groups, mut stock, mut used, mut counter, mut waits)
+    let places = file.places_of(tile, place, w, layout, choice, mut groups, mut stock, mut used, mut counter, mut waits)
     let zoom = choice.zoom
+    let lying = layout.lying(zoom)
     let drawn: Vec<Drawn> = []
     let images = w.kind is .WordImages { .. }
     let count = if choice.looks is .Some(_) { groups.features.len() } else { 1 }
     for i in 0..count {
         let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
         let colors: Vec<color.Color> = []
-        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), choices: [], forms: [] }
-        if write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) {
+        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), choices: [], forms: [], bent: .None }
+        if write(words, lying, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) {
             let padding = words.padding.number_at(zoom, .None)
             let scale = largest(words.size, zoom, feature) / letters.SIZE
             if !written.is_empty() {
                 one.choices = [Choice { box: written.room.moved(s.shift).scaled(scale).with_room([padding, padding, padding, padding]), shift: s.shift, form: s.form } for s in written.sides]
-                one.forms = if images { written.images } else { written.pieces }
+                one.forms = if images { written.images.clone() } else { written.pieces.clone() }
+                if lying == .Bent { one.bent = .Some(bend(mut one.forms[0], written, if images { written.image_middles } else { written.middles })) }
             }
         } else { waits = true }
         drawn.push(one)
@@ -45,7 +47,19 @@ pub fn MapFile.words_of(
         }
         for c in colors { groups.features.push(with_color(groups.features[i], c)) }
     }
-    squares_of(layout, words.manners.touch == .Always, turned(anchors, false, false), drawn)
+    let made = squares_of(layout, words.manners.touch == .Always, turned(places.anchors, false, false), drawn)
+    if lying == .Bent { made.lines = places.lines }
+    made
+}
+
+/// Moves each letter to the middle of its text, from where it goes along the line. `middles` says how far.
+priv fn bend(mut pieces: Vec<symbol.Piece>, written: Written, middles: Vec<(f64, f64)>) -> symbol.Bent {
+    for i in 0..pieces.len() { pieces[i].at.0 -= middles[i].0 }
+    let all = written.middles.clone()
+    for m in written.image_middles { all.push(m) }
+    let (start, end) = (std.f64.INFINITY, -std.f64.INFINITY)
+    for (m, _) in all { start = std.num.min(start, m); end = std.num.max(end, m) }
+    symbol.Bent { letters: [m.0 for m in middles], starts: [m.1 for m in middles], start, end, offset: written.offset, high: written.room.bottom - written.room.top }
 }
 
 /// A feature for letters that have a color of their own. It is in a property without a name, where data never has a color.
@@ -72,6 +86,11 @@ pub struct Written {
     pieces: Vec<Vec<symbol.Piece>>,
     /// The images in it, also of each form.
     images: Vec<Vec<symbol.Piece>>,
+    /// How far the middle of each letter, and of each image, is to the right of the place of the text, and how far below it the letter begins. Only for the first form.
+    middles: Vec<(f64, f64)>,
+    image_middles: Vec<(f64, f64)>,
+    /// How far it is moved along its line and beside it. Its letters are not moved yet.
+    offset: (f64, f64),
     room: symbol.Box,
     /// Where it can be: how far it moves, and which form it has there.
     sides: Vec<Side>,
@@ -98,7 +117,7 @@ priv fn sides_of(words: style.Words, zoom: f64, feature: Option<view expression.
 
 /// `.None` while letters are still to come. `colors` gets those that parts of the text have, and `Piece.group` is the number in there.
 priv fn write(
-    words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut colors: Vec<color.Color>,
+    words: style.Words, lying: style.Lying, zoom: f64, feature: Option<view expression.Feature>, mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut colors: Vec<color.Color>,
 ) -> Option<Written> {
     let usual = words.fonts.fonts_at(zoom, feature)
     let form = words.letters.word_at(zoom, feature)
@@ -134,7 +153,7 @@ priv fn write(
         parts.push(Part { fonts, group: if section.color is .Some(_) { .Some(colors.len() - 1) } else { .None } })
     }
     if !here { colors = []; return .None }
-    let choices = sides_of(words, zoom, feature)
+    let choices: Vec<(str, (f64, f64))> = if lying == .Bent { [] } else { sides_of(words, zoom, feature) }
     let align = words.align.word_at(zoom, feature)
     let offset: (f64, f64) = (0.0, 0.0)
     let places: (f64, f64) = (0.5, 0.5)
@@ -146,7 +165,8 @@ priv fn write(
     let auto = words.justify.word_at(zoom, feature) == "auto"
     let justify = match words.justify.word_at(zoom, feature) { "left" => 0.0f64, "right" => 1.0f64, "auto" => places.0, _ => 0.5f64 }
     let lines = symbol.Lines {
-        most: words.most.number_at(zoom, feature) * letters.SIZE, height: words.height.number_at(zoom, feature) * letters.SIZE,
+        // A text along a line breaks only where it says so.
+        most: if lying == .AtPoint { words.most.number_at(zoom, feature) * letters.SIZE } else { ENDLESS }, height: words.height.number_at(zoom, feature) * letters.SIZE,
         spacing: words.spacing.number_at(zoom, feature) * letters.SIZE, align: places, justify,
     }
     let laid = symbol.lay_out(text, lines)
@@ -154,7 +174,9 @@ priv fn write(
     let largest_size = largest(words.size, zoom, feature)
     let padding = if largest_size > 0.0 { 2.0 * words.padding.number_at(zoom, .None) * letters.SIZE / largest_size } else { 0.0 }
     let (width, height) = (laid.room.right - laid.room.left + padding, laid.room.bottom - laid.room.top + padding)
-    let all = Written { pieces: [], images: [], room: laid.room.moved(offset), sides: [Side { shift: (0.0, 0.0), form: 0 }] }
+    let along = offset
+    if lying == .Bent { offset = (0.0, 0.0) }
+    let all = Written { pieces: [], images: [], middles: [], image_middles: [], offset: along, room: laid.room.moved(offset), sides: [Side { shift: (0.0, 0.0), form: 0 }] }
     let content = Content { text, parts, part_of, found }
     if choices.len() == 0 || !auto || laid.lines < 2 { content.add_form(mut all, laid, offset, mut stock) } else {
         for part in [0.0f64, 0.5, 1.0] { content.add_form(mut all, symbol.lay_out(content.text, symbol.Lines { justify: part, ..lines }), offset, mut stock) }
@@ -181,10 +203,13 @@ priv struct Content {
 priv fn Content.add_form(content: Content, mut all: Written, laid: symbol.Text, offset: (f64, f64), mut stock: Stock) {
     let pieces: Vec<symbol.Piece> = []
     let images: Vec<symbol.Piece> = []
+    let is_first = all.pieces.len() == 0
     let text = content.text.view_of()
     for put in laid.letters {
         let (code, scale) = (text[put.letter].code, text[put.letter].scale)
+        let middle = (put.x + text[put.letter].advance * scale / 2.0, put.y)
         if code == symbol.IMAGE {
+            if is_first { all.image_middles.push(middle) }
             let slot = content.found[content.part_of[put.letter]]
             let ratio = slot.width.to_f64() / text[put.letter].advance / scale
             images.push(symbol.Piece.whole((slot.x.to_f64(), slot.y.to_f64()), (slot.width.to_f64(), slot.height.to_f64()), ratio, (put.x + IMAGE_AT.0 * scale + offset.0, put.y + IMAGE_AT.1 * scale + offset.1), .None))
@@ -193,6 +218,7 @@ priv fn Content.add_form(content: Content, mut all: Written, laid: symbol.Text, 
         let part = content.parts[content.part_of[put.letter]].clone()
         let .Some(spot) = stock.letters.spot(part.fonts, code) else { continue }
         let .Some(letter) = stock.letters.get(part.fonts, code) else { continue }
+        if is_first { all.middles.push(middle) }
         let border = letters.BORDER.to_f64()
         pieces.push(symbol.Piece.whole(
             (spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale,
@@ -213,6 +239,8 @@ priv fn image_in(names: Vec<str>, mut stock: Stock, mut used: Vec<(str, u64)>) -
     .None
 }
 
+/// Longer than any text.
+priv const ENDLESS: f64 = 1e9
 /// How far an image is to the right of its place in the line, and below it, in pixels of the page. That puts it beside the letters.
 priv const IMAGE_AT: (f64, f64) = (1.0, 3.0)
 

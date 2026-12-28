@@ -45,7 +45,7 @@ test "what is wrong or missing in a symbol layer is said" {
         (r#"{"icon-text-fit-padding": [1, 2]}"#, "{}", "layers[0].layout.icon-text-fit-padding must be four numbers"),
         (r#"{"symbol-placement": "line"}"#, "{}", ""),
         (r#"{"symbol-placement": "line", "text-field": "a", "text-rotation-alignment": "viewport"}"#, "{}", ""),
-        (r#"{"symbol-placement": "line", "text-field": "a"}"#, "{}", "layer \"i\": symbol-placement for words that follow lines"),
+        (r#"{"symbol-placement": "line", "text-field": "a"}"#, "{}", ""),
         (r#"{"icon-anchor": "middle"}"#, "{}", "layers[0].layout.icon-anchor must be \"center\", \"left\", \"right\", \"top\", \"bottom\", \"top-left\", \"top-right\", \"bottom-left\", \"bottom-right\""),
         (r#"{"icon-offset": [1]}"#, "{}", "layers[0].layout.icon-offset must be two numbers"),
         (r#"{"icon-offset": [1, "a"]}"#, "{}", "layers[0].layout.icon-offset[1] must be a number"),

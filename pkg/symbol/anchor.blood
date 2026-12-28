@@ -12,6 +12,9 @@ pub struct Anchor {
     pub feature: u64,
     /// Which way its line goes there, in degrees clockwise from the right.
     pub turn: f64,
+    /// Which of the lines that are drawn it is on, and after which point of that.
+    pub line: u64,
+    pub after: u64,
 }
 
 /// Adds the places in a layer. `groups` says for each feature which group it is in, or `.None` to leave it out. What is outside the
@@ -40,7 +43,7 @@ pub fn add_anchors(mut anchors: Vec<Anchor>, layer: rhumb_tile.Layer, groups: [O
                 }
             }
             for (x, y) in found {
-                if x >= 0.0 && y >= 0.0 && x < extent && y < extent { anchors.push(Anchor { x: x / extent, y: y / extent, group, feature: number, turn: 0.0 }) }
+                if x >= 0.0 && y >= 0.0 && x < extent && y < extent { anchors.push(Anchor { x: x / extent, y: y / extent, group, feature: number, turn: 0.0, line: 0, after: 0 }) }
             }
         }
     }

@@ -3,4 +3,5 @@ circle-radius/antimeridian Half of this circle is in a copy of the world that on
 background-color/transition A change of the style shows at once here, and does not fade in.
 regressions/mapbox-gl-js#2769 A change of the style shows at once here, and does not fade in.
 regressions/mapbox-gl-js#6706 A change of the style shows at once here, and does not fade in.
+symbol-placement/line-overscaled-many-glyphs MapLibre rounds the places of labels, which shows when a tile is drawn 256 times as large. We do not.
 text-local-ideographs/cjk-symbols The letters come from the fonts of the computer, so they do not look the same everywhere.

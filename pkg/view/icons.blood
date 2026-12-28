@@ -15,7 +15,7 @@ pub fn MapFile.icons_of(
     file: MapFile, tile: u64, place: rhumb_tile.Place, w: Wanted, layout: style.Layout, choice: source.Choice, mut groups: source.Groups,
     mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64, mut waits: bool,
 ) -> Squares {
-    let anchors = file.anchors_of(tile, place, w, layout, choice, mut groups, mut stock, mut used, mut counter, mut waits)
+    let places = file.places_of(tile, place, w, layout, choice, mut groups, mut stock, mut used, mut counter, mut waits)
     let zoom = choice.zoom
     let all: Vec<Drawn> = []
     let count = if choice.looks is .Some(_) { groups.features.len() } else { 1 }
@@ -25,7 +25,7 @@ pub fn MapFile.icons_of(
             if stock.images.find(name) is .None && !used.any({ u => u.0 == name }) { used.push((name.clone(), 0)) }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
-        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [] }
+        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [], bent: .None }
         let slot = if name != "" { stock.atlas.slot(stock.images, name) } else { Option<images.Slot>.None }
         if slot is .Some(at) && stock.images.find(name) is .Some(image) {
             if !used.any({ u => u.0 == name }) { used.push((name, at.id)) }
@@ -61,7 +61,7 @@ pub fn MapFile.icons_of(
         }
         all.push(one)
     }
-    let turned_anchors = turned(anchors, layout.follows(zoom), layout.upright.flag_at(zoom))
+    let turned_anchors = turned(places.anchors, layout.follows(zoom), layout.upright.flag_at(zoom))
     squares_of(layout, layout.manners.touch == .Always, turned_anchors, all)
 }
 
@@ -84,7 +84,7 @@ priv fn room_of(
     layout: style.Layout, words: style.Words, zoom: f64, feature: Option<view expression.Feature>, mut stock: Stock, mut used: Vec<(str, u64)>, mut counter: u64,
 ) -> Room {
     let colors: Vec<color.Color> = []
-    let .Some(written) = write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) else { return .NotYet }
+    let .Some(written) = write(words, layout.lying(zoom), zoom, feature, mut stock, mut used, mut counter, mut colors) else { return .NotYet }
     if written.is_empty() { return .Free }
     // The words can grow until the next whole zoom, and must not get larger than what is around them.
     let scale = largest(words.size, zoom, feature) / letters.SIZE

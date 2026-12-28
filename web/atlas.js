@@ -10,7 +10,7 @@ in vec2 point;
 in vec2 beside;
 in vec2 around;
 in vec2 group; // The second number is that of the icon or the words.
-uniform highp sampler2D shown; // For each icon or words: 1 if it shows, and how far it moves.
+uniform highp sampler2D shown; // For each icon or words: 1 if it shows, how far it moves, and how far it turns.
 #ifdef BY
   uniform highp sampler2D table;
   vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
@@ -29,7 +29,9 @@ void main() {
   gl_Position = matrix * vec4(point, 0, 1);
   int number = int(group.y);
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
-  gl_Position.xy += (beside + own.yz) * vec2(1, -1) * sizes.x * 2.0 * ratio / size * gl_Position.w;
+  float turn = radians(own.w);
+  vec2 turned = vec2(beside.x * cos(turn) - beside.y * sin(turn), beside.x * sin(turn) + beside.y * cos(turn));
+  gl_Position.xy += (turned + own.yz) * vec2(1, -1) * sizes.x * 2.0 * ratio / size * gl_Position.w;
   place = around;
   if (own.x == 0.0) gl_Position = vec4(2, 2, 2, 1); // nowhere on the screen
 }`;

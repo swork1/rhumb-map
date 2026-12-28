@@ -6,7 +6,7 @@ priv fn label(text: str, length: f64) -> Option<Label> { .Some(Label { text: tex
 
 /// The places of a tile with 512 pixels.
 priv fn places(points: Vec<(f64, f64)>, length: f64, spacing: Option<f64>, turn: f64) -> Vec<(i64, i64, i64)> {
-    let found = anchors_along([route(points, 0)], [label("a", length)], Along { side: 512.0, larger: 1.0, spacing, turn })
+    let found = places_along([route(points, 0)], [label("a", length)], Along { side: 512.0, larger: 1.0, spacing, turn }).anchors
     [((a.x * 512.0).round().to_i64(), (a.y * 512.0).round().to_i64(), a.turn.round().to_i64()) for a in found]
 }
 
@@ -50,9 +50,9 @@ test "pieces with the same text become one line" {
 test "the same words are not close to each other" {
     let lines: Vec<Route> = [route([(0.1, 0.5), (0.9, 0.5)], 0), route([(0.1, 0.51), (0.9, 0.51)], 1)]
     let how = Along { side: 512.0, larger: 1.0, spacing: .Some(1000.0), turn: 45.0 }
-    assert anchors_along(lines, [label("a", 10.0), label("a", 10.0)], how).len() == 1
-    assert anchors_along(lines, [label("a", 10.0), label("b", 10.0)], how).len() == 2
-    assert anchors_along(lines, [label("", 10.0), label("", 10.0)], how).len() == 2
+    assert places_along(lines, [label("a", 10.0), label("a", 10.0)], how).anchors.len() == 1
+    assert places_along(lines, [label("a", 10.0), label("b", 10.0)], how).anchors.len() == 2
+    assert places_along(lines, [label("", 10.0), label("", 10.0)], how).anchors.len() == 2
 }
 
 test "the outline of an area goes around clockwise, whichever way the file has it" {

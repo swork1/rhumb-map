@@ -167,7 +167,6 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
         words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.sides, words.places, words.letters, words.size, words.padding, words.aligned, words.upright, words.bend])
         if layout.sort is .Some(s) { words.needs.join(s.needs()) }
         if layout.has_lines() {
-            if words.aligned.only_word() != .Some("viewport") { missing.push("symbol-placement for words that follow lines") }
             // Both have the same places, which depend on how long both are.
             words.needs.join(layout.needs)
             layout.needs = words.needs.clone()

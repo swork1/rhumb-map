@@ -28,17 +28,17 @@ pub const EACH: u64 = 8
 priv const CORNERS: [(f64, f64); 6] = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
 
 /// Adds six corners for each piece: where the place is in the tile, from 0 to 1, how far the corner is from there in pixels of the page,
-/// where it is in the atlas, the number of the group, and `number`, which all pieces of an icon or a word share. They turn around
-/// their place together, by so many degrees clockwise.
-pub fn add_pieces(mut corners: Vec<f32>, at: Anchor, number: u64, turn: f64, pieces: [Piece]) {
+/// where it is in the atlas, the number of the group, and `number`, which all pieces of an icon or a word share. They turn
+/// together by so many degrees clockwise, around what is so far below their place.
+pub fn add_pieces(mut corners: Vec<f32>, at: Anchor, number: u64, turn: f64, around: f64, pieces: [Piece]) {
     let angle = turn * std.f64.PI / 180.0
     let (sin, cos) = if turn == 0.0 { (0.0f64, 1.0f64) } else { (angle.sin(), angle.cos()) }
     for piece in pieces {
         for (right, down) in CORNERS {
             let beside = piece.at.0 + right * piece.room.0
-            let below = piece.at.1 + down * piece.room.1
+            let below = piece.at.1 - around + down * piece.room.1
             let (x, y) = (piece.from.0 + right * piece.size.0, piece.from.1 + down * piece.size.1)
-            for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos, x, y, (piece.group ?? at.group).to_f64(), number.to_f64()] {
+            for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos + around, x, y, (piece.group ?? at.group).to_f64(), number.to_f64()] {
                 corners.push(n.to_f32())
             }
         }
