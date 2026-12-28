@@ -20,35 +20,77 @@ priv struct From {
     filter: Option<u64>,
 }
 
-priv fn read_sources(sources: std.json.Cursor) -> Vec<KnownSource> fails { BadStyle, std.json.Bad } {
+priv fn read_sources(sources: std.json.Cursor, base: str) -> Vec<KnownSource> fails { BadStyle, std.json.Bad } {
     let found: Vec<KnownSource> = []
     let fields = sources
     while fields.next_field()? is .Some(field) {
         let id = field.key_str()?
-        found.push(know_source(id, field.value)?)
+        found.push(know_source(id, field.value, base)?)
     }
     found
 }
 
-priv fn know_source(id: str, json: std.json.Cursor) -> KnownSource fails { BadStyle, std.json.Bad } {
-    let known = read_source(json, "sources.$id")?
+priv fn know_source(id: str, json: std.json.Cursor, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let known = read_source(json, "sources.$id", base)?
     known.source.id = id.clone()
-    known.text = text_of(json)?
+    let raw_text = text_of(json)?
+    let text = if base != "" { rewrite_source_urls(raw_text, known.source, base)? } else { raw_text }
+    known.text = text
     if std.mem.take(mut known.source.geojson) is .Some(g) { known.source.geojson = .Some(GeoJson { text: "", options: g.options }) }
     known
 }
 
-priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+priv fn rewrite_source_urls(raw_text: str, source: Source, base: str) -> str fails { BadStyle, std.json.Bad } {
+    let out = raw_text.clone()
+    if source.geojson is .Some(_) {
+        if field_in(out, "data")? is .Some(raw_val) {
+            let cur = std.json.Cursor.new(std.bytes.of_str(raw_val))
+            if cur.kind()? == .Str {
+                let raw = cur.as_str()?
+                let resolved = tiles.resolve_url(base, raw)
+                if resolved != raw { out = with_field(out, "data", .Some(std.json.encode(resolved)))? }
+            }
+        }
+        return out
+    }
+    if source.url != "" {
+        if field_in(out, "url")? is .Some(raw_val) {
+            let cur = std.json.Cursor.new(std.bytes.of_str(raw_val))
+            if cur.kind()? == .Str && cur.as_str()? != source.url {
+                out = with_field(out, "url", .Some(std.json.encode(source.url.clone())))?
+            }
+        }
+    }
+    if source.vector is .Some(s) { out = rewrite_tiles_field(out, s.tiles)? }
+    else if source.raster is .Some(s) { out = rewrite_tiles_field(out, s.tiles)? }
+    out
+}
+
+priv fn rewrite_tiles_field(raw_text: str, resolved: [str]) -> str fails { BadStyle, std.json.Bad } {
+    if resolved.len() == 0 { return raw_text.clone() }
+    let .Some(raw_val) = field_in(raw_text, "tiles")? else { return raw_text.clone() }
+    let cur = std.json.Cursor.new(std.bytes.of_str(raw_val))
+    if cur.kind()? != .Array { return raw_text.clone() }
+    let changed = false
+    let i: u64 = 0
+    while cur.next_elem()? is .Some(one) {
+        if one.kind()? == .Str && i < resolved.len() && one.as_str()? != resolved[i] { changed = true }
+        i += 1
+    }
+    if changed { with_field(raw_text, "tiles", .Some(std.json.encode(resolved.to_vec())))? } else { raw_text.clone() }
+}
+
+priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
     need_kind(source, .Object, at, "an object")?
     let url: Option<str> = .None
     let kind: Option<str> = .None
     let extra: Option<str> = .None
     let credit = ""
-    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at)? }
-    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at)? }
+    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at, base)? }
+    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "vector" {
         let is_file = source.get_field("url")? is .Some(u) && u.kind()? == .Str && is_map_file(u.as_str()?)
-        if !is_file { return read_vector_source(source, at)? }
+        if !is_file { return read_vector_source(source, at, base)? }
     }
     let fields = source
     while fields.next_field()? is .Some(field) {
@@ -56,7 +98,12 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
         match key {
             "type" => { kind = .Some(words(field.value, "$at.type")?) }
             // Some types have a list of addresses here, and those are not there yet.
-            "url" => { if field.value.kind()? == .Str { url = .Some(field.value.as_str()?) } }
+            "url" => {
+                if field.value.kind()? == .Str {
+                    let raw = field.value.as_str()?
+                    url = .Some(tiles.resolve_url(base, raw))
+                }
+            }
             "attribution" => { credit = words(field.value, "$at.attribution")? }
             "volatile" | "promoteId" => {}
             _ => { if extra is .None { extra = .Some(key) } }
@@ -71,8 +118,8 @@ priv fn read_source(source: std.json.Cursor, at: str) -> KnownSource fails { Bad
     KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None }, text: "", missing }
 }
 
-priv fn read_vector_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
-    let (spec, missing) = read_tile_spec(source, at, true)?
+priv fn read_vector_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let (spec, missing) = read_tile_spec(source, at, true, base)?
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
@@ -122,7 +169,7 @@ pub fn Style.use_source(mut style: Style, from: From, known: Vec<KnownSource>) -
 /// The source with its data, if that is in the style.
 pub fn KnownSource.with_data(known: KnownSource) -> Source fails { BadStyle, std.json.Bad } {
     if known.source.geojson is .None { return known.source.clone() }
-    let source = read_source(std.json.Cursor.new(std.bytes.of_str(known.text)), "sources.${known.source.id}")?.source
+    let source = read_source(std.json.Cursor.new(std.bytes.of_str(known.text)), "sources.${known.source.id}", "")?.source
     source.id = known.source.id.clone()
     source
 }

@@ -20,6 +20,38 @@ test "relative tile URLs resolve against the TileJSON URL" {
     assert resolve_url("https://host.example/maps/v1/tile.json", "../img/{z}-{x}-{y}.png") == "https://host.example/maps/img/{z}-{x}-{y}.png"
     assert resolve_url("/tilesets/sat.json", "sat/{z}/{x}/{y}.png") == "/tilesets/sat/{z}/{x}/{y}.png"
     assert resolve_url("/tilesets/sat.json", "../tiles/{z}/{x}/{y}.png") == "/tiles/{z}/{x}/{y}.png"
+    // Trailing slashes, dot segments, queries, tokens, fragments, data/blob, and unencoded templates.
+    assert resolve_url("https://h.example/a/b/VectorTileServer/resources/styles/root.json", "../../") == "https://h.example/a/b/VectorTileServer/"
+    assert resolve_url("https://h.example/a/b/VectorTileServer/resources/styles/root.json", "../..") == "https://h.example/a/b/VectorTileServer/"
+    assert resolve_url("https://h.example/a/b/VectorTileServer/", "tile/{z}/{y}/{x}.pbf") == "https://h.example/a/b/VectorTileServer/tile/{z}/{y}/{x}.pbf"
+    assert resolve_url("https://h.example/a/b/c/root.json", ".") == "https://h.example/a/b/c/"
+    assert resolve_url("https://h.example/a/b/c/root.json", "./sprites/sprite") == "https://h.example/a/b/c/sprites/sprite"
+    assert resolve_url("https://h.example/a/b/c/root.json", "../fonts/{fontstack}/{range}.pbf") == "https://h.example/a/b/fonts/{fontstack}/{range}.pbf"
+    assert resolve_url("https://h.example/a/b/c/root.json?token=x/y&v=1", "../d/./e?z=2") == "https://h.example/a/b/d/e?z=2"
+    assert resolve_url("https://h.example/a/b/c/root.json?token=x/y", "../../") == "https://h.example/a/"
+    assert resolve_url("https://h.example/a/b/root.json", "../../../../") == "https://h.example/"
+    assert resolve_url("https://h.example?token=1", "tile.json") == "https://h.example/tile.json"
+    assert resolve_url("https://h.example/a/b?old=1#frag", "?new=2") == "https://h.example/a/b?new=2"
+    assert resolve_url("https://h.example/a/b?old=1#frag", "#top") == "https://h.example/a/b?old=1#top"
+    assert resolve_url("/maps/v1/root.json", "../../") == "/"
+    assert resolve_url("maps/root.json", "../") == "./"
+    assert resolve_url("https://h.example/a/root.json", "data:application/json,{}") == "data:application/json,{}"
+    assert resolve_url("https://h.example/a/root.json", "blob:https://h.example/123") == "blob:https://h.example/123"
+    assert resolve_url("https://h.example/a/root.json", "") == ""
+    assert resolve_url("", "../sprites/sprite") == "../sprites/sprite"
+}
+
+test "query helpers add f=json to VectorTileServer endpoints and keep tokens" {
+    assert meta_url("https://h.example/arcgis/rest/services/World/VectorTileServer") == "https://h.example/arcgis/rest/services/World/VectorTileServer?f=json"
+    assert meta_url("https://h.example/arcgis/rest/services/World/VectorTileServer/") == "https://h.example/arcgis/rest/services/World/VectorTileServer/?f=json"
+    assert meta_url("https://h.example/arcgis/rest/services/World/VectorTileServer/?token=abc") == "https://h.example/arcgis/rest/services/World/VectorTileServer/?token=abc&f=json"
+    assert meta_url("https://h.example/arcgis/rest/services/World/VectorTileServer/?f=pjson&token=abc") == "https://h.example/arcgis/rest/services/World/VectorTileServer/?f=pjson&token=abc"
+    assert meta_url("https://h.example/arcgis/rest/services/World/VectorTileServer/#frag") == "https://h.example/arcgis/rest/services/World/VectorTileServer/?f=json#frag"
+    assert meta_url("https://h.example/maps/tiles.json") == "https://h.example/maps/tiles.json"
+    assert query_param("https://h.example/s?a=1&token=xyz#h", "token") == .Some("xyz")
+    assert query_param("https://h.example/s?a=1#token=nope", "token") == .None
+    assert with_query_param("https://h.example/s/tile/{z}/{y}/{x}.pbf", "token", "abc") == "https://h.example/s/tile/{z}/{y}/{x}.pbf?token=abc"
+    assert with_query_param("https://h.example/s/tile/{z}/{y}/{x}.pbf?token=own", "token", "abc") == "https://h.example/s/tile/{z}/{y}/{x}.pbf?token=own"
 }
 
 test "zoom rounding and bounds filter covering tiles" {
@@ -61,5 +93,54 @@ test "TileJSON parses valid files and rejects bad ones" {
         r#"{"tiles": ["a"], "tileSize": 1}"#,
     ] {
         assert (try parse_tilejson(std.bytes.of_str(bad), "/t.json")).is_err()
+    }
+}
+
+test "ArcGIS VectorTileServer description parses metadata, forwards token, and rejects bad projection or data" {
+    let desc = r#"{"tiles": ["tile/{z}/{y}/{x}.pbf"], "copyrightText": "Map Makers", "tileMap": "tilemap", "tileInfo": {"rows": 512, "spatialReference": {"wkid": 102100, "latestWkid": 3857}, "lods": [{"level": 1}, {"level": 15}]}, "fullExtent": {"xmin": -20037508.342789244, "ymin": -20037508.342789244, "xmax": 20037508.342789244, "ymax": 20037508.342789244, "spatialReference": {"wkid": 102100, "latestWkid": 3857}}}"#
+    let ok = parse_tilejson(std.bytes.of_str(desc), "https://h.example/s/VectorTileServer/?token=tok123&f=json")?
+    assert ok.tiles == ["https://h.example/s/VectorTileServer/tile/{z}/{y}/{x}.pbf?token=tok123"]
+    assert ok.credit == .Some("Map Makers")
+    assert ok.tile_size == .Some(512.0)
+    assert ok.min_zoom == .Some(1) && ok.max_zoom == .Some(15)
+    assert ok.has_tile_map
+    let .Some(b) = ok.bounds else { assert false; return }
+    assert (b[0] + 180.0).abs() < 1e-4 && (b[2] - 180.0).abs() < 1e-4
+    assert (b[1] + 85.0511).abs() < 1e-3 && (b[3] - 85.0511).abs() < 1e-3
+
+    // External absolute tile URL must not receive the source token.
+    // The address often has no slash at the end.
+    let bare = parse_tilejson(std.bytes.of_str(desc), "https://h.example/s/VectorTileServer?token=tok123")?
+    assert bare.tiles == ok.tiles
+    let ext = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["https://cdn.example/{z}/{y}/{x}.pbf"]}"#), "https://h.example/s/VectorTileServer/?token=secret")?
+    assert ext.tiles == ["https://cdn.example/{z}/{y}/{x}.pbf"]
+
+    // No lods and no maxzoom defaults cleanly via merge.
+    let nolods = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["tile/{z}/{y}/{x}.pbf"], "copyrightText": "NoLods"}"#), "https://h.example/s/VectorTileServer/")?
+    assert !nolods.has_tile_map && nolods.min_zoom is .None && nolods.max_zoom is .None
+    let merged = merge(Spec.empty(), nolods)?
+    assert merged.min_zoom == 0 && merged.max_zoom == 22 && !merged.has_tile_map
+
+    // Wrong projection, missing spatialReference, and damaged ArcGIS fields are rejected.
+    let wrong_proj = r#"{"tiles": ["tile/{z}/{y}/{x}.pbf"], "fullExtent": {"xmin": 0, "ymin": 0, "xmax": 1, "ymax": 1, "spatialReference": {"wkid": 4326}}}"#
+    let proj_err = try { let _ = parse_tilejson(std.bytes.of_str(wrong_proj), "/s/")?; "" } catch { BadTileJson { why } => why }
+    assert proj_err.contains("projection") && proj_err.contains("not supported")
+
+    for bad in [
+        r#"{"tiles": ["a"], "copyrightText": 42}"#,
+        r#"{"tiles": ["a"], "tileMap": true}"#,
+        r#"{"tiles": ["a"], "tileInfo": "bad"}"#,
+        r#"{"tiles": ["a"], "tileInfo": {"rows": 16}}"#,
+        r#"{"tiles": ["a"], "tileInfo": {"lods": "bad"}}"#,
+        r#"{"tiles": ["a"], "tileInfo": {"lods": [{"level": -1}]}}"#,
+        r#"{"tiles": ["a"], "tileInfo": {"spatialReference": {"wkid": 4326}}}"#,
+        r#"{"tiles": ["a"], "fullExtent": "bad"}"#,
+        r#"{"tiles": ["a"], "fullExtent": {"xmin": 0, "ymin": 0, "xmax": 1, "ymax": 1}}"#,
+        r#"{"tiles": ["a"], "fullExtent": {"xmin": 0, "ymin": 10, "xmax": 1, "ymax": 5, "spatialReference": {"wkid": 3857}}}"#,
+        r#"{"tiles": ["a"], "fullExtent": {"xmin": 0, "ymin": 0, "xmax": "x", "ymax": 1, "spatialReference": {"wkid": 3857}}}"#,
+        r#"{"tiles": ["a"], "fullExtent": {"xmin": 0, "ymin": 0, "xmax": 1, "spatialReference": {"wkid": 3857}}}"#,
+        r#"{"tiles": ["a"], "fullExtent": {"xmin": 0, "ymin": 0, "xmax": 1, "ymax": 1, "spatialReference": {"wkid": 3857.5}}}"#,
+    ] {
+        assert (try parse_tilejson(std.bytes.of_str(bad), "/s/")).is_err()
     }
 }

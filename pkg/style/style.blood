@@ -267,12 +267,17 @@ pub fn Style.source_id(style: Style, layer: Layer) -> str { if layer.source() is
 pub fn Layer.shows(layer: Layer, zoom: f64) -> bool { zoom >= layer.min_zoom && zoom < layer.max_zoom }
 
 pub fn Style.from_json(text: str) -> Style fails { BadStyle } {
+    Style.from_json_at(text, "")?
+}
+
+/// Parses a style JSON string, resolving relative sprite, glyphs, source, and GeoJSON data URLs against `base`.
+pub fn Style.from_json_at(text: str, base: str) -> Style fails { BadStyle } {
     let bytes = std.bytes.of_str(text)
     try {
         let whole = std.json.Cursor.new(bytes)
         whole.skip_value()?
         if !whole.at_end() { fail BadStyle { at: "the end", why: "has something after the style" } }
-        read_style(std.json.Cursor.new(bytes))?
+        read_style(std.json.Cursor.new(bytes), base)?
     } catch {
         BadStyle { at, why } => fail BadStyle { at, why },
         e => fail BadStyle { at: "the style", why: "is not JSON: ${e.format()}" },

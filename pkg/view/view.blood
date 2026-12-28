@@ -89,7 +89,12 @@ pub fn News.new() -> News { News { orders: [], shapes: [], gone: [], gone_pictur
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.
 pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadStyle } {
-    let new = style.Style.from_json(text)?
+    view.set_style_from(text, "")?
+}
+
+/// Like [[View.set_style]], resolving relative addresses in the style against `base`.
+pub fn View.set_style_from(mut view: View, text: str, base: str) -> Vec<str> fails { style.BadStyle } {
+    let new = style.Style.from_json_at(text, base)?
     let unsupported = new.unsupported.clone()
     if view.zoom is .None { view.zoom = new.zoom }
     if view.center is .None && new.center is .Some((lon, lat)) { view.center = .Some(camera.Center { lon, lat }) }

@@ -167,12 +167,12 @@ pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     for i in 0..std.num.min(out.len(), 6) { out[i] = parts[i] }
 }
 
-/// Reads a style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.
+/// Reads a style, resolving relative URLs against `base` when non-empty. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.
 @export("map_set_style")
-pub fn map_set_style(map: u64, text: [u8]) -> u32 {
+pub fn map_set_style(map: u64, text: [u8], base: [u8]) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let answer = try {
-            StyleAnswer { error: "", unsupported: held.view.set_style(std.text.from_utf8_slice(text)?)? }
+            StyleAnswer { error: "", unsupported: held.view.set_style_from(std.text.from_utf8_slice(text)?, std.text.from_utf8_slice(base)?)? }
         } catch {
             std.Malformed { .. } => StyleAnswer { error: "the style is not UTF-8", unsupported: [] },
             style.BadStyle { at, why } => StyleAnswer { error: "$at $why", unsupported: [] },

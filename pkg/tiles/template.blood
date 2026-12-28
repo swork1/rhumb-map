@@ -74,7 +74,7 @@ priv fn prefix_of(x: u64, y: u64) -> str {
     "${HEX[a..a + 1]}${HEX[b..b + 1]}"
 }
 
-/// Resolves `target` against `base`, such as a tile template from a TileJSON file.
+/// Resolves `target` against `base`, such as a tile template from a TileJSON file or a style asset.
 pub fn resolve_url(base: str, target: str) -> str {
     if target == "" || base == "" || has_scheme(target) { return target.clone() }
     if target.starts_with("//") {
@@ -84,26 +84,85 @@ pub fn resolve_url(base: str, target: str) -> str {
     if target.starts_with("/") {
         return "${origin_of(base)}$target"
     }
-    let dir = dir_of(base)
+    if target.starts_with("?") {
+        return "${base[0..query_or_hash(base)]}$target"
+    }
+    if target.starts_with("#") {
+        return "${base[0..hash_of(base)]}$target"
+    }
     let origin = origin_of(base)
+    let dir = dir_of(base, origin.len())
     let rel = if origin != "" && dir.starts_with(origin) { dir[origin.len()..dir.len()].clone() } else { dir.clone() }
     let parts = split_path(rel)
     let tail_start = query_or_hash(target)
     let tail = target[tail_start..target.len()].clone()
     let target_path = target[0..tail_start].clone()
+    let needs_slash = target_path.ends_with("/") || target_path == "." || target_path == ".." || target_path.ends_with("/.") || target_path.ends_with("/..")
     for seg in target_path.split("/") {
         if seg == "" || seg == "." { continue }
         if seg == ".." {
             if parts.len() > 0 && parts[parts.len() - 1] != ".." { let _ = parts.try_pop() }
-            else if origin == "" { parts.push("..") }
+            else if origin == "" && !rel.starts_with("/") { parts.push("..") }
         } else {
             parts.push(seg.clone())
         }
     }
     let joined = std.text.join(parts, "/")
-    if origin != "" { "$origin/$joined$tail" }
-    else if rel.starts_with("/") { "/$joined$tail" }
-    else { "$joined$tail" }
+    let suffix = if needs_slash && joined != "" { "/" } else { "" }
+    if origin != "" { "$origin/$joined$suffix$tail" }
+    else if rel.starts_with("/") { "/$joined$suffix$tail" }
+    else if joined == "" && needs_slash { "./$tail" }
+    else { "$joined$suffix$tail" }
+}
+
+/// Whether `url` is relative to the same server (no scheme and not protocol-relative).
+pub fn is_relative_url(url: str) -> bool { !has_scheme(url) && !url.starts_with("//") }
+
+/// Whether the address is that of an ArcGIS vector tile service, before any `?` or `#`.
+priv fn is_arcgis(url: str) -> bool {
+    let path = url[0..query_or_hash(url)].lower()
+    path.ends_with("/vectortileserver") || path.ends_with("/vectortileserver/")
+}
+
+/// Returns the metadata URL for a source, adding `f=json` for ArcGIS VectorTileServer endpoints when absent.
+pub fn meta_url(url: str) -> str { if is_arcgis(url) { with_query_param(url, "f", "json") } else { url.clone() } }
+
+/// What the addresses in the description of a source are relative to. The tiles of an ArcGIS service are in it, also when its
+/// address has no slash at the end.
+pub fn inside_of(url: str) -> str {
+    let end = query_or_hash(url)
+    if is_arcgis(url) && !url[0..end].ends_with("/") { "${url[0..end]}/${url[end..url.len()]}" } else { url.clone() }
+}
+
+/// Returns the raw value of query parameter `name` in `url`, if present.
+pub fn query_param(url: str, name: str) -> Option<str> {
+    let q_start = query_start(url)
+    let h_start = hash_of(url)
+    if q_start >= h_start { return .None }
+    let query = url[q_start + 1..h_start].clone()
+    let prefix = "$name="
+    for part in query.split("&") {
+        if part.starts_with(prefix) { return .Some(part[prefix.len()..part.len()].clone()) }
+    }
+    .None
+}
+
+/// Appends `name=value` to the query string of `url` when parameter `name` is not already present.
+pub fn with_query_param(url: str, name: str, value: str) -> str {
+    let q_start = query_start(url)
+    let h_start = hash_of(url)
+    let before_hash = url[0..h_start].clone()
+    let fragment = url[h_start..url.len()].clone()
+    if q_start < h_start {
+        let query = url[q_start + 1..h_start].clone()
+        let prefix = "$name="
+        for part in query.split("&") {
+            if part == name || part.starts_with(prefix) { return url.clone() }
+        }
+        let sep = if query == "" { "" } else { "&" }
+        return "$before_hash$sep$name=$value$fragment"
+    }
+    "$before_hash?$name=$value$fragment"
 }
 
 priv fn has_scheme(url: str) -> bool {
@@ -146,17 +205,33 @@ priv fn origin_of(url: str) -> str {
     ""
 }
 
-priv fn dir_of(url: str) -> str {
+priv fn dir_of(url: str, from: u64) -> str {
     let end = query_or_hash(url)
+    if from >= end { return "" }
     let bytes = std.bytes.of_str(url)
     let slash: Option<u64> = .None
-    for i in 0..end { if bytes[i] == '/' { slash = .Some(i) } }
+    for i in from..end { if bytes[i] == '/' { slash = .Some(i) } }
     if slash is .Some(i) { url[0..i + 1].clone() } else { "" }
 }
 
 priv fn query_or_hash(url: str) -> u64 {
     let bytes = std.bytes.of_str(url)
     for i in 0..bytes.len() { if bytes[i] == '?' || bytes[i] == '#' { return i } }
+    bytes.len()
+}
+
+priv fn query_start(url: str) -> u64 {
+    let bytes = std.bytes.of_str(url)
+    for i in 0..bytes.len() {
+        if bytes[i] == '?' { return i }
+        if bytes[i] == '#' { return bytes.len() }
+    }
+    bytes.len()
+}
+
+priv fn hash_of(url: str) -> u64 {
+    let bytes = std.bytes.of_str(url)
+    for i in 0..bytes.len() { if bytes[i] == '#' { return i } }
     bytes.len()
 }
 

@@ -1,7 +1,7 @@
 /// Sources and layers of type `raster`: picture tiles such as satellite imagery.
 namespace style
 
-priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool) -> (tiles.Spec, Vec<str>) fails { BadStyle, std.json.Bad } {
+priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base: str) -> (tiles.Spec, Vec<str>) fails { BadStyle, std.json.Bad } {
     let spec = tiles.Spec.empty()
     let missing: Vec<str> = []
     let fields = source
@@ -11,11 +11,17 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool) -> (t
         if key == "type" || key == "volatile" { continue }
         if value.kind()? == .Null { continue }
         match key {
-            "url" => { spec.url = words(value, "$at.url")? }
+            "url" => {
+                let raw = words(value, "$at.url")?
+                spec.url = tiles.resolve_url(base, raw)
+            }
             "tiles" => {
                 need_kind(value, .Array, "$at.tiles", "a list")?
                 let list = value
-                while list.next_elem()? is .Some(one) { spec.tiles.push(words(one, "$at.tiles")?) }
+                while list.next_elem()? is .Some(one) {
+                    let raw = words(one, "$at.tiles")?
+                    spec.tiles.push(tiles.resolve_url(base, raw))
+                }
             }
             "tileSize" => {
                 if for_vector { missing.push("tileSize of a vector source") }
@@ -60,8 +66,8 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool) -> (t
     (spec, missing)
 }
 
-priv fn read_raster_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
-    let (spec, missing) = read_tile_spec(source, at, false)?
+priv fn read_raster_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let (spec, missing) = read_tile_spec(source, at, false, base)?
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {

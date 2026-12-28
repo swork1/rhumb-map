@@ -73,8 +73,8 @@ export class Engine {
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
-  setStyle(json) {
-    const length = this.#withText(json, (at, size) => wasm.map_set_style(this.#map, at, size) >>> 0);
+  setStyle(json, base = "") {
+    const length = this.#withText(json, (at, size) => this.#withText(base, (b, bSize) => wasm.map_set_style(this.#map, at, size, b, bSize) >>> 0));
     return this.#answer(length);
   }
 

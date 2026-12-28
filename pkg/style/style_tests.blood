@@ -103,3 +103,49 @@ test "text that is not JSON is refused, however deep or short" {
     for _ in 0..100000 { deep.push_byte('[') }
     assert error(deep.to_str()?).starts_with("the style is not JSON")
 }
+
+test "relative style addresses resolve against the style URL and update getStyle when changed" {
+    let base = "https://h.example/arcgis/rest/services/World/VectorTileServer/resources/styles/root.json?token=t1"
+    let raw = r#"{"version": 8, "sprite": "../sprites/sprite", "glyphs": "../fonts/{fontstack}/{range}.pbf", "sources": {
+        "arc": {"type": "vector", "url": "../../"},
+        "inline": {"type": "vector", "tiles": ["../tile/{z}/{y}/{x}.pbf"]},
+        "rhumb": {"type": "vector", "url": "../data.rhumb?v=1"},
+        "geo": {"type": "geojson", "data": "./places.geojson"},
+        "abs": {"type": "geojson", "data": "https://other.example/p.geojson"}
+    }, "layers": [
+        {"id": "a", "type": "fill", "source": "arc", "source-layer": "land"},
+        {"id": "b", "type": "fill", "source": "inline", "source-layer": "land"},
+        {"id": "c", "type": "fill", "source": "rhumb", "source-layer": "land"},
+        {"id": "d", "type": "circle", "source": "geo"},
+        {"id": "e", "type": "circle", "source": "abs"}
+    ]}"#
+    let s = Style.from_json_at(raw, base)?
+    assert s.sprites == [Sprite { prefix: "", url: "https://h.example/arcgis/rest/services/World/VectorTileServer/resources/sprites/sprite" }]
+    assert s.glyphs == .Some("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/fonts/{fontstack}/{range}.pbf")
+    assert s.sources[0].url == "https://h.example/arcgis/rest/services/World/VectorTileServer/"
+    if s.sources[1].vector is .Some(spec) {
+        assert spec.tiles == ["https://h.example/arcgis/rest/services/World/VectorTileServer/resources/tile/{z}/{y}/{x}.pbf"]
+    } else { assert false }
+    assert s.sources[2].url == "https://h.example/arcgis/rest/services/World/VectorTileServer/resources/data.rhumb?v=1"
+    assert s.sources[3].url == "https://h.example/arcgis/rest/services/World/VectorTileServer/resources/styles/places.geojson"
+    assert s.sources[4].url == "https://other.example/p.geojson"
+
+    let out = s.to_json()
+    assert out.contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/sprites/sprite")
+    assert out.contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/fonts/{fontstack}/{range}.pbf")
+    assert out.contains(r#""url":"https://h.example/arcgis/rest/services/World/VectorTileServer/""#)
+    assert out.contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/tile/{z}/{y}/{x}.pbf")
+    assert out.contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/data.rhumb?v=1")
+    assert out.contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/styles/places.geojson")
+
+    // List form of sprites resolves each entry, and inline styles (no base) stay unchanged.
+    let multi = Style.from_json_at(r#"{"version": 8, "sprite": [{"id": "default", "url": "../sprites/s1"}, {"id": "alt", "url": "https://cdn.example/s2"}], "sources": {}, "layers": []}"#, base)?
+    assert multi.sprites[0].url == "https://h.example/arcgis/rest/services/World/VectorTileServer/resources/sprites/s1"
+    assert multi.sprites[1].url == "https://cdn.example/s2"
+    assert multi.to_json().contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/sprites/s1")
+
+    let plain = Style.from_json(r#"{"version": 8, "sprite": "../sprites/sprite", "sources": {"g": {"type": "geojson", "data": "./p.geojson"}}, "layers": []}"#)?
+    assert plain.sprites[0].url == "../sprites/sprite"
+    assert plain.to_json().contains(r#""sprite":"../sprites/sprite""#)
+    assert plain.to_json().contains(r#""data": "./p.geojson""#)
+}

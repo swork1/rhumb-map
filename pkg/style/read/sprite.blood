@@ -11,21 +11,39 @@ pub struct Sprite {
 }
 
 /// One address, or a list of sheets that each have an id. The names of the icons in the one called "default" stay as they are.
-priv fn read_sprites(value: std.json.Cursor) -> Vec<Sprite> fails { BadStyle, std.json.Bad } {
-    if value.kind()? == .Null { return [] }
-    if value.kind()? == .Str { return [Sprite { prefix: "", url: value.as_str()? }] }
+/// Returns the resolved sprites and, when resolution changed any URL, the rewritten JSON text for `getStyle()`.
+priv fn read_sprites(value: std.json.Cursor, base: str) -> (Vec<Sprite>, Option<str>) fails { BadStyle, std.json.Bad } {
+    if value.kind()? == .Null { return ([], .None) }
+    if value.kind()? == .Str {
+        let raw = value.as_str()?
+        let url = tiles.resolve_url(base, raw)
+        let rewritten = if url != raw { Option<str>.Some(std.json.encode(url.clone())) } else { Option<str>.None }
+        return ([Sprite { prefix: "", url }], rewritten)
+    }
     need_kind(value, .Array, "sprite", "an address or a list")?
     let all: Vec<Sprite> = []
+    let items: Vec<str> = []
+    let changed = false
     let list = value
     while list.next_elem()? is .Some(one) {
         let at = "sprite[${all.len()}]"
         need_kind(one, .Object, at, "an object")?
         let .Some(id) = one.get_field("id")? else { fail BadStyle { at, why: "has no id" } }
-        let .Some(url) = one.get_field("url")? else { fail BadStyle { at, why: "has no url" } }
+        let .Some(url_val) = one.get_field("url")? else { fail BadStyle { at, why: "has no url" } }
         let name = words(id, "$at.id")?
         let prefix = if name == "default" { "" } else { "$name:" }
         if all.any({ s => s.prefix == prefix }) { fail BadStyle { at: "$at.id", why: "is \"$name\", like an earlier one" } }
-        all.push(Sprite { prefix, url: words(url, "$at.url")? })
+        let raw = words(url_val, "$at.url")?
+        let url = tiles.resolve_url(base, raw)
+        let raw_item = text_of(one)?
+        if url != raw {
+            changed = true
+            items.push(with_field(raw_item, "url", .Some(std.json.encode(url.clone())))?)
+        } else {
+            items.push(raw_item)
+        }
+        all.push(Sprite { prefix, url })
     }
-    all
+    let rewritten = if changed { Option<str>.Some("[${std.text.join(items, ",")}]") } else { Option<str>.None }
+    (all, rewritten)
 }
