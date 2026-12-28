@@ -9,7 +9,7 @@ priv fn count(steps: Vec<f32>, what: f32) -> u64 {
     let (at, found) = (0u64, 0u64)
     while at < steps.len() {
         if steps[at] == what { found += 1 }
-        at += if steps[at] == CLEAR || steps[at] == COVER { 5 } else if steps[at] == PICTURE { 4 } else if steps[at] == PICTURE_DONE { 1 } else if steps[at] == TILT { 3 } else if steps[at] == DRAPE { 22 } else { 1000000 }
+        at += if steps[at] == CLEAR || steps[at] == COVER { 5 } else if steps[at] == PICTURE { 4 } else if steps[at] == PICTURE_DONE { 1 } else if steps[at] == TILT { 3 } else if steps[at] == DRAPE { 25 } else { 1000000 }
     }
     found
 }
@@ -30,15 +30,67 @@ test "a picture of the ground stays until something in it changes" {
     assert count(v.draw(512.0, 512.0).steps, PICTURE) == 0
     let _ = v.change(r##"["setPaintProperty", "b", "background-color", "#0f0"]"##)?
     assert count(v.draw(512.0, 512.0).steps, PICTURE) == 4
-    // Lines keep their width, so another zoom needs others.
+    // Lines keep their width, so another zoom needs others. They come one at a time, and all of the ground stays there.
     v.jump(.None, .Some(1.25), .None, .None)
-    assert count(v.draw(512.0, 512.0).steps, PICTURE) == 4
+    for left in [3u64, 2, 1, 0] {
+        let next = v.draw(512.0, 512.0)
+        assert count(next.steps, PICTURE) == 1 && count(next.steps, DRAPE) == 4 && v.fading == (left > 0)
+    }
+    assert count(v.draw(512.0, 512.0).steps, PICTURE) == 0
     // On flat ground all of it goes.
     let _ = v.take_news()
     let _ = v.change(r#"["setTerrain", null]"#)?
     let gone = v.take_news()
     assert gone.gone.len() == 5 && gone.gone_pictures.len() == 5
     assert count(v.draw(512.0, 512.0).steps, DRAPE) == 0
+}
+
+test "other tiles stand in for one that has no picture yet" {
+    let v = View.new()
+    let _ = v.set_style(HILLS)?
+    let _ = v.draw(512.0, 512.0)
+    v.give_heights(v.take_news().orders[0].number, 8, 8, plain(8, 1000))
+    let _ = v.draw(512.0, 512.0)
+    // Closer: new tiles show a part of the larger ones.
+    v.jump(.None, .Some(2.0), .None, .None)
+    let closer = v.draw(512.0, 512.0)
+    assert count(closer.steps, PICTURE) == 1 && count(closer.steps, DRAPE) == 4 && v.fading
+    let start = closer.steps.len() - 25
+    assert closer.steps[start] == DRAPE && closer.steps[start + 8] == 0.5
+    for _ in 0..4u64 { let _ = v.draw(512.0, 512.0) }
+    assert !v.fading
+    let last = v.draw(512.0, 512.0).steps
+    assert last[last.len() - 25 + 8] == 1.0
+}
+
+test "smaller tiles stand in for one that has no picture yet" {
+    let v = View.new()
+    let _ = v.set_style(HILLS)?
+    v.jump(.None, .Some(2.0), .None, .None)
+    let _ = v.draw(512.0, 512.0)
+    v.give_heights(v.take_news().orders[0].number, 8, 8, plain(8, 1000))
+    let last = v.draw(512.0, 512.0).steps
+    assert count(last, DRAPE) == 4 && !v.fading
+    // A quarter of each new tile can be seen, and that is still there. The first one is painted.
+    v.jump(.None, .Some(1.95), .None, .None)
+    let away = v.draw(512.0, 512.0)
+    assert count(away.steps, PICTURE) == 1 && count(away.steps, DRAPE) == 4 && v.fading
+    let net = away.steps[away.steps.len() - 25 + 2]
+    assert [1u64, 2, 3, 4].any({ i => last[last.len() - 25 * i + 2] == net })
+}
+
+test "the heights of a net are those between the pixels" {
+    let g = Ground.new(style.Style.from_json(HILLS)?.terrain ?? { fail std.Malformed { at: 0 } })
+    let pixels: Vec<u8> = []
+    for i in 0..64u64 { for n in [128 + i * 7 % 5, i * 37 % 256, 0u64, 255] { pixels.push(n.to_u8()) } }
+    let .Some(grid) = heights.Grid.read(8, 8, pixels, heights.TERRARIUM) else { fail std.Malformed { at: 0 } }
+    for (left, step) in [(0.0f64, 0.125f64), (0.25, 0.01)] {
+        let rows = g.rows(grid, 0, 0, 0, left, 0.0, step, 9)
+        for i in 0..81u64 {
+            let one = g.between(grid, 0, 0, 0, left + (i % 9).to_f64() * step, (i / 9).to_f64() * step)
+            assert (rows[i] - one).abs() < 0.000001
+        }
+    }
 }
 
 test "the net is as high as the ground, and hangs down at its edges" {
