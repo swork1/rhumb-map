@@ -12,7 +12,7 @@
 </style>
 <div id="map"></div>
 <div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="hills">Hills</button> <button id="world">World</button> <button id="speed">Speed</button> <span id="says"></span>
-  <div id="tracker" hidden><canvas id="bars" width="300" height="100"></canvas><br><button id="test">Test</button> <button id="send">Send</button> <button id="clear">Clear</button></div></div>
+  <div id="tracker" hidden><canvas id="bars" width="300" height="100"></canvas><br><button id="test">Test</button> <button id="compare">Compare</button> <button id="send">Send</button> <button id="clear">Clear</button></div></div>
 <script type="module">
   import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
   import { watch } from "/speed.js";
@@ -66,12 +66,14 @@
   });
   map.once("idle", () => map.queryRenderedFeatures([0, 0])); // Then the details are here at the first tap.
 
-  // How smooth the map is, and what the slow pictures were busy with. "Test" zooms in a fixed way. "Send" keeps what was measured
+  // How smooth the map is, and what the slow pictures were busy with. "Test" zooms in a fixed way. "Compare" turns it, drawn in
+  // several ways. "Send" keeps what was measured
   // in .cache/speed on the computer that serves this page.
   const tracker = document.getElementById("tracker");
   const speed = watch(map, document.getElementById("bars"), (text) => { if (!tracker.hidden) says.textContent = text; });
   document.getElementById("speed").onclick = () => { tracker.hidden = !tracker.hidden; };
   for (const name of ["test", "send", "clear"]) document.getElementById(name).onclick = () => speed[name]();
+  document.getElementById("compare").onclick = () => speed.compare(show);
   Object.assign(window, { map, speed, show });
   map.on("error", ({ error }) => { says.textContent = error.message; });
 </script>
