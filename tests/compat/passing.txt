@@ -819,11 +819,8 @@ symbol-z-order/disabled
 symbol-z-order/icon-with-text
 symbol-z-order/pitched
 symbol-z-order/viewport-y
-terrain/field-of-view
 terrain/fill-outline
 terrain/fog-sky-blend
-terrain/low-zoom
-terrain/symbol
 terrain/tile-transparency-overlap-fill
 terrain/tile-transparency-overlap-line
 text-anchor/bottom

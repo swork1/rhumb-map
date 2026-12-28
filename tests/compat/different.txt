@@ -24,3 +24,6 @@ raster-rotation/270 The same.
 text-variable-anchor/translate-variants/rotated On a turned map, the corners are north and south of the world. Our background fills them, and MapLibre leaves them empty.
 text-variable-anchor/translate-variants/pitched The same, on a tilted map.
 text-variable-anchor/translate-variants/pitched-and-rotated The same.
+terrain/field-of-view Over hills, MapLibre mixes tiles of several zooms from a small tilt on, which shows as other colors and less detail in photos. We keep one zoom until the map is tilted by 60 degrees.
+terrain/low-zoom The same.
+terrain/symbol The same.
