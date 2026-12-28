@@ -154,6 +154,9 @@ export class Engine {
     this.#withText(JSON.stringify([everything, ideographs]), (at, size) => wasm.map_choose_fonts(this.#map, at, size));
   }
 
+  /** Whether icons and words leave out only those of their own source that they would touch. */
+  keepApart(sources) { wasm.map_keep_apart(this.#map, sources ? 1 : 0); }
+
   /** Says why a download did not come. */
   refuse(download, why) {
     this.#withText(why, (at, size) => wasm.map_refuse(this.#map, BigInt(download), at, size));

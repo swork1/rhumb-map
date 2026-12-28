@@ -1,0 +1,49 @@
+namespace symbol
+
+priv fn box(left: f64, top: f64) -> Option<Box> { .Some(Box { left, top, right: left + 20.0, bottom: top + 10.0 }) }
+
+priv const FIRM: Manners = Manners { touch: .Never, ignored: false, optional: false }
+
+/// Whether words show there.
+priv fn words(mut crowd: Crowd, left: f64, top: f64, manners: Manners) -> bool { crowd.place(.None, FIRM, box(left, top), manners).1 }
+
+test "words that would touch others are left out" {
+    let crowd = Crowd.new(300.0, 200.0)
+    assert words(mut crowd, 50.0, 50.0, FIRM)
+    assert !words(mut crowd, 60.0, 55.0, FIRM)
+    // Those that were left out take no room.
+    assert words(mut crowd, 71.0, 55.0, FIRM)
+    assert words(mut crowd, 50.0, 61.0, FIRM)
+    // Boxes also find each other across the borders of cells, and at the sides of the screen.
+    assert words(mut crowd, -30.0, 190.0, FIRM) && !words(mut crowd, -15.0, 185.0, FIRM)
+    assert !words(mut crowd, 5000.0, 50.0, FIRM) && !words(mut crowd, std.f64.NAN, 50.0, FIRM)
+}
+
+test "some words may touch others, or be touched" {
+    let crowd = Crowd.new(300.0, 200.0)
+    let free = Manners { touch: .Always, ..FIRM }
+    let together = Manners { touch: .Others, ..FIRM }
+    assert words(mut crowd, 50.0, 50.0, FIRM)
+    assert words(mut crowd, 50.0, 50.0, free)
+    assert !words(mut crowd, 50.0, 50.0, together)
+    assert words(mut crowd, 150.0, 50.0, free) && words(mut crowd, 150.0, 50.0, together) && !words(mut crowd, 150.0, 50.0, FIRM)
+    assert words(mut crowd, 50.0, 150.0, Manners { ignored: true, ..FIRM }) && words(mut crowd, 50.0, 150.0, FIRM)
+}
+
+test "an icon and its words show together, unless one of them is optional" {
+    let crowd = Crowd.new(300.0, 200.0)
+    assert crowd.place(box(50.0, 50.0), FIRM, box(55.0, 50.0), FIRM) == (true, true)
+    // There is room for the icon, but not for the words.
+    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), FIRM) == (false, false)
+    let optional = Manners { optional: true, ..FIRM }
+    assert crowd.place(box(20.0, 50.0), FIRM, box(55.0, 50.0), optional) == (true, false)
+    assert crowd.place(box(20.0, 50.0), optional, box(100.0, 50.0), FIRM) == (false, true)
+}
+
+test "what turns needs another box" {
+    let one = Box { left: 0.0, top: -5.0, right: 20.0, bottom: 5.0 }
+    let turned = one.turned(90.0)
+    let off = [turned.left + 5.0, turned.top, turned.right - 5.0, turned.bottom - 20.0]
+    assert off.all({ n => n.abs() < 0.000001 })
+    assert one.with_room([1.0, 2.0, 3.0, 4.0]) == (Box { left: -4.0, top: -6.0, right: 22.0, bottom: 8.0 })
+}

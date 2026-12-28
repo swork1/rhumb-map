@@ -90,6 +90,9 @@ priv struct Made {
     tables: std.Map<u64, (u64, f64)>,
     /// For icons and words that are sorted over all tiles, as [[Squares]] says.
     runs: Vec<(f64, u64)>,
+    /// The places of its icons or words, and for each table which of them show, as the graphics card knows it.
+    spots: Vec<Spot>,
+    showing: std.Map<u64, Vec<bool>>,
 }
 
 pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
@@ -155,14 +158,17 @@ pub fn MapFile.load(
             }
             let groups = source.Groups.new()
             let runs: Vec<(f64, u64)> = []
+            let spots: Vec<Spot> = []
             let (shape, triangles) = if w.of.kind is .Icons { layout } {
                 let icons = file.icons_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock, mut tile.images, mut counter, mut tile.waits)
                 runs = icons.runs
+                spots = icons.spots
                 let corners = icons.corners.len() / symbol.EACH
                 (Shape { number: own, each: symbol.EACH, numbers: icons.corners }, corners)
             } else if w.of.words_layout() is .Some(layout) {
                 let words = file.words_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut stock, mut tile.images, mut counter, mut tile.waits)
                 runs = words.runs
+                spots = words.spots
                 let corners = words.corners.len() / symbol.EACH
                 (Shape { number: own, each: symbol.EACH, numbers: words.corners }, corners)
             } else { file.shape_of(own, number, place, w.of, choice, mut groups) }
@@ -170,7 +176,7 @@ pub fn MapFile.load(
             if points == 0 { continue }
             tile.add(Made {
                 of: w.of.clone(), held: Held { number: own, triangles, edges: points - triangles }, size: 4 * shape.numbers.len(),
-                groups: groups.features, tables: std.Map.new(), runs,
+                groups: groups.features, tables: std.Map.new(), runs, spots, showing: std.Map.new(),
             })
             news.shapes.push(shape)
         }

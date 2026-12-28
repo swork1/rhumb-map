@@ -40,7 +40,7 @@ if git cat-file -e "origin/main:$list" 2>/dev/null; then
   if [ -n "$gone" ]; then printf 'compat: these tests may not leave %s:\n%s\n' "$list" "$gone"; exit 1; fi
 fi
 both=$(comm -12 <(names_in "$list") <(names_in "$chosen"))
-if [ -n "$both" ]; then printf 'compat: these tests match, so take them out of %s:\n%s\n' "$chosen" "$both"; exit 1; fi
+if [ -n "$both" ]; then printf 'compat: these tests are on both lists, so take them out of %s:\n%s\n' "$chosen" "$both"; exit 1; fi
 
 # --- Run ---------------------------------------------------------------------
 if [ "$mode" = upstream ]; then
@@ -72,7 +72,9 @@ if [ "$mode" = upstream ] || [ "$mode" = named ]; then grep -v '^pass' "$out/res
 
 good=$(printf '%s\n%s\n' "$passed" "$(comm -12 <(names_in "$chosen") <(echo "$looks"))" | sort)
 broken=$(comm -23 <(comm -12 <(cat "$list" "$chosen" | names_in /dev/stdin) <(sort <<<"$names")) <(echo "$good"))
-new=$(comm -13 <(names_in "$list") <(echo "$passed") | grep . || true)
+# Those on the other list may match here and not on another computer.
+luck=$(comm -12 <(names_in "$chosen") <(echo "$passed"))
+new=$(comm -13 <(cat "$list" "$chosen" | names_in /dev/stdin) <(echo "$passed") | grep . || true)
 
 # What most of the other tests wait for, so that it is clear what to make next.
 wanted() { sed -n 's/^missing [^ ]* //p' "$out/results.txt" | sed 's/^layer "[^"]*": //' | sort | uniq -c | sort -rn | head -"$1"; }
@@ -90,9 +92,10 @@ summarize() {
 
 case $mode in
   update)
-    { grep '^#' "$list" || true; printf '%s\n%s\n' "$(names_in "$list")" "$passed" | grep . | sort -u; } >"$out/list" || true
+    { grep '^#' "$list" || true; printf '%s\n%s\n' "$(names_in "$list")" "$new" | grep . | sort -u; } >"$out/list" || true
     cp "$out/list" "$list"
     echo "compat: $(count "$new") new passes listed"
+    if [ -n "$luck" ]; then printf 'compat: these match here, though %s says that they may not:\n%s\n' "$chosen" "$luck"; fi
     ;;
   report)
     echo "compat: $(count "$new") passing tests are not listed yet"

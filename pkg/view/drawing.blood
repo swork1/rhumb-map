@@ -66,6 +66,7 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
         shown.push(now)
     }
     let .Some(s) = view.style else { return d }
+    view.place_symbols(mut d.steps, shown, eye)
     let marks = Marks { of: .None, first: 1, next: 1 }
     let clear = true
     for i in 0..s.layers.len() {
@@ -203,6 +204,8 @@ priv struct Marks {
 /// A shape in a tile, ready to draw.
 priv struct Ready {
     place: rhumb_tile.Place,
+    /// Which copy of the world it is in.
+    world: i64,
     held: Held,
     /// The zoom of the tile.
     z: u64,
@@ -224,7 +227,7 @@ priv fn ready(
         marks.of = .Some((source, group))
         for i in from..to {
             let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
-            use(mut steps, Ready { place: place_of(shown[i].from), held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
+            use(mut steps, Ready { place: place_of(shown[i].from), world: shown[i].from.world, held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.matrix(shown[i].from) })
         }
     }
 }

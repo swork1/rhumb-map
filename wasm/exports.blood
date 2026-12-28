@@ -347,6 +347,10 @@ pub fn map_choose_fonts(map: u64, fonts: [u8]) {
     if read.len() == 2 { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.choose_fonts(read[0], read[1]) } }
 }
 
+/// With 0, icons and words leave out those of all sources that they would touch. With 1, only those of their own.
+@export("map_keep_apart")
+pub fn map_keep_apart(map: u64, sources: u32) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.keep_apart(sources != 0) } }
+
 /// Says why a download did not come.
 @export("map_refuse")
 pub fn map_refuse(map: u64, download: u64, why: [u8]) {

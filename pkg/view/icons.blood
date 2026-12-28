@@ -25,7 +25,7 @@ pub fn MapFile.icons_of(
             if stock.images.find(name) is .None && !used.any({ u => u.0 == name }) { used.push((name.clone(), 0)) }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
-        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), pieces: [] }
+        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), box: .None, pieces: [] }
         let slot = if name != "" { stock.atlas.slot(stock.images, name) } else { Option<images.Slot>.None }
         if slot is .Some(at) && stock.images.find(name) is .Some(image) {
             if !used.any({ u => u.0 == name }) { used.push((name, at.id)) }
@@ -48,10 +48,18 @@ pub fn MapFile.icons_of(
                 }
                 .NotYet => { waits = true }
             }
+            if whole.box_of(one.pieces) is .Some(box) {
+                one.box = .Some(box.scaled(largest(layout.size, zoom, feature)).with_room(layout.padding.padding_at(zoom, feature)))
+            }
         }
         all.push(one)
     }
-    squares_of(layout, layout.all_drawn, anchors, all)
+    squares_of(layout, layout.manners.touch == .Always, anchors, all)
+}
+
+/// A size at this whole zoom or at the next one. So icons and words have room until then, and none of them comes and goes in between.
+priv fn largest(size: style.Setting, zoom: f64, feature: Option<view expression.Feature>) -> f64 {
+    std.num.max(size.number_at(zoom, feature), size.number_at(zoom + 1.0, feature))
 }
 
 /// What an icon goes around.
@@ -70,7 +78,7 @@ priv fn room_of(
     let .Some(written) = write(words, zoom, feature, mut stock, mut used, mut counter, mut colors) else { return .NotYet }
     if written.pieces.len() + written.images.len() == 0 { return .Free }
     // The words can grow until the next whole zoom, and must not get larger than what is around them.
-    let scale = std.num.max(words.size.number_at(zoom, feature), words.size.number_at(zoom + 1.0, feature)) / letters.SIZE
+    let scale = largest(words.size, zoom, feature) / letters.SIZE
     let sides = layout.fit_room.numbers_at(zoom)
     let more = if sides.len() == 4 { [sides[0], sides[1], sides[2], sides[3]] } else { [0.0f64, 0.0, 0.0, 0.0] }
     let fit = layout.fit.word_at(zoom, .None)
@@ -126,6 +134,6 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, mut marks: Marks, sh
     }
     let looks = looks_of_icons(s.icons, layout, view.stock.images, ratio, zoom, .None)
     let differs = s.icons.by_feature is .Some(_)
-    let paint = Paint { atlas: 0.0, halos_first: false, layer: if differs { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, layer: if differs { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, mut marks, view.files[s.source], shown, s, wanted, s.icons, paint, eye)
 }
