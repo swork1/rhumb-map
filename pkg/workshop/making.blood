@@ -12,31 +12,40 @@ pub enum Kind {
 pub struct Points {
     /// How many numbers there are for a point.
     pub each: u64,
-    /// So many points of triangles, then those of edges.
-    pub triangles: u64,
     pub numbers: Vec<f32>,
+    /// Which points to draw, one after another. Empty to draw all, in the order that they have.
+    pub order: Vec<u32>,
+    /// So many of what is drawn are corners of triangles. The rest are ends of edges.
+    pub triangles: u64,
 }
+
+/// How many points are drawn.
+pub fn Points.drawn(p: Points) -> u64 { if p.order.len() > 0 { p.order.len() } else { p.numbers.len() / p.each } }
+
+/// How many bytes it has on the graphics card.
+pub fn Points.size(p: Points) -> u64 { 4 * p.numbers.len() + size_of_order(p.order.len(), p.numbers.len() / p.each) }
+
+/// The page writes the numbers of points with two bytes if it can, and otherwise with four.
+priv fn size_of_order(order: u64, points: u64) -> u64 { if points > 65535 { 4 * order } else { 2 * order } }
 
 /// Makes the shape of the layers with this name, in a tile that was found. `number` is what [[source.Found]] says.
 pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kind, name: str, choice: source.Choice, mut groups: source.Groups) -> Points {
     match kind {
         .Areas => {
             let areas = from.areas(number, place, name, choice, mut groups)
-            let each = areas.each()
-            let triangles = areas.triangles.len() / each
-            let numbers = areas.triangles
-            for n in areas.edges { numbers.push(n) }
-            Points { each, triangles, numbers }
+            let triangles = areas.triangles.len()
+            let order = areas.triangles.clone()
+            order.append_cloned(areas.edges)
+            Points { each: areas.each(), numbers: areas.points, order, triangles }
         }
         .Lines { kind: k } => {
             let lines = from.lines(number, place, name, k, choice, mut groups)
-            let each = lines.each()
-            Points { each, triangles: lines.corners.len() / each, numbers: lines.corners }
+            Points { each: lines.each(), triangles: lines.order.len(), numbers: lines.corners, order: lines.order }
         }
         .Circles => {
             let circles = from.circles(number, place, name, choice, mut groups)
             let each = circles.each()
-            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners }
+            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners, order: [] }
         }
     }
 }

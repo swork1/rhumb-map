@@ -476,7 +476,7 @@ export class Map extends Evented {
     if (this.#engine.isFading()) this.triggerRepaint();
     const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
-    for (const { number, each, points } of shapes) this.#canvas.addShape(number, each, points);
+    for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) { this.#pictures.drop(number); this.#canvas.dropRaster(number); }
     this.#canvas.draw(steps, this.#pictures);

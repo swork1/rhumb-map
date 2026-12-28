@@ -28,26 +28,32 @@ export class Drawing {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
   }
 
-  /** `each` is how many numbers a point has. */
-  add(number, each, points) {
-    this.#shapes.set(number, this.#points(each, points));
+  /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
+  add({ number, each, points, order }) {
+    this.#shapes.set(number, this.#points(each, points, order));
   }
 
-  /** The same with room for so many numbers, which `fill` brings a part at a time. */
-  open(number, each, length) {
-    this.#shapes.set(number, this.#points(each, 4 * length));
+  /** The same with only the room for them, which `fill` fills a part at a time. */
+  open({ number, each, points, order }) {
+    this.#shapes.set(number, this.#points(each, points.byteLength, order, order.byteLength));
   }
 
-  fill(number, from, points) {
-    this.#gl.bindBuffer(this.#gl.ARRAY_BUFFER, this.#shapes.get(number).buffer);
-    this.#gl.bufferSubData(this.#gl.ARRAY_BUFFER, 4 * from, points);
+  /** `part` is a part of the points or of the order, which starts at number `from` there. */
+  fill(number, from, part) {
+    const gl = this.#gl;
+    const { list, buffer } = this.#shapes.get(number);
+    const kind = part instanceof Float32Array ? gl.ARRAY_BUFFER : gl.ELEMENT_ARRAY_BUFFER;
+    gl.bindVertexArray(list); // It knows the order, but not the points.
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(kind, part.BYTES_PER_ELEMENT * from, part);
   }
 
   /** Lets go of a shape. */
   drop(number) {
-    const { buffer, list, tables } = this.#shapes.get(number);
+    const { buffer, turns, list, tables } = this.#shapes.get(number);
     for (const table of tables.values()) this.#gl.deleteTexture(table);
     this.#gl.deleteBuffer(buffer);
+    this.#gl.deleteBuffer(turns);
     this.#gl.deleteVertexArray(list);
     this.#shapes.delete(number);
   }
@@ -204,7 +210,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, shown, opacity, adjust, contrast, rect }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, shown, opacity, adjust, contrast, rect }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -246,10 +252,12 @@ export class Drawing {
     }
     if (pat && typeof linePat !== "boolean") gl.uniform4fv(places.rect, linePat.subarray(0, 4));
     if (typeof offset === "number") gl.uniform1f(places.offset, offset);
-    gl.drawArrays(kind, first, count);
+    if (turns) gl.drawElements(kind, count, wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, first * (wide ? 4 : 2));
+    else gl.drawArrays(kind, first, count);
   }
 
-  #points(each, points) {
+  /** `points` and `room` can also be only how many bytes there will be. */
+  #points(each, points, order = [], room = order) {
     const gl = this.#gl;
     const list = gl.createVertexArray();
     const buffer = gl.createBuffer();
@@ -262,7 +270,12 @@ export class Drawing {
       gl.enableVertexAttribArray(place);
       gl.vertexAttribPointer(place, count, gl.FLOAT, false, 4 * each, 4 * from);
     }
-    return { list, buffer, tables: new Map() };
+    const turns = order.length > 0 ? gl.createBuffer() : null;
+    if (turns) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, turns);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, room, gl.STATIC_DRAW);
+    }
+    return { list, buffer, turns, wide: order.BYTES_PER_ELEMENT === 4, tables: new Map() };
   }
 
   /** The program for a step. The first time, the graphics card has to prepare it. */

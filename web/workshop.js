@@ -21,7 +21,7 @@ export function openWorkshop(module) {
   restLater();
 }
 
-/** Has a job done. Returns a promise of `{ answer, shapes }`: the text for `Engine.giveJob`, and the numbers of each shape. */
+/** Has a job done. Returns a promise of `{ answer, shapes }`: the text for `Engine.giveJob`, and the points of each shape, with the order to draw them in. */
 export function doJob(module, job) {
   openWorkshop(module);
   clearTimeout(rest);

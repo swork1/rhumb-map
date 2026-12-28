@@ -48,7 +48,11 @@ priv struct Told {
     number: u64,
     each: u64,
     triangles: u64,
+    drawn: u64,
+    size: u64,
+    /// How many numbers it has, and how long its list of points to draw is.
     length: u64,
+    order: u64,
     groups: Vec<str>,
 }
 
@@ -62,9 +66,11 @@ priv struct Answer {
 pub struct News {
     pub number: u64,
     pub each: u64,
+    /// As in [[Points]].
     pub triangles: u64,
-    /// How many numbers it has.
-    pub length: u64,
+    pub drawn: u64,
+    /// How many bytes it has.
+    pub size: u64,
     pub groups: Vec<expression.Feature>,
 }
 
@@ -106,7 +112,7 @@ pub fn do_job(bytes: [u8]) -> Done {
             looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset,
         }
         let points = make(from, number, place, w.kind, w.source_layer, choice, mut groups)
-        if points.numbers.len() > 0 { done.shapes.push(Made { number: w.number, points, groups: groups.features }) }
+        if points.drawn() > 0 { done.shapes.push(Made { number: w.number, points, groups: groups.features }) }
     }
     done
 }
@@ -122,7 +128,7 @@ priv fn read_filter(text: str) -> Option<expression.Expression> {
 pub fn Done.to_json(done: Done) -> str {
     std.json.encode(Answer {
         shapes: [Told {
-            number: m.number, each: m.points.each, triangles: m.points.triangles, length: m.points.numbers.len(), groups: [f.to_json() for f in m.groups],
+            number: m.number, each: m.points.each, triangles: m.points.triangles, drawn: m.points.drawn(), size: m.points.size(), length: m.points.numbers.len(), order: m.points.order.len(), groups: [f.to_json() for f in m.groups],
         } for m in done.shapes],
         problem: done.problem.clone(),
     })
@@ -135,7 +141,7 @@ pub fn read_answer(text: str) -> (Vec<News>, str) fails { std.json.Bad } {
     for t in answer.shapes {
         let groups: Vec<expression.Feature> = []
         for g in t.groups { groups.push(expression.Feature.from_json(g)?) }
-        shapes.push(News { number: t.number, each: t.each, triangles: t.triangles, length: t.length, groups })
+        shapes.push(News { number: t.number, each: t.each, triangles: t.triangles, drawn: t.drawn, size: t.size, groups })
     }
     (shapes, answer.problem)
 }

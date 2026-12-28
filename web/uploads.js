@@ -3,8 +3,8 @@
 export class Uploads {
   #canvas;
   #ready;
-  #waiting = []; // shapes, and after those of each job the job itself
-  #from = 0; // how many numbers of the first one are there
+  #waiting = []; // the points and the order of shapes, and after those of each job the job itself
+  #from = 0; // how much of the first one is there
 
   /** `ready(number, answer)` hears of a job when all its shapes are there, and returns whether they are of use. */
   constructor(canvas, ready) {
@@ -15,25 +15,28 @@ export class Uploads {
   /** `answer` and `shapes` are what `doJob` in `workshop.js` gives. */
   add(job, { answer, shapes }) {
     const made = JSON.parse(answer).shapes;
-    this.#waiting.push(...made.map(({ number, each }, i) => ({ number, each, points: shapes[i] })), { job, answer, made });
+    this.#waiting.push(...made.flatMap(({ number, each }, i) => {
+      const shape = { number, each, ...shapes[i] };
+      return [{ number, shape, data: shape.points }, { number, data: shape.order }];
+    }), { job, answer, made });
   }
 
   /** Sends at most so many bytes. Returns whether there is more. */
   send(most) {
-    let left = most / 4;
+    let left = most;
     for (; this.#waiting.length > 0; this.#waiting.shift()) {
-      const { number, each, points, job, answer, made } = this.#waiting[0];
+      const { number, shape, data, job, answer, made } = this.#waiting[0];
       if (made) {
         if (!this.#ready(job, answer)) for (const { number } of made) this.#canvas.dropShape(number);
         continue;
       }
       if (left <= 0) return true;
-      if (this.#from === 0) this.#canvas.openShape(number, each, points.length);
-      const part = points.subarray(this.#from, this.#from + left);
-      this.#canvas.fillShape(number, this.#from, part);
-      left -= part.length;
+      if (shape && this.#from === 0) this.#canvas.openShape(shape);
+      const part = data.subarray(this.#from, this.#from + Math.ceil(left / data.BYTES_PER_ELEMENT));
+      if (part.length > 0) this.#canvas.fillShape(number, this.#from, part);
+      left -= part.byteLength;
       this.#from += part.length;
-      if (this.#from < points.length) return true;
+      if (this.#from < data.length) return true;
       this.#from = 0;
     }
     return false;

@@ -30,7 +30,7 @@ test "another thread makes the same shapes as the map itself" {
     assert !v.draw(512.0, 512.0).complete && v.take_news().jobs.len() == 0
     let done = workshop.do_job(news.jobs[0].bytes)
     assert done.problem == "" && done.shapes.len() == own.len() && own.len() == 3
-    for i in 0..own.len() { assert done.shapes[i].points.each == own[i].each && done.shapes[i].points.numbers == own[i].numbers }
+    for i in 0..own.len() { assert done.shapes[i].points.each == own[i].each && done.shapes[i].points.numbers == own[i].numbers && done.shapes[i].points.order == own[i].order }
     assert v.give_job(news.jobs[0].number, done.to_json())
     let drawing = v.draw(512.0, 512.0)
     assert drawing.complete

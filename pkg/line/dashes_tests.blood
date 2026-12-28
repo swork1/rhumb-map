@@ -35,7 +35,7 @@ priv fn far_when(larger: f64, points: Vec<(i64, i64)>) -> Vec<f32> {
     let lines = Lines.new(Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05 }, .GroupAndDistance)
     lines.enlarge(larger)
     lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
-    [lines.corners[i * lines.each() + NUMBERS + 1] for i in 0..lines.corners.len() / lines.each()]
+    [lines.corners[n.to_u64() * lines.each() + NUMBERS + 1] for n in lines.order]
 }
 
 test "each corner knows how far along the line it is" {

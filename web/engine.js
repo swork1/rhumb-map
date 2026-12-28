@@ -139,8 +139,9 @@ export class Engine {
     const length = wasm.map_news(this.#map) >>> 0;
     if (length === 0) return { downloads: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] };
     const news = this.#answer(length);
-    const shapes = news.shapes.filter(({ length }) => length > 0).map(({ number, each, length }) => ({
+    const shapes = news.shapes.filter(({ length }) => length > 0).map(({ number, each, length, order }) => ({
       number, each, points: memory.numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
+      order: memory.order(order, length / each, (at, size) => wasm.map_order(this.#map, BigInt(number), at, size)),
     }));
     const jobs = news.jobs.map(({ number, length }) => ({ number, job: memory.bytes(length, (at, size) => wasm.map_job(this.#map, BigInt(number), at, size)) }));
     return { ...news, jobs, shapes };

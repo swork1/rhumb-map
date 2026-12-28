@@ -13,7 +13,10 @@ onmessage = async ({ data }) => {
   const memory = new Memory(wasm);
   const done = memory.withBytes(data, (at, size) => wasm.job_do(at, size));
   const answer = memory.text(wasm.job_size(done) >>> 0, (at, size) => wasm.job_answer(done, at, size));
-  const shapes = JSON.parse(answer).shapes.map(({ length }, i) => memory.numbers(length, (at, size) => wasm.job_shape(done, i, at, size)));
+  const shapes = JSON.parse(answer).shapes.map(({ each, length, order }, i) => ({
+    points: memory.numbers(length, (at, size) => wasm.job_shape(done, i, at, size)),
+    order: memory.order(order, length / each, (at, size) => wasm.job_order(done, i, at, size)),
+  }));
   wasm.job_remove(done);
-  postMessage({ answer, shapes }, shapes.map(({ buffer }) => buffer));
+  postMessage({ answer, shapes }, shapes.flatMap(({ points, order }) => [points.buffer, order.buffer]));
 };

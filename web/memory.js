@@ -44,6 +44,15 @@ export class Memory {
     });
   }
 
+  /** The same for a list of points to draw, of a shape with so many. Two bytes are enough for each if there are not many points. */
+  order(count, points, write) {
+    return this.lend(4 * count, (at) => {
+      write(at, count);
+      const all = new Uint32Array(this.#wasm.memory.buffer, at, count);
+      return points > 65535 ? all.slice() : Uint16Array.from(all);
+    });
+  }
+
   /** The same for numbers of 8 bytes. */
   doubles(count, write) {
     return this.lend(8 * count, (at) => {
