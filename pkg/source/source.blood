@@ -13,6 +13,8 @@ pub struct Source {
     data: Option<geojson.Data>,
     /// The tile of the data that was found last.
     piece: Option<geojson.Piece>,
+    /// Vector tiles fetched from a server, decoded lazily.
+    mvt: Option<Mvt>,
     /// The start of the file, to open the map again. Empty when the server sent the whole file.
     start: Vec<u8>,
     /// How many bytes the map got since it was opened.
@@ -47,8 +49,13 @@ pub const WHOLE: rhumb_tile.Range = rhumb_tile.Range { start: 0, end: 0 }
 /// GeoJSON that is still to be downloaded, or given with [[Source.read]].
 pub fn Source.from_geojson(move cut: geojson.Options) -> Source { Source.asking(.Some(move cut), WHOLE) }
 
+/// Vector tiles from a server, fetched outside this package.
+pub fn Source.from_mvt(min_zoom: u64, max_zoom: u64) -> Source {
+    Source { cut: .None, data: .None, piece: .None, mvt: .Some(Mvt.new(min_zoom, max_zoom)), start: [], got: 0, map: .None, asked: [], wanted: [], lost: [], failed: false }
+}
+
 priv fn Source.asking(move cut: Option<geojson.Options>, first: rhumb_tile.Range) -> Source {
-    Source { cut, data: .None, piece: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false }
+    Source { cut, data: .None, piece: .None, mvt: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false }
 }
 
 /// Asks for other GeoJSON. The old stays until it is here.
@@ -74,6 +81,7 @@ pub fn Source.read(mut s: Source, text: [u8]) fails { rhumb_tile.Bad } {
 /// The first and last zoom with tiles, once the start of the file is here.
 pub fn Source.zooms(s: Source) -> Option<(u64, u64)> {
     if s.data is .Some(data) { return .Some((0, data.most_zoom())) }
+    if s.mvt is .Some(m) { return .Some((m.min_zoom, m.max_zoom)) }
     if s.map is .Some(map) { .Some((map.file.about.min, map.file.about.max)) } else { .None }
 }
 
@@ -97,6 +105,17 @@ pub fn Source.find(mut s: Source, place: rhumb_tile.Place, questions: Vec<Questi
         let found = if piece.of.len() > 0 { Found.Tile { number: 0 } } else { Found.Nothing }
         s.piece = .Some(piece)
         return found
+    }
+    if std.mem.take(mut s.mvt) is .Some(m) {
+        let names = [q.layer.clone() for q in questions]
+        let prepared = try m.prepare(place.key(), names)
+        s.mvt = .Some(m)
+        return match prepared {
+            .Ok(.None) => .NotYet,
+            .Ok(.Some(true)) => .Tile { number: 0 },
+            .Ok(.Some(false)) => .Nothing,
+            .Err(bad) => fail rhumb_tile.Bad { why: bad.why.clone() },
+        }
     }
     let .Some(map) = std.mem.take(mut s.map) else { return if s.failed { .Nothing } else { .NotYet } }
     let looked = try look(mut map, place, questions)
@@ -129,6 +148,14 @@ pub fn Source.fold_areas(mut s: Source) {
     s.piece = .Some(piece)
 }
 
+/// Gets the areas of `name` in the current vector tile ready for [[Source.areas]].
+pub fn Source.fold_layer(mut s: Source, name: str) {
+    if std.mem.take(mut s.mvt) is .Some(m) {
+        m.fold_layer(name)
+        s.mvt = .Some(m)
+    }
+}
+
 /// The areas in the layers with this name, in a tile that was found.
 pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Fill {
     let areas = fill.Fill.new(choice.looks is .Some(_))
@@ -139,6 +166,7 @@ pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, 
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
 pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice, mut groups: Groups) -> line.Lines {
     let lines = line.Lines.new(kind, if choice.offset { .Offset } else if choice.measured { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
+    lines.enlarge((2.0f64).pow(choice.zoom - place.z.to_f64()))
     s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => lines.add(layer, chosen) }
     lines
 }
@@ -177,6 +205,17 @@ priv fn Source.each_layer(
     s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups, use: |rhumb_tile.Layer, Vec<Option<u64>>, u64|,
 ) {
     if s.data is .Some(data) && s.piece is .Some(piece) { use(piece.layer, choose_own(choice, data, piece, mut groups), 0); return }
+    if s.mvt is .Some(m) {
+        if m.current is .Some(key) && m.tiles.get_view(key) is .Some(tile) {
+            let before: u64 = 0
+            for layer in tile.layers {
+                if tile.words.text(layer.name) != name { continue }
+                use(layer, choose(choice, tile.words, layer, mut groups), before)
+                before += layer.shapes.features.len()
+            }
+        }
+        return
+    }
     let .Some(map) = s.map else { return }
     let before: u64 = 0
     for lane in map.lanes(number) {
@@ -253,3 +292,38 @@ priv fn open_start(move bytes: Vec<u8>) -> Start fails { rhumb_tile.Bad } {
 }
 
 pub fn Source.is_geojson(s: Source) -> bool { s.cut is .Some(_) }
+pub fn Source.is_mvt(s: Source) -> bool { s.mvt is .Some(_) }
+
+pub fn Source.set_mvt_zooms(mut s: Source, min_zoom: u64, max_zoom: u64) {
+    if std.mem.take(mut s.mvt) is .Some(m) {
+        m.min_zoom = min_zoom
+        m.max_zoom = max_zoom
+        s.mvt = .Some(m)
+    }
+}
+
+pub fn Source.has_mvt(s: Source, key: u64) -> bool {
+    if s.mvt is .Some(m) { m.has(key) } else { false }
+}
+
+pub fn Source.give_mvt(mut s: Source, key: u64, move bytes: Vec<u8>) fails { rhumb_tile.Bad } {
+    if std.mem.take(mut s.mvt) is .Some(m) {
+        let res = try m.give(key, move bytes)
+        s.mvt = .Some(m)
+        res?
+    }
+}
+
+pub fn Source.drop_mvt(mut s: Source, key: u64) {
+    if std.mem.take(mut s.mvt) is .Some(m) {
+        m.drop(key)
+        s.mvt = .Some(m)
+    }
+}
+
+pub fn Source.tidy_mvt(mut s: Source, keep_bytes: u64, active: std.Set<u64>) {
+    if std.mem.take(mut s.mvt) is .Some(m) {
+        m.tidy(keep_bytes, active)
+        s.mvt = .Some(m)
+    }
+}

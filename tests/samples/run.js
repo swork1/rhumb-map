@@ -17,6 +17,7 @@ const fill = (name, paint, more) => ({ id: name, type: "fill", source: "sample",
 const maps = {
   island: { ours: "/samples/island.rhumb", tiles: "/island/{z}-{x}-{y}.mvt", minzoom: 0, maxzoom: 5 },
   streets: { ours: "/samples/streets.rhumb", tiles: "/samples/streets/{z}-{x}-{y}.mvt", minzoom: 12, maxzoom: 14 },
+  streetsMvt: { ours: "/samples/streets/{z}-{x}-{y}.mvt", tiles: "/samples/streets/{z}-{x}-{y}.mvt", minzoom: 12, maxzoom: 14, file: "streets" },
   own: { ours: "/own.geojson" },
   shallow: { ours: "/own.geojson", more: { maxzoom: 4, tolerance: 2, buffer: 64 } },
 };
@@ -146,6 +147,7 @@ const cases = [
   { name: "streets, between zooms", map: "streets", zoom: 13.4, layers: streets },
   { name: "streets, last zoom", map: "streets", zoom: 14, layers: streets },
   { name: "streets, close", map: "streets", zoom: 16.5, layers: streets },
+  { name: "streets as vector tiles", map: "streetsMvt", zoom: 13.4, layers: classes },
 ];
 
 /** Where a map file says that its middle is. */
@@ -170,12 +172,13 @@ const asked = cases.filter(({ name }) => name.includes(text));
 const results = [];
 
 async function compare({ name, map, ...test }, browser) {
-  const { ours, tiles, minzoom, maxzoom, more } = maps[map];
+  const { ours, tiles, minzoom, maxzoom, more, file } = maps[map];
   const geojson = !tiles && { type: "geojson", data: ours, ...more };
+  const theirs = geojson || { type: "vector", tiles: [tiles], minzoom, maxzoom };
   try {
     return await browser.run(async (_, given) => (await import("/draw/draw.js")).draw(given), {
-      width: 512, height: 512, center: geojson ? [0, 0] : center(join(samples, `${map}.rhumb`)), ...test,
-      ours: geojson || { type: "vector", url: ours }, theirs: geojson || { type: "vector", tiles: [tiles], minzoom, maxzoom },
+      width: 512, height: 512, center: geojson ? [0, 0] : center(join(samples, `${file ?? map}.rhumb`)), ...test,
+      ours: ours.endsWith(".rhumb") || geojson ? (geojson || { type: "vector", url: ours }) : theirs, theirs,
     });
   } catch (error) {
     return { part: 1, trouble: error.message, pictures: [] };

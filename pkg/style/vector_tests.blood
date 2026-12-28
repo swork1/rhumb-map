@@ -1,0 +1,36 @@
+namespace style
+
+test "vector sources accept tiles, TileJSON URLs, and keep .rhumb as map files" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {
+        "mvt": {"type": "vector", "tiles": ["/t/{z}/{x}/{y}.mvt"], "minzoom": 1, "maxzoom": 12, "bounds": [-10, -5, 10, 5], "scheme": "tms", "attribution": "Data", "volatile": true},
+        "tj": {"type": "vector", "url": "/tiles.json"},
+        "rhumb": {"type": "vector", "url": "/map.rhumb?v=1"}
+    }, "layers": [
+        {"id": "a", "type": "fill", "source": "mvt", "source-layer": "land"},
+        {"id": "b", "type": "line", "source": "tj", "source-layer": "roads"},
+        {"id": "c", "type": "fill", "source": "rhumb", "source-layer": "land"}
+    ]}"#)?
+    assert s.unsupported.len() == 0
+    assert s.layers.len() == 3
+    if s.sources[0].vector is .Some(spec) {
+        assert spec.tiles == ["/t/{z}/{x}/{y}.mvt"]
+        assert spec.min_zoom == .Some(1) && spec.max_zoom == .Some(12)
+        assert spec.bounds == .Some([-10.0, -5.0, 10.0, 5.0])
+        assert spec.scheme == .Some(.Tms)
+        assert spec.credit == .Some("Data")
+    } else { assert false }
+    assert s.sources[1].vector is .Some(_) && s.sources[1].url == "/tiles.json"
+    assert s.sources[2].vector is .None && s.sources[2].url == "/map.rhumb?v=1"
+}
+
+test "vector promoteId and unknown options stay in unsupported, and invalid specs fail" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {
+        "v": {"type": "vector", "tiles": ["/t/{z}/{x}/{y}.mvt"], "promoteId": "id"}
+    }, "layers": [{"id": "a", "type": "fill", "source": "v", "source-layer": "land"}]}"#)?
+    assert s.layers.len() == 0
+    assert s.unsupported == ["layer \"a\": promoteId of a source"]
+
+    assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector"}}, "layers": []}"#)).is_err()
+    assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector", "tiles": ["a"], "scheme": "odd"}}, "layers": []}"#)).is_err()
+    assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector", "tiles": ["a"], "minzoom": 6, "maxzoom": 2}}, "layers": []}"#)).is_err()
+}

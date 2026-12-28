@@ -1,0 +1,217 @@
+namespace source
+
+priv fn make_sample_tile(version: u32, extent: u32, include_extra: bool) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let layer = mvt.Layer.new("roads", extent)
+    layer.version = version
+    let names = ["name", "lanes", "ratio", "big", "neg", "open", "half"]
+    layer.start_feature(.Some(0), .Point)
+    let p_name = std.bytes.Bytes.new(); mvt.push_value(mut p_name, .String("Main"))
+    let p_lanes = std.bytes.Bytes.new(); mvt.push_value(mut p_lanes, .Int(2))
+    let p_ratio = std.bytes.Bytes.new(); mvt.push_value(mut p_ratio, .Double(1.5))
+    let p_big = std.bytes.Bytes.new(); mvt.push_value(mut p_big, .Uint(5))
+    let p_neg = std.bytes.Bytes.new(); mvt.push_value(mut p_neg, .Sint(-3))
+    let p_open = std.bytes.Bytes.new(); mvt.push_value(mut p_open, .Bool(true))
+    let p_name2 = std.bytes.Bytes.new(); mvt.push_value(mut p_name2, .String("First"))
+    layer.add_property(0, p_name2.view_of())
+    layer.add_property(0, p_name.view_of())
+    layer.add_property(1, p_lanes.view_of())
+    layer.add_property(2, p_ratio.view_of())
+    layer.add_property(3, p_big.view_of())
+    layer.add_property(4, p_neg.view_of())
+    layer.add_property(5, p_open.view_of())
+    layer.start_part()
+    layer.add_point(geo.TilePoint { x: 100, y: 200 })
+
+    layer.start_feature(.Some(42), .LineString)
+    let p_half = std.bytes.Bytes.new(); mvt.push_value(mut p_half, .Float(0.25))
+    layer.add_property(6, p_half.view_of())
+    layer.start_part()
+    layer.add_point(geo.TilePoint { x: 0, y: 0 })
+    layer.add_point(geo.TilePoint { x: 1000, y: 1000 })
+
+    layer.start_feature(.None, .Polygon)
+    // Outer ring (CW in screen coords).
+    layer.start_part()
+    for (x, y) in [(100i32, 100i32), (900, 100), (900, 900), (100, 900)] {
+        layer.add_point(geo.TilePoint { x, y })
+    }
+    // Hole (CCW in screen coords).
+    layer.start_part()
+    for (x, y) in [(300i32, 300i32), (300, 700), (700, 700), (700, 300)] {
+        layer.add_point(geo.TilePoint { x, y })
+    }
+    mvt.push_layer(mut out, layer, names)
+
+    if include_extra {
+        let unused = mvt.Layer.new("unused", extent)
+        unused.version = version
+        unused.start_feature(.Some(1), .Point)
+        unused.start_part()
+        unused.add_point(geo.TilePoint { x: 10, y: 10 })
+        mvt.push_layer(mut out, unused, [])
+    }
+    std.slice.to_vec(out.view_of())
+}
+
+priv fn make_raw_layer(name: str, version: u32, extent: u32, kind: u64, commands: [u32]) -> Vec<u8> {
+    let f = std.bytes.Bytes.new()
+    mvt.push_uint_field(mut f, 3, kind)
+    let geom = std.bytes.Bytes.new()
+    for c in commands { mvt.push_varint(mut geom, c.to_u64()) }
+    mvt.push_bytes_field(mut f, 4, geom.view_of())
+    let l = std.bytes.Bytes.new()
+    mvt.push_uint_field(mut l, 15, version.to_u64())
+    mvt.push_str_field(mut l, 1, name)
+    mvt.push_uint_field(mut l, 5, extent.to_u64())
+    mvt.push_bytes_field(mut l, 2, f.view_of())
+    let out = std.bytes.Bytes.new()
+    mvt.push_bytes_field(mut out, 3, l.view_of())
+    std.slice.to_vec(out.view_of())
+}
+
+priv fn q(layer: str) -> Question {
+    Question { layer: layer.clone(), needs: expression.Needs { zoom: false, feature: true, id: true, names: [], all: true } }
+}
+
+test "decodes MVT v2 lazily with all property types, duplicate keys, ids, and polygon holes" {
+    let s = Source.from_mvt(0, 14)
+    let place = rhumb_tile.Place { z: 1, x: 0, y: 0 }
+    s.give_mvt(place.key(), make_sample_tile(2, 4096, true))?
+    assert s.find(place, [q("roads")])? == .Tile { number: 0 }
+    // Only the requested layer was decoded.
+    if s.mvt is .Some(m) && m.tiles.get_view(place.key()) is .Some(tile) {
+        assert tile.layers.len() == 1
+        assert tile.layers[0].ids == [.Some(0), .Some(42), .None]
+        assert tile.layers[0].shapes.parts[2].role == .Outline
+        assert tile.layers[0].shapes.parts[3].role == .Hole
+    } else { assert false }
+
+    // Triangulates polygons only when folded.
+    s.fold_layer("roads")
+    let hits = s.hits(0, place, "roads", Choice { filter: .None, zoom: 1.0, looks: .None, measured: false, offset: false }) { _, _, _ => Option<f64>.Some(0.0) }
+    assert hits.len() == 3
+    let f0 = hits[0].feature
+    assert f0.id == .Number { n: 0.0 }
+    assert f0.names.len() == 6
+    assert expression.find(f0.names, f0.values, "name") is .Some(v) && v == expression.Value.Text { text: "Main" }
+    assert expression.find(f0.names, f0.values, "lanes") is .Some(v) && v == expression.Value.Number { n: 2.0 }
+    assert expression.find(f0.names, f0.values, "ratio") is .Some(v) && v == expression.Value.Number { n: 1.5 }
+    assert expression.find(f0.names, f0.values, "big") is .Some(v) && v == expression.Value.Number { n: 5.0 }
+    assert expression.find(f0.names, f0.values, "neg") is .Some(v) && v == expression.Value.Number { n: -3.0 }
+    assert expression.find(f0.names, f0.values, "open") is .Some(v) && v == expression.Value.Flag { on: true }
+    assert expression.find(f0.names, f0.values, "half") is .None
+    assert hits[1].feature.id == .Number { n: 42.0 }
+    assert expression.find(hits[1].feature.names, hits[1].feature.values, "half") is .Some(v) && v == expression.Value.Number { n: 0.25 }
+    assert hits[2].feature.id == .Null
+    assert hits[2].shapes.parts.len() == 2
+}
+
+test "decodes MVT v1 CCW outer ring with CW hole" {
+    let s = Source.from_mvt(0, 14)
+    let place = rhumb_tile.Place { z: 0, x: 0, y: 0 }
+    // MoveTo(100,100), LineTo(0,800), (800,0), (0,-800), Close, MoveTo(300,300), LineTo(400,0), (0,400), (-400,0), Close
+    let cmds: Vec<u32> = [
+        9, mvt.zigzag(100).to_u32(), mvt.zigzag(100).to_u32(),
+        26, mvt.zigzag(0).to_u32(), mvt.zigzag(800).to_u32(), mvt.zigzag(800).to_u32(), mvt.zigzag(0).to_u32(), mvt.zigzag(0).to_u32(), mvt.zigzag(-800).to_u32(),
+        15,
+        9, mvt.zigzag(200).to_u32(), mvt.zigzag(1000).to_u32(),
+        26, mvt.zigzag(400).to_u32(), mvt.zigzag(0).to_u32(), mvt.zigzag(0).to_u32(), mvt.zigzag(400).to_u32(), mvt.zigzag(-400).to_u32(), mvt.zigzag(0).to_u32(),
+        15,
+    ]
+    s.give_mvt(place.key(), make_raw_layer("a", 1, 4096, 3, cmds))?
+    assert s.find(place, [q("a")])? == .Tile { number: 0 }
+    s.fold_layer("a")
+    let groups = Groups.new()
+    let areas = s.areas(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, mut groups)
+    assert areas.triangles.len() > 0
+}
+
+test "handles unknown geometry, no extent, zeros at the end, far coordinates, and empty bytes safely" {
+    let place = rhumb_tile.Place { z: 0, x: 0, y: 0 }
+    let s = Source.from_mvt(0, 14)
+    // Empty bytes.
+    s.give_mvt(place.key(), [])?
+    assert s.find(place, [q("a")])? == .Nothing
+    // Unknown geometry type 4.
+    s.give_mvt(place.key(), make_raw_layer("a", 2, 4096, 4, [9, 0, 0]))?
+    assert s.find(place, [q("a")])? == .Tile { number: 0 }
+    assert s.hits(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }) { _, _, _ => Option<f64>.Some(0.0) }.len() == 0
+    // Without an extent it is 4096. Zeros after the last layer do no harm.
+    let padded = make_raw_layer("a", 2, 0, 1, [9, 4096, 4096])
+    for _ in 0..50 { padded.push(0) }
+    s.give_mvt(place.key(), padded)?
+    assert s.find(place, [q("a")])? == .Tile { number: 0 }
+    let groups = Groups.new()
+    assert s.circles(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, mut groups).corners[0..2] == [0.5, 0.5]
+    // Point far outside the tile -> skipped.
+    let far = mvt.zigzag(MAX_COORD + 50).to_u32()
+    s.give_mvt(place.key(), make_raw_layer("a", 2, 4096, 1, [9, far, 0]))?
+    assert s.find(place, [q("a")])? == .Tile { number: 0 }
+    assert s.hits(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }) { _, _, _ => Option<f64>.Some(0.0) }.len() == 0
+}
+
+test "unpacks gzip and zlib tiles and rejects decompression bombs" {
+    let raw = make_sample_tile(2, 4096, false)
+    let packer = mvt.Packer.new()
+    let gz = packer.pack(raw)
+    assert is_gzip(gz)
+    let s = Source.from_mvt(0, 14)
+    let place = rhumb_tile.Place { z: 0, x: 0, y: 0 }
+    s.give_mvt(place.key(), gz)?
+    assert s.find(place, [q("roads")])? == .Tile { number: 0 }
+
+    // Zlib header 0x78 0x9c.
+    let zdata: Vec<u8> = [0x78, 0x9c]
+    for b in std.compress.deflate.deflate(raw) { zdata.push(b) }
+    assert is_zlib(zdata)
+    let s2 = Source.from_mvt(0, 14)
+    s2.give_mvt(place.key(), zdata)?
+    assert s2.find(place, [q("roads")])? == .Tile { number: 0 }
+
+    // Decompression bomb: 17 MiB of zeroes compressed with gzip is tiny but exceeds MAX_TILE_BYTES.
+    let big: Vec<u8> = Vec.filled(MAX_TILE_BYTES + 1024, 0)
+    let bomb = packer.pack(big)
+    let s3 = Source.from_mvt(0, 14)
+    assert (try s3.give_mvt(place.key(), bomb)).is_err()
+}
+
+test "survives bit flips and truncated tiles without crashing" {
+    let raw = make_sample_tile(2, 4096, false)
+    let place = rhumb_tile.Place { z: 0, x: 0, y: 0 }
+    let rejected: u64 = 0
+    // Truncated prefixes.
+    for len in 1..raw.len() {
+        let s = Source.from_mvt(0, 14)
+        let given = try s.give_mvt(place.key(), raw[0..len].to_vec())
+        if given.is_err() { rejected += 1 }
+        else if (try s.find(place, [q("roads")])).is_err() { rejected += 1 }
+    }
+    assert rejected > 0
+    // Single-bit flips across the whole tile.
+    for i in 0..raw.len() {
+        for bit in [1u8, 0x10, 0x80] {
+            let damaged = raw.clone()
+            damaged[i] = damaged[i] ^ bit
+            let s = Source.from_mvt(0, 14)
+            let given = try s.give_mvt(place.key(), damaged)
+            if given.is_ok() { let _ = try s.find(place, [q("roads")]) }
+        }
+    }
+}
+
+test "evicts least-recently-used MVT tiles while keeping active ones" {
+    let m = Mvt.new(0, 14)
+    let raw = make_sample_tile(2, 4096, false)
+    for i in 0..5u64 {
+        let key = rhumb_tile.Place { z: 3, x: i, y: 0 }.key()
+        m.give(key, raw.clone())?
+    }
+    let active = std.Set<u64>.new()
+    let keep = rhumb_tile.Place { z: 3, x: 0, y: 0 }.key()
+    let _ = active.insert(keep)
+    m.tidy(0, active)
+    assert m.has(keep)
+    assert !m.has(rhumb_tile.Place { z: 3, x: 1, y: 0 }.key())
+    assert !m.has(rhumb_tile.Place { z: 3, x: 4, y: 0 }.key())
+}

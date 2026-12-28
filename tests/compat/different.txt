@@ -8,3 +8,11 @@ text-local-ideographs/cjk-symbols The letters come from the fonts of the compute
 text-field/formatted-images-vertical Next to large letters, MapLibre moves a large image in a column, and all letters with it, to the side. We keep them in the middle.
 text-field/formatted-vertical-align-vertical-text The same.
 text-writing-mode/line_label/mixed MapLibre counts the last digit of a text that goes down as narrower than the room that it gets, so the text is not in the middle of its place. Ours is.
+icon-text-fit/text-variable-anchor A road here has no name. MapLibre shows no icon for it, but still keeps room for one, so other names are missing. We show them.
+line-dasharray/overscaled MapLibre cuts tiles that it draws larger than usual into smaller ones, so dashes start at other places. We do not cut them.
+line-dasharray/slant The same.
+overscale The same.
+symbol-placement/line-overscaled The same, for icons along lines.
+symbol-spacing/line-overscaled The same.
+symbol-placement/line-center-upperright The same, for the middles of lines.
+line-translate/function MapLibre leaves gaps between tiles when it moves lines. We do not.

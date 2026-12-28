@@ -1,0 +1,155 @@
+/// Vector tile sources: TileJSON loading, tile fetching, cancellation, empty/error tracking, and zoom covering.
+namespace view
+
+pub struct VectorTiles {
+    inline: tiles.Spec,
+    info: Option<tiles.SourceInfo>,
+    meta_order: Option<u64>,
+    failed: bool,
+    /// In-flight tile orders, keyed by `tiles.tile_key`.
+    loading: std.Map<u64, u64>,
+    /// Tiles that failed to load or decode. Retried when they come back into view.
+    missing: std.Set<u64>,
+    /// Tiles that answered 404 or empty bytes. Never retried and never raise an error.
+    blank: std.Set<u64>,
+}
+
+pub fn VectorTiles.new(spec: tiles.Spec) -> VectorTiles {
+    let info = if spec.tiles.len() > 0 { Option<tiles.SourceInfo>.Some(tiles.inline_info(spec)) } else { Option<tiles.SourceInfo>.None }
+    VectorTiles {
+        inline: spec.clone(),
+        info,
+        meta_order: .None,
+        failed: false,
+        loading: std.Map.new(),
+        missing: std.Set.new(),
+        blank: std.Set.new(),
+    }
+}
+
+pub fn VectorTiles.zooms(v: VectorTiles) -> Option<(u64, u64)> {
+    if v.info is .Some(info) { .Some((info.min_zoom, info.max_zoom)) } else { .None }
+}
+
+pub fn VectorTiles.credit(v: VectorTiles) -> Option<str> {
+    if v.info is .Some(info) && info.credit != "" { .Some(info.credit.clone()) } else { .None }
+}
+
+pub fn VectorTiles.spots(v: VectorTiles, eye: camera.Camera) -> Vec<camera.Spot> {
+    let .Some(info) = v.info else { return [] }
+    tiles.cover_vector(eye, info.min_zoom, info.max_zoom, info.bounds)
+}
+
+pub fn VectorTiles.is_missing(v: VectorTiles, spot: camera.Spot) -> bool { v.missing.contains(tiles.tile_key(spot.z, spot.x, spot.y)) }
+pub fn VectorTiles.is_blank(v: VectorTiles, spot: camera.Spot) -> bool { v.blank.contains(tiles.tile_key(spot.z, spot.x, spot.y)) }
+
+/// Asks for TileJSON or visible vector tiles, cancelling downloads no longer needed. Returns whether nothing is pending.
+pub fn VectorTiles.load(mut v: VectorTiles, eye: camera.Camera, source: source.Source, mut news: News, mut counter: u64) -> bool {
+    if v.failed { return true }
+    let .Some(info) = v.info else {
+        if v.meta_order is .None {
+            counter += 1
+            v.meta_order = .Some(counter)
+            news.orders.push(Order.download(counter, v.inline.url, 0, 0, false))
+        }
+        return false
+    }
+    let spots = tiles.cover_vector(eye, info.min_zoom, info.max_zoom, info.bounds)
+    let wanted = std.Set<u64>.new()
+    for s in spots { let _ = wanted.insert(tiles.tile_key(s.z, s.x, s.y)) }
+    for key in v.loading.keys() {
+        if wanted.contains(key) { continue }
+        if v.loading.remove(key) is .Some(number) { news.cancel.push(number) }
+    }
+    // Tiles that failed earlier are asked for again once they return into view.
+    v.missing = v.missing.intersection(wanted)
+    for s in spots {
+        let key = tiles.tile_key(s.z, s.x, s.y)
+        if v.loading.contains(key) || v.missing.contains(key) || v.blank.contains(key) { continue }
+        if source.has_mvt(place_of(s).key()) { continue }
+        let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, 1.0)
+        counter += 1
+        v.loading.insert(key, counter)
+        news.orders.push(Order.vector_tile(counter, url))
+    }
+    v.loading.len() == 0
+}
+
+pub fn VectorTiles.cancel_pending(mut v: VectorTiles, mut news: News) {
+    for key in v.loading.keys() {
+        if v.loading.remove(key) is .Some(number) { news.cancel.push(number) }
+    }
+}
+
+pub fn VectorTiles.drop_into(mut v: VectorTiles, mut cancel: Vec<u64>) {
+    if std.mem.take(mut v.meta_order) is .Some(number) { cancel.push(number) }
+    for key in v.loading.keys() {
+        if v.loading.remove(key) is .Some(number) { cancel.push(number) }
+    }
+    v.missing = std.Set.new()
+    v.blank = std.Set.new()
+}
+
+pub fn VectorTiles.give(mut v: VectorTiles, number: u64, move bytes: Vec<u8>, mut source: source.Source, mut news: News) -> bool {
+    if v.meta_order == .Some(number) {
+        v.meta_order = .None
+        try {
+            let fetched = tiles.parse_tilejson(bytes, v.inline.url)?
+            let info = tiles.merge(v.inline, fetched)?
+            source.set_mvt_zooms(info.min_zoom, info.max_zoom)
+            v.info = .Some(info)
+        } catch {
+            tiles.BadTileJson { why } => {
+                v.failed = true
+                news.problems.push("${v.inline.url}: $why")
+            }
+        }
+        return true
+    }
+    for key in v.loading.keys() {
+        if v.loading.get_cloned(key) != .Some(number) { continue }
+        let _ = v.loading.remove(key)
+        let spot = tiles.key_spot(key)
+        if bytes.len() == 0 {
+            let _ = v.blank.insert(key)
+            return true
+        }
+        try { source.give_mvt(place_of(spot).key(), move bytes)? } catch {
+            rhumb_tile.Bad { why } => {
+                let _ = v.missing.insert(key)
+                news.problems.push("tile ${spot.z}/${spot.x}/${spot.y}: $why")
+            }
+        }
+        return true
+    }
+    false
+}
+
+pub fn VectorTiles.refuse(mut v: VectorTiles, number: u64, why: str, mut news: News) -> bool {
+    if v.meta_order == .Some(number) {
+        v.meta_order = .None
+        v.failed = true
+        news.problems.push("${v.inline.url}: $why")
+        return true
+    }
+    for key in v.loading.keys() {
+        if v.loading.get_cloned(key) != .Some(number) { continue }
+        let _ = v.loading.remove(key)
+        if why == "" {
+            let _ = v.blank.insert(key)
+            return true
+        }
+        let _ = v.missing.insert(key)
+        let spot = tiles.key_spot(key)
+        news.problems.push("tile ${spot.z}/${spot.x}/${spot.y}: $why")
+        return true
+    }
+    false
+}
+
+pub fn MapFile.drop_vector(mut file: MapFile, mut cancel: Vec<u64>) {
+    if std.mem.take(mut file.vector) is .Some(v) {
+        v.drop_into(mut cancel)
+        file.vector = .Some(v)
+    }
+}

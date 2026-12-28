@@ -40,6 +40,8 @@ pub enum More {
 pub struct Lines {
     kind: Kind,
     more: More,
+    /// How many times as large as usual the tile is drawn, because it has no closer ones.
+    larger: f64,
     /// The group of the feature that is drawn now.
     group: u64,
     /// Three corners for each triangle. A corner is where it is, with the tile from 0 to 1, then how far beside that it goes,
@@ -48,7 +50,10 @@ pub struct Lines {
     pub corners: Vec<f32>,
 }
 
-pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, more, group: 0, corners: [] } }
+pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, more, larger: 1.0, group: 0, corners: [] } }
+
+/// Says that the tile is drawn so many times as large as usual.
+pub fn Lines.enlarge(mut lines: Lines, larger: f64) { lines.larger = std.num.max(larger, 1.0) }
 
 /// How many numbers there are for each corner.
 pub fn Lines.each(lines: Lines) -> u64 {
@@ -126,7 +131,7 @@ priv fn Lines.draw(mut lines: Lines, given: Vec<Way>, closed: bool, hole: bool, 
     let repeats = closed && given.len() > 1 && given[0] == given[given.len() - 1]
     let corners = if repeats { given.len() - 1 } else { given.len() }
     if corners < 2 || closed && corners < 3 { return }
-    let way = if lines.more == .GroupAndDistance { near_turns(given[0..corners], closed, extent) } else { given[0..corners].to_vec() }
+    let way = if lines.more == .GroupAndDistance { near_turns(given[0..corners], closed, NEAR * extent / lines.larger) } else { given[0..corners].to_vec() }
     // Positive line-offset insets polygon outlines and outsets holes.
     if lines.more == .Offset && area && closed && hole == is_clockwise(way) { way.reverse() }
     let count = way.len()
@@ -318,7 +323,7 @@ pub fn offset_points(given: Vec<(f64, f64)>, closed: bool, area_hole: Option<boo
 
 /// Turns sharper than this get more points, by the cosine of how far they turn: 75 degrees.
 priv const SHARP: f64 = 0.258819
-/// How far from the turn they are, when the tile is 1 wide.
+/// How far from the turn they are, when the tile is 1 wide and has its usual size.
 priv const NEAR: f64 = 15.0 / 512.0
 
 /// True when a closed ring goes clockwise on screen (y down).
@@ -331,9 +336,8 @@ priv fn is_clockwise(ring: Vec<Way>) -> bool {
 
 /// Adds points shortly before and after sharp turns. The two sides of a line are not equally long at a turn, which makes its
 /// dashes slant up to the next point. This way they do so only near the turn. MapLibre does the same.
-priv fn near_turns(way: [Way], closed: bool, extent: f64) -> Vec<Way> {
+priv fn near_turns(way: [Way], closed: bool, near: f64) -> Vec<Way> {
     let all: Vec<Way> = []
-    let near = NEAR * extent
     let count = way.len()
     for i in 0..count {
         let at = way[i]

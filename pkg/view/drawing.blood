@@ -188,6 +188,10 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
                 r.cancel_pending(mut view.news)
                 view.files[i].raster = .Some(r)
             }
+            if std.mem.take(mut view.files[i].vector) is .Some(v) {
+                v.cancel_pending(mut view.news)
+                view.files[i].vector = .Some(v)
+            }
             continue
         }
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
@@ -198,6 +202,24 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
             continue
         }
         let wanted = view.wanted(i)
+        let v_settled = true
+        if std.mem.take(mut view.files[i].vector) is .Some(v) {
+            v_settled = v.load(eye, view.files[i].source, mut view.news, mut view.counter)
+            let spots = v.spots(eye)
+            view.files[i].vector = .Some(v)
+            view.files[i].make_room(spots, view.asked)
+            let here = true
+            for spot in spots {
+                let place = place_of(spot)
+                let (is_missing, is_blank) = if view.files[i].vector is .Some(vv) { (vv.is_missing(spot), vv.is_blank(spot)) } else { (false, false) }
+                if is_missing { continue }
+                if is_blank { view.files[i].mark_blank(place, wanted, view.stock); continue }
+                if !view.files[i].load(place, wanted, s, eye.zoom(), mut view.stock, mut view.news, mut view.counter, view.clock.lasts > 0.0) { here = false }
+            }
+            view.files[i].settled = here && v_settled
+            if !view.files[i].settled { complete = false }
+            continue
+        }
         let spots = view.files[i].spots(eye)
         view.files[i].make_room(spots, view.asked)
         let here = true

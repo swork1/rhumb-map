@@ -1,0 +1,366 @@
+/// Reads Mapbox Vector Tiles into `rhumb_tile.Layer` values on demand, with limits against damaged or oversized inputs.
+namespace source
+
+/// Maximum unpacked size of a single vector tile, in bytes.
+priv const MAX_TILE_BYTES: u64 = 16 * 1024 * 1024
+priv const MAX_LAYERS: u64 = 256
+priv const MAX_EXTENT: u32 = 1 << 20
+priv const MAX_FEATURES: u64 = 200000
+priv const MAX_POINTS: u64 = 500000
+/// Keeps coordinates exact in `f32` and prevents `i64` overflow inside triangle cutting.
+priv const MAX_COORD: i64 = 1 << 23
+priv const MAX_TAGS: u64 = 4096
+priv const MAX_CELLS: u64 = 2000000
+
+/// Decoded vector tile state for one `vector` source.
+pub struct Mvt {
+    pub min_zoom: u64,
+    pub max_zoom: u64,
+    /// Tiles keyed by `rhumb_tile.Place.key()`.
+    pub tiles: std.Map<u64, MvtTile>,
+    used: std.Map<u64, u64>,
+    tick: u64,
+    /// The tile selected by the last [[Source.find]].
+    pub current: Option<u64>,
+}
+
+/// One received vector tile. Layers are converted only when requested by the style.
+pub struct MvtTile {
+    bytes: Vec<u8>,
+    stored: Vec<mvt.StoredLayer>,
+    pub words: rhumb_tile.Words,
+    pub layers: Vec<rhumb_tile.Layer>,
+    loaded: std.Set<str>,
+    folded: std.Set<str>,
+    /// Approximate byte size held in memory.
+    pub size: u64,
+}
+
+pub fn Mvt.new(min_zoom: u64, max_zoom: u64) -> Mvt {
+    Mvt { min_zoom, max_zoom, tiles: std.Map.new(), used: std.Map.new(), tick: 0, current: .None }
+}
+
+pub fn Mvt.has(m: Mvt, key: u64) -> bool { m.tiles.contains(key) }
+
+/// Unpacks (if needed) and indexes the layers of a tile.
+pub fn Mvt.give(mut m: Mvt, key: u64, move bytes: Vec<u8>) fails { rhumb_tile.Bad } {
+    let tile = MvtTile.open(move bytes)?
+    m.tick += 1
+    m.used.insert(key, m.tick)
+    m.tiles.insert(key, tile)
+}
+
+pub fn Mvt.drop(mut m: Mvt, key: u64) {
+    let _ = m.tiles.remove(key)
+    let _ = m.used.remove(key)
+    if m.current == .Some(key) { m.current = .None }
+}
+
+/// Drops least-recently-used tiles outside `active` until stored bytes fit within `keep_bytes`.
+pub fn Mvt.tidy(mut m: Mvt, keep_bytes: u64, active: std.Set<u64>) {
+    let total: u64 = 0
+    let unused: Vec<(u64, u64, u64)> = []
+    for key in m.tiles.keys() {
+        let .Some(tile) = m.tiles.get_view(key) else { continue }
+        total += tile.size
+        if active.contains(key) { continue }
+        unused.push((m.used.get_cloned(key) ?? 0, key, tile.size))
+    }
+    if total <= keep_bytes { return }
+    unused.sort()
+    for (_, key, size) in unused {
+        if total <= keep_bytes { return }
+        m.drop(key)
+        total -= size
+    }
+}
+
+/// Selects `key` and lazily decodes any layers listed in `names`. Returns `.None` if not loaded, or `.Some(has_layers)`.
+pub fn Mvt.prepare(mut m: Mvt, key: u64, names: [str]) -> Option<bool> fails { rhumb_tile.Bad } {
+    let .Some(tile) = m.tiles.remove(key) else { return .None }
+    m.tick += 1
+    m.used.insert(key, m.tick)
+    let decoded = try ensure_layers(mut tile, names)
+    let empty = tile.stored.len() == 0
+    m.tiles.insert(key, tile)
+    decoded?
+    m.current = .Some(key)
+    .Some(!empty)
+}
+
+/// Triangulates polygons of `name` in the current tile, once.
+pub fn Mvt.fold_layer(mut m: Mvt, name: str) {
+    let .Some(key) = m.current else { return }
+    let .Some(tile) = m.tiles.remove(key) else { return }
+    if !tile.folded.contains(name) {
+        let _ = tile.folded.insert(name.clone())
+        for i in 0..tile.layers.len() {
+            if tile.words.text(tile.layers[i].name) != name { continue }
+            let layer = std.mem.replace(mut tile.layers[i], empty_layer(0, 1))
+            let before = layer.shapes.triangles.len()
+            geojson.fold_triangles(mut layer, true)
+            tile.size += (layer.shapes.triangles.len() - before) * 48
+            tile.layers[i] = layer
+        }
+    }
+    m.tiles.insert(key, tile)
+}
+
+priv fn MvtTile.open(move bytes: Vec<u8>) -> MvtTile fails { rhumb_tile.Bad } {
+    if bytes.len() == 0 {
+        return MvtTile { bytes: [], stored: [], words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size: 0 }
+    }
+    let raw = unpack_tile(move bytes)?
+    raw.truncate(end_of(raw))
+    let stored = mvt.read_layers(raw) catch { mvt.Damaged {} => fail rhumb_tile.Bad { why: "tile is damaged" } }
+    if stored.len() > MAX_LAYERS { fail rhumb_tile.Bad { why: "tile has too many layers" } }
+    let size = raw.len()
+    MvtTile { bytes: raw, stored, words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size }
+}
+
+/// Where the layers end. Some servers fill up a tile with zeros after them.
+priv fn end_of(tile: [u8]) -> u64 {
+    let at: u64 = 0
+    while at < tile.len() {
+        let start = at
+        let _ = mvt.read_field(tile, mut at, tile.len()) catch {
+            mvt.Damaged {} => return if tile[start..tile.len()].all({ b => b == 0 }) { start } else { tile.len() }
+        }
+    }
+    tile.len()
+}
+
+priv fn is_gzip(data: [u8]) -> bool { data.len() >= 10 && data[0] == 0x1f && data[1] == 0x8b }
+
+priv fn is_zlib(data: [u8]) -> bool {
+    if data.len() < 6 || data[0] != 0x78 { return false }
+    let header = data[0].to_u64() * 256 + data[1].to_u64()
+    header % 31 == 0 && (data[1] & 0x20) == 0
+}
+
+priv fn unpack_tile(move bytes: Vec<u8>) -> Vec<u8> fails { rhumb_tile.Bad } {
+    if is_gzip(bytes) {
+        return std.compress.gzip.decompress(bytes, MAX_TILE_BYTES) catch { _ => fail rhumb_tile.Bad { why: "tile cannot be unpacked" } }
+    }
+    if is_zlib(bytes) {
+        return std.compress.deflate.inflate(bytes[2..bytes.len()], std.compress.deflate.Options { max_out: MAX_TILE_BYTES }) catch {
+            _ => fail rhumb_tile.Bad { why: "tile cannot be unpacked" }
+        }
+    }
+    if bytes.len() > MAX_TILE_BYTES { fail rhumb_tile.Bad { why: "tile is too large" } }
+    bytes
+}
+
+priv fn ensure_layers(mut tile: MvtTile, names: [str]) fails { rhumb_tile.Bad } {
+    for name in names {
+        if tile.loaded.contains(name) { continue }
+        let _ = tile.loaded.insert(name.clone())
+        let wanted = std.bytes.of_str(name)
+        for i in 0..tile.stored.len() {
+            let span = tile.stored[i].name
+            if span.to > tile.bytes.len() || span.from > span.to { fail rhumb_tile.Bad { why: "tile is damaged" } }
+            if !tile.bytes[span.from..span.to].eq(wanted) { continue }
+            let layer = build_layer(tile.bytes, tile.stored[i], name, mut tile.words)?
+            tile.size += layer_size(layer)
+            tile.layers.push(layer)
+        }
+    }
+}
+
+priv fn empty_layer(name: u64, extent: i64) -> rhumb_tile.Layer {
+    rhumb_tile.Layer { name, extent, version: 2, grows: false, shapes: rhumb_tile.Shapes.new(), ids: [], columns: [] }
+}
+
+priv fn layer_size(layer: rhumb_tile.Layer) -> u64 {
+    let s = layer.shapes
+    let cells: u64 = 0
+    for group in layer.columns { for col in group.list { cells += col.cells.len() } }
+    s.points.len() * 16 + s.parts.len() * 32 + s.features.len() * 48 + cells * 16
+}
+
+priv fn build_layer(bytes: [u8], stored: mvt.StoredLayer, name: str, mut words: rhumb_tile.Words) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
+    let name_id = words.number(name.clone())
+    if stored.extent > MAX_EXTENT { return empty_layer(name_id, 4096) }
+    if stored.features.len() > MAX_FEATURES { fail rhumb_tile.Bad { why: "tile has too many features" } }
+    // The format says that a layer without this number has 4096, and no layer can be 0 wide.
+    let layer = empty_layer(name_id, if stored.extent == 0 { 4096 } else { stored.extent.to_i64() })
+    layer.version = stored.version.to_u64()
+    let key_names = decode_keys(bytes, stored.keys)?
+    let key_cols: Vec<Option<u64>> = Vec.filled(key_names.len(), .None)
+    let cols: Vec<rhumb_tile.Column> = []
+    let reader = mvt.StoredFeature.new()
+    let total_points: u64 = 0
+    let count = stored.features.len()
+    for i in 0..count {
+        reader.read(bytes, stored.features[i]) catch { mvt.Damaged {} => fail rhumb_tile.Bad { why: "tile is damaged" } }
+        if !add_feature(reader, stored.version, mut layer.shapes, mut total_points)? { continue }
+        let row = layer.ids.len()
+        layer.ids.push(reader.id)
+        add_tags(bytes, stored, reader.tags, key_names, mut key_cols, mut cols, row, count, mut words)?
+    }
+    for j in 0..cols.len() { cols[j].cells.truncate(layer.ids.len()) }
+    if cols.len() > 0 { layer.columns.push(rhumb_tile.Columns { source: .Drawing, list: cols }) }
+    layer
+}
+
+priv fn decode_keys(bytes: [u8], spans: Vec<mvt.Span>) -> Vec<Option<str>> fails { rhumb_tile.Bad } {
+    let out: Vec<Option<str>> = Vec.with_capacity(spans.len())
+    for span in spans {
+        if span.to > bytes.len() || span.from > span.to { fail rhumb_tile.Bad { why: "tile is damaged" } }
+        let text = std.text.from_utf8_slice(bytes[span.from..span.to]) catch { std.Malformed { .. } => { out.push(.None); continue } }
+        out.push(.Some(text))
+    }
+    out
+}
+
+priv fn add_tags(
+    bytes: [u8],
+    stored: mvt.StoredLayer,
+    tags: Vec<u32>,
+    key_names: Vec<Option<str>>,
+    mut key_cols: Vec<Option<u64>>,
+    mut cols: Vec<rhumb_tile.Column>,
+    row: u64,
+    total_rows: u64,
+    mut words: rhumb_tile.Words,
+) fails { rhumb_tile.Bad } {
+    if tags.len() > MAX_TAGS { fail rhumb_tile.Bad { why: "feature has too many properties" } }
+    let i: u64 = 0
+    while i + 1 < tags.len() {
+        let k = tags[i].to_u64()
+        let v = tags[i + 1].to_u64()
+        i += 2
+        if k >= key_names.len() || v >= stored.values.len() { continue }
+        let .Some(key_name) = key_names[k] else { continue }
+        let .Some(cell) = to_cell(bytes, stored.values[v], mut words) else { continue }
+        let col = if key_cols[k] is .Some(n) { n } else {
+            if (cols.len() + 1) * total_rows > MAX_CELLS { fail rhumb_tile.Bad { why: "tile has too many properties" } }
+            let n = cols.len()
+            cols.push(rhumb_tile.Column { name: words.number(key_name.clone()), cells: Vec.filled(total_rows, .Nothing) })
+            key_cols[k] = .Some(n)
+            n
+        }
+        cols[col].cells[row] = cell
+    }
+}
+
+priv fn to_cell(bytes: [u8], value: mvt.StoredValue, mut words: rhumb_tile.Words) -> Option<rhumb_tile.Cell> {
+    match value {
+        .Null => .None,
+        .Int(n) => .Some(.Number { value: n.to_f64() }),
+        .Uint(n) => .Some(.Number { value: n.to_f64() }),
+        .Number(n) => if n.is_finite() { .Some(.Number { value: n }) } else { .None },
+        .Bool(b) => .Some(.Flag { value: b }),
+        .Text(span) => {
+            if span.to > bytes.len() || span.from > span.to { return .None }
+            let text = std.text.from_utf8_slice(bytes[span.from..span.to]) catch { std.Malformed { .. } => return .None }
+            .Some(.Text { word: words.number(text) })
+        }
+    }
+}
+
+/// Adds one feature's geometry to `shapes`. Returns false when the feature is skipped.
+priv fn add_feature(f: mvt.StoredFeature, version: u32, mut shapes: rhumb_tile.Shapes, mut total_points: u64) -> bool fails { rhumb_tile.Bad } {
+    if f.kind != 1 && f.kind != 2 && f.kind != 3 { return false }
+    if total_points + f.steps.len() > MAX_POINTS { fail rhumb_tile.Bad { why: "tile has too many points" } }
+    for s in f.steps {
+        if s.action == .Close { continue }
+        if s.x < -MAX_COORD || s.x > MAX_COORD || s.y < -MAX_COORD || s.y > MAX_COORD { return false }
+    }
+    let first_part = shapes.parts.len()
+    let first_point = shapes.points.len()
+    if f.kind == 1 { add_points(f.steps, mut shapes) }
+    else if f.kind == 2 { add_lines(f.steps, mut shapes) }
+    else { add_polygons(f.steps, version, mut shapes) }
+    if shapes.parts.len() == first_part {
+        shapes.points.truncate(first_point)
+        return false
+    }
+    total_points += shapes.points.len() - first_point
+    shapes.features.push(rhumb_tile.Feature {
+        kind: f.kind,
+        parts: rhumb_tile.Run { start: first_part, end: shapes.parts.len() },
+        triangles: rhumb_tile.Run { start: 0, end: 0 },
+        parent: .None,
+    })
+    true
+}
+
+priv fn add_points(steps: [mvt.Step], mut shapes: rhumb_tile.Shapes) {
+    for s in steps {
+        if s.action != .Move { continue }
+        let start = shapes.points.len()
+        shapes.points.push(rhumb_tile.Point { x: s.x, y: s.y })
+        shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start, end: start + 1 }, closed: false, role: .Outline })
+    }
+}
+
+priv fn add_lines(steps: [mvt.Step], mut shapes: rhumb_tile.Shapes) {
+    let start = shapes.points.len()
+    let active = false
+    for s in steps {
+        if s.action == .Move {
+            if active { finish_line(mut shapes, start) }
+            start = shapes.points.len()
+            shapes.points.push(rhumb_tile.Point { x: s.x, y: s.y })
+            active = true
+        } else if s.action == .Line && active {
+            shapes.points.push(rhumb_tile.Point { x: s.x, y: s.y })
+        }
+    }
+    if active { finish_line(mut shapes, start) }
+}
+
+priv fn finish_line(mut shapes: rhumb_tile.Shapes, start: u64) {
+    if shapes.points.len() - start < 2 { shapes.points.truncate(start); return }
+    shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start, end: shapes.points.len() }, closed: false, role: .Outline })
+}
+
+priv fn add_polygons(steps: [mvt.Step], version: u32, mut shapes: rhumb_tile.Shapes) {
+    let start = shapes.points.len()
+    let active = false
+    let has_outline = false
+    let outer_sign: f64 = if version == 2 { 1.0 } else { 0.0 }
+    for s in steps {
+        match s.action {
+            .Move => {
+                if active { finish_ring(mut shapes, start, mut outer_sign, mut has_outline) }
+                start = shapes.points.len()
+                shapes.points.push(rhumb_tile.Point { x: s.x, y: s.y })
+                active = true
+            }
+            .Line => { if active { shapes.points.push(rhumb_tile.Point { x: s.x, y: s.y }) } }
+            .Close => {
+                if active { finish_ring(mut shapes, start, mut outer_sign, mut has_outline) }
+                active = false
+            }
+        }
+    }
+    if active { finish_ring(mut shapes, start, mut outer_sign, mut has_outline) }
+}
+
+priv fn finish_ring(mut shapes: rhumb_tile.Shapes, start: u64, mut outer_sign: f64, mut has_outline: bool) {
+    let end = shapes.points.len()
+    while end > start + 1 && shapes.points[end - 1] == shapes.points[start] { end -= 1 }
+    if end - start < 3 { shapes.points.truncate(start); return }
+    shapes.points.truncate(end)
+    let area = signed_area(shapes.points.view_of()[start..end])
+    if area == 0.0 { shapes.points.truncate(start); return }
+    // MVT v2 defines positive area (clockwise in screen coords) as outer rings; v1 follows the first ring.
+    if outer_sign == 0.0 { outer_sign = if area > 0.0 { 1.0 } else { -1.0 } }
+    let outer = (area > 0.0) == (outer_sign > 0.0)
+    if !outer && !has_outline { shapes.points.truncate(start); return }
+    if outer { has_outline = true }
+    shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start, end }, closed: true, role: if outer { .Outline } else { .Hole } })
+}
+
+priv fn signed_area(points: [rhumb_tile.Point]) -> f64 {
+    let twice = 0.0
+    let count = points.len()
+    for i in 0..count {
+        let a = points[i]
+        let b = points[(i + 1) % count]
+        twice += a.x.to_f64() * b.y.to_f64() - b.x.to_f64() * a.y.to_f64()
+    }
+    twice
+}

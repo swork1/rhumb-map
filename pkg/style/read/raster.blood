@@ -1,7 +1,7 @@
 /// Sources and layers of type `raster`: picture tiles such as satellite imagery.
 namespace style
 
-priv fn read_raster_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool) -> (tiles.Spec, Vec<str>) fails { BadStyle, std.json.Bad } {
     let spec = tiles.Spec.empty()
     let missing: Vec<str> = []
     let fields = source
@@ -18,8 +18,12 @@ priv fn read_raster_source(source: std.json.Cursor, at: str) -> KnownSource fail
                 while list.next_elem()? is .Some(one) { spec.tiles.push(words(one, "$at.tiles")?) }
             }
             "tileSize" => {
-                let size = number(value, "$at.tileSize", tiles.TILE_LEAST, 4096.0)?
-                spec.tile_size = .Some(size)
+                if for_vector { missing.push("tileSize of a vector source") }
+                else { spec.tile_size = .Some(number(value, "$at.tileSize", tiles.TILE_LEAST, 4096.0)?) }
+            }
+            "promoteId" => {
+                if for_vector { missing.push("promoteId of a source") }
+                else { missing.push("$key of a source") }
             }
             "minzoom" => { spec.min_zoom = .Some(number(value, "$at.minzoom", 0.0, 24.0)?.floor().to_u64()) }
             "maxzoom" => { spec.max_zoom = .Some(number(value, "$at.maxzoom", 0.0, 24.0)?.floor().to_u64()) }
@@ -53,10 +57,15 @@ priv fn read_raster_source(source: std.json.Cursor, at: str) -> KnownSource fail
     if spec.min_zoom is .Some(lo) && spec.max_zoom is .Some(hi) && lo > hi {
         fail BadStyle { at: "$at.minzoom", why: "is above maxzoom" }
     }
+    (spec, missing)
+}
+
+priv fn read_raster_source(source: std.json.Cursor, at: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let (spec, missing) = read_tile_spec(source, at, false)?
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec) },
+        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec), vector: .None },
         text: "",
         missing: if missing.len() > 0 { missing[0].clone() } else { "" },
     }

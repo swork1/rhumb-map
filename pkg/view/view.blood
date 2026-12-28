@@ -65,6 +65,8 @@ pub struct Order {
     pub picture: bool,
     /// It is a raster tile picture, uploaded straight to a texture instead of kept for icons.
     pub raster: bool,
+    /// It is a tile request where 404 means empty instead of an error.
+    pub tile: bool,
     /// Nothing to download, but a letter to draw in this font, for [[View.give_letter]].
     pub letter: str,
     pub font: str,
@@ -95,7 +97,10 @@ pub fn View.set_style(mut view: View, text: str) -> Vec<str> fails { style.BadSt
     let gone = std.mem.take(mut view.news.gone_pictures)
     let cancel = std.mem.take(mut view.news.cancel)
     for sheet in view.sheets { if sheet.picture is .Here { number } { gone.push(number) } }
-    for i in 0..view.files.len() { view.files[i].drop_raster(mut gone, mut cancel) }
+    for i in 0..view.files.len() {
+        view.files[i].drop_raster(mut gone, mut cancel)
+        view.files[i].drop_vector(mut cancel)
+    }
     view.news = News.new()
     view.news.gone_pictures = gone
     view.news.cancel = cancel
@@ -127,6 +132,8 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
 }
 
 /// An order for a whole file, or for a part of it.
-pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, letter: "", font: "" } }
+pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, tile: false, letter: "", font: "" } }
 /// An order for a raster tile picture.
-pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, letter: "", font: "" } }
+pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, tile: true, letter: "", font: "" } }
+/// An order for a vector tile.
+pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, tile: true, letter: "", font: "" } }

@@ -14,6 +14,7 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
         else {
             view.files[i].drop_tiles(mut view.news)
             view.files[i].drop_raster(mut view.news.gone_pictures, mut view.news.cancel)
+            view.files[i].drop_vector(mut view.news.cancel)
             view.files[i] = MapFile.new(s.sources[i], mut view.news)
         }
         s.sources[i].forget_data()

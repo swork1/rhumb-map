@@ -48,6 +48,8 @@ priv struct Download {
     picture: bool,
     /// The page uploads it as a raster tile texture.
     raster: bool,
+    /// True for tile downloads where 404 means empty instead of an error.
+    tile: bool,
     /// If this is not empty, there is nothing to download. The page draws it in this font, and calls `map_give_letter`.
     letter: str,
     font: str,
@@ -284,7 +286,7 @@ pub fn map_news(map: u64) -> u32 {
         let news = held.view.take_news()
         if news.orders.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.cancel.len() == 0 && news.missing_images.len() == 0 && news.unsupported.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
-            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, letter: o.letter.clone(), font: o.font.clone() } for o in news.orders],
+            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, tile: o.tile, letter: o.letter.clone(), font: o.font.clone() } for o in news.orders],
             shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len() } for s in news.shapes],
             gone: news.gone.clone(),
             gone_pictures: news.gone_pictures.clone(),
