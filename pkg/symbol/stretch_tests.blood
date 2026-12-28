@@ -70,3 +70,10 @@ test "an image can keep its width or its height" {
     assert sign().keep(text(), true, false) == (Box { left: -10.0, right: 10.0, ..text() })
     assert sign().keep(text(), false, true) == (Box { top: -5.0, bottom: 5.0, ..text() })
 }
+
+test "an icon that grew around a text needs no room for the empty pixels around it" {
+    let image = Image { left: 1.0, top: 1.0, width: 10.0, height: 10.0, ratio: 1.0, stretch_x: [], stretch_y: [], content: .None }
+    let large = Box { left: -50.0, top: -5.0, right: 50.0, bottom: 5.0 }
+    let .Some(box) = image.box_of(image.around(large, (0.5, 0.5))) else { assert false; return }
+    assert (box.left.round(), box.top.round(), box.right.round(), box.bottom.round()) == (-50.0, -5.0, 50.0, 5.0)
+}

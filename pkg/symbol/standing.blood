@@ -1,0 +1,93 @@
+/// Letters that stand below each other, as in Chinese, Japanese and Korean. Letters of other scripts lie on their side between them.
+namespace symbol
+
+/// A letter in a text that goes down, and whether it stands. The others lie on their side.
+@derive(Copy, Eq, Show)
+pub struct Standing {
+    pub code: u64,
+    pub stands: bool,
+}
+
+/// The parts of Unicode with letters that stand: the first and the last of each.
+priv const STAND: [(u64, u64); 23] = [
+    (0x1100, 0x11FF), (0x2E80, 0x3007), (0x3012, 0x3013), (0x3020, 0x302F), (0x3031, 0x309F), (0x30A1, 0x30FB), (0x30FD, 0x4DBF), (0x4E00, 0xA4CF),
+    (0xA960, 0xA97F), (0xAC00, 0xD7FF), (0xF900, 0xFAFF), (0xFE10, 0xFE1F), (0xFE30, 0xFE48), (0xFF01, 0xFF07), (0xFF0A, 0xFF0C), (0xFF0E, 0xFF19),
+    (0xFF1F, 0xFF3A), (0xFF3C, 0xFF3C), (0xFF3E, 0xFF3E), (0xFF40, 0xFF5A), (0xFFE0, 0xFFE2), (0xFFE4, 0xFFE7), (0x20000, 0x3FFFF),
+]
+/// Signs that stand too, but that do not make a text go down.
+priv const SIGNS: [(u64, u64); 4] = [(0x203B, 0x203B), (0x2460, 0x24FF), (0x25A0, 0x26FF), (0x1F300, 0x1FAFF)]
+/// Other signs of Chinese and Japanese, which lie on their side.
+priv const LIE: [(u64, u64); 3] = [(0x3008, 0x3030), (0x30A0, 0x30FC), (0xFE50, 0xFFEF)]
+
+/// The signs of which there is another form for a text that goes down, and that form, as Unicode has them.
+priv const FORMS: [(u64, u64); 48] = [
+    (0x2C, 0xFE10), (0x3001, 0xFE11), (0x3002, 0xFE12), (0x3A, 0xFE13), (0x3B, 0xFE14), (0x21, 0xFE15), (0x3F, 0xFE16), (0x3016, 0xFE17), (0x3017, 0xFE18),
+    (0x2026, 0xFE19), (0x2025, 0xFE30), (0x2014, 0xFE31), (0x2013, 0xFE32), (0x2D, 0xFE32), (0x5F, 0xFE33), (0x28, 0xFE35), (0x29, 0xFE36), (0x7B, 0xFE37), (0x7D, 0xFE38),
+    (0x3014, 0xFE39), (0x3015, 0xFE3A), (0x3010, 0xFE3B), (0x3011, 0xFE3C), (0x300A, 0xFE3D), (0x300B, 0xFE3E), (0x3008, 0xFE3F), (0x3009, 0xFE40),
+    (0x300C, 0xFE41), (0x300D, 0xFE42), (0x300E, 0xFE43), (0x300F, 0xFE44), (0x5B, 0xFE47), (0x5D, 0xFE48), (0x201C, 0xFE41), (0x201D, 0xFE42), (0x2018, 0xFE43),
+    (0x2019, 0xFE44), (0x2E, 0x30FB), (0xFF0C, 0xFE10), (0xFF1A, 0xFE13), (0xFF1B, 0xFE14), (0xFF08, 0xFE35), (0xFF09, 0xFE36), (0xFF3B, 0xFE47), (0xFF3D, 0xFE48),
+    (0xFF3F, 0xFE33), (0xFF5B, 0xFE37), (0xFF5D, 0xFE38),
+]
+/// Signs of the keyboard that become as wide as a Chinese letter instead.
+priv const WIDE: [u64; 13] = [0x23, 0x24, 0x25, 0x26, 0x2A, 0x2B, 0x2F, 0x3C, 0x3D, 0x3E, 0x40, 0x5C, 0x7E]
+
+/// So many capital letters and digits stand together, as in "A16". Longer words lie. Digits alone always stand.
+priv const SHORT: u64 = 3
+
+priv fn is_in(code: u64, parts: [(u64, u64)]) -> bool { parts.any({ part => code >= part.0 && code <= part.1 }) }
+
+/// Whether a text has letters for which it can go down.
+pub fn can_stand(code: u64) -> bool { is_in(code, STAND) }
+
+priv fn form_of(code: u64) -> Option<u64> {
+    for (from, to) in FORMS { if from == code { return .Some(to) } }
+    if WIDE.any({ w => w == code }) { .Some(code + 0xFEE0) } else { .None }
+}
+
+/// The letters of a text that goes down. With `all`, every letter stands.
+pub fn standing(codes: Vec<u64>, all: bool) -> Vec<Standing> {
+    let found: Vec<Standing> = []
+    let i: u64 = 0
+    while i < codes.len() {
+        let code = codes[i]
+        let end = i + 1
+        let upright = true
+        if is_foreign(code) {
+            while end < codes.len() && is_foreign(codes[end]) { end += 1 }
+            upright = run_stands([codes[j] for j in i..end])
+        }
+        for j in i..end {
+            let own = codes[j]
+            let form = if upright { form_of(own) } else { Option<u64>.None }
+            let stands = form is .Some(_) || is_in(own, STAND) || is_in(own, SIGNS) || own == IMAGE || upright && is_foreign(own) && is_letter(own)
+            found.push(Standing { code: form ?? own, stands: !is_space(own) && (all || stands) })
+        }
+        i = end
+    }
+    found
+}
+
+/// Whether it is of a script that lies on its side, or a sign that goes with such letters.
+priv fn is_foreign(code: u64) -> bool { !is_space(code) && code != IMAGE && !is_in(code, STAND) && !is_in(code, SIGNS) && !is_in(code, LIE) }
+
+/// Whether letters of other scripts without a space between them stand.
+priv fn run_stands(codes: Vec<u64>) -> bool {
+    let words = false
+    for code in codes {
+        if !is_letter(code) { continue }
+        if code >= 0x30 && code <= 0x39 { continue }
+        if !is_capital(code) { return false }
+        words = true
+    }
+    !words || codes.len() <= SHORT
+}
+
+/// Letters and digits, and not signs.
+priv fn is_letter(code: u64) -> bool {
+    if code < 0x80 { return code >= 0x30 && code <= 0x39 || code >= 0x41 && code <= 0x5A || code >= 0x61 && code <= 0x7A }
+    code >= 0xC0 && code != 0xD7 && code != 0xF7 && !(code >= 0x2000 && code <= 0x2BFF)
+}
+
+/// Capital letters of Latin, Greek and Cyrillic.
+priv fn is_capital(code: u64) -> bool { is_in(code, CAPITALS) }
+priv const CAPITALS: [(u64, u64); 4] = [(0x41, 0x5A), (0xC0, 0xDE), (0x391, 0x3A9), (0x400, 0x42F)]

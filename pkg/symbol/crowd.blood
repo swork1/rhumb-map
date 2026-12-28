@@ -156,11 +156,19 @@ pub fn Image.box_of(image: Image, pieces: [Piece]) -> Option<Box> {
     if pieces.len() == 0 { return .None }
     let far = Box { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
     for p in pieces {
-        far.left = std.num.min(far.left, p.at.0)
-        far.top = std.num.min(far.top, p.at.1)
-        far.right = std.num.max(far.right, p.at.0 + p.room.0)
-        far.bottom = std.num.max(far.bottom, p.at.1 + p.room.1)
+        let (left, right) = without_edge((p.from.0, p.size.0), (p.at.0, p.room.0), (image.left, image.width))
+        let (top, bottom) = without_edge((p.from.1, p.size.1), (p.at.1, p.room.1), (image.top, image.height))
+        far.left = std.num.min(far.left, left)
+        far.top = std.num.min(far.top, top)
+        far.right = std.num.max(far.right, right)
+        far.bottom = std.num.max(far.bottom, bottom)
     }
-    let edge = -1.0 / image.ratio
-    .Some(far.with_room([edge, edge, edge, edge]))
+    .Some(far)
+}
+
+/// Where a piece of an image starts and ends along one side, without the empty pixel around the image. That gets longer when the piece does.
+priv fn without_edge(from: (f64, f64), at: (f64, f64), image: (f64, f64)) -> (f64, f64) {
+    let each = at.1 / from.1
+    let (before, after) = (std.num.max(image.0 - from.0, 0.0), std.num.max(from.0 + from.1 - image.0 - image.1, 0.0))
+    (at.0 + before * each, at.0 + at.1 - after * each)
 }

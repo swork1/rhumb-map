@@ -28,14 +28,16 @@ pub fn MapFile.words_of(
     for i in 0..count {
         let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
         let colors: Vec<color.Color> = []
-        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), choices: [], forms: [], bent: .None }
+        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), choices: [], forms: [], turned: [], bent: [] }
         if write(words, lying, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) {
             let padding = words.padding.number_at(zoom, .None)
             let scale = largest(words.size, zoom, feature) / letters.SIZE
             if !written.is_empty() {
-                one.choices = [Choice { box: written.room.moved(s.shift).scaled(scale).with_room([padding, padding, padding, padding]), shift: s.shift, form: s.form } for s in written.sides]
+                one.choices = [Choice { box: s.room.turned(if s.turned { 90.0 } else { 0.0 }).moved(s.shift).scaled(scale).with_room([padding, padding, padding, padding]), shift: s.shift, form: s.form } for s in written.sides]
                 one.forms = if images { written.images.clone() } else { written.pieces.clone() }
-                if lying == .Bent { one.bent = .Some(bend(mut one.forms[0], written, if images { written.image_middles } else { written.middles })) }
+                if lying == .Bent {
+                    for i in 0..one.forms.len() { one.bent.push(bend(mut one.forms[i], written.rows[i], images, written.offset)) }
+                }
             }
         } else { waits = true }
         drawn.push(one)
@@ -52,14 +54,13 @@ pub fn MapFile.words_of(
     made
 }
 
-/// Moves each letter to the middle of its text, from where it goes along the line. `middles` says how far.
-priv fn bend(mut pieces: Vec<symbol.Piece>, written: Written, middles: Vec<(f64, f64)>) -> symbol.Bent {
-    for i in 0..pieces.len() { pieces[i].at.0 -= middles[i].0 }
-    let all = written.middles.clone()
-    for m in written.image_middles { all.push(m) }
+/// Moves each letter to the middle of its text, from where it goes along the line.
+priv fn bend(mut pieces: Vec<symbol.Piece>, row: Row, images: bool, offset: (f64, f64)) -> symbol.Bent {
+    let own = if images { row.images.clone() } else { row.letters.clone() }
+    for i in 0..pieces.len() { pieces[i].at.0 -= own[i].middle }
     let (start, end) = (std.f64.INFINITY, -std.f64.INFINITY)
-    for (m, _) in all { start = std.num.min(start, m); end = std.num.max(end, m) }
-    symbol.Bent { letters: [m.0 for m in middles], starts: [m.1 for m in middles], start, end, offset: written.offset, high: written.room.bottom - written.room.top }
+    for all in [row.letters.clone(), row.images.clone()] { for m in all { start = std.num.min(start, m.middle); end = std.num.max(end, m.middle) } }
+    symbol.Bent { letters: [m.middle for m in own], starts: [m.start for m in own], start, end, offset, high: row.high, stand: if row.down { [m.stands for m in own] } else { [] } }
 }
 
 /// A feature for letters that have a color of their own. It is in a property without a name, where data never has a color.
@@ -86,9 +87,8 @@ pub struct Written {
     pieces: Vec<Vec<symbol.Piece>>,
     /// The images in it, also of each form.
     images: Vec<Vec<symbol.Piece>>,
-    /// How far the middle of each letter, and of each image, is to the right of the place of the text, and how far below it the letter begins. Only for the first form.
-    middles: Vec<(f64, f64)>,
-    image_middles: Vec<(f64, f64)>,
+    /// Where the letters of each form go along a line.
+    rows: Vec<Row>,
     /// How far it is moved along its line and beside it. Its letters are not moved yet.
     offset: (f64, f64),
     room: symbol.Box,
@@ -100,6 +100,27 @@ pub struct Written {
 priv struct Side {
     shift: (f64, f64),
     form: u64,
+    /// Whether the text goes down. Then it turns by a quarter around its place.
+    turned: bool,
+    /// The room that it takes, before it turns and moves.
+    room: symbol.Box,
+}
+
+/// The letters and images of a form, as they go along a line.
+priv struct Row {
+    letters: Vec<Member>,
+    images: Vec<Member>,
+    high: f64,
+    /// It is for a line that goes down.
+    down: bool,
+}
+
+/// How far the middle of a letter is to the right of the place of the text, and how far below it the letter begins.
+@derive(Copy)
+priv struct Member {
+    middle: f64,
+    start: f64,
+    stands: bool,
 }
 
 pub fn Written.is_empty(w: Written) -> bool { w.pieces.all({ form => form.len() == 0 }) && w.images.all({ form => form.len() == 0 }) }
@@ -152,6 +173,25 @@ priv fn write(
         if section.color is .Some(c) { colors.push(c) }
         parts.push(Part { fonts, group: if section.color is .Some(_) { .Some(colors.len() - 1) } else { .None } })
     }
+    let directions = words.directions.words_at(zoom)
+    let stands = text.any({ l => symbol.can_stand(l.code) }) && match lying {
+        .AtPoint => directions.contains("vertical"),
+        .Bent => words.upright.flag_at(zoom),
+        .OnLine => false,
+    }
+    let standing: Vec<symbol.Standing> = if stands { symbol.standing([l.code for l in text], lying == .AtPoint) } else { [] }
+    let below: Vec<symbol.Letter> = []
+    // The same with their own widths, which say where the lines end.
+    let wide: Vec<symbol.Letter> = []
+    for i in 0..standing.len() {
+        let l = text[i]
+        if l.code == symbol.IMAGE { wide.push(l); below.push(symbol.Letter { advance: l.high, high: l.advance, down: 0.5, ..l }); continue }
+        let fonts = parts[part_of[i]].fonts.clone()
+        if stock.letters.find(fonts, standing[i].code, mut counter) == .NotYet { here = false }
+        let advance = if stock.letters.get(fonts, standing[i].code) is .Some(letter) { letter.advance } else { 0.0 }
+        wide.push(symbol.Letter { code: standing[i].code, advance, ..l })
+        below.push(symbol.Letter { code: standing[i].code, advance: if standing[i].stands { symbol.LETTER } else { advance }, down: 0.5, ..l })
+    }
     if !here { colors = []; return .None }
     let choices: Vec<(str, (f64, f64))> = if lying == .Bent { [] } else { sides_of(words, zoom, feature) }
     let align = words.align.word_at(zoom, feature)
@@ -169,23 +209,41 @@ priv fn write(
         most: if lying == .AtPoint { words.most.number_at(zoom, feature) * letters.SIZE } else { ENDLESS }, height: words.height.number_at(zoom, feature) * letters.SIZE,
         spacing: words.spacing.number_at(zoom, feature) * letters.SIZE, align: places, justify,
     }
-    let laid = symbol.lay_out(text, lines)
+    let along = offset
+    if lying == .Bent { offset = (0.0, 0.0) }
+    let ends = symbol.line_ends(text, lines)
+    let laid = symbol.lay_out(text, ends, lines)
+    let all = Written { pieces: [], images: [], rows: [], offset: along, room: laid.room.moved(offset), sides: [] }
+    let content = Content { text, parts: parts.clone(), part_of: part_of.clone(), found: found.clone(), stand: [] }
     // The padding also keeps a side away from the place.
     let largest_size = largest(words.size, zoom, feature)
     let padding = if largest_size > 0.0 { 2.0 * words.padding.number_at(zoom, .None) * letters.SIZE / largest_size } else { 0.0 }
-    let (width, height) = (laid.room.right - laid.room.left + padding, laid.room.bottom - laid.room.top + padding)
-    let along = offset
-    if lying == .Bent { offset = (0.0, 0.0) }
-    let all = Written { pieces: [], images: [], middles: [], image_middles: [], offset: along, room: laid.room.moved(offset), sides: [Side { shift: (0.0, 0.0), form: 0 }] }
-    let content = Content { text, parts, part_of, found }
-    if choices.len() == 0 || !auto || laid.lines < 2 { content.add_form(mut all, laid, offset, mut stock) } else {
-        for part in [0.0f64, 0.5, 1.0] { content.add_form(mut all, symbol.lay_out(content.text, symbol.Lines { justify: part, ..lines }), offset, mut stock) }
-    }
-    let several = all.pieces.len() > 1
-    if choices.len() > 0 { all.sides = [] }
-    for (word, by) in choices {
-        let (right, down) = symbol.align_of(word)
-        all.sides.push(Side { shift: ((0.5 - right) * width + by.0, (0.5 - down) * height + by.1), form: if several { (right * 2.0).to_u64() } else { 0 } })
+    for direction in if stands { if lying == .Bent { ["horizontal", "vertical"].to_vec() } else { directions.clone() } } else { ["horizontal"].to_vec() } {
+        let first = all.pieces.len()
+        let room = all.room
+        let several = false
+        if direction == "vertical" {
+            // Its lines begin above, the first one on the right.
+            let down = symbol.lay_out(below, symbol.line_ends(wide, lines), symbol.Lines { justify: 0.0, ..lines })
+            let standing_content = Content { text: below.clone(), parts: parts.clone(), part_of: part_of.clone(), found: found.clone(), stand: [s.stands for s in standing] }
+            standing_content.add_form(mut all, down, offset, lying == .AtPoint, mut stock)
+            room = down.room.moved(offset)
+        } else if choices.len() == 0 || !auto || laid.lines < 2 { content.add_form(mut all, laid, offset, false, mut stock) } else {
+            several = true
+            for part in [0.0f64, 0.5, 1.0] { content.add_form(mut all, symbol.lay_out(content.text, ends, symbol.Lines { justify: part, ..lines }), offset, false, mut stock) }
+        }
+        if lying == .Bent && direction == "vertical" {
+            all.room = room
+            continue
+        }
+        let turned = direction == "vertical"
+        if choices.len() == 0 { all.sides.push(Side { shift: (0.0, 0.0), form: first, turned, room }) }
+        let box = if turned { room.turned(90.0) } else { room }
+        let (width, height) = (box.right - box.left + padding, box.bottom - box.top + padding)
+        for (word, by) in choices {
+            let (right, down) = symbol.align_of(word)
+            all.sides.push(Side { shift: ((0.5 - right) * width + by.0, (0.5 - down) * height + by.1), form: first + if several { (right * 2.0).to_u64() } else { 0 }, turned, room })
+        }
     }
     .Some(all)
 }
@@ -197,34 +255,53 @@ priv struct Content {
     /// For each letter, which part it is in, and for each image, which it is.
     part_of: Vec<u64>,
     found: Vec<images.Slot>,
+    /// Which letters stand in a text that goes down. Empty for others.
+    stand: Vec<bool>,
 }
 
-/// Adds the squares of a text that is laid out like this.
-priv fn Content.add_form(content: Content, mut all: Written, laid: symbol.Text, offset: (f64, f64), mut stock: Stock) {
+/// Adds the squares of a text that is laid out like this. With `turned`, the whole text goes down from its place.
+priv fn Content.add_form(content: Content, mut all: Written, laid: symbol.Text, offset: (f64, f64), turned: bool, mut stock: Stock) {
     let pieces: Vec<symbol.Piece> = []
     let images: Vec<symbol.Piece> = []
-    let is_first = all.pieces.len() == 0
+    let row = Row { letters: [], images: [], high: laid.room.bottom - laid.room.top, down: content.stand.len() > 0 }
     let text = content.text.view_of()
     for put in laid.letters {
         let (code, scale) = (text[put.letter].code, text[put.letter].scale)
-        let middle = (put.x + text[put.letter].advance * scale / 2.0, put.y)
+        let advance = text[put.letter].advance * scale
+        let stands = row.down && content.stand[put.letter]
+        let member = Member { middle: put.x + advance / 2.0, start: if stands { 0.0 } else { put.y }, stands }
+        // The middle of a letter that stands, and how far its corner is from there.
+        let across = put.y + if !stands { MIDDLE * scale } else { text[put.letter].high * scale / 2.0 + BELOW.0 - if code == symbol.IMAGE { IMAGE_AT.0 * scale } else { 0.0 } }
+        let middle = if turned { (offset.0 + member.middle, offset.1 + across) } else { (0.0f64, 0.0f64) }
+        let corner = if turned { (-middle.1, middle.0) } else { (member.middle - across, 0.0f64) }
         if code == symbol.IMAGE {
-            if is_first { all.image_middles.push(middle) }
+            row.images.push(member)
             let slot = content.found[content.part_of[put.letter]]
-            let ratio = slot.width.to_f64() / text[put.letter].advance / scale
+            let ratio = slot.width.to_f64() / (if stands { text[put.letter].high } else { text[put.letter].advance }) / scale
+            if stands {
+                let (width, height) = (text[put.letter].high * scale, advance)
+                images.push(symbol.Piece.whole((slot.x.to_f64(), slot.y.to_f64()), (slot.width.to_f64(), slot.height.to_f64()), ratio, (corner.0 - width / 2.0, corner.1 - height / 2.0 - BELOW.1 + IMAGE_AT.1 * scale), .None))
+                continue
+            }
             images.push(symbol.Piece.whole((slot.x.to_f64(), slot.y.to_f64()), (slot.width.to_f64(), slot.height.to_f64()), ratio, (put.x + IMAGE_AT.0 * scale + offset.0, put.y + IMAGE_AT.1 * scale + offset.1), .None))
             continue
         }
         let part = content.parts[content.part_of[put.letter]].clone()
         let .Some(spot) = stock.letters.spot(part.fonts, code) else { continue }
         let .Some(letter) = stock.letters.get(part.fonts, code) else { continue }
-        if is_first { all.middles.push(middle) }
+        row.letters.push(member)
         let border = letters.BORDER.to_f64()
+        if stands {
+            let at = (corner.0 + (letter.left - border - letter.advance / 2.0) * scale, corner.1 - BELOW.1 - (symbol.LETTER / 2.0 + letter.top + border) * scale)
+            pieces.push(symbol.Piece.whole((spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale, at, part.group))
+            continue
+        }
         pieces.push(symbol.Piece.whole(
             (spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale,
             (put.x + (letter.left - border) * scale + offset.0, put.y - (letter.top + border) * scale + offset.1), part.group,
         ))
     }
+    all.rows.push(row)
     all.pieces.push(pieces)
     all.images.push(images)
 }
@@ -239,6 +316,10 @@ priv fn image_in(names: Vec<str>, mut stock: Stock, mut used: Vec<(str, u64)>) -
     .None
 }
 
+/// How far the top of a letter is above the middle of its line.
+priv const MIDDLE: f64 = 17.0
+/// How far the middle of what stands is below the middle of its line, and how far it is above the middle of its part of the column.
+priv const BELOW: (f64, f64) = (5.0, 7.0)
 /// Longer than any text.
 priv const ENDLESS: f64 = 1e9
 /// How far an image is to the right of its place in the line, and below it, in pixels of the page. That puts it beside the letters.

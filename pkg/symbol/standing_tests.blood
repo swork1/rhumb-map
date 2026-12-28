@@ -1,0 +1,26 @@
+namespace symbol
+
+/// A text that goes down, with an underscore before each letter that lies.
+priv fn down(text: str, all: bool) -> str {
+    let found = ""
+    for s in standing([c.to_u64() for c in text.chars()], all) { found = "$found${if s.stands { "" } else { "_" }}${name_of(s.code)}" }
+    found
+}
+
+priv fn name_of(code: u64) -> str { if code > 32 && code < 127 { let bytes: Vec<u8> = [code.to_u8()]; std.text.from_utf8(bytes) catch { std.Malformed { .. } => "?" } } else { "<${code}>" } }
+
+test "digits and a few capitals stand between Chinese letters, and other words lie" {
+    assert down("身12345", false) == "<36523>12345"
+    assert down("身A16", false) == "<36523>A16"
+    assert down("身ABCD", false) == "<36523>_A_B_C_D"
+    assert down("身a", false) == "<36523>_a"
+    assert down("身a", true) == "<36523>a"
+    assert down("タワー", false) == "<12479><12527>_<12540>"
+}
+
+test "signs have another form in a text that goes down, but not within words that lie" {
+    assert down("身(1-2)", false) == "<36523><65077>1<65074>2<65078>"
+    assert down("身(a)", false) == "<36523>_(_a_)"
+    assert down("身50%", false) == "<36523>50<65285>"
+    assert down("身 1", false) == "<36523>_<32>1"
+}
