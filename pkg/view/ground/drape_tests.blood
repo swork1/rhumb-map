@@ -136,7 +136,15 @@ test "the net is as high as the ground, and hangs down at its edges" {
     assert from is .Tile { .. }
     let net = g.net(spot, from)
     assert net.len() == POINTS * POINTS && net[0] < 0.0 && net[POINTS + 1] == 1000.0
-    for n in order_of_net() { assert n.to_u64() < net.len() }
+    for order in [0u64, 1, 2] {
+        let points = order_of_net(order)
+        assert points.len() == length_of(order) && points.all({ n => n.to_u64() < net.len() })
+    }
+    // It has 2 pixels in this tile.
+    assert g.order_for(spot, from) == 2 && g.order_for(spot, .Parts) == 1
+    let .Some(fine) = heights.Grid.read(512, 512, plain(512, 1000), heights.TERRARIUM) else { fail std.Malformed { at: 0 } }
+    g.grids.insert(tiles.tile_key(0, 0, 0), fine)
+    assert g.order_for(spot, from) == 1
 }
 
 test "tiles that new heights bring into view are asked for at once" {

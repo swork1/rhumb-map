@@ -37,6 +37,8 @@ pub struct GroundPicture {
 pub struct Net {
     number: u64,
     from: From,
+    /// Which of the orders draws it while the map moves.
+    moving: u64,
 }
 
 /// The tile of heights, and which of those around it were here: a bit for each.
@@ -47,17 +49,34 @@ pub enum From {
     Nothing
 }
 
+/// Which points of the net to draw while the map moves: every second one, or every fourth one where the pixels of the heights are further
+/// apart. That is much less work for the graphics card. At rest it draws all.
+pub fn Ground.order_for(g: Ground, spot: camera.Spot, from: From) -> u64 {
+    if from is .Parts { return 1 }
+    let .Tile { key, .. } = from else { return 2 }
+    let .Some(grid) = g.grids.get_view(key) else { return 2 }
+    let across = std.num.max(grid.width, grid.height) >> (spot.z - tiles.key_spot(key).z)
+    if across <= PARTS / 4 { 2 } else { 1 }
+}
+
+/// How many points are in that order.
+priv fn length_of(order: u64) -> u64 { 6 * ((PARTS >> order) + 2) * ((PARTS >> order) + 2) }
+
 /// Which points make triangles: those of the ground first, then those that hang down.
-priv fn order_of_net() -> Vec<u32> {
+priv fn order_of_net(order: u64) -> Vec<u32> {
+    // The points of a row that are drawn. The first and the last hang down.
+    let row: Vec<u64> = [0]
+    for i in 0..=PARTS >> order { row.push(1 + (i << order)) }
+    row.push(POINTS - 1)
     let all: Vec<u32> = []
     for hanging in [false, true] {
-        for y in 0..POINTS - 1 {
-            for x in 0..POINTS - 1 {
-                let is_edge = x == 0 || y == 0 || x == POINTS - 2 || y == POINTS - 2
+        for y in 0..row.len() - 1 {
+            for x in 0..row.len() - 1 {
+                let is_edge = x == 0 || y == 0 || x == row.len() - 2 || y == row.len() - 2
                 if is_edge != hanging { continue }
-                let a = (y * POINTS + x).to_u32()
-                let below = a + POINTS.to_u32()
-                for n in [a, below, a + 1, a + 1, below, below + 1] { all.push(n) }
+                let (above, below) = (row[y] * POINTS, row[y + 1] * POINTS)
+                let (left, right) = (row[x], row[x + 1])
+                for n in [above + left, below + left, above + right, above + right, below + left, below + right] { all.push(n.to_u32()) }
             }
         }
     }
@@ -134,11 +153,12 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     for i in layers { if s.layers[i].source() is .Some(from) { view.fill_tables_of(mut steps, s.layers[i], shown[from], zoom) } }
     // The looks of features can be in any picture.
     if steps.len() > before { g.looks += 1 }
-    if g.order == 0 {
+    g.moving = view.motion.moving
+    for order in 0..3u64 {
+        if g.orders[order] != 0 || g.moving != (order > 0) { continue }
         view.counter += 1
-        g.order = view.counter
-        g.order_length = 6 * (POINTS - 1) * (POINTS - 1)
-        view.news.shapes.push(Shape { number: g.order, each: 1, numbers: [0.0], order: order_of_net() })
+        g.orders[order] = view.counter
+        view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: [0.0], order: order_of_net(order) })
     }
     let spots = eye.spots(0, camera.ZOOM_MOST.to_u64())
     // What is in front comes first, so that nothing behind it shows through, and it is painted first.
@@ -192,7 +212,8 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
 priv fn Ground.push_drape(mut g: Ground, mut drapes: Vec<f32>, spot: camera.Spot, eye: camera.Camera, now: u64) {
     let .Some(net) = g.nets.get_cloned(tiles.tile_key(spot.z, spot.x, spot.y)) else { return }
     let .Some((picture, part)) = g.picture_for(spot, now) else { return }
-    for n in [DRAPE, picture.to_f32(), net.number.to_f32(), g.order.to_f32(), g.order_length.to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32()] { drapes.push(n) }
+    let order = if g.moving { net.moving } else { 0u64 }
+    for n in [DRAPE, picture.to_f32(), net.number.to_f32(), g.orders[order].to_f32(), length_of(order).to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32()] { drapes.push(n) }
     for n in eye.matrix_on_ground(spot) { drapes.push(n) }
 }
 
@@ -285,7 +306,7 @@ pub fn View.make_net(mut view: View, mut g: Ground, area: camera.Spot, key: u64)
     g.made += 1
     view.counter += 1
     view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: known ?? g.net(area, from), order: [] })
-    g.nets.insert(key, Net { number: view.counter, from })
+    g.nets.insert(key, Net { number: view.counter, from, moving: g.order_for(area, from) })
 }
 
 /// The tiles, or parts of those, that are in this one.
@@ -319,8 +340,8 @@ priv fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
 pub fn Ground.drop_all(mut g: Ground, mut news: News) {
     for key in g.used.keys() { g.drop_tile(key, mut news) }
     for key in g.slopes.keys() { if g.slopes.remove(key) is .Some(old) { news.gone_pictures.push(old.number) } }
-    if g.order != 0 { news.gone.push(g.order) }
-    g.order = 0
+    for order in g.orders { if order != 0 { news.gone.push(order) } }
+    g.orders = [0, 0, 0]
 }
 
 /// The graphics card lost everything.
@@ -329,5 +350,5 @@ pub fn Ground.renew(mut g: Ground) {
     g.pictures = std.Map.new()
     g.nets = std.Map.new()
     g.slopes = std.Map.new()
-    g.order = 0
+    g.orders = [0, 0, 0]
 }
