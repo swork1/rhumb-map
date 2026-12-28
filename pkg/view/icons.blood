@@ -1,7 +1,7 @@
 /// The icons of a layer.
 namespace view
 
-priv fn wanted_icons(s: style.Symbol) -> Wanted { Wanted { source_layer: s.source_layer.clone(), kind: .Icons { layout: s.layout }, filter: s.filter } }
+priv fn wanted_icons(s: style.Symbol) -> Wanted { Wanted { source_layer: s.source_layer.clone(), kind: .Icons { layout: s.layout }, filter: s.filter, old: false } }
 
 /// The name of the icon of a feature: the first that is there, or else the first that the style names. Empty when it has none.
 priv fn icon_of(layout: style.Layout, all: images.Images, zoom: f64, feature: Option<view expression.Feature>) -> str {
@@ -25,7 +25,7 @@ pub fn MapFile.icons_of(
             if stock.images.find(name) is .None && !used.any({ u => u.0 == name }) { used.push((name.clone(), 0)) }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
-        let one = Drawn { sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [], turned: [], bent: [] }
+        let one = Drawn { name: name.clone(), sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [], turned: [], bent: [] }
         let slot = if name != "" { stock.atlas.slot(stock.images, name) } else { Option<images.Slot>.None }
         if slot is .Some(at) && stock.images.find(name) is .Some(image) {
             if !used.any({ u => u.0 == name }) { used.push((name, at.id)) }
@@ -130,11 +130,11 @@ priv fn looks_of_icons(s: style.Shade, layout: style.Layout, all: images.Images,
     looks
 }
 
-pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, mut marks: Marks, shown: Vec<Shown>, s: style.Symbol, layout: style.Layout, layer: style.Layer, eye: camera.Camera) {
+pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s: style.Symbol, layout: style.Layout, layer: style.Layer, old: bool, eye: camera.Camera) {
     if !layout.has_icons() { return }
     let zoom = eye.zoom()
     let ratio = view.ratio
-    let wanted = wanted_icons(s)
+    let wanted = wanted_icons(s).aged(old)
     if s.icons.by_feature is .Some(needs) {
         let all = std.mem.replace(mut view.stock.images, images.Images.new())
         view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom) { mut list, one =>
@@ -145,5 +145,5 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, mut marks: Marks, sh
     let looks = looks_of_icons(s.icons, layout, view.stock.images, ratio, zoom, .None)
     let differs = s.icons.by_feature is .Some(_)
     let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, layer: if differs { .Some(layer.number) } else { .None }, looks }
-    add_squares(mut steps, mut marks, view.files[s.source], shown, s, wanted, s.icons, paint, eye)
+    add_squares(mut steps, view.files[s.source], shown, s, wanted, s.icons, paint, eye)
 }

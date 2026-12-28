@@ -357,6 +357,7 @@ regressions/mapbox-gl-js#6238
 regressions/mapbox-gl-js#6548
 regressions/mapbox-gl-js#6649
 regressions/mapbox-gl-js#6660
+regressions/mapbox-gl-js#7032
 regressions/mapbox-gl-js#7066
 regressions/mapbox-gl-js#9009
 regressions/mapbox-gl-native#10849
@@ -552,6 +553,9 @@ sprites/2x-screen-1x-icon
 sprites/2x-screen-2x-icon
 sprites/array-default-only
 sprites/array-multiple
+symbol-cross-fade/chinese-fading-after-initial-load
+symbol-cross-fade/chinese-no-fading-Initial-load
+symbol-cross-fade/coincident-dense-symbols
 symbol-geometry/linestring
 symbol-geometry/multilinestring
 symbol-geometry/multilinestring-merge
@@ -654,6 +658,7 @@ text-variable-anchor-offset/databind-coalesce
 text-variable-anchor-offset/icon-image
 text-variable-anchor-offset/icon-image-all-anchors
 text-variable-anchor-offset/icon-image-offset
+text-variable-anchor-offset/no-animate-zoom
 text-variable-anchor-offset/text-allow-overlap
 text-variable-anchor/all-anchors-offset
 text-variable-anchor/all-anchors-offset-zero
@@ -663,6 +668,7 @@ text-variable-anchor/all-anchors-two-dimentional-offset-negative
 text-variable-anchor/all-anchors-two-dimentional-offset-zero
 text-variable-anchor/icon-image
 text-variable-anchor/icon-image-all-anchors
+text-variable-anchor/no-animate-zoom
 text-variable-anchor/text-allow-overlap
 text-writing-mode/line_label/chinese
 text-writing-mode/line_label/chinese-punctuation

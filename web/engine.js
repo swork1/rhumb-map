@@ -118,6 +118,12 @@ export class Engine {
     return { complete: count > 0, steps: this.#numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
   }
 
+  /** How long icons and words take to come or go, in milliseconds. */
+  fade(duration) { wasm.map_fade(this.#map, duration); }
+
+  /** Whether any did in the last drawing, so another has to follow. */
+  isFading() { return wasm.map_fading(this.#map) === 1; }
+
   /** `{ downloads, shapes, gone, gone_pictures, missing_images, unsupported, problems }` since the last time. `wasm/exports.blood` says what is in them. */
   news() {
     const length = wasm.map_news(this.#map) >>> 0;

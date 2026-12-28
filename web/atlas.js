@@ -10,7 +10,8 @@ in vec2 point;
 in vec2 beside;
 in vec2 around;
 in vec2 group; // The second number is that of the icon or the words.
-uniform highp sampler2D shown; // For each icon or words: 1 if it shows, how far it moves, and how far it turns.
+uniform highp vec2 time; // Now, and how long it takes to come or go, in milliseconds.
+uniform highp sampler2D shown; // For each icon or words: when it began to come, or to go if that is below 0, how far it moves, and how far it turns.
 #ifdef BY
   uniform highp sampler2D table;
   vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
@@ -22,6 +23,7 @@ out highp vec2 place;
 flat out highp vec4 color;
 flat out highp vec4 halo;
 flat out highp vec4 sizes;
+flat out highp float strength; // from 0 to 1
 void main() {
   color = look(0);
   halo = look(1);
@@ -33,7 +35,9 @@ void main() {
   vec2 turned = vec2(beside.x * cos(turn) - beside.y * sin(turn), beside.x * sin(turn) + beside.y * cos(turn));
   gl_Position.xy += (turned + own.yz) * vec2(1, -1) * sizes.x * 2.0 * ratio / size * gl_Position.w;
   place = around;
-  if (own.x == 0.0) gl_Position = vec4(2, 2, 2, 1); // nowhere on the screen
+  strength = time.y > 0.0 ? clamp((time.x - abs(own.x)) / time.y, 0.0, 1.0) : 1.0;
+  if (own.x < 0.0) strength = 1.0 - strength;
+  if (own.x == 0.0 || strength == 0.0) gl_Position = vec4(2, 2, 2, 1); // nowhere on the screen
 }`;
 
 // A letter, or an icon without colors, says in its alpha how far a pixel is from the edge: at 0.75 it is on it, and 1 is eight pixels.
@@ -46,12 +50,13 @@ in vec2 place;
 flat in vec4 color;
 flat in vec4 halo;
 flat in vec4 sizes;
+flat in highp float strength;
 out vec4 result;
 void main() {
   bool exact = sizes.w == 2.0;
   vec4 found = texture(atlas, (exact ? floor(place) + 0.5 : place) / vec2(textureSize(atlas, 0)));
   if (sizes.w != 1.0) {
-    result = parts == 1 ? vec4(0) : found * color.a;
+    result = parts == 1 ? vec4(0) : found * color.a * strength;
     return;
   }
   float inside = (found.a - 0.75) * 8.0 * sizes.x;
@@ -62,6 +67,7 @@ void main() {
     float around = min(smoothstep(-blur, blur, inside + sizes.y), 1.0 - smoothstep(0.0, 2.0 * blur, inside));
     result += halo * around * (1.0 - result.a);
   }
+  result *= strength;
 }`;
 
 export class Atlas {

@@ -3,7 +3,7 @@
 import { Atlas, SQUARE, SQUARE_PLACE } from "./atlas.js";
 
 const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER] = Array.from({ length: 20 }, (_, i) => i + 1);
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME] = Array.from({ length: 21 }, (_, i) => i + 1);
 const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two or three.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places. `BY` says which has the color.
@@ -161,7 +161,7 @@ void main() {
 }`;
 
 const INPUTS = ["point", "beside", "around", "group"]; // Two numbers for each. The last has the group, and how far along a line it is.
-const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas", "parts", "shown"];
+const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
@@ -176,6 +176,7 @@ export class Drawing {
   #gl;
   #programs = {}; // those that were needed so far
   #dashes; // of the next lines
+  #time; // of the next icons and words
   #ratio;
   #square;
   #atlases;
@@ -270,6 +271,8 @@ export class Drawing {
       } else if (step === PUT_LETTER) {
         const [x, y, width, height] = take(4);
         this.#atlases[1].putLetter(x, y, width, height, take(width * height));
+      } else if (step === TIME) {
+        this.#time = take(2);
       } else if (step === DASHES) {
         const pattern = take(3);
         this.#dashes = { pattern, ends: take(2 * pattern[2]) };
@@ -321,6 +324,7 @@ export class Drawing {
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(places.atlas, 1);
       gl.uniform1i(places.parts, parts);
+      gl.uniform2fv(places.time, this.#time);
     }
     if (color) gl.uniform4fv(places.color, color);
     if (sizes) gl.uniform4fv(places.sizes, sizes);

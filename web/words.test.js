@@ -89,3 +89,27 @@ test("words that would touch others are left out, and come back when there is ro
   });
   assert.deepEqual(seen, ["true,false", "true,true", "true,false", "true,true"]);
 });
+
+test("words come slowly, and the map is idle when they are all there", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    const map = new Map({ container, pixelRatio: 1, preserveDrawingBuffer: true, localFontFamily: "Arial", fadeDuration: 200, style: { version: 8,
+      sources: { place: { type: "geojson", data: { type: "Point", coordinates: [0, 0] } } },
+      layers: [{ id: "words", type: "symbol", source: "place", layout: { "text-field": "■", "text-size": 60 }, paint: { "text-color": "#f00" } }] } });
+    const strengths = [];
+    map.on("render", () => {
+      const gl = map.getCanvas().getContext("webgl2");
+      const all = new Uint8Array(40000);
+      gl.readPixels(0, 0, 100, 100, gl.RGBA, gl.UNSIGNED_BYTE, all);
+      strengths.push(all.reduce((most, n) => Math.max(most, n), 0));
+    });
+    await map.once("idle");
+    map.remove();
+    return strengths;
+  });
+  assert.equal(seen[0], 0);
+  assert.equal(seen.at(-1), 255);
+  assert.ok(seen.every((n, i) => i === 0 || n >= seen[i - 1]), String(seen));
+  assert.ok(seen.some((n) => n > 0 && n < 255), String(seen));
+});
