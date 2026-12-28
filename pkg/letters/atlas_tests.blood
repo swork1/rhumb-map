@@ -1,0 +1,37 @@
+namespace letters
+
+/// A map with one letter for each of these codes, of 20 by 20 pixels.
+priv fn drawn(codes: Vec<u64>) -> Letters {
+    let all = Letters.new(From.nothing())
+    let count: u64 = 0
+    for code in codes { let _ = all.find("A", code, mut count) }
+    for i in 0..codes.len() { all.give_drawing(i + 1, Measure { width: 8, height: 8, left: 0.0, top: 0.0, advance: 8.0 }, std.Vec.filled(64, 255u8)) }
+    all
+}
+
+test "letters get a place when they are drawn, and all are brought again when the card lost them" {
+    let all = drawn([65, 66])
+    assert all.version == 2
+    let .Some(a) = all.spot("A", 65) else { fail std.NotFound {} }
+    assert (a.x, a.y, a.width, a.height) == (1, 1, 20, 20)
+    assert all.spot("A", 67) is .None && all.spot("B", 65) is .None
+    let (size, first) = all.take_changes()
+    assert size == .Some((2048, 128)) && first.len() == 1 && first[0].spot == a && first[0].pixels.len() == 400
+    let _ = all.spot("A", 66)
+    assert all.spot("A", 65) == .Some(a)
+    let (same, second) = all.take_changes()
+    assert same is .None && second.len() == 1
+    assert all.take_changes() == (.None, [])
+    all.renew()
+    assert all.take_changes().1.len() == 2
+}
+
+test "a full atlas starts over" {
+    let all = drawn([65])
+    all.make_room()
+    assert all.atlas.start == 0
+    for i in 0..2u64 { let _ = all.atlas.room.find(2046, 2046) }
+    assert all.spot("A", 65) is .None
+    all.make_room()
+    assert all.atlas.start == 1 && all.spot("A", 65) is .Some(_)
+}

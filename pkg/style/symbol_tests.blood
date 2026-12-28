@@ -21,19 +21,23 @@ test "a symbol layer has icons, and how they lie" {
     assert layout.offset.pair_at(3.0, .None) == (3.0, -4.0)
     assert layout.align.word_at(3.0, .None) == "top"
     assert layout.all_drawn && layout.by_height
-    assert look.translate.pair_at(3.0, .None) == (1.0, 2.0)
-    assert look.size.number_at(3.0, .None) == 2.0
-    assert look.color_at(3.0, .None) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
-    assert look.by_feature is .Some(needs) && needs.names == ["kind"]
+    assert look.icons.translate.pair_at(3.0, .None) == (1.0, 2.0)
+    assert look.icons.size.number_at(3.0, .None) == 2.0
+    assert look.icons.color_at(3.0, .None) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
+    assert look.icons.by_feature is .Some(needs) && needs.names == ["kind"]
 }
 
 test "what is wrong or missing in a symbol layer is said" {
     let touch = "layer \"i\": leaving out icons that touch others"
     let cases = [
-        ("{}", "{}", touch.clone()),
+        ("{}", "{}", ""),
+        (r#"{"icon-image": "a"}"#, "{}", touch.clone()),
         (r#"{"icon-overlap": "always", "text-size": 3}"#, r#"{"text-color": "red"}"#, ""),
-        (r#"{"icon-overlap": "never", "icon-allow-overlap": true}"#, "{}", touch),
-        (r#"{"text-field": "a"}"#, "{}", "layer \"i\": text-field"),
+        (r#"{"icon-image": "a", "icon-overlap": "never", "icon-allow-overlap": true}"#, "{}", touch),
+        (r#"{"text-field": "a"}"#, "{}", "layer \"i\": leaving out words that touch others"),
+        (r#"{"text-field": "a", "text-overlap": "always", "text-writing-mode": ["vertical"]}"#, "{}", "layer \"i\": text-writing-mode"),
+        (r#"{"text-field": "", "text-writing-mode": ["vertical"]}"#, "{}", ""),
+        (r#"{"text-field": "a", "text-overlap": "always", "icon-text-fit": "both"}"#, "{}", "layer \"i\": icon-text-fit"),
         (r#"{"symbol-placement": "line"}"#, "{}", "layer \"i\": symbol-placement"),
         (r#"{"icon-anchor": "middle"}"#, "{}", "layers[0].layout.icon-anchor must be \"center\", \"left\", \"right\", \"top\", \"bottom\", \"top-left\", \"top-right\", \"bottom-left\", \"bottom-right\""),
         (r#"{"icon-offset": [1]}"#, "{}", "layers[0].layout.icon-offset must be two numbers"),
@@ -55,4 +59,30 @@ test "layers with the same layout share it, until it changes" {
     let _ = s.change(r#"["removeLayer", "j"]"#)?
     let _ = s.change(r#"["addLayer", {"id": "k", "type": "symbol", "source": "s", "layout": {"icon-image": "b"}}]"#)?
     assert s.layouts.len() == 2
+}
+
+test "words have a text, fonts and looks of their own" {
+    let s = Style.from_json(icons(r#"{"text-field": ["get", "n"], "text-font": ["A", "B"], "text-size": 12, "text-anchor": "top", "text-allow-overlap": true, "text-offset": [0, 1]}"#,
+        r##"{"text-color": "#ff0000", "text-halo-width": 2, "text-halo-color": ["case", ["has", "n"], "#fff", "#000"]}"##))?
+    assert s.unsupported.len() == 0
+    let .Symbol { symbol: look } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    let layout = s.layouts[look.layout].clone()
+    assert !layout.has_icons() && layout.by_height
+    let .Some(words) = layout.words else { fail std.Malformed { at: 0 } }
+    let .Some(shade) = look.words else { fail std.Malformed { at: 0 } }
+    let five = expression.Feature { shape: .Point, id: .Null, names: ["n"], values: [.Number { n: 5.0 }] }
+    assert words.text.text_at(3.0, .Some(five)) == "5" && words.text.text_at(3.0, .None) == ""
+    assert words.fonts.fonts_at(3.0, .None) == "A,B" && words.all_drawn
+    assert words.needs.names == ["n"] && shade.has_halo() && !look.icons.has_halo()
+    assert shade.size.number_at(3.0, .None) == 12.0
+    assert shade.by_feature is .Some(needs) && needs.names == ["n"]
+}
+
+test "fonts can depend on the zoom and the feature" {
+    for fonts in [r#"["step", ["zoom"], ["literal", ["A"]], 5, ["literal", ["B"]]]"#, r#"{"stops": [[0, ["A"]], [5, ["B"]]]}"#] {
+        let layout = "{\"text-field\": \"a\", \"text-allow-overlap\": true, \"text-font\": $fonts}"
+        let s = Style.from_json(icons(layout, "{}"))?
+        let .Some(words) = s.layouts[0].words else { fail std.Malformed { at: 0 } }
+        assert words.fonts.fonts_at(4.0, .None) == "A" && words.fonts.fonts_at(5.0, .None) == "B"
+    }
 }

@@ -6,12 +6,13 @@ Package {
     deps: [
         Dep { name: "camera", caps: [] }
         Dep { name: "images", caps: [] }
+        Dep { name: "letters", caps: [] }
         Dep { name: "style", caps: [] }
         Dep { name: "view", caps: [] }
     ]
     // A name that is missing here fails only when building, not in `blood check`.
     ffi: Ffi { symbols: [
-        "map_new", "map_remove", "map_jump", "map_limit_zoom", "map_go", "map_stop", "map_fit", "map_finger", "map_wheel", "map_go_on", "map_where", "map_set_style", "map_change", "map_query", "map_place", "map_point", "map_text", "map_image", "map_answer", "map_draw", "map_steps", "map_news", "map_shape", "map_give", "map_give_picture",
+        "map_new", "map_remove", "map_jump", "map_limit_zoom", "map_go", "map_stop", "map_fit", "map_finger", "map_wheel", "map_go_on", "map_where", "map_set_style", "map_change", "map_query", "map_place", "map_point", "map_text", "map_image", "map_answer", "map_draw", "map_steps", "map_news", "map_shape", "map_give", "map_give_picture", "map_give_letter", "map_choose_fonts",
         "map_refuse", "map_renew_shapes",
     ] }
 }

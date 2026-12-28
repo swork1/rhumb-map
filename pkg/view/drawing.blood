@@ -17,7 +17,7 @@ priv const EDGES: f32 = 6.0
 /// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
 /// in the middle goes, the blur, and the width that dashes count in, all in pixels of the page.
 priv const LINES: f32 = 7.0
-/// 8 is in `tables.blood`, 14 and 15 are in `circles.blood`, and from 16 on in `icons.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
+/// 8 is in `tables.blood`, 14 and 15 are in `circles.blood`, and from 16 on in `squares.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
 /// they have the number of the layer.
 priv const TRIANGLES_BY: f32 = 9.0
 priv const EDGES_BY: f32 = 10.0
@@ -30,6 +30,8 @@ priv const DASHED: f32 = 13.0
 
 /// WebGL keeps marks from 1 to 255.
 priv const MARK_MOST: u64 = 255
+/// How many drawings there are at least between two times that the atlas of letters starts over.
+priv const EMPTY_LEAST: u64 = 120
 
 pub struct Drawing {
     pub steps: Vec<f32>,
@@ -41,11 +43,21 @@ pub struct Drawing {
 pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
     let eye = view.camera(width, height)
     let sheets_here = view.load_sheets()
-    view.atlas.follow(view.images)
+    view.stock.atlas.follow(view.stock.images)
+    // When there is no room for all that is on the screen, starting over again and again would not help.
+    if view.emptied == 0 || view.drawings > view.emptied + EMPTY_LEAST {
+        let start = view.stock.letters.atlas.start
+        view.stock.letters.make_room()
+        if view.stock.letters.atlas.start != start { view.emptied = view.drawings }
+    }
     let complete = view.load(eye) && sheets_here
     view.tell_missing()
+    if view.stock.letters.take_joined() { view.news.unsupported.push("words in Arabic, Hebrew, Hindi and scripts like these, of which the letters are not joined or in the right order") }
+    for o in view.stock.letters.take_orders() {
+        view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), ..Order.download(o.number, o.url, 0, 0, false) })
+    }
     let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
-    add_atlas(mut d.steps, mut view.atlas, view.images)
+    add_atlases(mut d.steps, mut view.stock)
     view.drawings += 1
     let shown: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
@@ -94,20 +106,10 @@ pub fn View.draw(mut view: View, width: f64, height: f64) -> Drawing {
                 }
                 add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, number, eye)
             }
-            .Symbol { symbol: icons } => {
+            .Symbol { symbol } => {
                 clear = false
-                let layout = s.layouts[icons.layout].clone()
-                let zoom = eye.zoom()
-                let ratio = view.ratio
-                let all = std.mem.replace(mut view.images, images.Images.new())
-                if icons.by_feature is .Some(needs) {
-                    view.files[icons.source].fill_tables(mut d.steps, shown[icons.source], wanted_icons(icons), s.layers[i], needs, zoom) { mut list, one =>
-                        for n in looks_of_icons(icons, layout, all, ratio, zoom, .Some(one)) { list.push(n) }
-                    }
-                }
-                let looks = looks_of_icons(icons, layout, all, ratio, zoom, .None)
-                view.images = all
-                add_icons(mut d.steps, mut marks, view.files[icons.source], shown[icons.source], icons, looks, number, eye)
+                view.draw_icons(mut d.steps, mut marks, shown[symbol.source], symbol, s.layouts[symbol.layout], s.layers[i], eye)
+                view.draw_words(mut d.steps, mut marks, shown[symbol.source], symbol, s.layers[i], eye)
             }
         }
     }
@@ -125,7 +127,7 @@ priv fn View.load(mut view: View, eye: camera.Camera) -> bool {
         view.files[i].make_room(spots, view.asked)
         let here = true
         for spot in spots {
-            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), view.images, mut view.atlas, mut view.news, mut view.counter, mut view.missing) { here = false }
+            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), mut view.stock, mut view.news, mut view.counter) { here = false }
         }
         // What is drawn comes first.
         if view.asked && here { for spot in spots { if !view.files[i].load_all(place_of(spot), wanted) { here = false } } }
@@ -152,7 +154,13 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_)),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false),
-                .Symbol { symbol: icons } => (icons.source, wanted_icons(icons), icons.by_feature.clone(), false),
+                .Symbol { symbol } => {
+                    if symbol.source != source { continue }
+                    let layout = s.layouts[symbol.layout]
+                    if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: symbol.icons.by_feature.clone(), measured: false }) }
+                    if symbol.words is .Some(shade) { add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false }) }
+                    continue
+                }
             }
             if from != source { continue }
             add_making(mut all, Making { of: wanted, looks, measured })

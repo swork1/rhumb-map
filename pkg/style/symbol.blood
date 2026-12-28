@@ -1,0 +1,83 @@
+/// How icons and words are drawn.
+namespace style
+
+/// Icons and words at features.
+pub struct Symbol {
+    pub source: u64,
+    pub source_layer: str,
+    pub filter: Option<u64>,
+    /// Which of the style's layouts it has.
+    pub layout: u64,
+    pub icons: Shade,
+    pub words: Option<Shade>,
+}
+
+/// The looks of the icons in a layer, or of its words. A change of them needs no other shapes. Lengths are in pixels of the page.
+pub struct Shade {
+    /// Only icons that have no colors of their own get these.
+    color: Setting,
+    halo: Setting,
+    pub halo_width: Setting,
+    pub halo_blur: Setting,
+    pub opacity: Setting,
+    pub translate: Setting,
+    /// How many times as large as it is for icons, and how many pixels high for words.
+    pub size: Setting,
+    /// What all these need, if any of them differs by feature. For icons, also what the layout needs.
+    pub by_feature: Option<expression.Needs>,
+}
+
+/// How icons and words lie. A change of it needs other shapes. It is worked out for whole zooms, except for the sizes.
+pub struct Layout {
+    /// As the style writes it.
+    text: str,
+    pub image: Setting,
+    pub size: Setting,
+    /// In degrees, clockwise.
+    pub turn: Setting,
+    pub offset: Setting,
+    /// Which side of the icon is at its place.
+    pub align: Setting,
+    /// Those with more of this are drawn later.
+    pub sort: Option<Setting>,
+    /// Those further down are drawn later.
+    pub by_height: bool,
+    /// Also icons that touch others.
+    pub all_drawn: bool,
+    /// What all that is about icons needs, but not for the size.
+    pub needs: expression.Needs,
+    pub words: Option<Words>,
+}
+
+/// How words lie. Lengths are in sizes of the text.
+pub struct Words {
+    pub text: Setting,
+    pub fonts: Setting,
+    pub size: Setting,
+    /// How long a line can be, and how high it is.
+    pub most: Setting,
+    pub height: Setting,
+    /// More room between letters.
+    pub spacing: Setting,
+    pub justify: Setting,
+    pub align: Setting,
+    /// In degrees, clockwise.
+    pub turn: Setting,
+    pub offset: Setting,
+    /// How far away from the place, to the side that `align` leaves free. It counts instead of the offset.
+    pub away: Setting,
+    /// Whether all letters are large, or small.
+    pub letters: Setting,
+    /// Also words that touch others.
+    pub all_drawn: bool,
+    /// What all these need, but not for the size.
+    pub needs: expression.Needs,
+}
+
+pub fn Shade.color_at(s: Shade, zoom: f64, feature: Option<view expression.Feature>) -> color.Color { faint(s.color, s.opacity, zoom, feature) }
+pub fn Shade.halo_at(s: Shade, zoom: f64, feature: Option<view expression.Feature>) -> color.Color { faint(s.halo, s.opacity, zoom, feature) }
+
+/// Whether any of it has a halo.
+pub fn Shade.has_halo(s: Shade) -> bool { !s.halo_width.is_always(0.0) && s.halo.is_given() }
+
+pub fn Layout.has_icons(layout: Layout) -> bool { layout.image.is_given() }

@@ -1,6 +1,6 @@
 # Rhumb Map
 
-Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: it draws only the background, areas, lines, circles and icons of a style, and you can drag and zoom it. Agree on a plan with the maintainer before adding an app or a package.
+Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: it draws only the background, areas, lines, circles, icons and words of a style, and you can drag and zoom it. Agree on a plan with the maintainer before adding an app or a package.
 
 ## Route
 

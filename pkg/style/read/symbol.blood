@@ -1,4 +1,4 @@
-/// Layers of type `symbol`: an icon for each feature.
+/// Layers of type `symbol`: an icon and words for each feature.
 namespace style
 
 /// Larger numbers than this are a mistake.
@@ -17,61 +17,87 @@ priv fn read_symbol(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let shade = Setting.black()
-    let opacity = Setting.number(1.0, 0.0, 1.0)
-    let halo = Setting.clear()
-    let halo_width = Setting.number(0.0, 0.0, SYMBOL_MOST)
-    let halo_blur = Setting.number(0.0, 0.0, SYMBOL_MOST)
-    let translate = Setting.pair().for_all()
-    let place = "$at.paint"
+    let icons = Shade.new()
+    let words = Shade.new()
+    // What only matters when there are words.
+    let missing_words: Vec<str> = []
     if paint is .Some(object) {
         let settings = object
         while settings.next_field()? is .Some(field) {
-            let value = field.value
             let key = field.key_str()?
-            match key {
-                "icon-color" => shade.read(value, place, key, mut missing)?,
-                "icon-opacity" => opacity.read(value, place, key, mut missing)?,
-                "icon-halo-color" => halo.read(value, place, key, mut missing)?,
-                "icon-halo-width" => halo_width.read(value, place, key, mut missing)?,
-                "icon-halo-blur" => halo_blur.read(value, place, key, mut missing)?,
-                "icon-translate" => translate.read(value, place, key, mut missing)?,
-                // It only says from where `icon-translate` counts.
-                "icon-translate-anchor" => {}
-                // How fast a later change shows, and texts, which a layer without `text-field` does not have.
-                _ => { if value.kind()? != .Null && !key.ends_with("-transition") && !key.starts_with("text-") { missing.push(key.clone()) } }
-            }
+            if key.starts_with("icon-") { icons.read(field.value, "$at.paint", key, mut missing)? }
+            else if key.starts_with("text-") { words.read(field.value, "$at.paint", key, mut missing_words)? }
+            else if field.value.kind()? != .Null { missing.push(key.clone()) }
         }
     }
     let number = style.read_layout(layout, at, mut missing)?
+    let has_words = style.layouts[number].words is .Some(_)
+    if has_words { for what in missing_words { missing.push(what.clone()) } }
     if missing.len() > 0 { return .None }
-    let size = style.layouts[number].size.clone()
-    let by_feature = needs_of([shade, opacity, halo, halo_width, halo_blur, size])
+    icons.size = style.layouts[number].size.clone()
+    icons.by_feature = icons.needs()
     if style.layouts[number].needs.feature {
         let all = style.layouts[number].needs.clone()
         // What is laid out for a whole zoom does not change the looks in between.
         all.zoom = false
-        if by_feature is .Some(looks) { all.join(looks) }
-        by_feature = .Some(all)
+        if icons.by_feature is .Some(looks) { all.join(looks) }
+        icons.by_feature = .Some(all)
     }
+    if style.layouts[number].words is .Some(w) { words.size = w.size.clone() }
+    words.by_feature = words.needs()
     .Some(.Symbol { symbol: Symbol {
-        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        layout: number, color: shade, opacity, halo, halo_width, halo_blur, translate, size, by_feature,
+        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, layout: number, icons,
+        words: if has_words { .Some(words) } else { .None },
     } })
 }
+
+pub fn Shade.new() -> Shade {
+    Shade {
+        color: Setting.black(), opacity: Setting.number(1.0, 0.0, 1.0), halo: Setting.clear(), halo_width: Setting.number(0.0, 0.0, SYMBOL_MOST),
+        halo_blur: Setting.number(0.0, 0.0, SYMBOL_MOST), translate: Setting.pair().for_all(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), by_feature: .None,
+    }
+}
+
+pub fn Shade.needs(s: Shade) -> Option<expression.Needs> { needs_of([s.color, s.opacity, s.halo, s.halo_width, s.halo_blur, s.size]) }
+
+/// Reads one of its settings. All keys have five letters in front that say whether it is about icons or words.
+pub fn Shade.read(mut s: Shade, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
+    match key[5..key.len()] {
+        "color" => s.color.read(value, place, key, mut missing)?,
+        "opacity" => s.opacity.read(value, place, key, mut missing)?,
+        "halo-color" => s.halo.read(value, place, key, mut missing)?,
+        "halo-width" => s.halo_width.read(value, place, key, mut missing)?,
+        "halo-blur" => s.halo_blur.read(value, place, key, mut missing)?,
+        "translate" => s.translate.read(value, place, key, mut missing)?,
+        // It only says from where the one before counts.
+        "translate-anchor" => {}
+        // How fast a later change shows.
+        _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+    }
+}
+
+/// Whether icons, or words, are drawn that touch others.
+priv struct Overlap {
+    over: Setting,
+    allowed: Setting,
+    ignored: Setting,
+}
+
+priv fn overlap() -> Overlap { Overlap { over: Setting.word(["never", "always", "cooperative"]).for_all(), allowed: Setting.flag(false), ignored: Setting.flag(false) } }
+priv fn mode_of(o: Overlap) -> str { if o.over.is_given() { o.over.word_at(0.0, .None) } else if o.allowed.flag_at(0.0) { "always" } else { "never" } }
 
 /// The number of a layout in the style. Layers with the same one share it.
 pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> u64 fails { BadStyle, std.json.Bad } {
     let text = if given is .Some(object) { text_of(object)? } else { "{}" }
     let layout = Layout {
         text: text.clone(), image: Setting.image(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY),
-        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), sort: .None, by_height: false, all_drawn: false, needs: Setting.black().needs(),
+        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), sort: .None, by_height: false, all_drawn: false, needs: Setting.black().needs(), words: .None,
     }
     let place = "$at.layout"
-    // Without these, icons that touch are not all drawn.
-    let over = Setting.word(["never", "always", "cooperative"]).for_all()
-    let allowed = Setting.flag(false)
-    let ignored = Setting.flag(false)
+    let words = Words.new()
+    let missing_words: Vec<str> = []
+    let icons_over = overlap()
+    let words_over = overlap()
     let order = Setting.word(["auto", "viewport-y", "source"]).for_all()
     if given is .Some(object) {
         let settings = object
@@ -84,9 +110,12 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                 "icon-rotate" => layout.turn.read(value, place, key, mut missing)?,
                 "icon-offset" => layout.offset.read(value, place, key, mut missing)?,
                 "icon-anchor" => layout.align.read(value, place, key, mut missing)?,
-                "icon-overlap" => over.read(value, place, key, mut missing)?,
-                "icon-allow-overlap" => allowed.read(value, place, key, mut missing)?,
-                "icon-ignore-placement" => ignored.read(value, place, key, mut missing)?,
+                "icon-overlap" => icons_over.over.read(value, place, key, mut missing)?,
+                "icon-allow-overlap" => icons_over.allowed.read(value, place, key, mut missing)?,
+                "icon-ignore-placement" => icons_over.ignored.read(value, place, key, mut missing)?,
+                "text-overlap" => words_over.over.read(value, place, key, mut missing_words)?,
+                "text-allow-overlap" => words_over.allowed.read(value, place, key, mut missing_words)?,
+                "text-ignore-placement" => words_over.ignored.read(value, place, key, mut missing_words)?,
                 "symbol-z-order" => order.read(value, place, key, mut missing)?,
                 "symbol-sort-key" => {
                     if value.kind()? != .Null {
@@ -102,20 +131,67 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                 // These say how much room an icon needs, or matter only on a map that is turned or tilted, or for icons along lines.
                 "visibility" | "icon-padding" | "icon-optional" | "symbol-avoid-edges" | "symbol-spacing" => {}
                 "icon-rotation-alignment" | "icon-pitch-alignment" | "icon-keep-upright" => {}
-                "text-field" => { if value.kind()? != .Null && !(value.kind()? == .Str && value.as_str()? == "") { missing.push(key.clone()) } }
-                // Without a text there is nothing to go around, and nothing else about texts matters.
-                "icon-text-fit" | "icon-text-fit-padding" => {}
-                _ => { if value.kind()? != .Null && !key.starts_with("text-") { missing.push(key.clone()) } }
+                // Without words there is nothing to go around.
+                "icon-text-fit" => { if value.kind()? != .Null && !(value.kind()? == .Str && value.as_str()? == "none") { missing_words.push(key.clone()) } }
+                "icon-text-fit-padding" => {}
+                _ => {
+                    if key.starts_with("text-") { words.read(value, place, key, mut missing_words)? }
+                    else if value.kind()? != .Null { missing.push(key.clone()) }
+                }
             }
         }
     }
-    let all_drawn = if over.is_given() { over.word_at(0.0, .None) == "always" } else { allowed.flag_at(0.0) }
-    layout.all_drawn = all_drawn
-    layout.by_height = match order.word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => layout.sort is .None && (all_drawn || ignored.flag_at(0.0)) }
-    for needs in [layout.image.needs(), layout.turn.needs(), layout.offset.needs(), layout.align.needs()] { layout.needs.join(needs) }
+    let modes = [(mode_of(icons_over), icons_over.ignored.flag_at(0.0)), (mode_of(words_over), words_over.ignored.flag_at(0.0))]
+    layout.all_drawn = modes[0].0 == "always"
+    words.all_drawn = modes[1].0 == "always"
+    layout.by_height = match order.word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => layout.sort is .None && modes.any({ m => m.0 != "never" || m.1 }) }
+    layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align])
     if layout.sort is .Some(s) { layout.needs.join(s.needs()) }
+    // A text that cannot be read yet looks empty.
+    if !words.text.is_empty() || missing_words.any({ what => what.ends_with("for text-field") }) {
+        for what in missing_words { missing.push(what.clone()) }
+        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.letters])
+        if layout.sort is .Some(s) { words.needs.join(s.needs()) }
+        layout.words = .Some(words)
+    }
     for i in 0..style.layouts.len() { if style.layouts[i].text == text { return i } }
     if style.free_layouts.try_pop() is .Some(i) { style.layouts[i] = layout; return i }
     style.layouts.push(layout)
     style.layouts.len() - 1
+}
+
+pub fn Words.new() -> Words {
+    Words {
+        text: Setting.text(), fonts: Setting.fonts(["Open Sans Regular", "Arial Unicode MS Regular"]), size: Setting.number(16.0, 0.0, SYMBOL_MOST),
+        most: Setting.number(10.0, 0.0, SYMBOL_MOST), height: Setting.number(1.2, -SYMBOL_MOST, SYMBOL_MOST), spacing: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
+        justify: Setting.word(["center", "left", "right", "auto"]), align: Setting.word([a.clone() for a in ANCHORS]),
+        turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY), offset: Setting.pair(), away: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
+        letters: Setting.word(["none", "uppercase", "lowercase"]), all_drawn: false, needs: Setting.black().needs(),
+    }
+}
+
+pub fn Words.read(mut w: Words, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
+    match key {
+        "text-field" => w.text.read(value, place, key, mut missing)?,
+        "text-font" => w.fonts.read(value, place, key, mut missing)?,
+        "text-size" => w.size.read(value, place, key, mut missing)?,
+        "text-max-width" => w.most.read(value, place, key, mut missing)?,
+        "text-line-height" => w.height.read(value, place, key, mut missing)?,
+        "text-letter-spacing" => w.spacing.read(value, place, key, mut missing)?,
+        "text-justify" => w.justify.read(value, place, key, mut missing)?,
+        "text-anchor" => w.align.read(value, place, key, mut missing)?,
+        "text-rotate" => w.turn.read(value, place, key, mut missing)?,
+        "text-offset" => w.offset.read(value, place, key, mut missing)?,
+        "text-radial-offset" => w.away.read(value, place, key, mut missing)?,
+        "text-transform" => w.letters.read(value, place, key, mut missing)?,
+        // Like those of icons, these say how much room the words need, or matter only on a map that is turned or tilted, or along lines.
+        "text-padding" | "text-optional" | "text-max-angle" | "text-keep-upright" | "text-rotation-alignment" | "text-pitch-alignment" => {}
+        _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
+    }
+}
+
+priv fn all_needs(settings: Vec<view Setting>) -> expression.Needs {
+    let all = Setting.black().needs()
+    for s in settings { all.join(s.needs()) }
+    all
 }

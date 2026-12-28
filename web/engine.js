@@ -118,10 +118,10 @@ export class Engine {
     return { complete: count > 0, steps: this.#numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
   }
 
-  /** `{ downloads, shapes, gone, gone_pictures, missing_images, problems }` since the last time. `wasm/exports.blood` says what is in them. */
+  /** `{ downloads, shapes, gone, gone_pictures, missing_images, unsupported, problems }` since the last time. `wasm/exports.blood` says what is in them. */
   news() {
     const length = wasm.map_news(this.#map) >>> 0;
-    if (length === 0) return { downloads: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], problems: [] };
+    if (length === 0) return { downloads: [], shapes: [], gone: [], gone_pictures: [], missing_images: [], unsupported: [], problems: [] };
     const news = this.#answer(length);
     const shapes = news.shapes.map(({ number, each, length }) => ({
       number, each, points: this.#numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
@@ -142,6 +142,16 @@ export class Engine {
   /** Says that a picture was downloaded, and its size. */
   givePicture(download, { width, height }) {
     wasm.map_give_picture(this.#map, BigInt(download), width, height);
+  }
+
+  /** Brings a letter that was drawn: what `drawLetter` gives. */
+  giveLetter(number, { filled, width, height, left, top, advance }) {
+    this.#withBytes(filled, (at, size) => wasm.map_give_letter(this.#map, BigInt(number), width, height, left, top, advance, at, size));
+  }
+
+  /** Which fonts of the device to use for all letters, and for Chinese, Japanese and Korean. "" for none. The next style gets them. */
+  chooseFonts(everything, ideographs) {
+    this.#withText(JSON.stringify([everything, ideographs]), (at, size) => wasm.map_choose_fonts(this.#map, at, size));
   }
 
   /** Says why a download did not come. */

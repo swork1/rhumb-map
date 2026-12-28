@@ -1,0 +1,6 @@
+/// Room for many small pictures in one large one.
+Package {
+    name: "shelves"
+    caps: []
+    deps: []
+}

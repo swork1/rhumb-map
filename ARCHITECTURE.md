@@ -36,7 +36,8 @@ pkg/*   one job each: all the real work
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
 | Turning points into squares for circles | `pkg/circle/` |
 | Letters: the files of a style, those drawn with the fonts of the device, and which of the two it is | `pkg/letters/` |
-| Where the icons of a feature go, and turning them into squares | `pkg/symbol/` |
+| Where the icons and words of a feature go, breaking words into lines, and turning both into squares | `pkg/symbol/` |
+| Room for many small pictures in one large one, for icons and for letters | `pkg/shelves/` |
 | The images for icons and patterns: their names, sizes and sheets, and where each lies in the one picture that the graphics card has. The page keeps the pixels, in `web/pictures.js` | `pkg/images/` |
 | How far a feature is from a point or a box | `pkg/hit/` |
 | What a map remembers, how it moves, and what to draw next. Which features are in a place is in `query.blood` | `pkg/view/` |

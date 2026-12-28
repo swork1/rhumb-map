@@ -46,7 +46,7 @@ test "a letter that the page drew gets its distances" {
     let m = Measure { width: 8, height: 8, left: 2.0, top: 8.0, advance: 12.0 }
     let .Some(letter) = from_drawing(m, std.Vec.filled(64, 255u8)) else { fail std.NotFound {} }
     assert (letter.width, letter.height) == (20, 20)
-    assert [letter.left, letter.top, letter.advance, letter.ratio] == [1.0, 4.0, 6.0, 2.0]
+    assert [letter.left, letter.top, letter.advance, letter.ratio] == [1.0, 4.0 - STANDS, 6.0, 2.0]
     // Each pixel is 15.9 more or less. The slanted one is 1.41 away.
     assert [letter.pixels[206], letter.pixels[207], letter.pixels[209], letter.pixels[205], letter.pixels[204], letter.pixels[200], letter.pixels[105]] == [207, 223, 255, 175, 159, 96, 169]
     assert letter.pixels[10] == letter.pixels[200] && letter.pixels[219] == letter.pixels[200]

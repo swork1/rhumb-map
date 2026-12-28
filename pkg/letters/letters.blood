@@ -6,6 +6,12 @@ pub struct Letters {
     from: From,
     stacks: Vec<Stack>,
     orders: Vec<Order>,
+    /// Another one after everything that comes, or does not.
+    pub version: u64,
+    pub atlas: Atlas,
+    /// Someone asked for letters that need more than their own shape, and whether that was told.
+    joined: bool,
+    told: bool,
 }
 
 /// What the style and the page say about it.
@@ -58,11 +64,13 @@ priv const EACH_FILE: u64 = 256
 
 pub fn From.nothing() -> From { From { url: .None, everything: .None, ideographs: .None } }
 
-pub fn Letters.new(from: From) -> Letters { Letters { from: from.clone(), stacks: [], orders: [] } }
+pub fn Letters.new(from: From) -> Letters { Letters { from: from.clone(), stacks: [], orders: [], version: 0, atlas: Atlas.new(), joined: false, told: false } }
 
 /// Whether a letter is here. The first time, it is ordered if not. `counter` gives the orders their numbers.
 pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -> Found {
     if all.number_of(stack) is .None { all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new() }) }
+    if code < 32 { return .Nowhere }
+    if is_joined(code) { all.joined = true }
     let from = all.from.clone()
     let .Some(n) = all.number_of(stack) else { return .Nowhere }
     if all.stacks[n].letters.contains(code) { return .Here }
@@ -90,7 +98,7 @@ pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -
     .NotYet
 }
 
-priv fn Letters.number_of(all: Letters, stack: str) -> Option<u64> {
+pub fn Letters.number_of(all: Letters, stack: str) -> Option<u64> {
     for n in 0..all.stacks.len() { if all.stacks[n].name == stack { return .Some(n) } }
     .None
 }
@@ -110,6 +118,7 @@ pub fn Letters.waits_for(all: Letters, number: u64) -> bool { all.place_of(numbe
 pub fn Letters.give(mut all: Letters, number: u64, bytes: [u8]) fails { BadLetters } {
     let .Some((n, file, drawn)) = all.place_of(number) else { return }
     if drawn { return }
+    all.version += 1
     all.stacks[n].files.insert(file, .Refused)
     for (code, letter) in read_file(bytes)? { if code / EACH_FILE == file { all.stacks[n].letters.insert(code, letter.clone()) } }
     all.stacks[n].files.insert(file, .Here)
@@ -119,12 +128,14 @@ pub fn Letters.give(mut all: Letters, number: u64, bytes: [u8]) fails { BadLette
 pub fn Letters.give_drawing(mut all: Letters, number: u64, m: Measure, filled: [u8]) {
     let .Some((n, code, drawn)) = all.place_of(number) else { return }
     if !drawn { return }
+    all.version += 1
     if from_drawing(m, filled) is .Some(letter) { all.stacks[n].letters.insert(code, letter) }
 }
 
 /// Says that a file cannot be had.
 pub fn Letters.refuse(mut all: Letters, number: u64) {
     let .Some((n, file, drawn)) = all.place_of(number) else { return }
+    all.version += 1
     if !drawn { all.stacks[n].files.insert(file, .Refused) }
 }
 
@@ -144,6 +155,19 @@ priv const IDEOGRAPHS: [(u64, u64); 9] = [
 ]
 
 pub fn is_ideograph(code: u64) -> bool { IDEOGRAPHS.any({ part => code >= part.0 && code <= part.1 }) }
+
+/// Whether there were letters from scripts that are written from the right, or in which letters change with those beside them. Says so
+/// once.
+pub fn Letters.take_joined(mut all: Letters) -> bool {
+    if !all.joined || all.told { return false }
+    all.told = true
+    true
+}
+
+/// Hebrew, Arabic, the scripts of India and those around it: the first and the last of each part of Unicode.
+priv const JOINED: [(u64, u64); 5] = [(0x590, 0xDFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFE)]
+
+pub fn is_joined(code: u64) -> bool { JOINED.any({ part => code >= part.0 && code <= part.1 }) }
 
 /// A letter as a text. `.None` when there is no letter with this number.
 priv fn text_of(code: u64) -> Option<str> {

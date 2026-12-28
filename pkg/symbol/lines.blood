@@ -1,0 +1,141 @@
+/// Breaks a text into lines, and says where each letter goes. Lengths are in pixels of the page at a `text-size` of 24.
+namespace symbol
+
+pub struct Lines {
+    /// How long a line can be.
+    pub most: f64,
+    /// From one line to the next.
+    pub height: f64,
+    /// More room between letters.
+    pub spacing: f64,
+    /// How much of the text is to the left of its place, and above it, from 0 to 1.
+    pub align: (f64, f64),
+    /// How much of the free room in a line comes before it, from 0 to 1.
+    pub justify: f64,
+}
+
+/// A letter in a line: which of the text, how far its start is to the right of the place, and how far the top of its line below.
+@derive(Copy, Eq, Show)
+pub struct Put {
+    pub letter: u64,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// How far the top of the letters is above the middle of their line.
+priv const MIDDLE: f64 = 17.0
+/// A break after a new line always comes, and one in a bad place only when others are much worse.
+priv const FORCED: f64 = -10000.0
+priv const AFTER_OPEN: f64 = 50.0
+priv const NOT_ASKED_FOR: f64 = 150.0
+
+/// A place where a line can end: before this letter.
+@derive(Copy)
+priv struct Break {
+    before: u64,
+    /// How far it is from the start of the text.
+    at: f64,
+    /// The break before it, counted from 1, and how bad all of them together are.
+    last: u64,
+    badness: f64,
+}
+
+/// `codes` are the letters in Unicode, and `advances` how much room each takes.
+pub fn lay_out(codes: Vec<u64>, advances: Vec<f64>, how: Lines) -> Vec<Put> {
+    let all: Vec<Put> = []
+    let lines: Vec<(u64, u64)> = []
+    let start: u64 = 0
+    for end in line_ends(codes, advances, how) {
+        // Spaces at the ends of a line take no room.
+        let (from, to) = (start, end)
+        while from < to && is_space(codes[from]) { from += 1 }
+        while to > from && is_space(codes[to - 1]) { to -= 1 }
+        lines.push((from, to))
+        start = end
+    }
+    let lengths = [length_of(advances, from, to, how.spacing) for (from, to) in lines]
+    let longest: f64 = 0.0
+    for l in lengths { longest = std.num.max(longest, l) }
+    let down = (0.5 - how.align.1 * lines.len().to_f64()) * how.height - MIDDLE
+    for i in 0..lines.len() {
+        let x = (longest - lengths[i]) * how.justify - longest * how.align.0
+        for letter in lines[i].0..lines[i].1 {
+            all.push(Put { letter, x, y: down + i.to_f64() * how.height })
+            x += advances[letter] + how.spacing
+        }
+    }
+    all
+}
+
+priv fn length_of(advances: Vec<f64>, from: u64, to: u64, spacing: f64) -> f64 {
+    if from == to { return 0.0 }
+    let length = -spacing
+    for i in from..to { length += advances[i] + spacing }
+    length
+}
+
+/// Where each line ends. It tries to make all lines about as long as each other, and none much longer than allowed.
+priv fn line_ends(codes: Vec<u64>, advances: Vec<f64>, how: Lines) -> Vec<u64> {
+    let whole: f64 = 0.0
+    for a in advances { whole += a + how.spacing }
+    let count = if whole > 0.0 && how.most > 0.0 { std.num.max((whole / how.most).ceil(), 1.0) } else { 1.0 }
+    let target = if how.most > 0.0 { whole / count } else { 0.0 }
+    // With this space in the text, whoever wrote it says where Chinese or Japanese can break.
+    let asked_for = codes.contains(0x200B)
+    let breaks: Vec<Break> = []
+    let at: f64 = 0.0
+    for i in 0..codes.len() {
+        let code = codes[i]
+        if !is_space(code) { at += advances[i] + how.spacing }
+        if i + 1 == codes.len() { break }
+        let next = codes[i + 1]
+        let anywhere = breaks_anywhere(code)
+        if !(anywhere || breaks_after(code) || i + 2 != codes.len() && breaks_anywhere(next)) { continue }
+        let cost: f64 = 0.0
+        if code == NEW_LINE { cost += FORCED }
+        if code == 0x28 || code == 0xFF08 { cost += AFTER_OPEN }
+        if next == 0x29 || next == 0xFF09 { cost += AFTER_OPEN }
+        if anywhere && asked_for { cost += NOT_ASKED_FOR }
+        breaks.push(best_break(breaks, i + 1, at, target, cost, false))
+    }
+    let last = best_break(breaks, codes.len(), at, target, 0.0, true)
+    let ends: Vec<u64> = [last.before]
+    let next = last.last
+    while next > 0 {
+        ends.push(breaks[next - 1].before)
+        next = breaks[next - 1].last
+    }
+    ends.reverse()
+    ends
+}
+
+/// The break here, after the best of all ways to get here.
+priv fn best_break(breaks: Vec<Break>, before: u64, at: f64, target: f64, cost: f64, is_end: bool) -> Break {
+    let best = Break { before, at, last: 0, badness: badness_of(at, target, cost, is_end) }
+    for i in 0..breaks.len() {
+        let badness = breaks[i].badness + badness_of(at - breaks[i].at, target, cost, is_end)
+        if badness <= best.badness { best.last = i + 1; best.badness = badness }
+    }
+    best
+}
+
+priv fn badness_of(length: f64, target: f64, cost: f64, is_end: bool) -> f64 {
+    let off = (length - target) * (length - target)
+    // A short last line looks better than a long one.
+    if is_end { off = if length < target { off / 2.0 } else { off * 2.0 } }
+    off + cost.abs() * cost
+}
+
+priv const NEW_LINE: u64 = 10
+
+pub fn is_space(code: u64) -> bool { code >= 9 && code <= 13 || code == 32 }
+
+/// Whether a line can end after this: a space, a sign, or a hyphen.
+priv fn breaks_after(code: u64) -> bool {
+    match code { 10 | 32 | 38 | 40 | 41 | 43 | 45 | 47 | 0xAD | 0xB7 | 0x200B | 0x2010 | 0x2013 | 0x2027 => true, _ => false }
+}
+
+/// The parts of Unicode without spaces between the words, where a line can end after any letter: the first and the last of each.
+priv const ANYWHERE: [(u64, u64); 7] = [(0x2E80, 0x312F), (0x3190, 0xA4CF), (0xF900, 0xFAFF), (0xFE10, 0xFE1F), (0xFE30, 0xFE4F), (0xFF00, 0xFFEF), (0x20000, 0x3FFFF)]
+
+priv fn breaks_anywhere(code: u64) -> bool { ANYWHERE.any({ part => code >= part.0 && code <= part.1 }) }

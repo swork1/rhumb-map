@@ -1,0 +1,58 @@
+/// One large picture for the graphics card, with all letters that are drawn.
+namespace letters
+
+pub struct Atlas {
+    room: shelves.Shelves,
+    /// The place of each letter, by the number of its stack and its own.
+    spots: std.Map<(u64, u64), shelves.Spot>,
+    /// The letters that the graphics card does not have yet.
+    new: Vec<(u64, u64)>,
+    full: bool,
+    /// Another one when all letters lost their places.
+    pub start: u64,
+}
+
+/// Pixels to put in the atlas.
+@derive(Eq, Show)
+pub struct Upload {
+    pub spot: shelves.Spot,
+    pub pixels: Vec<u8>,
+}
+
+pub fn Atlas.new() -> Atlas { Atlas { room: shelves.Shelves.new(), spots: std.Map.new(), new: [], full: false, start: 0 } }
+
+/// The place of a letter that is here. The first time, it gets one. `.None` for a letter without pixels, or when there is no room.
+pub fn Letters.spot(mut all: Letters, stack: str, code: u64) -> Option<shelves.Spot> {
+    let .Some(n) = all.number_of(stack) else { return .None }
+    if all.atlas.spots.get_cloned((n, code)) is .Some(spot) { return .Some(spot) }
+    let .Some(letter) = all.stacks[n].letters.get_view(code) else { return .None }
+    let (width, height) = (letter.width, letter.height)
+    if width == 0 { return .None }
+    let .Some(spot) = all.atlas.room.find(width, height) else { all.atlas.full = true; return .None }
+    all.atlas.spots.insert((n, code), spot)
+    all.atlas.new.push((n, code))
+    .Some(spot)
+}
+
+/// Starts over with an empty atlas if there was no room for a letter. All words have to be made again then.
+pub fn Letters.make_room(mut all: Letters) {
+    if !all.atlas.full { return }
+    all.atlas = Atlas { start: all.atlas.start + 1, ..Atlas.new() }
+}
+
+/// The graphics card lost everything.
+pub fn Letters.renew(mut all: Letters) { all.atlas.room.renew() }
+
+/// The size of the atlas in pixels, if the graphics card has to make a new one, and what to put in it then.
+pub fn Letters.take_changes(mut all: Letters) -> (Option<(u64, u64)>, Vec<Upload>) {
+    let size = all.atlas.room.take_size()
+    let new = std.mem.take(mut all.atlas.new)
+    let which = if size is .Some(_) { all.atlas.spots.keys() } else { new }
+    let uploads: Vec<Upload> = []
+    for key in which {
+        if all.atlas.spots.get_cloned(key) is .Some(spot) && all.stacks[key.0].letters.get_view(key.1) is .Some(letter) {
+            uploads.push(Upload { spot, pixels: letter.pixels.clone() })
+        }
+    }
+    (size, uploads)
+}

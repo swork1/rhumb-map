@@ -1,7 +1,8 @@
-// The picture with all icons on the graphics card, and the programs that draw them. `pkg/view/icons.blood` says what the looks are.
+// The pictures with all icons and all letters on the graphics card, and the programs that draw them. `pkg/view/squares.blood` says what
+// the looks are.
 
 // A corner goes `beside` its place in pixels of the page, before the size, and `around` is where it is in the atlas.
-export const ICON_PLACE = `
+export const SQUARE_PLACE = `
 uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
@@ -29,11 +30,12 @@ void main() {
   place = around;
 }`;
 
-// An icon without colors says in its alpha how far a pixel is from the edge: at 0.75 it is on it, and 1 is eight pixels.
-export const ICON = `
+// A letter, or an icon without colors, says in its alpha how far a pixel is from the edge: at 0.75 it is on it, and 1 is eight pixels.
+export const SQUARE = `
 precision highp float;
 uniform sampler2D atlas;
 uniform float ratio;
+uniform int parts; // 0 for all, 1 for only the halo, 2 for only what is inside
 in vec2 place;
 flat in vec4 color;
 flat in vec4 halo;
@@ -43,13 +45,13 @@ void main() {
   bool exact = sizes.w == 2.0;
   vec4 found = texture(atlas, (exact ? floor(place) + 0.5 : place) / vec2(textureSize(atlas, 0)));
   if (sizes.w != 1.0) {
-    result = found * color.a;
+    result = parts == 1 ? vec4(0) : found * color.a;
     return;
   }
   float inside = (found.a - 0.75) * 8.0 * sizes.x;
   float soft = 0.84 / ratio;
-  result = color * smoothstep(-soft, soft, inside);
-  if (sizes.y > 0.0 && halo.a > 0.0) {
+  result = parts == 1 ? vec4(0) : color * smoothstep(-soft, soft, inside);
+  if (parts != 2 && sizes.y > 0.0 && halo.a > 0.0) {
     float blur = soft + 1.19 * sizes.z;
     float around = min(smoothstep(-blur, blur, inside + sizes.y), 1.0 - smoothstep(0.0, 2.0 * blur, inside));
     result += halo * around * (1.0 - result.a);
@@ -59,8 +61,13 @@ void main() {
 export class Atlas {
   #gl;
   #texture;
+  #kind;
 
-  constructor(gl) { this.#gl = gl; }
+  /** The one for letters has only an alpha for each pixel. */
+  constructor(gl, letters) {
+    this.#gl = gl;
+    this.#kind = letters ? gl.ALPHA : gl.RGBA;
+  }
 
   /** Starts over with an empty one. */
   resize(width, height) {
@@ -68,7 +75,7 @@ export class Atlas {
     gl.deleteTexture(this.#texture ?? null);
     this.#texture = gl.createTexture();
     this.bind();
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    gl.texImage2D(gl.TEXTURE_2D, 0, this.#kind, width, height, 0, this.#kind, gl.UNSIGNED_BYTE, null);
     for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.LINEAR);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -81,6 +88,16 @@ export class Atlas {
     for (const [name, value] of Object.entries(how)) gl.pixelStorei(gl[name], value);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(data.buffer, data.byteOffset, data.length));
     for (const name of Object.keys(how)) gl.pixelStorei(gl[name], 0);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Puts a letter in it. */
+  putLetter(x, y, width, height, pixels) {
+    const gl = this.#gl;
+    this.bind();
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, this.#kind, gl.UNSIGNED_BYTE, Uint8Array.from(pixels));
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.activeTexture(gl.TEXTURE0);
   }
 

@@ -33,8 +33,8 @@ pub fn View.load_sheets(mut view: View) -> bool {
         // Such a screen has room for icons with twice the pixels.
         let sharp = view.ratio > 1.0
         view.counter += 2
-        view.news.orders.push(Order { number: view.counter - 1, url: images.address(url, sharp, "json"), start: 0, end: 0, picture: false })
-        view.news.orders.push(Order { number: view.counter, url: images.address(url, sharp, "png"), start: 0, end: 0, picture: true })
+        view.news.orders.push(Order.download(view.counter - 1, images.address(url, sharp, "json"), 0, 0, false))
+        view.news.orders.push(Order.download(view.counter, images.address(url, sharp, "png"), 0, 0, true))
         view.sheets[i].json = .Ordered { number: view.counter - 1 }
         view.sheets[i].picture = .Ordered { number: view.counter }
     }
@@ -86,7 +86,7 @@ pub fn View.finish_sheet(mut view: View, i: u64) {
     if !(view.sheets[i].json is .Here { .. }) { return }
     let .Here { number } = view.sheets[i].picture else { return }
     let .Some(sheet) = view.sheets.try_remove(i) else { return }
-    try { view.images.add_sheet(number, images.read_sheet(sheet.text, sheet.prefix, number, sheet.size.0, sheet.size.1)?) } catch {
+    try { view.stock.images.add_sheet(number, images.read_sheet(sheet.text, sheet.prefix, number, sheet.size.0, sheet.size.1)?) } catch {
         images.BadImage { why } => {
             view.news.problems.push("the icons at ${sheet.url}: the sheet $why")
             view.news.gone_pictures.push(number)
@@ -100,26 +100,26 @@ pub fn View.image(mut view: View, what: str, name: str, about: str) -> str fails
     match what {
         "add" => {
             view.counter += 1
-            view.images.add(name, images.read_image(about, view.counter)?)?
+            view.stock.images.add(name, images.read_image(about, view.counter)?)?
             "${view.counter}"
         }
         "update" => {
             view.counter += 1
             let new = images.read_image(about, view.counter)?
-            view.images.update(name, new.picture, new.part.width, new.part.height)?
+            view.stock.images.update(name, new.picture, new.part.width, new.part.height)?
             "${view.counter}"
         }
-        "remove" => { view.images.remove(name)?; "null" }
-        "get" => if view.images.find(name) is .Some(image) { image.to_json() } else { "null" },
-        "names" => std.json.encode(view.images.names()),
-        _ => { view.images.leave(); "null" }
+        "remove" => { view.stock.images.remove(name)?; "null" }
+        "get" => if view.stock.images.find(name) is .Some(image) { image.to_json() } else { "null" },
+        "names" => std.json.encode(view.stock.images.names()),
+        _ => { view.stock.images.leave(); "null" }
     }
 }
 
 /// Tells the names of images that the style needs and nobody has, each once. Only when all sheets are here.
 pub fn View.tell_missing(mut view: View) {
     if view.sheets.len() > 0 { return }
-    for name in std.mem.take(mut view.missing) {
-        if view.images.find(name) is .None && view.told.insert(name.clone()) { view.news.missing_images.push(name.clone()) }
+    for name in std.mem.take(mut view.stock.missing) {
+        if view.stock.images.find(name) is .None && view.told.insert(name.clone()) { view.news.missing_images.push(name.clone()) }
     }
 }

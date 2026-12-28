@@ -7,7 +7,7 @@ pub const DRAWN_RATIO: u64 = 2
 priv const DRAWN_MOST: u64 = 256
 priv const FAR: f64 = 1.0e20
 
-/// What the page measured about a letter that it drew, in its pixels, as in [[Letter]] but without a border.
+/// What the page measured about a letter that it drew, in its pixels, as in [[Letter]] but without a border, and with `top` from where the letter stands.
 @derive(Copy)
 pub struct Measure {
     pub width: u64,
@@ -22,7 +22,7 @@ pub fn from_drawing(m: Measure, filled: [u8]) -> Option<Letter> {
     let ratio = DRAWN_RATIO.to_f64()
     if m.width > DRAWN_MOST || m.height > DRAWN_MOST || filled.len() != m.width * m.height { return .None }
     for n in [m.left, m.top, m.advance] { if !(n.abs() <= 4.0 * DRAWN_MOST.to_f64()) { return .None } }
-    let letter = Letter { width: 0, height: 0, pixels: [], ratio, left: m.left / ratio, top: m.top / ratio, advance: m.advance / ratio }
+    let letter = Letter { width: 0, height: 0, pixels: [], ratio, left: m.left / ratio, top: m.top / ratio - STANDS, advance: m.advance / ratio }
     if !filled.any({ p => p > 0 }) { return .Some(letter) }
     let border = BORDER * DRAWN_RATIO
     letter.width = m.width + 2 * border

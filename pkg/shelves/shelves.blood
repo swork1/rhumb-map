@@ -1,0 +1,71 @@
+/// One large picture for the graphics card, with rows of small ones that are about as high. Around each there is an empty pixel, so
+/// that its edges can be softened.
+namespace shelves
+
+pub const WIDTH: u64 = 2048
+priv const HEIGHT_FIRST: u64 = 128
+/// All graphics cards that can draw maps have room for this.
+pub const HEIGHT_MOST: u64 = 4096
+
+pub struct Shelves {
+    pub height: u64,
+    rows: Vec<Row>,
+    /// Places that were given back.
+    free: Vec<Spot>,
+    /// The graphics card has one of another height, or none.
+    grown: bool,
+}
+
+@derive(Copy)
+priv struct Row {
+    y: u64,
+    height: u64,
+    /// How much of its width is used.
+    used: u64,
+}
+
+/// A place, without the empty pixels around it.
+@derive(Copy, Eq, Show)
+pub struct Spot {
+    pub x: u64,
+    pub y: u64,
+    pub width: u64,
+    pub height: u64,
+}
+
+pub fn Shelves.new() -> Shelves { Shelves { height: HEIGHT_FIRST, rows: [], free: [], grown: true } }
+
+/// The graphics card lost everything.
+pub fn Shelves.renew(mut all: Shelves) { all.grown = true }
+
+/// The width and height, if the graphics card has to make a new one. Everything has to be put in it again then.
+pub fn Shelves.take_size(mut all: Shelves) -> Option<(u64, u64)> {
+    if !all.grown || all.rows.len() == 0 { return .None }
+    all.grown = false
+    .Some((WIDTH, all.height))
+}
+
+/// A free place of this size. `.None` when there is no more room.
+pub fn Shelves.find(mut all: Shelves, width: u64, height: u64) -> Option<Spot> {
+    for i in 0..all.free.len() {
+        let spot = all.free[i]
+        if spot.width == width && spot.height == height { let _ = all.free.try_remove(i); return .Some(spot) }
+    }
+    if width > WIDTH - 2 || height > HEIGHT_MOST - 2 { return .None }
+    let (wide, high) = (width + 2, height + 2)
+    for i in 0..all.rows.len() {
+        let row = all.rows[i]
+        // Much lower pictures would waste the rest of it.
+        if high > row.height || high * 2 < row.height || row.used + wide > WIDTH { continue }
+        all.rows[i].used += wide
+        return .Some(Spot { x: row.used + 1, y: row.y + 1, width, height })
+    }
+    let y = if all.rows.len() == 0 { 0 } else { let last = all.rows[all.rows.len() - 1]; last.y + last.height }
+    if y + high > HEIGHT_MOST { return .None }
+    while all.height < y + high { all.height *= 2; all.grown = true }
+    all.rows.push(Row { y, height: high, used: wide })
+    .Some(Spot { x: 1, y: y + 1, width, height })
+}
+
+/// The place is not needed any more.
+pub fn Shelves.give_back(mut all: Shelves, spot: Spot) { all.free.push(spot) }
