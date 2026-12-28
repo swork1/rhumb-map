@@ -34,7 +34,7 @@ test "a picture of the ground stays until something in it changes" {
     v.jump(.None, .Some(1.25), .None, .None)
     for left in [3u64, 2, 1, 0] {
         let next = v.draw(512.0, 512.0)
-        assert count(next.steps, PICTURE) == 1 && count(next.steps, DRAPE) == 4 && v.fading == (left > 0)
+        assert count(next.steps, PICTURE) == 1 && count(next.steps, DRAPE) == 4 && v.fading == (left > 0) && next.complete == (left == 0)
     }
     assert count(v.draw(512.0, 512.0).steps, PICTURE) == 0
     // On flat ground all of it goes.
@@ -118,7 +118,7 @@ test "tiles that new heights bring into view are asked for at once" {
         for o in orders { v.give_heights(o.number, 8, 8, plain(8, 1000 + o.number * 100)) }
         let _ = v.prepare(128.0, 128.0)
         let d = v.draw_after(0, 128.0, 128.0)
-        // The page draws again only when something comes.
-        assert d.complete || v.news.orders.len() > 0
+        // The page draws again only when something comes, or when a picture of the ground still waits.
+        assert d.complete || v.fading || v.news.orders.len() > 0
     }
 }

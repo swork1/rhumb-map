@@ -102,6 +102,8 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let has_sky = s.terrain is .Some(_)
     if has_sky { add_sky(mut d.steps, s, eye, false) }
     if s.terrain is .Some(_) { view.drape(mut d.steps, s, [i for i in 0..s.layers.len() if s.layers[i].shows(eye.zoom()) && !s.layers[i].stands()], shown, eye) }
+    // Some of the ground still has an old picture.
+    if view.ground is .Some(g) && g.behind { d.complete = false }
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number

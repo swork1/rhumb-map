@@ -146,6 +146,9 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     let drapes: Vec<f32> = []
     let painted: u64 = 0
     let waits = false
+    // A change of the style shows everywhere at once.
+    let most = if g.restyled { std.u64.MAX } else { PAINTS_MOST }
+    g.restyled = false
     for spot in spots {
         let area = camera.Spot { world: 0, ..spot }
         let key = tiles.tile_key(area.z, area.x, area.y)
@@ -153,7 +156,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
             g.used.insert(key, view.drawings)
             let old = if g.pictures.get_view(key) is .Some(p) { if p.zoom == zoom && p.looks == g.looks { 2u64 } else { 1 } } else { 0u64 }
             // While the map zooms out, the tiles in a new one are still there.
-            if old == 0 && painted >= PAINTS_MOST && !g.has_stand_in(area) {
+            if old == 0 && painted >= most && !g.has_stand_in(area) {
                 let quarters = eye.quarters(spot)
                 if quarters.all({ q => g.has_all_of(q) }) {
                     for q in quarters {
@@ -166,10 +169,8 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
                 }
             }
             // A larger tile can stand in for one that has no picture yet. One with an old picture keeps that for now.
-            if painted < PAINTS_MOST || old == 2 || old == 0 && !g.has_stand_in(area) {
-                // At rest, a change of the style shows everywhere at once.
-                let last = view.motion.moving && painted >= PAINTS_MOST
-                match view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom, last) {
+            if painted < most || old == 2 || old == 0 && !g.has_stand_in(area) {
+                match view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom, painted >= most) {
                     .Painted => { painted += 1 }
                     .Waits => { waits = true }
                     .Same => {}
@@ -237,6 +238,7 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
     // Fading would draw each picture again and again.
     let at_once = Clock { now: std.f64.INFINITY, lasts: 0.0 }
     let here = [parts_in(one, area) for one in shown]
+    for i in 0..here.len() { if view.files[i].raster is .Some(r) { here[i] = r.whole(area, here[i]) } }
     for i in layers {
         let layer = s.layers[i]
         if layer.look is .Background { background: b } {

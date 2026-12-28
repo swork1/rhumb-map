@@ -136,3 +136,30 @@ test "a screen that needs many tiles does not lose them again" {
         assert news.orders.len() == 0 && news.gone_pictures.len() == 0
     }
 }
+
+test "coarse tiles around the screen are always there, and nobody waits for them" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "zoom": 6, "center": [10, 10], "sources": {"r": {"type": "raster", "tileSize": 512, "tiles": ["/t/{z}/{x}/{y}.png"]}},
+        "layers": [{"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 0}}]}"#)?
+    let _ = v.draw(256.0, 256.0)
+    let orders = v.take_news().orders
+    let coarse = [o.number for o in orders if o.url.starts_with("/t/2/")]
+    assert coarse.len() == 9 && orders.len() > 9
+    for o in orders { if !o.url.starts_with("/t/2/") { v.give_picture(o.number, 512, 512) } }
+    assert v.draw(256.0, 256.0).complete
+    for number in coarse { v.give_picture(number, 512, 512) }
+    // Far away none of the others is there, but there are no holes.
+    v.jump(.Some(camera.Center { lon: 40.0, lat: 10.0 }), .None, .None, .None)
+    let next = v.draw(256.0, 256.0)
+    assert !next.complete && next.steps.len() > 5 && next.steps[5] == RASTER
+}
+
+test "a picture of the ground has no holes where a tile cannot be seen" {
+    let r = Ground.new(style.Style.from_json(HILLS)?.terrain ?? { fail std.Malformed { at: 0 } }).source
+    let area = camera.Spot { z: 3, x: 2, y: 5, world: 0 }
+    let one = camera.Spot { z: 4, x: 5, y: 10, world: 0 }
+    let whole = r.whole(area, [Shown { area: one, from: one }])
+    // The one that can be seen, and the other three quarters.
+    assert whole.len() == 4 && whole.any({ s => s.area == one })
+    assert r.whole(area, []).len() == 0 && r.whole(area, [Shown { area, from: area }]).len() == 1
+}

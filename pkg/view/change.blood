@@ -19,6 +19,7 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
         }
         s.sources[i].forget_data()
     }
+    if std.mem.take(mut view.ground) is .Some(g) { g.restyled = true; view.ground = .Some(g) }
     if s.terrain_is_new { view.renew_ground(s); s.terrain_is_new = false }
     view.style = .Some(s)
     for i in 0..view.files.len() {

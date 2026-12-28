@@ -1,7 +1,7 @@
 // Follows the drawing steps from the WebAssembly with WebGL. `pkg/view/drawing.blood` says what each step means.
 
 import { Atlas } from "./atlas.js";
-import { Ground } from "./ground.js";
+import { Ground, sharpen } from "./ground.js";
 import {
   ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
   PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
@@ -77,12 +77,11 @@ export class Drawing {
     this.#rasters.set(number, { texture, small: false });
   }
 
-  /** Makes the smaller copies of a picture. Most graphics cards can also use them in one direction only. */
+  /** Makes the smaller copies of a picture. */
   #addSmall(raster) {
     const gl = this.#gl;
     gl.generateMipmap(gl.TEXTURE_2D);
-    const sides = gl.getExtension("EXT_texture_filter_anisotropic");
-    if (sides) gl.texParameterf(gl.TEXTURE_2D, sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    sharpen(gl);
     raster.small = true;
   }
 
