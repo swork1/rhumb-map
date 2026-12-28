@@ -133,7 +133,7 @@ pub fn Camera.tilted(c: Camera, pitch: f64) -> Camera {
 pub fn Camera.pitch(c: Camera) -> f64 { c.pitch }
 
 /// How far the eye is from what is so far below the middle of the screen on the map before it is tilted, and so much higher. It is 1 in the middle.
-priv fn Camera.distance(c: Camera, down: f64, higher: f64) -> f64 { std.num.max(1.0 - down * c.lean_of() - higher * c.nearer_up(), NEAREST) }
+pub fn Camera.distance(c: Camera, down: f64, higher: f64) -> f64 { std.num.max(1.0 - down * c.lean_of() - higher * c.nearer_up(), NEAREST) }
 
 /// How much nearer a pixel further down is.
 pub fn Camera.lean_of(c: Camera) -> f64 { if c.height > 0.0 { c.lean / (c.height * AWAY) } else { 0.0 } }
@@ -235,7 +235,7 @@ pub fn Spot.place_at(spot: Spot, x: f64, y: f64) -> Center {
     place_in_world((spot.x.to_f64() + x) / across, (spot.y.to_f64() + y) / across)
 }
 
-priv fn place_in_world(x: f64, y: f64) -> Center { Center { lon: x * 360.0 - 180.0, lat: (PI * (1.0 - 2.0 * y)).sinh().atan() * 180.0 / PI } }
+pub fn place_in_world(x: f64, y: f64) -> Center { Center { lon: x * 360.0 - 180.0, lat: (PI * (1.0 - 2.0 * y)).sinh().atan() * 180.0 / PI } }
 
 /// The camera after what is in the middle moved over the screen by so many pixels.
 pub fn Camera.moved(c: Camera, right: f64, down: f64) -> Camera {

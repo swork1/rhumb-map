@@ -1,0 +1,88 @@
+/// Which place of a hilly map is under a point of the screen, and moving the map by it.
+namespace view
+
+/// How near to the ground the eye may come, in parts of the way to the middle of the screen.
+priv const ABOVE_GROUND: f64 = 0.1
+/// How far around a place the ground says how steep it is there, in pixels of the page.
+priv const AROUND_TOUCH: f64 = 12.0
+
+/// A place under a point of the screen, where the world is from 0 to 1.
+@derive(Copy)
+pub struct Touched {
+    at: (f64, f64),
+    meters: f64,
+    /// How many meters the ground gets higher from the west end of the world to the east one, and from north to south, if it goes on as here.
+    climb: (f64, f64),
+}
+
+/// Nothing on flat ground, or in the sky.
+pub fn View.touched(view: View, eye: camera.Camera, x: f64, y: f64) -> Option<Touched> {
+    let .Some(g) = view.ground else { return .None }
+    let .Some((at, meters)) = eye.ground_at(x, y) { east, south => g.meters_at(east, south) } else { return .None }
+    let by = AROUND_TOUCH / eye.world()
+    let climb = (((g.meters_at(at.0 + by, at.1) ?? meters) - (g.meters_at(at.0 - by, at.1) ?? meters)) / (2.0 * by), ((g.meters_at(at.0, at.1 + by) ?? meters) - (g.meters_at(at.0, at.1 - by) ?? meters)) / (2.0 * by))
+    .Some(Touched { at, meters, climb })
+}
+
+/// The place at a point of a screen of this size.
+pub fn View.place_at(view: View, x: f64, y: f64, width: f64, height: f64) -> camera.Center {
+    let eye = view.camera(width, height)
+    if view.touched(eye, x, y) is .Some(t) { camera.place_in_world(t.at.0, t.at.1) } else { eye.place_at(x, y) }
+}
+
+/// Where a place is on a screen of this size, or beside it.
+pub fn View.point_of(view: View, place: camera.Center, width: f64, height: f64) -> (f64, f64) {
+    let eye = view.camera(width, height)
+    if view.ground is .Some(g) {
+        let b = camera.box_of([place.lon, place.lat, place.lon, place.lat])
+        if g.meters_at(b[0], b[1]) is .Some(meters) { return eye.point_at(place, meters) }
+    }
+    eye.point_of(place)
+}
+
+/// The camera after a finger moved by so many pixels and is at `x`, `y` now. The place under it stays there.
+pub fn View.dragged(view: View, eye: camera.Camera, right: f64, down: f64, x: f64, y: f64) -> camera.Camera {
+    if view.touched(eye, x - right, y - down) is .Some(t) { eye.holding_at(t.at, t.meters, x, y) } else { eye.dragged(right, down, x, y) }
+}
+
+/// The camera at another zoom, with the same place at a point of the screen.
+pub fn View.zoomed(view: View, eye: camera.Camera, zoom: f64, x: f64, y: f64) -> camera.Camera {
+    let new = eye.zoomed(zoom, x, y)
+    if view.touched(eye, x, y) is .Some(t) { new.holding_at(t.at, t.meters, x, y) } else { new }
+}
+
+/// The camera with another direction on top, and the same place at a point of the screen.
+pub fn View.turned(view: View, eye: camera.Camera, bearing: f64, x: f64, y: f64) -> camera.Camera {
+    if view.touched(eye, x, y) is .Some(t) { eye.facing(bearing).holding_at(t.at, t.meters, x, y) } else { eye.turned(bearing, x, y) }
+}
+
+/// While fingers move the map, the eye stays as high as it is, or the ground under them would go up and down with the hills in the middle
+/// of the screen. It only goes up when it would come too near to the ground.
+pub fn View.keep_height(mut view: View, eye: camera.Camera) {
+    let .Some(g) = std.mem.take(mut view.ground) else { return }
+    if eye.rise() > 0.0 {
+        let (at, meters) = eye.place_of_eye()
+        let lowest = (g.meters_at(at.0, at.1) ?? g.base) + ABOVE_GROUND * eye.meters_to_middle()
+        g.held = .Some(eye.base() + std.num.max(lowest - meters, 0.0))
+    }
+    view.ground = .Some(g)
+}
+
+/// After that, the ground in the middle of the screen is what the map turns around again. The eye stays where it is, so nothing moves.
+pub fn View.settle(mut view: View, width: f64, height: f64) {
+    if view.ground is .Some(g) && g.held is .Some(_) {} else { return }
+    let eye = view.camera(width, height)
+    let found = view.touched(eye, width / 2.0, height / 2.0)
+    if view.ground is .Some(_) { view.let_height_go() }
+    let .Some(t) = found else { return }
+    let zoom = view.motion.within_limits(eye.zoom_at(t.at, t.meters))
+    view.center = .Some(camera.place_in_world(t.at.0, t.at.1))
+    view.zoom = .Some(zoom)
+    view.motion.moved = true
+}
+
+pub fn View.let_height_go(mut view: View) {
+    let .Some(g) = std.mem.take(mut view.ground) else { return }
+    g.held = .None
+    view.ground = .Some(g)
+}

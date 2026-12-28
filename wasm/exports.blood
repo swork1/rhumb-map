@@ -248,14 +248,14 @@ pub fn map_query(map: u64, question: [u8], width: f64, height: f64) -> u32 {
 /// Writes the place at a point of the screen: degrees east, then degrees north.
 @export("map_place")
 pub fn map_place(map: u64, x: f64, y: f64, width: f64, height: f64, mut out: [f64]) {
-    let place = std.hot.with_box<Held, camera.Center>(map) { held => held.view.camera(width, height).place_at(x, y) }
+    let place = std.hot.with_box<Held, camera.Center>(map) { held => held.view.place_at(x, y, width, height) }
     if out.len() >= 2 { out[0] = place.lon; out[1] = place.lat }
 }
 
 /// Writes where a place is on the screen: pixels to the right, then down.
 @export("map_point")
 pub fn map_point(map: u64, lon: f64, lat: f64, width: f64, height: f64, mut out: [f64]) {
-    let at = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.camera(width, height).point_of(camera.Center { lon, lat }) }
+    let at = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.point_of(camera.Center { lon, lat }, width, height) }
     if out.len() >= 2 { out[0] = at.0; out[1] = at.1 }
 }
 

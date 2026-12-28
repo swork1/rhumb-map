@@ -87,6 +87,74 @@ priv fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
     (right * std.num.max(1.0 - at * c.lean_of() - nearer, 0.0), at)
 }
 
+/// How the ground under a point of the screen is searched: in so many steps, and then halfway between two of them so many times.
+priv const LOOK_STEPS: u64 = 400
+priv const LOOK_HALVES: u64 = 20
+
+/// The place of the world where the ground is first seen at a point of the screen, and how many meters high it is. Nothing in the sky.
+/// `meters` says how high a place is. Where that is unknown, the ground counts as high as in the middle.
+pub fn Camera.ground_at(c: Camera, x: f64, y: f64, meters: |f64, f64| -> Option<f64>) -> Option<((f64, f64), f64)> {
+    let (rise, world, base) = (c.rise(), c.world(), c.relief.base)
+    if rise == 0.0 { return .None }
+    let last = NEAR_END
+    for i in 1..=LOOK_STEPS {
+        // Steps get longer further away, as everything gets smaller there.
+        let away = NEAR_END * (FAR_END / NEAR_END).pow(i.to_f64() / LOOK_STEPS.to_f64())
+        let (at, high) = c.place_away(x, y, away, world)
+        if ((meters(at.0, at.1) ?? base) - base) * rise < high { last = away; continue }
+        let (free, hit) = (last, away)
+        for _ in 0..LOOK_HALVES {
+            let half = (free + hit) / 2.0
+            let (there, level) = c.place_away(x, y, half, world)
+            if ((meters(there.0, there.1) ?? base) - base) * rise < level { free = half } else { hit = half }
+        }
+        let (there, _) = c.place_away(x, y, hit, world)
+        return .Some((there, meters(there.0, there.1) ?? base))
+    }
+    .None
+}
+
+/// What is so far from the eye behind a point of the screen: its place in the world, and how many pixels it is higher than the middle.
+priv fn Camera.place_away(c: Camera, x: f64, y: f64, away: f64, world: f64) -> ((f64, f64), f64) {
+    let (below, behind) = ((y - c.height / 2.0) * away, c.height * AWAY * (away - 1.0))
+    let (east, south) = c.on_map((x - c.width / 2.0) * away, below * c.up - behind * c.lean)
+    ((c.x + east / world, c.y + south / world), -behind * c.up - below * c.lean)
+}
+
+/// Where a place of so many meters is on the screen, or beside it.
+pub fn Camera.point_at(c: Camera, place: Center, meters: f64) -> (f64, f64) {
+    let (right, down) = c.on_screen((place.lon / 360.0 + 0.5 - c.x) * c.world(), (north_to_south(place.lat) - c.y) * c.world())
+    c.seen(right, down, (meters - c.relief.base) * c.rise())
+}
+
+/// The camera moved so that a place of the world, which is so many meters high, is at a point of the screen.
+pub fn Camera.holding_at(c: Camera, place: (f64, f64), meters: f64, x: f64, y: f64) -> Camera {
+    let (right, down) = c.under_at(x, y, (meters - c.relief.base) * c.rise())
+    let (east, south) = c.on_map(right, down)
+    let new = c
+    new.x = place.0 - east / c.world()
+    new.y = place.1 - south / c.world()
+    new.stay_in_world()
+    new
+}
+
+/// The place of the world under the eye, and how many meters high the eye is, in the heights of the ground.
+pub fn Camera.place_of_eye(c: Camera) -> ((f64, f64), f64) {
+    let (east, south) = c.on_map(0.0, c.height * AWAY * c.lean)
+    ((c.x + east / c.world(), c.y + south / c.world()), c.relief.base + c.up * c.meters_to_middle())
+}
+
+/// How far the eye is from the middle of the screen, in the same meters.
+pub fn Camera.meters_to_middle(c: Camera) -> f64 { c.height * AWAY / c.rise() }
+
+pub fn Camera.base(c: Camera) -> f64 { c.relief.base }
+
+/// The zoom at which a camera that looks at this place, which is now in the middle of the screen, has its eye where it is now.
+pub fn Camera.zoom_at(c: Camera, place: (f64, f64), meters: f64) -> f64 {
+    let (_, down) = c.on_screen((place.0 - c.x) * c.world(), (place.1 - c.y) * c.world())
+    c.zoom - c.distance(down, (meters - c.relief.base) * c.rise()).log2()
+}
+
 /// The box, in pixels east and south of the middle, with all ground between the lowest and the highest that may be on the screen.
 pub fn Camera.box_with_hills(c: Camera) -> [f64; 4] {
     let rise = c.rise()
