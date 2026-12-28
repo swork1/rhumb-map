@@ -103,6 +103,12 @@ priv fn north_to_south(lat: f64) -> f64 {
 
 pub fn Camera.zoom(c: Camera) -> f64 { c.zoom }
 
+/// Where the top-left of the screen is in world pixels at the whole zoom below `zoom`.
+pub fn Camera.origin_px(c: Camera) -> (f64, f64) {
+    let world_z = TILE * std.f64.pow(2.0, c.zoom.floor())
+    ((c.x - c.width / 2.0 / c.world()) * world_z, (c.y - c.height / 2.0 / c.world()) * world_z)
+}
+
 /// How wide the world is, in pixels of the page.
 pub fn Camera.world(c: Camera) -> f64 { TILE * (2.0f64).pow(c.zoom) }
 

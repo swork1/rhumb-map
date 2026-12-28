@@ -332,7 +332,7 @@ pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
     let zoom = eye.zoom()
     let wanted = wanted_words(s).aged(old)
     if shade.by_feature is .Some(needs) {
-        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom) { mut list, one =>
+        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom, 0) { mut list, _, one =>
             let looks = looks_of_shade(shade, shade.size.number_at(zoom, .Some(one)) / letters.SIZE, zoom, .Some(one))
             if own_color(one) is .Some(c) {
                 let shown = c.shown()
@@ -358,7 +358,7 @@ pub fn View.draw_word_images(
     let wanted = wanted_word_images(s).aged(old)
     if shade.by_feature is .Some(needs) {
         let all = std.mem.replace(mut view.stock.images, images.Images.new())
-        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom) { mut list, one =>
+        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom, 0) { mut list, _, one =>
             for n in looks_of_images(shade, words, all, ratio, zoom, .Some(one)) { list.push(n) }
         }
         view.stock.images = all

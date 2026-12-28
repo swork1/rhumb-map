@@ -84,6 +84,8 @@ pub struct Making {
     pub looks: Option<expression.Needs>,
     /// Whether any of them has dashes.
     pub measured: bool,
+    /// Whether any of them has an offset.
+    pub offset: bool,
 }
 
 pub fn Making.needed(m: Making) -> Option<view expression.Needs> { if m.looks is .Some(needs) { .Some(needs) } else { .None } }
@@ -94,8 +96,8 @@ priv struct Made {
     size: u64,
     /// The feature that stands for each group. Empty when all look the same.
     groups: Vec<expression.Feature>,
-    /// The layers that have a table for these groups on the graphics card, and the version and zoom that it is for.
-    tables: std.Map<u64, (u64, f64)>,
+    /// The layers that have a table for these groups on the graphics card, and the version and zoom that it is for, and the `rest` of [[MapFile.fill_tables]].
+    tables: std.Map<u64, (u64, f64, u64)>,
     /// For icons and words that are sorted over all tiles, as [[Squares]] says.
     runs: Vec<(f64, u64)>,
     /// The places of its icons or words, as [[Squares]] says, and for each table which of them show, as the graphics card knows it.
@@ -172,6 +174,7 @@ pub fn MapFile.load(
                 zoom: whole_zoom,
                 looks: w.needed(),
                 measured: w.measured,
+                offset: w.offset,
             }
             let groups = source.Groups.new()
             let squares = Squares.empty()

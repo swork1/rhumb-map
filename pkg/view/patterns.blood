@@ -1,0 +1,155 @@
+/// Drawing repeating patterns for backgrounds, areas, and lines from the atlas of images.
+namespace view
+
+/// Areas or the whole screen with one pattern: shape (-1 for the whole screen), first point, how many points, mark,
+/// atlas rect (x, y, width, height), scale (x, y), origin (x, y), image ratio (negative for SDF), premultiplied color or opacity, matrix.
+priv const PATTERN: f32 = 24.0
+/// The same for areas whose pattern or opacity differs by feature: shape, first, count, mark, layer, scale (x, y), matrix.
+priv const PATTERN_BY: f32 = 25.0
+/// The next lines use a pattern: 1 if it is in the table of looks else 0, how many pixels a tile has where `along` is measured,
+/// and when 0: atlas rect (x, y, width, height) and logical size (width, height).
+priv const LINE_PAT: f32 = 26.0
+
+/// Finds the first image of `setting` that is in the atlas, or remembers the missing names so `styleimagemissing` fires.
+priv fn pick_pattern(setting: style.Setting, zoom: f64, feature: Option<view expression.Feature>, mut stock: Stock) -> Option<(images.Slot, images.Image)> {
+    let names = setting.images_at(zoom, feature)
+    for name in names {
+        if stock.images.find(name) is .Some(image) {
+            if stock.atlas.slot(stock.images, name) is .Some(slot) { return .Some((slot, image)) }
+            return .None
+        }
+    }
+    for name in names { if !stock.missing.contains(name) { stock.missing.push(name.clone()) } }
+    .None
+}
+
+priv fn wrap_mod(a: f64, b: f64) -> f64 {
+    if b <= 0.0 { return 0.0 }
+    let r = a - (a / b).floor() * b
+    if r >= b { 0.0 } else { r }
+}
+
+priv fn signed_ratio(image: images.Image) -> f32 {
+    if image.traits.sdf { -image.traits.ratio.to_f32() } else { image.traits.ratio.to_f32() }
+}
+
+priv fn tint_of(image: images.Image, color: color.Color, opacity: f64) -> [f32; 4] {
+    if image.traits.sdf { times_alpha(color) } else { [0.0, 0.0, 0.0, opacity.to_f32()] }
+}
+
+priv fn add_background_pattern(
+    mut steps: Vec<f32>, b: style.Background, p: style.Setting, eye: camera.Camera, width: f64, height: f64, mut stock: Stock,
+) -> bool {
+    let zoom = eye.zoom()
+    let opacity = b.opacity_at(zoom)
+    if opacity <= 0.0 { return false }
+    let .Some((slot, image)) = pick_pattern(p, zoom, .None, mut stock) else { return false }
+    let scale = std.f64.pow(2.0, zoom - zoom.floor())
+    let (ox, oy) = eye.origin_px()
+    let (sw, sh) = (width / scale, height / scale)
+    let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
+    let tint = tint_of(image, b.color_at(zoom), opacity)
+    for n in [
+        PATTERN, -1.0, 0.0, 4.0, 0.0,
+        slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
+        sw.to_f32(), (-sh).to_f32(), wrap_mod(ox, dw).to_f32(), (wrap_mod(oy, dh) + sh).to_f32(),
+        signed_ratio(image), tint[0], tint[1], tint[2], tint[3],
+        2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, -1.0, 0.0, 1.0,
+    ] { steps.push(n) }
+    true
+}
+
+priv fn tile_origin_px(r_place: rhumb_tile.Place, world: i64, zoom: f64) -> (f64, f64, f64) {
+    let tile_z = 512.0 * std.f64.pow(2.0, zoom.floor() - r_place.z.to_f64())
+    let ox = (r_place.x.to_f64() + world.to_f64() * (1u64 << r_place.z).to_f64()) * tile_z
+    let oy = r_place.y.to_f64() * tile_z
+    (tile_z, ox, oy)
+}
+
+priv fn add_fill_pattern(
+    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock,
+) {
+    let zoom = eye.zoom()
+    if f.by_feature is .Some(_) {
+        ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), f.translate.pair_at(zoom, .None), eye) { mut list, r =>
+            if r.held.triangles == 0 { return }
+            let tile_z = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
+            for n in [PATTERN_BY, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(), layer.to_f32(), tile_z, tile_z] { list.push(n) }
+            for n in r.matrix { list.push(n) }
+        }
+        return
+    }
+    let opacity = f.opacity_at(zoom, .None)
+    if opacity <= 0.0 { return }
+    let .Some((slot, image)) = pick_pattern(p, zoom, .None, mut stock) else { return }
+    let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
+    let tint = tint_of(image, f.color_at(zoom, .None), opacity)
+    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), f.translate.pair_at(zoom, .None), eye) { mut list, r =>
+        if r.held.triangles == 0 { return }
+        let (tile_z, ox, oy) = tile_origin_px(r.place, r.world, zoom)
+        for n in [
+            PATTERN, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(),
+            slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
+            tile_z.to_f32(), tile_z.to_f32(), wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(),
+            signed_ratio(image), tint[0], tint[1], tint[2], tint[3],
+        ] { list.push(n) }
+        for n in r.matrix { list.push(n) }
+    }
+}
+
+priv fn fill_pattern_table(f: style.Fill, p: style.Setting, zoom: f64, spot: camera.Spot, feature: expression.Feature, mut stock: Stock) -> [f32; 12] {
+    let .Some((slot, image)) = pick_pattern(p, zoom, .Some(feature), mut stock) else { return [0.0; 12] }
+    let (_, ox, oy) = tile_origin_px(place_of(spot), spot.world, zoom)
+    let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
+    let tint = tint_of(image, f.color_at(zoom, .Some(feature)), f.opacity_at(zoom, .Some(feature)))
+    [
+        slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
+        wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(), signed_ratio(image), 0.0,
+        tint[0], tint[1], tint[2], tint[3],
+    ]
+}
+
+priv fn add_line_pattern(
+    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock,
+) {
+    let zoom = eye.zoom()
+    let shifted = l.has_offset()
+    if l.by_feature is .Some(_) {
+        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(zoom, .None), eye) { mut list, r =>
+            let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
+            for n in [LINE_PAT, 1.0, measure] { list.push(n) }
+            if shifted { list.push(OFFSET); list.push(1.0); list.push(0.0) }
+            add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
+        }
+        return
+    }
+    let opacity = l.opacity_at(zoom, .None)
+    if opacity <= 0.0 || l.width.number_at(zoom, .None) <= 0.0 { return }
+    let .Some((slot, image)) = pick_pattern(p, zoom, .None, mut stock) else { return }
+    let shade = color.Color { r: 0.0, g: 0.0, b: 0.0, a: opacity.to_f32() }
+    let sizes = sizes_of(l, zoom, .None)
+    let offset = l.offset.number_at(zoom, .None).to_f32()
+    let (dw, dh) = ((slot.width.to_f64() / image.traits.ratio).to_f32(), (slot.height.to_f64() / image.traits.ratio).to_f32())
+    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), l.translate.pair_at(zoom, .None), eye) { mut list, r =>
+        let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
+        for n in [LINE_PAT, 0.0, measure, slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(), dw, dh] { list.push(n) }
+        if shifted { list.push(OFFSET); list.push(0.0); list.push(offset) }
+        add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
+    }
+}
+
+priv fn line_pattern_table(l: style.Line, p: style.Setting, zoom: f64, feature: expression.Feature, mut stock: Stock) -> [f32; 16] {
+    let opacity = l.opacity_at(zoom, .Some(feature)).to_f32()
+    let sizes = sizes_of(l, zoom, .Some(feature))
+    let offset = l.offset.number_at(zoom, .Some(feature)).to_f32()
+    let .Some((slot, image)) = pick_pattern(p, zoom, .Some(feature), mut stock) else {
+        return [0.0, 0.0, 0.0, opacity, sizes[0], sizes[1], sizes[2], sizes[3], offset, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    }
+    let (dw, dh) = ((slot.width.to_f64() / image.traits.ratio).to_f32(), (slot.height.to_f64() / image.traits.ratio).to_f32())
+    [
+        0.0, 0.0, 0.0, opacity,
+        sizes[0], sizes[1], sizes[2], sizes[3],
+        offset, dw, dh, 0.0,
+        slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
+    ]
+}

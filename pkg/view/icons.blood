@@ -137,7 +137,7 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
     let wanted = wanted_icons(s).aged(old)
     if s.icons.by_feature is .Some(needs) {
         let all = std.mem.replace(mut view.stock.images, images.Images.new())
-        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom) { mut list, one =>
+        view.files[s.source].fill_tables(mut steps, shown, wanted, layer, needs, zoom, 0) { mut list, _, one =>
             for n in looks_of_icons(s.icons, layout, all, ratio, zoom, .Some(one)) { list.push(n) }
         }
         view.stock.images = all

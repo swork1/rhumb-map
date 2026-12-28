@@ -105,13 +105,14 @@ pub struct Raster {
     pub fade_duration: Setting,
 }
 
-/// One color over the whole map.
+/// One color or pattern over the whole map.
 pub struct Background {
     color: Setting,
     opacity: Setting,
+    pub pattern: Option<Setting>,
 }
 
-/// Areas, filled with a color.
+/// Areas, filled with a color or pattern.
 pub struct Fill {
     /// Which of the style's sources the areas are in, and in which layer of its tiles.
     pub source: u64,
@@ -120,6 +121,7 @@ pub struct Fill {
     pub filter: Option<u64>,
     color: Setting,
     opacity: Setting,
+    pub pattern: Option<Setting>,
     /// Whether there are edges, and their color if it is not the same.
     soft: Setting,
     outline: Option<Setting>,
@@ -137,11 +139,14 @@ pub struct Line {
     pub kind: line.Kind,
     color: Setting,
     opacity: Setting,
+    pub pattern: Option<Setting>,
     pub width: Setting,
     /// With more than 0 there are two lines, each `width` wide, with this much between them.
     pub gap: Setting,
     /// Over how much more than usual the edges fade out.
     pub blur: Setting,
+    /// How far to move the line sideways, in pixels of the page. Positive is to the right of its direction.
+    pub offset: Setting,
     /// The lengths of its dashes and gaps, in widths of the line. Nothing when it has none.
     pub dashes: Option<Setting>,
     /// What its color and sizes need, if any of them differs by feature.
@@ -171,12 +176,17 @@ pub struct Circle {
 }
 
 pub fn Background.color_at(b: Background, zoom: f64) -> color.Color { faint(b.color, b.opacity, zoom, .None) }
+pub fn Background.opacity_at(b: Background, zoom: f64) -> f64 { b.opacity.number_at(zoom, .None) }
 pub fn Fill.color_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(f.color, f.opacity, zoom, feature)
 }
+pub fn Fill.opacity_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> f64 { f.opacity.number_at(zoom, feature) }
 pub fn Line.color_at(l: Line, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(l.color, l.opacity, zoom, feature)
 }
+pub fn Line.opacity_at(l: Line, zoom: f64, feature: Option<view expression.Feature>) -> f64 { l.opacity.number_at(zoom, feature) }
+
+pub fn Line.has_offset(l: Line) -> bool { !l.offset.is_always(0.0) }
 
 pub fn Circle.color_at(c: Circle, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     faint(c.color, c.opacity, zoom, feature)
@@ -188,7 +198,7 @@ pub fn Circle.edge_at(c: Circle, zoom: f64, feature: Option<view expression.Feat
 /// The color of the edges, which go over the areas. Usually it is the same, and only makes the outside soft. `.None` when
 /// they are not drawn.
 pub fn Fill.edges_at(f: Fill, zoom: f64, feature: Option<view expression.Feature>) -> Option<color.Color> {
-    if !f.soft.flag_at(zoom) { return .None }
+    if f.pattern is .Some(_) || !f.soft.flag_at(zoom) { return .None }
     .Some(if f.outline is .Some(o) { faint(o, f.opacity, zoom, feature) } else { f.color_at(zoom, feature) })
 }
 

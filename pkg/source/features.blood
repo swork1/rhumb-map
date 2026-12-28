@@ -10,6 +10,8 @@ pub struct Choice {
     pub looks: Option<view expression.Needs>,
     /// Whether lines say how far along they are.
     pub measured: bool,
+    /// Whether lines say how far they move per pixel of `line-offset`.
+    pub offset: bool,
 }
 
 /// Features that look the same are in one group. For each there is one feature that stands for all.
