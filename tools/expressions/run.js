@@ -3,25 +3,18 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { Memory } from "../../web/memory.js";
 
 const [file, tests, list] = process.argv.slice(2);
 const waiting = readFileSync(list, "utf8").split("\n").filter((line) => line && !line.startsWith("#"));
 const { instance } = await WebAssembly.instantiate(readFileSync(file));
 const wasm = instance.exports;
 wasm.__wasm_call_ctors?.();
+const memory = new Memory(wasm);
 
 function ask(question) {
-  const bytes = new TextEncoder().encode(JSON.stringify(question));
-  const at = wasm.blood_alloc(bytes.length, 16) >>> 0;
-  new Uint8Array(wasm.memory.buffer, at, bytes.length).set(bytes);
-  const number = wasm.answer(at, bytes.length);
-  wasm.blood_free(at, bytes.length);
-  const length = wasm.take_answer(number, 0, 0) >>> 0;
-  const out = wasm.blood_alloc(length, 16) >>> 0;
-  wasm.take_answer(number, out, length);
-  const answer = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, out, length)));
-  wasm.blood_free(out, length);
-  return answer;
+  const number = memory.withText(JSON.stringify(question), (at, size) => wasm.answer(at, size));
+  return JSON.parse(memory.text(wasm.take_answer(number, 0, 0) >>> 0, (at, size) => wasm.take_answer(number, at, size)));
 }
 
 const PLAIN = ["number", "string", "boolean", "color", "resolvedImage", "formatted"];

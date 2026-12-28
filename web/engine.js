@@ -17,7 +17,6 @@ const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 /** The part of one map that is in the WebAssembly. */
 export class Engine {
   #map;
-  #made = new Map(); // the numbers of shapes from the other thread that are not drawn yet
 
   constructor() {
     this.#map = wasm.map_new();
@@ -140,23 +139,25 @@ export class Engine {
     const length = wasm.map_news(this.#map) >>> 0;
     if (length === 0) return { downloads: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] };
     const news = this.#answer(length);
-    const shapes = news.shapes.map(({ number, each, length }) => ({
-      number, each, points: length > 0 ? memory.numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)) : this.#made.get(number),
+    const shapes = news.shapes.filter(({ length }) => length > 0).map(({ number, each, length }) => ({
+      number, each, points: memory.numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
     }));
-    for (const { number } of shapes) this.#made.delete(number);
     const jobs = news.jobs.map(({ number, length }) => ({ number, job: memory.bytes(length, (at, size) => wasm.map_job(this.#map, BigInt(number), at, size)) }));
-    return { ...news, jobs, shapes, gone: news.gone.filter((number) => !this.#made.delete(number)) };
+    return { ...news, jobs, shapes };
   }
 
-  /** Has shapes made in the other thread. Without one, the map makes them itself. */
-  async work({ number, job }) {
+  /** Has shapes made in the other thread: `{ answer, shapes }`. Without one there is nothing, and the map makes them itself. */
+  async work(job) {
     try {
-      const { answer, shapes } = await doJob(module, job);
-      if (this.#map === undefined || !memory.withText(answer, (at, size) => wasm.map_give_job(this.#map, BigInt(number), at, size))) return;
-      JSON.parse(answer).shapes.forEach((made, i) => this.#made.set(made.number, shapes[i]));
+      return await doJob(module, job);
     } catch {
       if (this.#map !== undefined) wasm.map_send_jobs(this.#map, 0);
     }
+  }
+
+  /** Says that the shapes of a job are on the graphics card. Returns false when nobody needs them any more. */
+  giveJob(number, answer) {
+    return memory.withText(answer, (at, size) => wasm.map_give_job(this.#map, BigInt(number), at, size)) === 1;
   }
 
   /** Says that there will soon be shapes to make. */
@@ -164,12 +165,8 @@ export class Engine {
     try { openWorkshop(module); } catch { /* `work` finds out, and does without. */ }
   }
 
-  /** Forgets the shapes that are not drawn yet. */
-  forgetShapes() { this.#made.clear(); }
-
   /** Makes all shapes again, for a graphics card that lost them. */
   renewShapes() {
-    this.forgetShapes();
     wasm.map_renew_shapes(this.#map);
   }
 

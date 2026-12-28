@@ -1,5 +1,5 @@
 /// Has areas, lines and circles of vector tiles made in another thread, if the page has one. The tile data goes along, and the numbers of
-/// the shapes stay with the page: the map only hears what there is.
+/// the shapes go from there to the graphics card: the map only hears what there is.
 namespace view
 
 /// How many jobs are away at once: one to work on, and the next.
