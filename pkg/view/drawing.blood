@@ -79,9 +79,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let shown: Vec<Vec<Shown>> = []
     let tiles: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
-        if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            r.evict(view.drawings, mut view.news)
-            view.files[i].raster = .Some(r)
+        if view.files[i].raster is .Some(_) {
             shown.push([])
             tiles.push([])
             continue
@@ -96,11 +94,14 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let .Some(s) = view.style else { return d }
     view.place_symbols(mut d.steps, shown, tiles, eye)
     if view.last_layers.len() > 0 { for n in [TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
-    let marks = Marks { of: .None, by: (0.0, 0.0), first: 1, next: 1 }
+    let marks = Marks.new()
     let clear = true
+    // The layers that lie on hills, if there are any.
+    let on_hills: Vec<u64> = []
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
+        if s.terrain is .Some(_) { on_hills.push(i); continue }
         if s.layers[i].source() is .Some(from) && view.files[from].raster is .None && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
             .Background { background: b } => {
@@ -113,46 +114,6 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 // Backgrounds under everything else go in the first step.
                 if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
                 else if c.a > 0.0 { d.steps.push(COVER); for part in premultiplied { d.steps.push(part) } }
-            }
-            .Fill { fill: f } => {
-                clear = false
-                if f.pattern is .Some(p) {
-                    if f.by_feature is .Some(needs) {
-                        let stock = std.mem.replace(mut view.stock, Stock.new())
-                        view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom(), stock.images.version * 32 + eye.zoom().floor().to_u64()) { mut list, spot, one =>
-                            for n in fill_pattern_table(f, p, eye.zoom(), spot, one, mut stock) { list.push(n) }
-                        }
-                        view.stock = stock
-                    }
-                    add_fill_pattern(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, p, number, eye, mut view.stock)
-                    continue
-                }
-                if f.by_feature is .Some(needs) {
-                    view.files[f.source].fill_tables(mut d.steps, shown[f.source], wanted_areas(f), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
-                        for n in looks_of_areas(f, eye.zoom(), one) { list.push(n) }
-                    }
-                }
-                add_fill(mut d.steps, mut marks, view.files[f.source], shown[f.source], f, number, eye)
-            }
-            .Line { line: l } => {
-                clear = false
-                if l.pattern is .Some(p) {
-                    if l.by_feature is .Some(needs) {
-                        let stock = std.mem.replace(mut view.stock, Stock.new())
-                        view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), s.layers[i], needs, eye.zoom(), stock.images.version) { mut list, _, one =>
-                            for n in line_pattern_table(l, p, eye.zoom(), one, mut stock) { list.push(n) }
-                        }
-                        view.stock = stock
-                    }
-                    add_line_pattern(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, p, number, eye, mut view.stock)
-                    continue
-                }
-                if l.by_feature is .Some(needs) {
-                    view.files[l.source].fill_tables(mut d.steps, shown[l.source], wanted_lines(l), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
-                        for n in looks_of_lines(l, eye.zoom(), one) { list.push(n) }
-                    }
-                }
-                add_line(mut d.steps, mut marks, view.files[l.source], shown[l.source], l, number, eye)
             }
             .Circle { circle: c } => {
                 clear = false
@@ -173,15 +134,20 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
             }
-            .Raster { raster: r } => {
+            .Fill { .. } | .Line { .. } | .Raster { .. } => {
                 clear = false
-                if std.mem.take(mut view.files[r.source].raster) is .Some(src) {
-                    // While the map moves, pictures stay exactly under the lines. At rest they are sharp.
-                    src.draw_layer(mut d.steps, r, if view.motion.moving { eye } else { eye.on_pixels() }, view.clock, view.drawings, mut view.fading)
-                    view.files[r.source].raster = .Some(src)
-                }
+                let .Some(from) = s.layers[i].source() else { continue }
+                view.fill_tables_of(mut d.steps, s.layers[i], shown[from], eye.zoom())
+                // While the map moves, pictures stay exactly under the lines. At rest they are sharp.
+                let is_picture = s.layers[i].look is .Raster { .. }
+                view.draw_flat(mut d.steps, mut marks, s.layers[i], shown[from], view.clock, if is_picture && !view.motion.moving { eye.on_pixels() } else { eye })
             }
         }
+    }
+    if on_hills.len() > 0 { view.drape(mut d.steps, s, on_hills, shown, eye) }
+    // Only now is it known which pictures are needed.
+    for i in 0..view.files.len() {
+        if std.mem.take(mut view.files[i].raster) is .Some(r) { r.evict(view.drawings, mut view.news); view.files[i].raster = .Some(r) }
     }
     view.tell_missing()
     let uploads: Vec<f32> = []
@@ -203,7 +169,8 @@ priv fn View.load(mut view: View, eye: camera.Camera, steps: u64) -> bool {
         stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0, sends: view.sends, away: view.away,
     }
     if std.mem.take(mut view.ground) is .Some(g) {
-        if !g.load(eye, view.ratio, view.drawings, mut by.news, mut by.counter) { complete = false }
+        let times = if s.terrain is .Some(t) { t.exaggeration.number_at(eye.zoom(), .None) } else { 1.0 }
+        if !g.load(eye, times, view.ratio, view.drawings, mut by.news, mut by.counter) { complete = false }
         view.ground = .Some(g)
     }
     for i in 0..view.files.len() {
@@ -324,7 +291,7 @@ priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: 
 
 /// Which tiles have marks now.
 @derive(Copy)
-priv struct Marks {
+pub struct Marks {
     /// The source, and which of its groups of tiles. There is more than one group only on huge screens.
     of: Option<(u64, u64)>,
     /// How far they are moved, with what is drawn in them.
@@ -332,6 +299,8 @@ priv struct Marks {
     first: u64,
     next: u64,
 }
+
+pub fn Marks.new() -> Marks { Marks { of: .None, by: (0.0, 0.0), first: 1, next: 1 } }
 
 /// A shape in a tile, ready to draw.
 priv struct Ready {

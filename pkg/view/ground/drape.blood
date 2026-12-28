@@ -1,0 +1,250 @@
+/// Lays the map over hills. The flat layers of a tile are drawn into a picture, which stays until something in it changes. The graphics
+/// card then draws that over a net of points, each as high as the ground is there.
+namespace view
+
+/// Begins a picture of the ground: its number, how many pixels it has on a side, and how many of those there are for one of the page.
+/// What follows is drawn into it, until the picture is done.
+priv const PICTURE: f32 = 29.0
+priv const PICTURE_DONE: f32 = 30.0
+/// Draws one of those over the ground: its number, the shape with the heights, the one with the order of the points, how many of those
+/// there are, how many points the net has on a side, then the matrix.
+priv const DRAPE: f32 = 31.0
+
+/// Into how many parts the net of a tile splits each side.
+priv const PARTS: u64 = 128
+/// With one more point on each side, which hangs down to hide gaps between tiles.
+priv const POINTS: u64 = PARTS + 3
+priv const PICTURE_SIDE: f64 = 1024.0
+/// How many pictures and nets to keep that are not on the screen.
+priv const GROUND_KEEP: u64 = 12
+/// How many nets that are there already to make again in one drawing, while the map moves.
+priv const NETS_MOST: u64 = 3
+/// While the map zooms, pictures stay as they are for so much of a zoom.
+priv const ZOOM_LATE: f64 = 0.2
+
+/// The picture of a tile, and the steps that it was drawn with.
+pub struct GroundPicture {
+    number: u64,
+    steps: Vec<f32>,
+}
+
+/// The net of a tile, and the heights that it was made of.
+@derive(Copy)
+pub struct Net {
+    number: u64,
+    from: From,
+}
+
+/// The tile of heights, and which of those around it were here: a bit for each.
+@derive(Copy, Eq)
+pub enum From {
+    Tile { key: u64, around: u64 }
+    Parts
+    Nothing
+}
+
+/// Which points make triangles: those of the ground first, then those that hang down.
+priv fn order_of_net() -> Vec<u32> {
+    let all: Vec<u32> = []
+    for hanging in [false, true] {
+        for y in 0..POINTS - 1 {
+            for x in 0..POINTS - 1 {
+                let is_edge = x == 0 || y == 0 || x == POINTS - 2 || y == POINTS - 2
+                if is_edge != hanging { continue }
+                let a = (y * POINTS + x).to_u32()
+                let below = a + POINTS.to_u32()
+                for n in [a, below, a + 1, a + 1, below, below + 1] { all.push(n) }
+            }
+        }
+    }
+    all
+}
+
+/// The heights that a tile lies on now. `most` is the zoom of the heights for this screen.
+pub fn Ground.under(g: Ground, spot: camera.Spot, most: u64) -> From {
+    let z = std.num.min(spot.z, most)
+    loop {
+        let (x, y) = (spot.x >> (spot.z - z), spot.y >> (spot.z - z))
+        let key = tiles.tile_key(z, x, y)
+        if g.grids.contains(key) {
+            let across = 1u64 << z
+            let around: u64 = 0
+            for i in 0..9u64 {
+                let (column, row) = ((x + across + i % 3 - 1) % across, y + i / 3)
+                if row > 0 && row <= across && g.grids.contains(tiles.tile_key(z, column, row - 1)) { around = around | (1u64 << i) }
+            }
+            return .Tile { key, around }
+        }
+        if z == 0 { break }
+        z -= 1
+    }
+    // After zooming out there may only be closer ones.
+    let side = 1.0 / (1u64 << spot.z).to_f64()
+    if g.meters_at((spot.x.to_f64() + 0.5) * side, (spot.y.to_f64() + 0.5) * side) is .Some(_) { .Parts } else { .Nothing }
+}
+
+/// The heights of all points of the net. Where nothing is known, the ground is as high as in the middle of the screen.
+pub fn Ground.net(g: Ground, spot: camera.Spot, from: From) -> Vec<f32> {
+    let side = 1.0 / (1u64 << spot.z).to_f64()
+    let step = 1.0 / PARTS.to_f64()
+    match from {
+        .Tile { key, .. } => {
+            if g.grids.get_view(key) is .Some(grid) {
+                let at = tiles.key_spot(key)
+                let part = 1.0 / (1u64 << (spot.z - at.z)).to_f64()
+                let left = (spot.x - (at.x << (spot.z - at.z))).to_f64()
+                let top = (spot.y - (at.y << (spot.z - at.z))).to_f64()
+                return net_of(side) { column, row => g.between(grid, at.z, at.x, at.y, (left + column * step) * part, (top + row * step) * part) }
+            }
+        }
+        .Parts => { return net_of(side) { column, row => g.meters_at((spot.x.to_f64() + column * step) * side, std.num.min((spot.y.to_f64() + row * step) * side, 1.0)) ?? g.base } }
+        .Nothing => {}
+    }
+    net_of(side) { _, _ => g.base }
+}
+
+/// A net with these heights: `meters` gives that of a column and a row. `side` is how wide the tile is, where the world is 1.
+priv fn net_of(side: f64, meters: |f64, f64| -> f64) -> Vec<f32> {
+    let all: Vec<f32> = Vec.with_capacity(POINTS * POINTS)
+    // A twentieth of the width of the tile at the equator.
+    let hang = 2000000.0 * side
+    for j in 0..POINTS {
+        let row = std.num.min(std.num.max(j, 1) - 1, PARTS).to_f64()
+        for i in 0..POINTS {
+            let height = meters(std.num.min(std.num.max(i, 1) - 1, PARTS).to_f64(), row)
+            let is_edge = i == 0 || j == 0 || i == POINTS - 1 || j == POINTS - 1
+            all.push((if is_edge { height - hang } else { height }).to_f32())
+        }
+    }
+    all
+}
+
+/// Draws these layers over the ground. They are flat, and nothing else is between them.
+pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, eye: camera.Camera) {
+    let .Some(g) = std.mem.take(mut view.ground) else { return }
+    if !view.motion.moving || (eye.zoom() - g.zoom).abs() > ZOOM_LATE { g.zoom = eye.zoom() }
+    let zoom = g.zoom
+    g.made = 0
+    if !g.told && layers.any({ i => s.layers[i].look is .Symbol { .. } || s.layers[i].look is .Circle { .. } }) {
+        g.told = true
+        view.news.unsupported.push("icons, words and circles on terrain")
+    }
+    let before = steps.len()
+    for i in layers { if s.layers[i].source() is .Some(from) { view.fill_tables_of(mut steps, s.layers[i], shown[from], zoom) } }
+    // The looks of features can be in any picture.
+    if steps.len() > before { g.looks += 1 }
+    if g.order == 0 {
+        view.counter += 1
+        g.order = view.counter
+        g.order_length = 6 * (POINTS - 1) * (POINTS - 1)
+        view.news.shapes.push(Shape { number: g.order, each: 1, numbers: [0.0], order: order_of_net() })
+    }
+    let most = g.source.most_zoom_for(eye)
+    let drapes: Vec<f32> = []
+    let spots = eye.spots_of(eye.zoom().floor().to_u64())
+    // What is in front comes first, so that nothing behind it shows through.
+    spots.sort_by({ (a: camera.Spot, b: camera.Spot) -> Ordering => if eye.way_to(a) < eye.way_to(b) { .Less } else if eye.way_to(a) > eye.way_to(b) { .Greater } else { .Equal } })
+    for spot in spots {
+        let area = camera.Spot { world: 0, ..spot }
+        let key = tiles.tile_key(area.z, area.x, area.y)
+        if g.used.get_cloned(key) != .Some(view.drawings) {
+            g.used.insert(key, view.drawings)
+            view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom)
+            view.make_net(mut g, area, key, most)
+        }
+        let (.Some(picture), .Some(net)) = (g.pictures.get_view(key), g.nets.get_cloned(key)) else { continue }
+        for n in [DRAPE, picture.number.to_f32(), net.number.to_f32(), g.order.to_f32(), g.order_length.to_f32(), POINTS.to_f32()] { drapes.push(n) }
+        for n in eye.matrix_on_ground(spot) { drapes.push(n) }
+    }
+    for n in drapes { steps.push(n) }
+    g.let_go(view.drawings, mut view.news)
+    view.ground = .Some(g)
+}
+
+/// Draws the picture of a tile again if anything in it changed.
+pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, area: camera.Spot, key: u64, zoom: f64) {
+    let eye = camera.Camera.over(area, zoom)
+    let ratio = (PICTURE_SIDE / eye.tile_at(area).side).to_f32()
+    let list: Vec<f32> = [g.looks.to_f32(), view.stock.images.version.to_f32(), PICTURE_SIDE.to_f32(), ratio]
+    let marks = Marks.new()
+    // Fading would draw each picture again and again.
+    let at_once = Clock { now: std.f64.INFINITY, lasts: 0.0 }
+    let here = [parts_in(one, area) for one in shown]
+    for i in layers {
+        let layer = s.layers[i]
+        if layer.look is .Background { background: b } {
+            if b.pattern is .Some(p) { let _ = add_background_pattern(mut list, b, p, eye, mut view.stock); continue }
+            let c = b.color_at(zoom)
+            if c.a > 0.0 { list.push(COVER); for part in times_alpha(c) { list.push(part) } }
+            continue
+        }
+        let .Some(from) = layer.source() else { continue }
+        if view.files[from].raster is .None && !view.files[from].has_shapes(here[from], layer) { continue }
+        view.draw_flat(mut list, mut marks, layer, here[from], at_once, eye)
+    }
+    let number = if g.pictures.get_view(key) is .Some(old) {
+        if old.steps == list { return }
+        old.number
+    } else { view.counter += 1; view.counter }
+    for n in [PICTURE, number.to_f32()] { steps.push(n) }
+    for n in list[2..] { steps.push(n) }
+    steps.push(PICTURE_DONE)
+    g.pictures.insert(key, GroundPicture { number, steps: list })
+}
+
+/// Makes the net of a tile, unless it has one of the same heights.
+pub fn View.make_net(mut view: View, mut g: Ground, area: camera.Spot, key: u64, most: u64) {
+    let from = g.under(area, most)
+    if g.nets.get_cloned(key) is .Some(old) {
+        if old.from == from && from != .Parts { return }
+        // The next drawing goes on with the others.
+        if view.motion.moving && g.made >= NETS_MOST { view.fading = true; return }
+        view.news.gone.push(old.number)
+    }
+    g.made += 1
+    view.counter += 1
+    view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: g.net(area, from), order: [] })
+    g.nets.insert(key, Net { number: view.counter, from })
+}
+
+/// The tiles, or parts of those, that are in this one.
+priv fn parts_in(shown: Vec<Shown>, area: camera.Spot) -> Vec<Shown> {
+    let all: Vec<Shown> = []
+    for s in shown {
+        let (high, low) = if s.area.z < area.z { (s.area, area) } else { (area, s.area) }
+        if low.x >> (low.z - high.z) != high.x || low.y >> (low.z - high.z) != high.y { continue }
+        let one = Shown { area: camera.Spot { world: 0, ..s.area }, from: camera.Spot { world: 0, ..s.from } }
+        if !all.contains(one) { all.push(one) }
+    }
+    all
+}
+
+/// Lets go of the pictures and nets that were not on the screen for the longest time.
+priv fn Ground.let_go(mut g: Ground, now: u64, mut news: News) {
+    let unused: Vec<(u64, u64)> = []
+    for key in g.used.keys() { if g.used.get_cloned(key) is .Some(used) && used != now { unused.push((used, key)) } }
+    if unused.len() <= GROUND_KEEP { return }
+    unused.sort()
+    for i in 0..unused.len() - GROUND_KEEP { g.drop_tile(unused[i].1, mut news) }
+}
+
+priv fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
+    let _ = g.used.remove(key)
+    if g.pictures.remove(key) is .Some(p) { news.gone_pictures.push(p.number) }
+    if g.nets.remove(key) is .Some(n) { news.gone.push(n.number) }
+}
+
+/// Lets go of everything that the graphics card has.
+pub fn Ground.drop_all(mut g: Ground, mut news: News) {
+    for key in g.used.keys() { g.drop_tile(key, mut news) }
+    if g.order != 0 { news.gone.push(g.order) }
+    g.order = 0
+}
+
+/// The graphics card lost everything.
+pub fn Ground.renew(mut g: Ground) {
+    g.used = std.Map.new()
+    g.pictures = std.Map.new()
+    g.nets = std.Map.new()
+    g.order = 0
+}

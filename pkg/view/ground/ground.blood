@@ -3,28 +3,82 @@ namespace view
 
 /// How many tiles of heights to keep that are not needed now.
 priv const HEIGHTS_KEEP: u64 = 16
+/// At how many places in a row to look for the lowest and the highest ground.
+priv const LOOKS: u64 = 20
 
 pub struct Ground {
     source: RasterSource,
     encoding: heights.Encoding,
     /// By the keys of the tiles in `source`.
     grids: std.Map<u64, heights.Grid>,
+    /// How high it was in the middle of the screen, when that was last known.
+    base: f64,
+    /// The lowest and the highest of what could be seen in the last drawing.
+    low: f64,
+    high: f64,
+    /// The zoom that the pictures of the ground are for.
+    zoom: f64,
+    /// Counts the changes in the looks of features.
+    looks: u64,
+    /// What the graphics card has of each tile, the last drawing that it was in, and the shape with the order of the points.
+    pictures: std.Map<u64, GroundPicture>,
+    nets: std.Map<u64, Net>,
+    used: std.Map<u64, u64>,
+    order: u64,
+    order_length: u64,
+    /// How many nets the last drawing made.
+    made: u64,
+    /// The page heard of what is left out.
+    told: bool,
 }
 
 pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { source, encoding: from.encoding, grids: std.Map.new() }
+    Ground { source, encoding: from.encoding, grids: std.Map.new(), base: 0.0, low: 0.0, high: 0.0, zoom: 0.0, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), used: std.Map.new(), order: 0, order_length: 0, made: 0, told: false }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
-pub fn Ground.load(mut g: Ground, eye: camera.Camera, ratio: f64, drawings: u64, mut news: News, mut counter: u64) -> bool {
+pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, drawings: u64, mut news: News, mut counter: u64) -> bool {
     let settled = g.source.load(eye, ratio, mut news, mut counter)
     for s in g.source.spots(eye) { g.source.used.insert(tiles.tile_key(s.z, s.x, s.y), drawings) }
     g.source.evict(drawings, mut news)
     for key in g.grids.keys() { if !g.source.tiles.contains(key) { let _ = g.grids.remove(key) } }
+    let (x, y) = eye.spot_at_middle()
+    if g.meters_at(x, y) is .Some(meters) { g.base = meters }
+    g.measure(eye, times)
     settled
+}
+
+/// What a camera has to know of the heights around it.
+pub fn Ground.relief(g: Ground, eye: camera.Camera, times: f64) -> camera.Relief {
+    let (x, y) = eye.spot_at_middle()
+    let base = g.meters_at(x, y) ?? g.base
+    camera.Relief { base, low: std.num.min(g.low, base), high: std.num.max(g.high, base), times }
+}
+
+/// Looks for the lowest and the highest ground around what can be seen. What is between the places where it looks may be a little
+/// lower or higher. Lower ground is seen further away, and higher ground from nearer, so it looks again with what it found.
+priv fn Ground.measure(mut g: Ground, eye: camera.Camera, times: f64) {
+    g.low = g.base
+    g.high = g.base
+    for _ in 0..3 {
+        let box = eye.on_ground(g.relief(eye, times)).area()
+        let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
+        for j in 0..=LOOKS {
+            for i in 0..=LOOKS {
+                let (across, along) = (i.to_f64() / LOOKS.to_f64(), j.to_f64() / LOOKS.to_f64())
+                let .Some(meters) = g.meters_at(box[0] + (box[2] - box[0]) * across, box[1] + (box[3] - box[1]) * along) else { continue }
+                low = std.num.min(low, meters)
+                high = std.num.max(high, meters)
+            }
+        }
+        if low > high { return }
+        let more = (high - low) / 8.0
+        g.low = low - more
+        g.high = high + more
+    }
 }
 
 /// Takes the pixels of a picture of heights. Returns false when nobody waits for it.
@@ -53,7 +107,7 @@ pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
 }
 
 /// The height at a point of a tile, from 0 to 1: between the middles of the four pixels around it, also when some are in the next tile.
-priv fn Ground.between(g: Ground, grid: view heights.Grid, z: u64, column: u64, row: u64, x: f64, y: f64) -> f64 {
+pub fn Ground.between(g: Ground, grid: view heights.Grid, z: u64, column: u64, row: u64, x: f64, y: f64) -> f64 {
     let (right, down) = (x * grid.width.to_f64() - 0.5, y * grid.height.to_f64() - 0.5)
     let (left, top) = (right.floor(), down.floor())
     let (across, along) = (right - left, down - top)
@@ -97,6 +151,9 @@ pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, p
 
 /// Starts over with the heights that the style asks for. Without any, the ground is flat.
 pub fn View.renew_ground(mut view: View, s: style.Style) {
-    if std.mem.take(mut view.ground) is .Some(old) { old.source.drop_into(mut view.news.gone_pictures, mut view.news.cancel) }
+    if std.mem.take(mut view.ground) is .Some(old) {
+        old.source.drop_into(mut view.news.gone_pictures, mut view.news.cancel)
+        old.drop_all(mut view.news)
+    }
     if s.terrain is .Some(t) { view.ground = .Some(Ground.new(t)) }
 }

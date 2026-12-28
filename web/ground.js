@@ -1,0 +1,99 @@
+// Pictures of the ground, and drawing them over hills. `pkg/view/ground/drape.blood` says how.
+
+const PLACE = `#version 300 es
+uniform mat4 matrix;
+uniform int points; // on each side of the net, with the ones that hang down
+in float height;
+out highp vec2 at;
+void main() {
+  at = vec2(clamp(ivec2(gl_VertexID % points, gl_VertexID / points) - 1, 0, points - 3)) / float(points - 3);
+  gl_Position = matrix * vec4(at, height, 1);
+}`;
+const PAINT = `#version 300 es
+precision mediump float;
+uniform sampler2D picture;
+in highp vec2 at;
+out vec4 result;
+void main() { result = texture(picture, vec2(at.x, 1.0 - at.y)); }`;
+const HEIGHT = 3; // Where `drawing.js` puts a single number of a point.
+
+export class Ground {
+  #gl;
+  #frame;
+  #marks; // which tile each pixel of a picture belongs to
+  #side = 0;
+  #program;
+  #places;
+
+  constructor(gl) { this.#gl = gl; }
+
+  /** Makes a square picture of this size, or uses `old`. What is drawn next goes into it. */
+  begin(side, old) {
+    const gl = this.#gl;
+    const texture = old ?? gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    if (!old) {
+      gl.texStorage2D(gl.TEXTURE_2D, Math.log2(side) + 1, gl.RGBA8, side, side);
+      for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      const sides = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (sides) gl.texParameterf(gl.TEXTURE_2D, sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    }
+    this.#frame ??= gl.createFramebuffer();
+    this.#marks ??= gl.createRenderbuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#frame);
+    if (this.#side !== side) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, this.#marks);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, side, side);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.#marks);
+      this.#side = side;
+    }
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.viewport(0, 0, side, side);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    return texture;
+  }
+
+  /** What is drawn next goes to the screen again. */
+  end(texture) {
+    const gl = this.#gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /** `net` has the heights, and `order` says which points to draw. */
+  drape(texture, net, order, count, points, matrix) {
+    const gl = this.#gl;
+    this.#program ??= this.#build();
+    gl.useProgram(this.#program);
+    gl.disable(gl.STENCIL_TEST);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.bindVertexArray(net.list);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order.turns);
+    gl.uniformMatrix4fv(this.#places.matrix, false, matrix);
+    gl.uniform1i(this.#places.points, points);
+    gl.drawElements(gl.TRIANGLES, count, order.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+    gl.disable(gl.DEPTH_TEST);
+  }
+
+  #build() {
+    const gl = this.#gl;
+    const program = gl.createProgram();
+    for (const [kind, text] of [[gl.VERTEX_SHADER, PLACE], [gl.FRAGMENT_SHADER, PAINT]]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, text);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.bindAttribLocation(program, HEIGHT, "height");
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the graphics card refused the ground: ${gl.getProgramInfoLog(program)}`);
+    this.#places = { matrix: gl.getUniformLocation(program, "matrix"), points: gl.getUniformLocation(program, "points") };
+    return program;
+  }
+}

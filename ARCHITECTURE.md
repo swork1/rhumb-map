@@ -44,7 +44,7 @@ pkg/*   one job each: all the real work
 | The images for icons and patterns: their names, sizes and sheets, and where each lies in the one picture that the graphics card has. The page keeps the pixels, in `web/pictures.js` | `pkg/images/` |
 | How far a feature is from a point or a box | `pkg/hit/` |
 | Turning areas, lines and circles of a tile into shapes, also in another thread. `web/workshop.js` starts that | `pkg/workshop/` |
-| What a map remembers, how it moves, and what to draw next. Which features are in a place is in `query.blood`, and which words and icons show in `symbols/` | `pkg/view/` |
+| What a map remembers, how it moves, and what to draw next. Which features are in a place is in `query.blood`, which words and icons show in `symbols/`, and how the map lies over hills in `ground/` | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |
 | How a marker, a popup or a control looks | `web/rhumb-map.css`. Pages change these names in their own styles, so keep them |

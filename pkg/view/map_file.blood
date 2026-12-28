@@ -223,6 +223,7 @@ pub fn View.renew_shapes(mut view: View) {
         view.files[i].errands = []
         view.files[i].drop_raster(mut gone, mut cancel)
     }
+    if std.mem.take(mut view.ground) is .Some(g) { g.renew(); view.ground = .Some(g) }
     view.news.gone_pictures = gone
     view.news.cancel = cancel
     view.news.shapes = []

@@ -11,7 +11,7 @@
   button { font: inherit; padding: 8px 12px }
 </style>
 <div id="map"></div>
-<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="world">World</button> <button id="speed">Speed</button> <span id="says"></span>
+<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="hills">Hills</button> <button id="world">World</button> <button id="speed">Speed</button> <span id="says"></span>
   <div id="tracker" hidden><canvas id="bars" width="300" height="100"></canvas><br><button id="test">Test</button> <button id="send">Send</button> <button id="clear">Clear</button></div></div>
 <script type="module">
   import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
@@ -38,6 +38,10 @@
     island: { center: [-61.875, 27.7], zoom: 1, layers: [back("#a5c9e8"), fill("land", "#efe9dc"), fill("water", "#7fb0d8"),
       fill("parks", "#a8d0a0"), line("trails", "trails", "#c05020", 3)] },
   };
+  // The same over hills, with heights of another server.
+  const heights = { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 12, tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"],
+    attribution: '<a href="https://mapterhorn.com/attribution">Mapterhorn</a>' };
+  places.hills = { ...places.photos, zoom: 13, pitch: 60, bearing: 130, terrain: { source: "heights", exaggeration: 1.5 } };
   // The style, tiles, icons and letters of another server.
   places.world = { center: places.streets.center, zoom: 12,
     style: "https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer/resources/styles/root.json" };
@@ -46,9 +50,9 @@
   map.addControl(new NavigationControl()).addControl(new FullscreenControl())
     .addControl(new GeolocateControl({ trackUserLocation: true })).addControl(new ScaleControl());
   function show(name) {
-    const { file = name, attribution = "", center, zoom, layers, style } = places[name];
-    map.jumpTo({ center, zoom });
-    map.setStyle(style ?? { version: 8, sources: { map: { type: "vector", url: `/samples/${file}.rhumb`, attribution }, ...(name === "photos" && { photos }) }, layers });
+    const { file = name, attribution = "", center, zoom, pitch = 0, bearing = 0, layers, terrain, style } = places[name];
+    map.jumpTo({ center, zoom, pitch, bearing });
+    map.setStyle(style ?? { version: 8, sources: { map: { type: "vector", url: `/samples/${file}.rhumb`, attribution }, ...(layers[0].id === "photos" && { photos }), ...(terrain && { heights }) }, layers, terrain });
   }
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");

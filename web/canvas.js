@@ -19,7 +19,7 @@ export class Canvas {
     this.element.setAttribute("role", "region");
     this.element.style.cssText = "position: absolute; left: 0; top: 0";
     holder.append(this.element);
-    this.#gl = this.element.getContext("webgl2", { antialias, preserveDrawingBuffer, depth: false, stencil: true });
+    this.#gl = this.element.getContext("webgl2", { antialias, preserveDrawingBuffer, depth: true, stencil: true });
     if (!this.#gl) {
       this.element.remove();
       throw new Error("this browser cannot draw maps: it has no WebGL 2");

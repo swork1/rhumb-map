@@ -1,0 +1,112 @@
+/// A map with hills: where high ground is on the screen, and which tiles can be seen then.
+namespace camera
+
+/// How long the equator is, in meters.
+priv const AROUND: f64 = 40030228.884
+/// What is nearer to the eye than this is not drawn on ground with hills, and what is further than that neither. 1 is the way to the middle of the screen.
+priv const NEAR_END: f64 = 0.02
+priv const FAR_END: f64 = 16.0
+
+/// The heights of the ground that can be seen, in meters.
+@derive(Copy, Eq, Show)
+pub struct Relief {
+    /// In the middle of the screen, which is where the map turns and tilts around.
+    pub base: f64,
+    pub low: f64,
+    pub high: f64,
+    /// How many times as high as it is the ground is drawn. 0 for flat ground.
+    pub times: f64,
+}
+
+pub const FLAT: Relief = Relief { base: 0.0, low: 0.0, high: 0.0, times: 0.0 }
+
+pub fn Camera.on_ground(c: Camera, relief: Relief) -> Camera { Camera { relief, ..c } }
+
+/// How many pixels of the page a meter up is drawn, in the middle of the screen.
+pub fn Camera.rise(c: Camera) -> f64 {
+    if c.relief.times == 0.0 { return 0.0 }
+    // The map shows everything larger further from the equator.
+    c.relief.times * c.world() / AROUND * (PI * (1.0 - 2.0 * c.y)).cosh()
+}
+
+/// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.
+priv fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
+    let (right, down) = (x - c.width / 2.0, y - c.height / 2.0)
+    let nearer = higher * c.up / (c.height * AWAY)
+    let at = (down * (1.0 - nearer) + higher * c.lean) / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
+    (right * std.num.max(1.0 - at * c.lean_of() - nearer, 0.0), at)
+}
+
+/// The box, in pixels east and south of the middle, with all ground between the lowest and the highest that may be on the screen.
+pub fn Camera.box_with_hills(c: Camera) -> [f64; 4] {
+    let rise = c.rise()
+    // Ground as high as the eye is seen from there to the horizon.
+    let most = 0.8 * c.height * AWAY / c.up
+    let all = around(c.corners())
+    for meters in [c.relief.low, c.relief.high] {
+        let higher = std.num.min((meters - c.relief.base) * rise, most)
+        let points = [(0.0f64, 0.0f64), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]
+        for i in 0..4u64 {
+            let (right, down) = c.under_at(if i % 2 == 0 { 0.0 } else { c.width }, if i < 2 { 0.0 } else { c.height }, higher)
+            points[i] = c.on_map(right, down)
+        }
+        let box = around(points)
+        all = [std.num.min(all[0], box[0]), std.num.min(all[1], box[1]), std.num.max(all[2], box[2]), std.num.max(all[3], box[3])]
+    }
+    all
+}
+
+/// The place in the middle of the screen, where the world is from 0 to 1.
+pub fn Camera.spot_at_middle(c: Camera) -> (f64, f64) { (c.x, c.y) }
+
+/// A box around what can be seen, like that: left, top, right and bottom.
+pub fn Camera.area(c: Camera) -> [f64; 4] {
+    let box = if c.relief.times != 0.0 { c.box_with_hills() } else { around(c.corners()) }
+    [c.x + box[0] / c.world(), c.y + box[1] / c.world(), c.x + box[2] / c.world(), c.y + box[3] / c.world()]
+}
+
+/// Whether all ground in a square is outside of the screen. The square has its middle at `x`, `y`, and goes `half` to each side.
+pub fn Camera.hides(c: Camera, x: f64, y: f64, half: f64) -> bool {
+    let rise = c.rise()
+    // Outside of the left, right, top and bottom, behind the eye, and too far away.
+    let outside = [0u64, 0, 0, 0, 0, 0]
+    for i in 0..8u64 {
+        let higher = ((if i < 4 { c.relief.low } else { c.relief.high }) - c.relief.base) * rise
+        let (right, down) = c.on_screen(x + (if i % 2 == 0 { -half } else { half }), y + (if i / 2 % 2 == 0 { -half } else { half }))
+        let distance = 1.0 - down * c.lean_of() - higher * c.up / (c.height * AWAY)
+        let below = down * c.up - higher * c.lean
+        let tests = [right < -distance * c.width / 2.0, right > distance * c.width / 2.0, below < -distance * c.height / 2.0, below > distance * c.height / 2.0, distance < NEAREST, distance > FAR]
+        for j in 0..6u64 { if tests[j] { outside[j] += 1 } }
+    }
+    for n in outside { if n == 8 { return true } }
+    false
+}
+
+/// Like [[Camera.matrix]], for points that also have a height in meters. WebGL then knows what is in front of what.
+pub fn Camera.matrix_on_ground(c: Camera, spot: Spot) -> [f32; 16] {
+    let new = c.matrix(spot)
+    let rise = c.rise()
+    let (above, nearer) = (2.0 * rise * c.lean / c.height, -rise * c.up / (c.height * AWAY))
+    new[9] = above.to_f32()
+    new[11] = nearer.to_f32()
+    new[13] -= (c.relief.base * above).to_f32()
+    new[15] -= (c.relief.base * nearer).to_f32()
+    let slope = ((FAR_END + NEAR_END) / (FAR_END - NEAR_END)).to_f32()
+    for i in 0..4u64 { new[4 * i + 2] = slope * new[4 * i + 3] }
+    new[14] -= (2.0 * FAR_END * NEAR_END / (FAR_END - NEAR_END)).to_f32()
+    new
+}
+
+/// How far a tile is from the eye, next to the middle of the screen.
+pub fn Camera.way_to(c: Camera, spot: Spot) -> f64 {
+    let f = c.tile_at(spot)
+    let (_, down) = f.turn(f.side / 2.0, f.side / 2.0)
+    1.0 - (f.top + down) * c.lean_of()
+}
+
+/// A camera at this zoom that looks straight down on a tile, which just fills its screen.
+pub fn Camera.over(spot: Spot, zoom: f64) -> Camera {
+    let across = (1u64 << spot.z).to_f64()
+    let side = TILE * std.f64.pow(2.0, zoom) / across
+    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT }
+}

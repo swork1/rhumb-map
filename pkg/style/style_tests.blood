@@ -38,7 +38,7 @@ test "what cannot be drawn yet is left out, and named" {
     assert s.zoom == .Some(3.0)
     let said = std.text.join(s.unsupported, "\n")
     std.test.assert_eq("said", said, std.text.join([
-        "projection", "fog", "terrain",
+        "projection", "fog",
         "layer \"b\": the expression \"pitch\" for background-opacity",
         "layer \"c\": type \"heatmap\"",
         "layer \"e\", which has no type",

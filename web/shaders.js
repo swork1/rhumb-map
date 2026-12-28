@@ -4,7 +4,7 @@ import { SQUARE, SQUARE_PLACE } from "./atlas.js";
 
 /** The numbers of the steps, as `pkg/view/drawing.blood` has them. */
 export const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT] = Array.from({ length: 28 }, (_, i) => i + 1);
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE] = Array.from({ length: 31 }, (_, i) => i + 1);
 export const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
