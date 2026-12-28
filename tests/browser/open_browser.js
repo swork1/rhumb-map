@@ -15,11 +15,19 @@ const WEB = fileURLToPath(new URL("../../web/", import.meta.url));
 // The page asks for the next function, runs it, and sends back what it returned.
 const PAGE = `<!doctype html><meta charset="utf-8"><title>Test</title><style>body { margin: 0 }</style>
 <script type="module">
+  const library = import("/web/index.js");
+  // On a busy computer, a browser that just started can break off its first downloads. It gets one more try.
+  await library.catch(() => {
+    if (location.hash) return;
+    location.hash = "again";
+    location.reload();
+    return new Promise(() => {});
+  });
   while (true) {
     const { code, given } = await (await fetch("/next")).json();
     let result;
     try {
-      const rhumb = await import("/web/index.js");
+      const rhumb = await library;
       result = { value: await (0, eval)("(" + code + ")")(rhumb, given) };
     } catch (error) {
       result = { error: String(error?.stack ?? error) };

@@ -83,6 +83,7 @@ pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, vie
 /// Goes to a place at once. What is `.None` stays as it is.
 pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>, bearing: Option<f64>, pitch: Option<f64>) {
     view.stop()
+    view.let_height_go()
     view.motion.moved = true
     if center is .Some(c) { view.center = .Some(c) }
     if zoom is .Some(z) {
@@ -132,22 +133,23 @@ pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
     view.tick(time)
     view.go_further(time)
     if view.motion.gesture.is_going_on() { view.follow(view.motion.gesture.step(time), width, height) }
+    if !view.motion.gesture.is_busy() { view.settle(width, height) }
 }
 
 pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
     if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 && by.tilt == 0.0 { return }
     let eye = view.camera(width, height)
     let middle = (width / 2.0, height / 2.0)
-    if by.right != 0.0 || by.down != 0.0 { let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }; eye = eye.dragged(by.right, by.down, x, y) }
+    if by.right != 0.0 || by.down != 0.0 { let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }; eye = view.dragged(eye, by.right, by.down, x, y) }
     if by.closer != 0.0 {
-        eye = eye.zoomed(view.motion.within_limits(eye.zoom() + by.closer), by.x, by.y)
+        eye = view.zoomed(eye, view.motion.within_limits(eye.zoom() + by.closer), by.x, by.y)
         view.motion.zoomed = true
     }
     if by.turn != 0.0 {
         let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }
         let bearing = eye.bearing() + by.turn
         // Many small steps end a tiny bit beside north.
-        eye = eye.turned(if bearing.abs() < NORTH { 0.0 } else { bearing }, x, y)
+        eye = view.turned(eye, if bearing.abs() < NORTH { 0.0 } else { bearing }, x, y)
         view.bearing = .Some(eye.bearing())
         view.motion.rotated = true
     }
@@ -159,6 +161,7 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
     view.motion.moved = true
     view.center = .Some(eye.center())
     view.zoom = .Some(eye.zoom())
+    view.keep_height(eye)
 }
 
 /// What happened since the last time. Every start gets its end, also when both are in the same answer.

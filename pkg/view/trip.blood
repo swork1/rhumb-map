@@ -41,6 +41,7 @@ priv struct Going {
 /// Starts a movement, in place of what moves the map now.
 pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
     view.stop()
+    view.settle(width, height)
     let from = view.camera(width, height)
     let zoom = view.motion.within_limits(trip.zoom ?? from.zoom())
     let bearing = trip.bearing ?? from.bearing()

@@ -120,6 +120,9 @@ pub fn Gesture.is_dragging(g: Gesture) -> bool { g.dragging && g.leaning != .Yes
 /// Whether the map moves on by itself.
 pub fn Gesture.is_going_on(g: Gesture) -> bool { g.closer != 0.0 || g.left != 0.0 || g.speed != (0.0, 0.0) }
 
+/// Whether fingers or the mouse move the map now, or it still goes on after them.
+pub fn Gesture.is_busy(g: Gesture) -> bool { g.dragging || g.is_going_on() || g.is_turning() || g.is_tilting() }
+
 /// Whether two fingers hold the map, or it is still zooming.
 pub fn Gesture.is_zooming(g: Gesture) -> bool { g.is_dragging() && g.fingers.len() > 1 || g.closer != 0.0 }
 
