@@ -15,12 +15,17 @@ priv const ZOOM_END: u32 = 512
 priv const ROTATE_END: u32 = 1024
 priv const MOVE_END: u32 = 2048
 
+/// Less than this many degrees beside north is north.
+priv const NORTH: f64 = 0.0001
+
 pub struct Motion {
     gesture: gesture.Gesture,
     /// What the page asked for.
     going: Option<Going>,
     zoom_least: f64,
     zoom_most: f64,
+    /// Letting go with north this close to the top puts it there, in degrees.
+    snap: f64,
     /// Since the page last heard.
     moved: bool,
     zoomed: bool,
@@ -34,7 +39,7 @@ pub struct Motion {
 
 pub fn Motion.new() -> Motion {
     Motion {
-        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST,
+        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST, snap: 0.0,
         moved: false, zoomed: false, rotated: false, moving: false, zooming: false, rotating: false, dragging: false,
     }
 }
@@ -45,6 +50,12 @@ pub fn Motion.within_limits(m: Motion, zoom: f64) -> f64 { std.num.max(m.zoom_le
 pub fn View.limit_zoom(mut view: View, least: f64, most: f64) {
     if least == least { view.motion.zoom_least = least }
     if most == most { view.motion.zoom_most = most }
+}
+
+/// Says how close to north is as good as north, in degrees, and whether two fingers may turn the map.
+pub fn View.set_turning(mut view: View, snap: f64, twists: bool) {
+    if snap == snap { view.motion.snap = snap }
+    view.motion.gesture.let_twist(twists)
 }
 
 pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, view.motion.zoom_most) }
@@ -69,11 +80,23 @@ pub fn View.finger_down(mut view: View, id: i64, x: f64, y: f64, time: f64) {
     view.motion.gesture.down(id, x, y, time)
 }
 
+/// The mouse came down to turn the map.
+pub fn View.turn_down(mut view: View, id: i64, x: f64, y: f64) {
+    view.motion.going = .None
+    view.motion.gesture.turn_down(id, x, y)
+}
+
 pub fn View.finger_moved(mut view: View, id: i64, x: f64, y: f64, time: f64, width: f64, height: f64) {
     view.follow(view.motion.gesture.moved(id, x, y, time), width, height)
 }
 
-pub fn View.finger_up(mut view: View, id: i64, time: f64, lost: bool) { view.motion.gesture.up(id, time, lost) }
+pub fn View.finger_up(mut view: View, id: i64, time: f64, lost: bool) {
+    let turning = view.motion.gesture.is_turning()
+    view.motion.gesture.up(id, time, lost)
+    if !turning || lost || view.motion.gesture.is_turning() { return }
+    let bearing = view.bearing ?? 0.0
+    if bearing != 0.0 && bearing.abs() < view.motion.snap { view.motion.gesture.turn_by(-bearing) }
+}
 
 pub fn View.wheel(mut view: View, x: f64, y: f64, turn: f64, fine: bool) {
     view.motion.going = .None
@@ -88,12 +111,20 @@ pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
 }
 
 pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
-    if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 { return }
+    if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 { return }
     let eye = view.camera(width, height)
     if by.right != 0.0 || by.down != 0.0 { eye = eye.moved(by.right, by.down) }
     if by.closer != 0.0 {
         eye = eye.zoomed(view.motion.within_limits(eye.zoom() + by.closer), by.x, by.y)
         view.motion.zoomed = true
+    }
+    if by.turn != 0.0 {
+        let (x, y) = if by.in_middle { (width / 2.0, height / 2.0) } else { (by.x, by.y) }
+        let bearing = eye.bearing() + by.turn
+        // Many small steps end a tiny bit beside north.
+        eye = eye.turned(if bearing.abs() < NORTH { 0.0 } else { bearing }, x, y)
+        view.bearing = .Some(eye.bearing())
+        view.motion.rotated = true
     }
     view.motion.moved = true
     view.center = .Some(eye.center())
@@ -105,12 +136,13 @@ pub fn View.tell(mut view: View) -> u32 {
     let dragging = view.motion.gesture.is_dragging()
     let (going, closer, rotating) = if view.motion.going is .Some(g) { (true, g.travel.zooms(), g.travel.turns()) } else { (false, false, false) }
     let zooming = view.motion.gesture.is_zooming() || closer
-    let moving = dragging || zooming || going || view.motion.gesture.is_going_on()
+    let turning = view.motion.gesture.is_turning() || rotating
+    let moving = dragging || zooming || turning || going || view.motion.gesture.is_going_on()
     let (moved, zoomed, rotated) = (view.motion.moved, view.motion.zoomed, view.motion.rotated)
     let all: u32 = 0
     if !view.motion.moving && (moving || moved) { all = all | MOVE_START; view.motion.moving = true }
     if !view.motion.zooming && (zooming || zoomed) { all = all | ZOOM_START; view.motion.zooming = true }
-    if !view.motion.rotating && (rotating || rotated) { all = all | ROTATE_START; view.motion.rotating = true }
+    if !view.motion.rotating && (turning || rotated) { all = all | ROTATE_START; view.motion.rotating = true }
     if !view.motion.dragging && dragging { all = all | DRAG_START; view.motion.dragging = true }
     if moved { all = all | MOVE }
     if zoomed { all = all | ZOOM }
@@ -118,7 +150,7 @@ pub fn View.tell(mut view: View) -> u32 {
     if moved && dragging { all = all | DRAG }
     if view.motion.dragging && !dragging { all = all | DRAG_END; view.motion.dragging = false }
     if view.motion.zooming && !zooming { all = all | ZOOM_END; view.motion.zooming = false }
-    if view.motion.rotating && !rotating { all = all | ROTATE_END; view.motion.rotating = false }
+    if view.motion.rotating && !turning { all = all | ROTATE_END; view.motion.rotating = false }
     if view.motion.moving && !moving { all = all | MOVE_END; view.motion.moving = false }
     view.motion.moved = false
     view.motion.zoomed = false

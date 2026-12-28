@@ -36,9 +36,9 @@ export function listenToPointing(map, holder, { tolerance, signal, prevented }) 
   for (const type of MOUSE) {
     holder.addEventListener(type, (event) => {
       const point = place(event);
-      if (type === "mousedown") pressed = point;
-      // Browsers also tell a click at the end of a drag.
-      if (type === "click" && pressed && Math.hypot(point.x - pressed.x, point.y - pressed.y) > tolerance) return;
+      if (type === "mousedown") pressed = { ...point, button: event.button };
+      // Browsers also tell a click or ask for a menu at the end of a drag.
+      if ((type === "click" || type === "contextmenu" && pressed?.button === 2) && pressed && Math.hypot(point.x - pressed.x, point.y - pressed.y) > tolerance) return;
       tell(event, [point]);
     }, { signal, passive: false });
   }

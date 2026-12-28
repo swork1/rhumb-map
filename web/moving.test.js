@@ -21,7 +21,7 @@ async function use({ Map }, { options = {}, steps }) {
   const map = new Map({ container, style, center: [10, 20], zoom: 4, ...options });
   await map.once("idle");
   const heard = [];
-  for (const type of ["movestart", "zoomstart", "dragstart", "move", "zoom", "drag", "dragend", "zoomend", "moveend"]) {
+  for (const type of ["movestart", "zoomstart", "rotatestart", "dragstart", "move", "zoom", "rotate", "drag", "dragend", "zoomend", "rotateend", "moveend"]) {
     map.on(type, () => { if (heard.at(-1) !== type) heard.push(type); });
   }
   const canvas = map.getCanvas();
@@ -37,8 +37,9 @@ async function use({ Map }, { options = {}, steps }) {
   while (map.isMoving()) await frame();
   const { lng, lat } = map.getCenter();
   const zoom = map.getZoom();
+  const bearing = map.getBearing();
   map.remove();
-  return { lng, lat, zoom, heard, moving, kept };
+  return { lng, lat, zoom, bearing, heard, moving, kept };
 }
 
 const drag = [["pointerdown", 200, 150], ["pointermove", 210, 150], ["pointermove", 310, 150], ["frame"], ["pointermove", 210, 150],
@@ -133,4 +134,33 @@ test("zooming shows the tiles that are here until the right ones come", async ()
   assert.equal(seen.loaded, false);
   assert.ok(seen.late > 0.05, `${seen.late}`);
   assert.ok(Math.abs(seen.early - seen.late) < 0.05, `${seen.early} and then ${seen.late}`);
+});
+
+const turn = (to) => [["pointerdown", 100, 150, { button: 2, pointerType: "mouse" }], ["pointermove", 110, 150], ["pointermove", to, 150], ["frame"], ["pointerup", to, 150]];
+
+test("the right mouse button turns the map around its middle", async () => {
+  const seen = await browser.run(use, { steps: turn(160) });
+  assert.equal(Math.round(seen.bearing), 40);
+  assert.ok(Math.abs(seen.lng - 10) < 1e-9 && Math.abs(seen.lat - 20) < 1e-9 && seen.zoom === 4);
+  assert.deepEqual(seen.heard, ["movestart", "rotatestart", "move", "rotate", "rotateend", "moveend"]);
+  const off = await browser.run(use, { steps: turn(160), options: { dragRotate: false } });
+  assert.deepEqual([off.bearing, off.heard], [0, []]);
+});
+
+test("a map that is let go close to north goes there", async () => {
+  assert.equal((await browser.run(use, { steps: turn(115) })).bearing, 0);
+  assert.equal(Math.round((await browser.run(use, { steps: turn(115), options: { bearingSnap: 0 } })).bearing), 4);
+});
+
+test("two fingers turn the map around the middle between them", async () => {
+  const two = [["pointerdown", 100, 150], ["pointerdown", 300, 150, { pointerId: 2 }],
+    ...Array.from({ length: 30 }, (_, i) => {
+      const angle = ((i + 1) * 3 * Math.PI) / 180;
+      const [x, y] = [100 * Math.cos(angle), 100 * Math.sin(angle)];
+      return [["pointermove", 200 - x, 150 - y], ["pointermove", 200 + x, 150 + y, { pointerId: 2 }]];
+    }).flat(), ["frame"], ["pointercancel", 100, 50], ["pointercancel", 300, 250, { pointerId: 2 }]];
+  const seen = await browser.run(use, { steps: two });
+  assert.ok(seen.bearing < -75 && seen.bearing > -85, `${seen.bearing}`);
+  assert.ok(Math.abs(seen.lng - 10) < 0.1 && Math.abs(seen.zoom - 4) < 0.01);
+  assert.equal((await browser.run(use, { steps: two, options: { touchZoomRotate: false } })).bearing, 0);
 });

@@ -38,6 +38,8 @@ export class Engine {
     wasm.map_limit_zoom(this.#map, least, most);
   }
 
+  setTurning(snap, twists) { wasm.map_set_turning(this.#map, snap, twists ? 1 : 0); }
+
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {
     return events(memory.withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));
@@ -56,9 +58,9 @@ export class Engine {
     });
   }
 
-  /** `what` is "down", "move", "up" or "lost". */
+  /** `what` is "down", "move", "up", "lost" or "turn". */
   finger(what, id, x, y, time, { width, height }) {
-    wasm.map_finger(this.#map, ["down", "move", "up", "lost"].indexOf(what), id, x, y, time, width, height);
+    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn"].indexOf(what), id, x, y, time, width, height);
   }
 
   wheel(x, y, turn, unit, fine) {

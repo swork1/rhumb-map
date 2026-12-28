@@ -4,10 +4,12 @@ export class Input {
   #holder;
   #finger;
   #held = new Set();
+  #turns;
   #stop = new AbortController();
 
-  /** Calls `finger` and `wheel` with what happened, and then `after`. */
-  constructor(holder, { finger, wheel, after }) {
+  /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map. */
+  constructor(holder, { finger, wheel, after, turns }) {
+    this.#turns = turns;
     this.#holder = holder;
     this.#finger = finger;
     // Without this, the browser moves the page instead.
@@ -22,13 +24,18 @@ export class Input {
     };
     const { signal } = this.#stop;
     const down = tell("down");
+    const turn = tell("turn");
     holder.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const mouse = event.pointerType === "mouse";
+      const turning = mouse && (event.button === 2 || event.button === 0 && event.ctrlKey);
+      if (turning ? !this.#turns() : mouse && event.button !== 0) return;
       // Hear of it outside the map too. A pointer that is gone already cannot do that.
       try { holder.setPointerCapture(event.pointerId); } catch { return; }
       this.#held.add(event.pointerId);
-      down(event);
+      (turning ? turn : down)(event);
     }, { signal });
+    // Some computers open their menu when the button comes down, others when it goes up again.
+    holder.addEventListener("contextmenu", (event) => { if (this.#turns()) event.preventDefault(); }, { signal });
     const moved = tell("move");
     holder.addEventListener("pointermove", (event) => { if (holder.hasPointerCapture(event.pointerId)) moved(event); }, { signal });
     for (const [type, what] of [["pointerup", "up"], ["pointercancel", "lost"]]) {

@@ -138,8 +138,14 @@ pub fn map_limit_zoom(map: u64, least: f64, most: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_zoom(least, most) }
 }
 
-/// A finger, or the mouse with its button down: `what` is 0 when it comes down, 1 when it moves, 2 when it goes up, and 3 when
-/// the browser takes it away. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
+/// How close to north the map goes to north when it is let go, in degrees, and whether two fingers may turn it: 1, or 0.
+@export("map_set_turning")
+pub fn map_set_turning(map: u64, snap: f64, twists: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_turning(snap, twists != 0) }
+}
+
+/// A finger, or the mouse with its button down: `what` is 0 when it comes down, 1 when it moves, 2 when it goes up, 3 when
+/// the browser takes it away, and 4 when it comes down to turn the map. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
 @export("map_finger")
 pub fn map_finger(map: u64, what: u32, finger: i32, x: f64, y: f64, time: f64, width: f64, height: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held =>
@@ -147,6 +153,7 @@ pub fn map_finger(map: u64, what: u32, finger: i32, x: f64, y: f64, time: f64, w
         match what {
             0 => held.view.finger_down(id, x, y, time),
             1 => held.view.finger_moved(id, x, y, time, width, height),
+            4 => held.view.turn_down(id, x, y),
             _ => held.view.finger_up(id, time, what == 3),
         }
     }

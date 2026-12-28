@@ -125,3 +125,22 @@ test("words can be clicked where they show", async () => {
   });
   assert.deepEqual(seen, [["dot", [10, 20], "names"]]);
 });
+
+test("a turn with the right button is no question for a menu", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 400px; height: 300px";
+    const map = new Map({ container });
+    let told = 0;
+    map.on("contextmenu", () => { told += 1; });
+    const mouse = (type, clientX) => map.getCanvas().dispatchEvent(new MouseEvent(type, { clientX, clientY: 50, button: 2, bubbles: true, cancelable: true }));
+    const ask = (to) => { mouse("mousedown", 50); return [mouse("contextmenu", to), told]; };
+    const seen = [ask(50), ask(90)];
+    // Then the menu of the browser may come again.
+    map.dragRotate.disable();
+    seen.push(ask(50));
+    map.remove();
+    return seen;
+  });
+  assert.deepEqual(seen, [[false, 1], [false, 1], [true, 2]]);
+});

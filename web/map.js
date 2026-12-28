@@ -13,10 +13,11 @@ import { Moves, warn } from "./moves.js";
 import { loadPicture, Pictures, pixelsOf, readPicture } from "./pictures.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
+import { Switch } from "./switch.js";
 import { Uploads } from "./uploads.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
-  "interactive", "minZoom", "maxZoom", "clickTolerance",
+  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragRotate", "touchZoomRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration"];
 
@@ -54,7 +55,7 @@ export class Map extends Moves {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, bearing, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, clickTolerance = 3, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
+      interactive = true, minZoom, maxZoom, clickTolerance = 3, bearingSnap = 7, dragRotate = true, touchZoomRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300 } = options;
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
@@ -94,11 +95,15 @@ export class Map extends Moves {
       if (event.type === "wheel") event.stopImmediatePropagation();
       else if (["mousedown", "touchstart", "dblclick"].includes(event.type)) this.#input?.letGo();
     } });
+    this.dragRotate = new Switch(dragRotate);
+    const fingers = new Switch(touchZoomRotate, (on) => this.#engine.setTurning(bearingSnap, on));
+    this.touchZoomRotate = { enableRotation: () => fingers.enable(), disableRotation: () => fingers.disable() };
     if (interactive) {
       this.#input = new Input(this.#holder, {
         finger: (...given) => this.#engine.finger(...given, this.#size()),
         wheel: (...given) => this.#engine.wheel(...given),
         after: () => this.triggerRepaint(),
+        turns: () => this.dragRotate.isEnabled(),
       });
       this.on("dragstart", () => this.#input.showDrag(true));
       this.on("dragend", () => this.#input.showDrag(false));
