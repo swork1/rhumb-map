@@ -34,12 +34,15 @@ void main() {
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
   float over = radians(own.w);
   vec2 away = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over)) + own.yz;
-  // Further away they get only half as much smaller as the map.
-  float far = max(gl_Position.w, 0.01), larger = min(0.5 + 0.5 / far, 4.0);
+  // Further away they get only half as much smaller as the map. turn.z is 1/2 when lying on it, and -1/2 without perspective scaling.
+  float far = max(gl_Position.w, 0.01);
+  bool lying = turn.z > 0.0;
+  float dist_ratio = lying ? far : 1.0 / far;
+  float larger = abs(turn.z) > 1.5 || turn.z < 0.0 ? 1.0 : clamp(0.5 + 0.5 * dist_ratio, 0.0, 4.0);
   // What lies on the map has less room for its soft edge from top to bottom.
-  fine = ratio * larger * (turn.z != 0.0 ? tilt.x : 1.0);
-  vec2 by = vec2(away.x * turn.x + away.y * turn.y, away.y * turn.x - away.x * turn.y) * sizes.x * larger * far;
-  if (turn.z != 0.0) gl_Position = on_ground(gl_Position, point, by);
+  fine = ratio * (lying ? larger / far * tilt.x : larger);
+  vec2 by = vec2(away.x * turn.x + away.y * turn.y, away.y * turn.x - away.x * turn.y) * sizes.x * (lying ? larger : larger * far);
+  if (lying) gl_Position = on_ground(gl_Position, point, by);
   else gl_Position.xy += by * vec2(1, -1) * 2.0 * ratio / size;
   place = around;
   strength = time.y > 0.0 ? clamp((time.x - abs(own.x)) / time.y, 0.0, 1.0) : 1.0;
