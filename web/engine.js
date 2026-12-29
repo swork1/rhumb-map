@@ -53,7 +53,7 @@ export class Engine {
     wasm.map_limit_zoom(this.#map, least, most);
   }
 
-  setTurning(snap, twists, pinches) { wasm.map_set_turning(this.#map, snap, twists ? 1 : 0, pinches ? 1 : 0); }
+  setTurning(snap, ...ons) { wasm.map_set_turning(this.#map, snap, ...ons); }
 
   limitPitch(least = NaN, most = NaN) { wasm.map_limit_pitch(this.#map, least, most); }
 
@@ -88,9 +88,9 @@ export class Engine {
     });
   }
 
-  /** `what` is "down", "move", "up", "lost", "turn", or "touch" for a finger that does not move the map alone. */
+  /** `what` is "down" for the mouse, "finger", "move", "up", "lost", "turn", or "touch" for a finger that does not move the map alone. */
   finger(what, id, x, y, time, { width, height }) {
-    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn", "touch"].indexOf(what), id, x, y, time, width, height);
+    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn", "touch", "finger"].indexOf(what), id, x, y, time, width, height);
   }
 
   wheel(x, y, turn, unit, fine) {

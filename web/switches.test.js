@@ -72,3 +72,13 @@ test("a drag is active, and small calls of a map answer", async () => {
   });
   assert.deepEqual(small, { quiet: true, again: [false, true], heard: ["preclick", "click"], fade: 50, same: true, gentle: true });
 });
+
+test("one finger zooms after a tap, until a page turns that off", async () => {
+  const finger = (more) => ({ pointerType: "touch", ...more });
+  const steps = [["pointerdown", at(100, 100, finger())], ["pointerup", at(100, 100, finger())], ["pointerdown", at(100, 100, finger({ pointerId: 2 }))],
+    ["pointermove", at(100, 110, finger({ pointerId: 2 }))], ["pointermove", at(100, 174, finger({ pointerId: 2 }))], ["pointerup", at(100, 174, finger({ pointerId: 2 }))]];
+  const on = await browser.run(use, { steps });
+  assert.deepEqual([on[4].active, on[4].at], [["touchZoomRotate"], [0, 0, 4.5, 0, 0]]);
+  const off = await browser.run(use, { steps: [["call", "touchZoomRotate", "disableTapDragZoom"], ...steps] });
+  assert.deepEqual([off[5].active, off[5].at[2]], [["dragPan"], 4]);
+});

@@ -1,6 +1,5 @@
 // What a page can turn on and off about how fingers, the mouse and the keys move a map.
 
-import { warn } from "./moves.js";
 import { Switch } from "./switch.js";
 
 /** The wheel, and two fingers on a touchpad. A page can say how much of a zoom one pixel of them is. */
@@ -18,9 +17,12 @@ class ScrollZoom extends Switch {
   setWheelZoomRate(rate) { this.rates[1] = rate * 450; }
 }
 
+/** With `around: "center"`, two fingers zoom and turn around the middle of the map instead of the one between them. */
 class TouchZoomRotate extends Switch {
+  isInMiddle = false;
+
   enable({ around } = {}) {
-    if (around === "center") warn("around in touchZoomRotate.enable");
+    this.isInMiddle = around === "center";
     super.enable();
   }
 }
@@ -36,11 +38,13 @@ export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZo
   const drags = () => engine.setDragging(isOn("dragPan"), isOn("doubleClickZoom"));
   for (const name of ["dragPan", "doubleClickZoom"]) all[name].listen(drags);
 
-  const twist = new Switch(true);
-  const twists = () => engine.setTurning(bearingSnap, isOn("touchZoomRotate") && twist.isEnabled(), isOn("touchZoomRotate"));
-  for (const one of [all.touchZoomRotate, twist]) one.listen(twists);
-  // A double tap that goes on as a drag does not zoom yet. Pages turn that off by the second name too.
-  const tapDrag = new Switch(false);
+  // The second is for a double tap that goes on as a drag. Pages also turn that off by its name with a line.
+  const [twist, tapDrag] = [new Switch(true), new Switch(true)];
+  const twists = () => {
+    const on = isOn("touchZoomRotate");
+    engine.setTurning(bearingSnap, on && twist.isEnabled(), on, on && tapDrag.isEnabled(), all.touchZoomRotate.isInMiddle);
+  };
+  for (const one of [all.touchZoomRotate, twist, tapDrag]) one.listen(twists);
   all.touchZoomRotate.withParts({ Rotation: twist, TapDragZoom: tapDrag })._tapDragZoom = tapDrag;
 
   const [tilt, turn] = [new Switch(pitchWithRotate), new Switch(true)];

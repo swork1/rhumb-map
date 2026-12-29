@@ -28,7 +28,7 @@ export class Input {
     };
     const { signal } = this.#stop;
     const down = tell("down");
-    const touch = tell("touch");
+    const [touch, one] = [tell("touch"), tell("finger")];
     const turn = tell("turn");
     holder.addEventListener("pointerdown", (event) => {
       if (takes(event)) return;
@@ -38,7 +38,7 @@ export class Input {
       // Hear of it outside the map too. A pointer that is gone already cannot do that.
       try { holder.setPointerCapture(event.pointerId); } catch { return; }
       this.#held.add(event.pointerId);
-      (turning ? turn : event.pointerType === "touch" && isGentle() ? touch : down)(event);
+      (turning ? turn : event.pointerType !== "touch" ? down : isGentle() ? touch : one)(event);
     }, { signal });
     // Some computers open their menu when the button comes down, others when it goes up again.
     holder.addEventListener("contextmenu", (event) => { if (this.#turns()) event.preventDefault(); }, { signal });

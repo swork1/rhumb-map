@@ -79,10 +79,11 @@ pub fn View.limit_zoom(mut view: View, least: f64, most: f64) {
     if most == most { view.motion.zoom_most = most }
 }
 
-/// Says how close to north is as good as north, in degrees, and whether two fingers may turn and zoom the map.
-pub fn View.set_turning(mut view: View, snap: f64, twists: bool, pinches: bool) {
+/// Says how close to north is as good as north, in degrees, and whether two fingers may turn and zoom the map. The rest is for [[gesture.Gesture.let_swipe]].
+pub fn View.set_turning(mut view: View, snap: f64, twists: bool, pinches: bool, swipes: bool, centered: bool) {
     if snap == snap { view.motion.snap = snap }
     view.motion.gesture.let_twist(twists, pinches)
+    view.motion.gesture.let_swipe(swipes, centered)
 }
 
 /// Says whether two fingers may tilt the map, and whether the mouse does while it turns it.
@@ -131,6 +132,12 @@ pub fn View.pad(mut view: View, padding: camera.Padding) {
 
 pub fn View.finger_down(mut view: View, id: i64, x: f64, y: f64, time: f64) {
     view.motion.going = .None
+    view.motion.gesture.finger_down(id, x, y, time)
+}
+
+/// The same for the mouse.
+pub fn View.mouse_down(mut view: View, id: i64, x: f64, y: f64, time: f64) {
+    view.motion.going = .None
     view.motion.gesture.down(id, x, y, time)
 }
 
@@ -177,7 +184,8 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
     let middle = eye.middle()
     if by.right != 0.0 || by.down != 0.0 { let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }; eye = view.dragged(eye, by.right, by.down, x, y) }
     if by.closer != 0.0 {
-        eye = view.zoomed(eye, view.motion.within_limits(eye.zoom() + by.closer), by.x, by.y)
+        let (x, y) = if by.zooms_middle { middle } else { (by.x, by.y) }
+        eye = view.zoomed(eye, view.motion.within_limits(eye.zoom() + by.closer), x, y)
         view.motion.zoomed = true
     }
     if by.turn != 0.0 {
