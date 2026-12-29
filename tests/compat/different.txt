@@ -24,3 +24,26 @@ terrain/low-zoom The same.
 terrain/symbol The same.
 combinations/heatmap-translucent--background-opaque MapLibre shows a heat map through a solid layer that is above it. Here that layer covers it, as the style asks for.
 combinations/heatmap-translucent--fill-opaque The same.
+icon-offset/literal The middle of an icon lies between two pixels here. MapLibre then draws some pixels twice, or moves the icon by one. Ours stays as it is in its file.
+icon-opacity/default The same.
+icon-opacity/function The same.
+icon-opacity/icon-only The same.
+icon-opacity/literal The same.
+icon-opacity/text-and-icon The same.
+icon-translate/default The same.
+icon-translate/function The same.
+icon-translate/literal The same.
+icon-image/stretchable-content The same.
+symbol-placement/point The same.
+symbol-spacing/point-close The same.
+symbol-spacing/point-far The same.
+visibility/icon/visible The same.
+visibility/symbol/visible The same.
+line-miter-limit/global-state MapLibre cuts these corners in a wrong place, so that pieces are missing. We draw them whole.
+line-gradient-dasharray/gradient-with-dash MapLibre draws the dashes of a line that changes color shorter than the style asks for. We draw them as long as it says.
+line-gradient-dasharray/gradient-shared-source The same.
+line-gradient-dasharray/gradient-tile-boundaries The same.
+line-gradient-dasharray/color-interpolation-hcl-lab The same.
+line-gradient-dasharray/property-function The same.
+line-gradient-dasharray/step-gradient The same.
+line-gradient-dasharray/translucent The same.
