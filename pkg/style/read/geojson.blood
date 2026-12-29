@@ -44,7 +44,7 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
             "clusterProperties" => { how.sums = read_sums(value, "$at.clusterProperties")? }
             "attribution" => { credit = words(value, "$at.attribution")? }
             "lineMetrics" => { options.measured = is_on(value, "$at.lineMetrics")? }
-            "type" => {}
+            "type" | "metadata" | "$$comment" => {}
             _ => { ignored.push(key) }
         }
     }

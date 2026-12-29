@@ -9,7 +9,7 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
     while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
         let key = field.key.clone()
-        if key == "type" || key == "volatile" || !for_vector && is_of_heights(key) || for_vector && key == "promoteId" { continue }
+        if key == "type" || key == "volatile" || key == "metadata" || key == "$$comment" || !for_vector && is_of_heights(key) || for_vector && key == "promoteId" { continue }
         if tiles.kind_of(value)? == .Null { continue }
         match key {
             "url" => {

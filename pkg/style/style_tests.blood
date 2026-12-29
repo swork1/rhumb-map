@@ -83,6 +83,16 @@ test "a hidden layer is not drawn" {
     assert s.unsupported.len() == 0
 }
 
+test "notes in a style are ignored, and not named as missing" {
+    let s = Style.from_json(r#"{"version": 8, "metadata": {"a": 1}, "$comment": "a note", "sources": {
+        "g": {"type": "geojson", "metadata": {"a": 2}, "$comment": "note", "data": {"type": "FeatureCollection", "features": []}},
+        "v": {"type": "vector", "metadata": {"a": 3}, "$comment": "note", "tiles": ["local://tiles/{z}-{x}-{y}.mvt"]},
+        "r": {"type": "raster", "metadata": {"a": 4}, "$comment": "note", "tiles": ["local://tiles/{z}-{x}-{y}.png"]},
+        "i": {"type": "image", "metadata": {"a": 5}, "$comment": "note", "url": "local://a.png", "coordinates": [[0, 1], [1, 1], [1, 0], [0, 0]]}
+    }, "layers": [{"id": "b", "type": "background", "metadata": {"a": 6}, "$comment": "note"}]}"#)?
+    assert s.unsupported.len() == 0 && s.layers.len() == 1
+}
+
 test "a broken style says where" {
     let layer = r#"{"id": "b", "type": "background"}"#
     let cases = [

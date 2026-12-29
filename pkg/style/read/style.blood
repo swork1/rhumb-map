@@ -54,7 +54,7 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
             "bearing" => { style.bearing = .Some(number(value, key, -std.f64.INFINITY, std.f64.INFINITY)?) }
             "pitch" => { style.pitch = .Some(number(value, key, -1000.0, 1000.0)?) }
             "roll" => { if number(value, key, -1000.0, 1000.0)? != 0.0 { turned.push(key.clone()) } }
-            "name" | "metadata" | "centerAltitude" | "state" => {}
+            "name" | "metadata" | "centerAltitude" | "state" | "$$comment" => {}
             "glyphs" => {
                 if tiles.kind_of(value)? != .Null {
                     let raw = words(value, "glyphs")?

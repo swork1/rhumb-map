@@ -37,7 +37,7 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
             "source-layer" => { from.layer = .Some(words(value, "$at.source-layer")?) }
             "filter" => { from.filter = style.read_filter(value, "$at.filter", mut missing)? }
             // Old styles have "interactive". It says nothing: all layers can be asked for.
-            "metadata" | "interactive" => {}
+            "metadata" | "interactive" | "$$comment" => {}
             _ => { missing.push(key.clone()) }
         }
     }
