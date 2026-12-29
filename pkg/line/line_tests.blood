@@ -74,6 +74,12 @@ test "turns to either side cover the outside once" {
     }
 }
 
+test "a repeated point adds no corners or triangles" {
+    let once = drawn(plain(.Round, .Round), [(0, 0), (50, 0), (50, 50)], false)
+    let twice = drawn(plain(.Round, .Round), [(0, 0), (0, 0), (50, 0), (50, 0), (50, 50)], false)
+    assert once == twice
+}
+
 test "a closed line has no ends" {
     let way: Vec<(i64, i64)> = [(0, 0), (50, 0), (50, 50), (0, 50)]
     assert near(size(drawn(plain(.Square, .Miter), way, true), 4.0), 800.0)

@@ -116,7 +116,7 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
                 }
             }
             "attribution" => { credit = words(field.value, "$at.attribution")? }
-            "volatile" => {}
+            "volatile" | "metadata" | "$$comment" => {}
             "promoteId" => { id_from = read_id_from(field.value, "$at.promoteId")? }
             _ => { if extra is .None { extra = .Some(key) } }
         }

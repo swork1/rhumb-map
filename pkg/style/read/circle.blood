@@ -27,10 +27,12 @@ priv fn read_circle(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
     let own = read_paint(paint, at, named(CIRCLE), mut missing)?
-    let sort = style.read_only_sort(layout, at, "circle-sort-key", mut missing)?
+    props.add_paint(own)
+    let sort = style.read_only_sort(layout, at, "circle-sort-key", mut missing, mut props)?
     if missing.len() > 0 { return .None }
     .Some(.Circle { circle: Circle {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort,

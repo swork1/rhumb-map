@@ -68,6 +68,7 @@ priv fn read_hillshade(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_heights_source(from, known, at, mut missing)?
     if from.filter is .Some(_) { missing.push("filter for hillshade") }
@@ -89,6 +90,8 @@ priv fn read_hillshade(
             else { own.read_or_miss(value, place, key, mut missing)? }
         }
     }
+    props.add_paint(own)
+    props.add_paint(many)
     read_no_layout(layout, mut missing)?
     let (directions, altitudes) = (many.get(direction), many.get(altitude))
     if shadows.len() > 4 || highlights.len() > 4 || directions.numbers_at(0.0, .None).len() > 4 || altitudes.numbers_at(0.0, .None).len() > 4 {

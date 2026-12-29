@@ -22,10 +22,12 @@ priv fn read_fill(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
     let own = read_paint(paint, at, named(FILL), mut missing)?
-    let sort = style.read_only_sort(layout, at, "fill-sort-key", mut missing)?
+    props.add_paint(own)
+    let sort = style.read_only_sort(layout, at, "fill-sort-key", mut missing, mut props)?
     if missing.len() > 0 { return .None }
     let (color, opacity, outline, pattern) = (own.get("fill-color"), own.get("fill-opacity"), own.given("fill-outline-color"), own.given("fill-pattern"))
     // A pattern has no outline.

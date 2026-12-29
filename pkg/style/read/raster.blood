@@ -9,7 +9,7 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
     while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
         let key = field.key.clone()
-        if key == "type" || key == "volatile" || !for_vector && is_of_heights(key) || for_vector && key == "promoteId" { continue }
+        if key == "type" || key == "volatile" || key == "metadata" || key == "$$comment" || !for_vector && is_of_heights(key) || for_vector && key == "promoteId" { continue }
         if tiles.kind_of(value)? == .Null { continue }
         match key {
             "url" => {
@@ -100,10 +100,12 @@ priv fn read_raster(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_raster_source(from, known, at, mut missing)?
     if from.filter is .Some(_) { missing.push("filter for raster") }
     let own = read_paint(paint, at, named(RASTER), mut missing)?
+    props.add_paint(own)
     read_no_layout(layout, mut missing)?
     if missing.len() > 0 { return .None }
     .Some(.Raster { raster: Raster {

@@ -15,6 +15,7 @@ priv fn read_symbol(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
     let icons = named(ICON_LOOKS)
@@ -28,7 +29,9 @@ priv fn read_symbol(
             else { icons.read_or_miss(field.value, "$at.paint", field.key, mut missing)? }
         }
     }
-    let number = style.read_layout(layout, at, mut missing)?
+    props.add_paint(icons)
+    props.add_paint(words)
+    let number = style.read_layout(layout, at, mut missing, mut props)?
     let has_words = style.layouts[number].words is .Some(_)
     if has_words { for what in missing_words { missing.push(what.clone()) } }
     if missing.len() > 0 { return .None }
@@ -140,7 +143,7 @@ priv const LAYOUT: [(str, Usual, bool); 43] = [
 ]
 
 /// The number of a layout in the style. Layers with the same one share it.
-pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> u64 fails { BadStyle, std.json.Bad } {
+pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: str, mut missing: Vec<str>, mut props: LayerProps) -> u64 fails { BadStyle, std.json.Bad } {
     let text = if given is .Some(object) { text_of(object)? } else { "{}" }
     let own = named(LAYOUT)
     let missing_words: Vec<str> = []
@@ -153,6 +156,7 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
             if key.starts_with("text-") { own.read_or_miss(value, place, key, mut missing_words)? } else { own.read_or_miss(value, place, key, mut missing)? }
         }
     }
+    props.add_layout(own)
     let sort = own.given("symbol-sort-key")
     let manners = own.manners("icon")
     let words = Words {

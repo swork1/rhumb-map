@@ -89,6 +89,39 @@ test "a hidden layer is not drawn" {
     assert s.unsupported.len() == 0
 }
 
+test "notes in a style are ignored, and not named as missing" {
+    let s = Style.from_json(r#"{"version": 8, "metadata": {"a": 1}, "$comment": "a note", "sources": {
+        "g": {"type": "geojson", "metadata": {"a": 2}, "$comment": "note", "data": {"type": "FeatureCollection", "features": []}},
+        "v": {"type": "vector", "metadata": {"a": 3}, "$comment": "note", "tiles": ["local://tiles/{z}-{x}-{y}.mvt"]},
+        "r": {"type": "raster", "metadata": {"a": 4}, "$comment": "note", "tiles": ["local://tiles/{z}-{x}-{y}.png"]},
+        "i": {"type": "image", "metadata": {"a": 5}, "$comment": "note", "url": "local://a.png", "coordinates": [[0, 1], [1, 1], [1, 0], [0, 0]]}
+    }, "layers": [{"id": "b", "type": "background", "metadata": {"a": 6}, "$comment": "note"}]}"#)?
+    assert s.unsupported.len() == 0 && s.layers.len() == 1
+}
+
+test "a query layer has paint and layout worked out for its feature, state and zoom" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [
+        {"id": "c", "type": "circle", "source": "g", "interactive": true, "paint": {"circle-radius": ["case", ["boolean", ["feature-state", "big"], false], 20, 1]}},
+        {"id": "t", "type": "symbol", "source": "g", "layout": {"text-field": ["get", "name"], "text-size": ["step", ["zoom"], 10, 5, 20]}}]}"#)?
+    let f = expression.Feature { shape: .Point, id: .Number { n: 1.0 }, names: ["name"], values: [expression.Value.Text { text: "A" }],
+        state: expression.Value.Object { names: ["big"], values: [expression.Value.Flag { on: true }] }, inside: [] }
+    let circle_layer = s.prepare_layer(s.layers[0], 2.0, [])?
+    let circle = circle_layer.answer(2.0, f, [])
+    assert circle.contains("\"circle-radius\":20") && circle.contains("\"layout\":{}") && !circle.contains("interactive")
+    let text_layer = s.prepare_layer(s.layers[1], 5.0, [])?
+    let text = text_layer.answer(5.0, f, [])
+    assert text.contains("\"sections\":[{\"text\":\"A\"") && text.contains("\"text-size\":20") && text.contains("\"paint\":{}")
+}
+
+test "a queried image says whether it is there" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [{"id": "f", "type": "fill", "source": "g", "paint": {"fill-pattern": "dots"}}]}"#)?
+    let f = expression.Feature { shape: .Area, id: .Null, names: [], values: [], state: .Null, inside: [] }
+    let there = s.prepare_layer(s.layers[0], 2.0, ["dots"])?
+    assert there.answer(2.0, f, ["dots"]).contains("\"name\":\"dots\",\"available\":true")
+    let absent = s.prepare_layer(s.layers[0], 2.0, [])?
+    assert absent.answer(2.0, f, []).contains("\"name\":\"dots\",\"available\":false")
+}
+
 test "a broken style says where" {
     let layer = r#"{"id": "b", "type": "background"}"#
     let cases = [
