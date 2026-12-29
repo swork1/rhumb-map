@@ -217,10 +217,10 @@ pub fn Hillshade.highlights_at(h: Hillshade, zoom: f64) -> Vec<color.Color> {
     if h.highlights.len() > 0 { [s.color_at(zoom, .None) for s in h.highlights] } else { [h.highlight.color_at(zoom, .None)] }
 }
 pub fn Hillshade.directions_at(h: Hillshade, zoom: f64) -> Vec<f64> {
-    if h.directions.is_given() { h.directions.numbers_at(zoom) } else { [h.direction.number_at(zoom, .None)] }
+    if h.directions.is_given() { h.directions.numbers_at(zoom, .None) } else { [h.direction.number_at(zoom, .None)] }
 }
 pub fn Hillshade.altitudes_at(h: Hillshade, zoom: f64) -> Vec<f64> {
-    if h.altitudes.is_given() { h.altitudes.numbers_at(zoom) } else { [h.altitude.number_at(zoom, .None)] }
+    if h.altitudes.is_given() { h.altitudes.numbers_at(zoom, .None) } else { [h.altitude.number_at(zoom, .None)] }
 }
 
 /// One color or pattern over the whole map.

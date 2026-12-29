@@ -4,13 +4,14 @@ namespace line
 pub struct Dashes {
     /// How long the pattern is before it repeats, in widths of the line.
     pub length: f64,
-    /// Where each dash starts and ends. The first and last are here twice, once more on the other side of the pattern, so that
-    /// from any place in it the nearest dash is in the list.
-    pub ends: Vec<(f64, f64)>,
+    /// Where the middle of each dash is, and how far it goes from there to both sides.
+    pub each: Vec<(f64, f64)>,
 }
 
-/// As many dashes as the graphics card gets at most, with the two that are there twice.
-pub const DASHES_MOST: u64 = 64
+/// So many dashes a pattern can have.
+pub const DASHES_MOST: u64 = 32
+/// The same where each line can have its own.
+pub const OWN_DASHES_MOST: u64 = 8
 
 /// `lengths` is a dash, a gap, a dash and so on, in widths of the line. `.None` for a line without gaps. Round dashes go on for
 /// half a width at both ends, so one without a length is a dot.
@@ -23,16 +24,12 @@ pub fn Dashes.of(lengths: Vec<f64>, round: bool) -> Option<Dashes> {
         if i % 2 == 1 || at == start && !round { continue }
         if ends.len() > 0 && ends[ends.len() - 1].1 == start { ends[ends.len() - 1].1 = at } else { ends.push((start, at)) }
     }
-    if at <= 0.0 || !at.is_finite() || ends.len() + 2 > DASHES_MOST { return .None }
-    if ends.len() == 0 { return .Some(Dashes { length: at, ends }) }
+    if at <= 0.0 || !at.is_finite() || ends.len() > DASHES_MOST { return .None }
     // With an odd count, the last dash goes on into the first.
     if ends.len() > 1 && ends[0].0 == 0.0 && ends[ends.len() - 1].1 == at {
         ends[ends.len() - 1].1 = at + ends[0].1
         let _ = ends.try_remove(0)
     }
-    let (first, last) = (ends[0], ends[ends.len() - 1])
-    if last.1 - last.0 >= at { return .None }
-    ends.push((first.0 + at, first.1 + at))
-    ends.push((last.0 - at, last.1 - at))
-    .Some(Dashes { length: at, ends })
+    if ends.any({ e => e.1 - e.0 >= at }) { return .None }
+    .Some(Dashes { length: at, each: [((start + end) / 2.0, (end - start) / 2.0) for (start, end) in ends] })
 }

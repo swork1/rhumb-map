@@ -26,7 +26,7 @@ priv fn looks_of_buildings(b: style.Building, zoom: f64, feature: Option<view ex
 /// The direction to the light: to the east, to the south and up on the map, longer when it is further away. Then how strong it is, and its color.
 priv fn light_on_map(light: style.Light, eye: camera.Camera) -> [f32; 7] {
     let zoom = eye.zoom()
-    let position = light.position.numbers_at(zoom)
+    let position = light.position.numbers_at(zoom, .None)
     if position.len() < 3 { position = [1.0, 0.0, 0.0] }
     let (around, down) = (position[1] * RADIANS, position[2] * RADIANS)
     let (right, below) = (position[0] * down.sin() * around.sin(), -position[0] * down.sin() * around.cos())

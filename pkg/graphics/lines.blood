@@ -23,6 +23,10 @@ out highp float fine; // how many pixels of the screen go across one of the page
 #if defined(PAT) && defined(BY)
   flat out highp vec4 rect;
 #endif
+#ifdef OWN
+  flat out highp vec3 pattern;
+  flat out highp vec4 dashes[4];
+#endif
 #ifdef GRADIENT
   layout(location = 5) in vec2 progress;
   out highp float part;
@@ -41,6 +45,10 @@ void main() {
 #include look
 #if defined(PAT) && defined(BY)
   rect = look(3);
+#endif
+#ifdef OWN
+  pattern = look(2).yzw;
+  for (int i = 0; i < 4; i++) dashes[i] = look(3 + i);
 #endif
   gl_Position = matrix * vec4(point, 0, 1);
   fine = ratio;
@@ -92,14 +100,24 @@ out vec4 result;
 #endif
 #ifdef DASH
   in float along;
-  uniform vec3 pattern; // its length, 1 for round ends, and how many dashes
-  uniform vec2 dashes[64];
+  // The pattern is its length, 1 for round ends, and how many dashes. Each dash is its middle, and how far it goes from there.
+  #ifdef OWN
+    flat in vec3 pattern;
+    flat in vec4 dashes[4];
+    vec2 dash_at(int i) { vec4 two = dashes[i / 2]; return i % 2 == 0 ? two.xy : two.zw; }
+  #else
+    uniform vec3 pattern;
+    uniform vec2 dashes[32];
+    vec2 dash_at(int i) { return dashes[i]; }
+  #endif
   // How much of a pixel is in a dash. All in widths of the line, and beyond is how far it is past the end of a dash.
   float dash(float across) {
-    float at = mod(along / sizes.w, pattern.x);
+    float at = along / sizes.w;
     float inside = -1e6;
     for (int i = 0; i < int(pattern.z); i++) {
-      float beyond = max(dashes[i].x - at, at - dashes[i].y);
+      vec2 one = dash_at(i);
+      // To its middle here, or where the pattern repeats, whichever is nearer.
+      float beyond = abs(mod(at - one.x + pattern.x / 2.0, pattern.x) - pattern.x / 2.0) - one.y;
       inside = max(inside, pattern.y > 0.0 ? 0.5 - length(vec2(max(beyond, 0.0), across / 2.0)) : -beyond);
     }
     return smoothstep(-1.0, 1.0, inside * sizes.w * fine);
@@ -122,7 +140,7 @@ void main() {
   result = color * alpha;
 #endif
 #ifdef DASH
-  if (sizes.w > 0.0) result *= dash(away.y / outer);
+  if (sizes.w > 0.0 && pattern.x > 0.0) result *= dash(away.y / outer);
 #endif
 }
 "#

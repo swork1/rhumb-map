@@ -40,7 +40,7 @@ priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let next = at + if by { 6 } else if line { 13 } else { 9u64 }
     let with = if t.gradient is .Some(_) { WITH_GRADIENT } else if line { WITH_LINE } else if edges { WITH_OUTLINE } else { WITH_AREA }
     if by { with += BY }
-    if t.pattern is .Some(_) { with += PAT } else if t.measure is .Some(_) { with += DASH }
+    if t.pattern is .Some(_) { with += PAT } else if t.measure is .Some(_) { with += DASH + if t.own { PAT } else { 0.0 } }
     if t.offset is .Some(_) { with += SHIFT }
     t.draw(with, steps[at + 4], points_of(steps, at), if edges { ENDS } else { CORNERS }, steps[next..next + 16])
     if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 5], NEAREST) } else { t.give(COLOR, steps[at + 5..at + 9]) }
@@ -49,7 +49,7 @@ priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if t.pattern is .Some(from) {
         t.show(FROM_ATLAS, ICON_ATLAS, 0.0, SMOOTH)
         if steps[from] == 0.0 { t.give(RECT, steps[from + 2..from + 6]) }
-    } else if t.measure is .Some(_) {
+    } else if t.measure is .Some(_) && !t.own {
         let (from, end) = t.dashes
         t.give(DASH_PATTERN, steps[from..from + 3])
         if end > from + 3 { t.give(DASH_ENDS, steps[from + 3..end]) }
@@ -58,6 +58,7 @@ priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if t.gradient is .Some(picture) { t.show(STOPS, picture, 0.0, NEAREST) }
     t.gradient = .None
     t.measure = .None
+    t.own = false
     t.offset = .None
     t.pattern = .None
     next + 16

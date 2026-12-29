@@ -1,20 +1,20 @@
 namespace line
 
-priv fn dashes(lengths: Vec<f64>, round: bool) -> Vec<(f64, f64)> { if Dashes.of(lengths, round) is .Some(d) { d.ends.clone() } else { [] } }
+priv fn dashes(lengths: Vec<f64>, round: bool) -> Vec<(f64, f64)> { if Dashes.of(lengths, round) is .Some(d) { d.each.clone() } else { [] } }
 
-test "dashes are in the pattern, and once more on the other side of its ends" {
-    assert dashes([2.0, 1.0], false) == [(0.0, 2.0), (3.0, 5.0), (-3.0, -1.0)]
-    assert dashes([1.0, 1.0, 3.0, 1.0], false) == [(0.0, 1.0), (2.0, 5.0), (6.0, 7.0), (-4.0, -1.0)]
+test "each dash has a middle" {
+    assert dashes([2.0, 1.0], false) == [(1.0, 1.0)]
+    assert dashes([1.0, 1.0, 3.0, 1.0], false) == [(0.5, 0.5), (3.5, 1.5)]
 }
 
 test "an odd count joins the last dash to the first" {
-    assert dashes([1.0, 1.0, 2.0], false) == [(2.0, 5.0), (6.0, 9.0), (-2.0, 1.0)]
+    assert dashes([1.0, 1.0, 2.0], false) == [(3.5, 1.5)]
 }
 
 test "a dash without a length is a dot when it is round, and else nothing" {
-    assert dashes([0.0, 2.0], true) == [(0.0, 0.0), (2.0, 2.0), (-2.0, -2.0)]
+    assert dashes([0.0, 2.0], true) == [(0.0, 0.0)]
     let .Some(empty) = Dashes.of([0.0, 2.0], false) else { fail std.Malformed { at: 0 } }
-    assert empty.length == 2.0 && empty.ends.len() == 0
+    assert empty.length == 2.0 && empty.each.len() == 0
 }
 
 test "without gaps there are no dashes" {

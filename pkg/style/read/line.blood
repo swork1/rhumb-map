@@ -55,8 +55,7 @@ priv fn read_line(
                 "line-dasharray" => {
                     dashed = tiles.kind_of(value)? != .Null
                     dashes.read(value, place, key, mut missing)?
-                    if dashes.expression.needs.feature { missing.push("a value that differs by feature for $key") }
-                    if dashes.numbers_at(0.0).len() > line.DASHES_MOST { missing.push("more than ${line.DASHES_MOST} numbers for $key") }
+                    if dashes.numbers_at(0.0, .None).len() > 2 * line.DASHES_MOST { missing.push("more than ${2 * line.DASHES_MOST} numbers for $key") }
                 }
                 "line-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
@@ -71,7 +70,7 @@ priv fn read_line(
     }
     if missing.len() > 0 { return .None }
     // Lines with other ends are in other groups.
-    let by_feature = needs_of([shade, opacity, width, gap, blur, offset, pattern, shape.cap, shape.join, shape.miter_limit, shape.round_limit])
+    let by_feature = needs_of([shade, opacity, width, gap, blur, offset, pattern, dashes, shape.cap, shape.join, shape.miter_limit, shape.round_limit])
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort: shape.sort,
         kind, ends: style.use_ends(shape.varied), cap: shape.cap, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate, blend,
@@ -153,6 +152,9 @@ priv fn Style.use_ends(mut style: Style, varied: Vec<str>) -> Option<u64> {
     style.ends.push(new)
     .Some(style.ends.len() - 1)
 }
+
+/// Whether its dashes differ from line to line.
+pub fn Line.has_own_dashes(l: Line) -> bool { if l.dashes is .Some(d) { d.expression.needs.feature } else { false } }
 
 /// Dashes are round like the ends. Where those differ from line to line, dashes are not.
 pub fn Line.has_round_dashes(l: Line, zoom: f64) -> bool { !l.cap.expression.needs.feature && l.cap.word_at(zoom.floor(), .None) == "round" }

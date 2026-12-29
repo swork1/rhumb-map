@@ -630,6 +630,9 @@ line-dasharray/literal/line-width-constant
 line-dasharray/literal/line-width-property-function
 line-dasharray/literal/line-width-zoom-function
 line-dasharray/long-segment
+line-dasharray/property-function/cap-default
+line-dasharray/property-function/cap-round
+line-dasharray/property-function/missing-property
 line-dasharray/round/segments
 line-dasharray/round/single-dasharray-element
 line-dasharray/round/zero-gap-width
@@ -1021,6 +1024,7 @@ regressions/mapbox-gl-native#9900
 regressions/mapbox-gl-native#9976
 regressions/mapbox-gl-native#9979
 regressions/mapbox-gl-shaders#37
+regressions/maplibre-gl-js#7704-dasharray
 regressions/maplibre-gl-js#7704-pattern
 regressions/maplibre-gl-js#8065
 regressions/maplibre-gl-js#8542

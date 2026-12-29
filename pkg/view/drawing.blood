@@ -398,18 +398,19 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
 
 priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, gradients: Vec<Gradient>, eye: camera.Camera) {
     let zoom = eye.zoom()
-    let dashes = dashes_at(l, zoom)
+    let own = l.has_own_dashes()
+    let dashes: Option<line.Dashes> = if own { .None } else { dashes_at(l, zoom, .None) }
     if dashes is .Some(d) {
-        for n in [graphics.DASHES, d.length.to_f32(), if l.has_round_dashes(zoom) { 1.0f32 } else { 0.0 }, d.ends.len().to_f32()] { steps.push(n) }
-        for (start, end) in d.ends { steps.push(start.to_f32()); steps.push(end.to_f32()) }
+        for n in [graphics.DASHES, d.length.to_f32(), if l.has_round_dashes(zoom) { 1.0f32 } else { 0.0 }, d.each.len().to_f32()] { steps.push(n) }
+        for (middle, half) in d.each { steps.push(middle.to_f32()); steps.push(half.to_f32()) }
     }
-    let dashed = dashes is .Some(_)
+    let dashed = own || dashes is .Some(_)
     let shifted = l.has_offset()
     let picture = [g.picture.to_f32() for g in gradients if g.layer == layer]
     if l.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
             if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
-            if dashed { add_dashed(mut list, r, zoom) }
+            if dashed { add_dashed(mut list, r, own, zoom) }
             if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
             add_points_by(mut list, graphics.LINES_BY, r, 0, r.held.triangles, layer)
         }
@@ -421,21 +422,22 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let offset = l.offset.number_at(zoom, .None).to_f32()
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
         if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
-        if dashed { add_dashed(mut list, r, zoom) }
+        if dashed { add_dashed(mut list, r, own, zoom) }
         if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }
         add_points(mut list, graphics.LINES, r, 0, r.held.triangles, shade, sizes)
     }
 }
 
 /// Dashes are measured at the whole zoom. Up to the next one they grow with the map, so that they do not move along the line.
-priv fn add_dashed(mut steps: Vec<f32>, r: Ready, zoom: f64) {
+priv fn add_dashed(mut steps: Vec<f32>, r: Ready, own: bool, zoom: f64) {
     steps.push(graphics.DASHED)
+    steps.push(if own { 1.0 } else { 0.0 })
     steps.push((512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32())
 }
 
-priv fn dashes_at(l: style.Line, zoom: f64) -> Option<line.Dashes> {
+priv fn dashes_at(l: style.Line, zoom: f64, feature: Option<view expression.Feature>) -> Option<line.Dashes> {
     let .Some(setting) = l.dashes else { return .None }
-    line.Dashes.of(setting.numbers_at(zoom.floor()), l.has_round_dashes(zoom))
+    line.Dashes.of(setting.numbers_at(zoom.floor(), feature), l.has_round_dashes(zoom))
 }
 
 /// A line without a width is clear.
