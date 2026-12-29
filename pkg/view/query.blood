@@ -76,7 +76,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     continue
                 }
                 let (right, down) = moved_by(layer, eye)
-                let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, layer.look is .Circle { .. }, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2)
+                let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, layer.look is .Circle { .. } || layer.look is .Heatmap { .. }, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2 || layer.look is .Heatmap { .. })
                 let .Some(at) = target else { continue }
                 let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, _ => at.measure(view.ground, layer, tile, feature, eye.zoom()) }
                 // The last one is drawn on top.
@@ -195,7 +195,7 @@ priv fn all_of(wanted: Vec<Making>) -> Vec<source.Question> {
     let all: Vec<source.Question> = []
     for w in wanted {
         if all.any({ q => q.layer == w.of.source_layer }) { continue }
-        all.push(source.Question { layer: w.of.source_layer.clone(), needs: expression.Needs { zoom: false, feature: true, id: true, names: [], all: true } })
+        all.push(source.Question { layer: w.of.source_layer.clone(), needs: expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true } })
     }
     all
 }
@@ -321,8 +321,9 @@ priv fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, ti
         let part = tile.shapes.parts[i]
         if part.role == .LeftOut && layer.look is .Fill { .. } { continue }
         // Those outside of the tile are in the next one too.
-        let points = [p for p in tile.shapes.points_of(part) if layer.look is .Circle { .. } == false || p.x >= 0 && p.y >= 0 && p.x.to_f64() < extent && p.y.to_f64() < extent]
-        parts.push(([t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in points if !(layer.look is .Circle { .. } && t.is_hidden(ground, p.x.to_f64() / extent, p.y.to_f64() / extent))], part.role == .Hole))
+        let point_layer = layer.look is .Circle { .. } || layer.look is .Heatmap { .. }
+        let points = [p for p in tile.shapes.points_of(part) if !point_layer || p.x >= 0 && p.y >= 0 && p.x.to_f64() < extent && p.y.to_f64() < extent]
+        parts.push(([t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in points if !(point_layer && t.is_hidden(ground, p.x.to_f64() / extent, p.y.to_f64() / extent))], part.role == .Hole))
     }
     let far = hit.FAR
     match layer.look {
@@ -344,7 +345,7 @@ priv fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, ti
                 }
             }
         }
-        .Circle { .. } => { for (part, _) in parts { for p in part { far = std.num.min(far, t.box.to_point(p)) } } }
+        .Circle { .. } | .Heatmap { .. } => { for (part, _) in parts { for p in part { far = std.num.min(far, t.box.to_point(p)) } } }
     }
     if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) * t.scale }) { .Some(far) } else { .None }
 }
@@ -366,7 +367,7 @@ priv fn Target.offset_distance(t: Target, ground: Option<Ground>, h: source.Hit,
 /// How far a layer is moved to the right and down. For icons and words, that is in their room.
 priv fn moved_by(layer: style.Layer, eye: camera.Camera) -> (f64, f64) {
     match layer.look {
-        .Background { .. } | .Symbol { .. } | .Raster { .. } => (0.0, 0.0),
+        .Background { .. } | .Symbol { .. } | .Raster { .. } | .Heatmap { .. } => (0.0, 0.0),
         .Fill { fill: f } => shift_of(f.translate, eye),
         .Line { line: l } => shift_of(l.translate, eye),
         .Circle { circle: c } => shift_of(c.translate, eye),
@@ -380,6 +381,7 @@ priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.
         .Background { .. } | .Fill { .. } | .Symbol { .. } | .Raster { .. } | .Building { .. } => 0.0,
         .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
         .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
+        .Heatmap { heatmap: h } => h.radius.number_at(zoom, feature),
     }
 }
 

@@ -11,7 +11,6 @@ filter/distance-from-camera-range
 filter/pitch
 filter/pitch-with-global-state
 global-state
-heatmap-density
 interpolate-hcl/linear-color-array
 interpolate-hcl/uninterpolable-output/null
 interpolate-hcl/uninterpolable-output/number-array

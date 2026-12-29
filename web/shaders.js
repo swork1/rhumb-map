@@ -2,12 +2,14 @@
 
 import { SQUARE, square_place } from "./atlas.js";
 import { BUILDING, building_place } from "./buildings.js";
+import { HEATMAP_ADD, HEATMAP_PAINT, heatmap_place } from "./heatmap.js";
 import { SKY_PAINT } from "./sky.js";
 
 /** The numbers of the steps, as `pkg/view/drawing.blood` has them. */
 export const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
   ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY, HEIGHTS, STAND, BUILDINGS, SEEN_THROUGH] = Array.from({ length: 36 }, (_, i) => i + 1);
 export const BUILDINGS_BY = -BUILDINGS; // no step of its own
+export const [HEATMAP_BEGIN, HEATMAP_POINTS, HEATMAP_COLORS, HEATMAP_DRAW] = [43, 44, 45, 46];
 export const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
@@ -62,6 +64,8 @@ uniform vec4 tilt;
 // A side of a tile, as if that was the middle of the screen.
 vec2 side_of(vec4 side) { return side.xy - tilt.zw * side.w; }`;
 export const ON_MAP = `
+uniform vec2 size;
+uniform float ratio;
 ${TILTED}
 vec4 onMap(vec2 by) {
   float nearer = -by.y * tilt.y;
@@ -158,8 +162,6 @@ void main() {
 // whole circle with its edge, which reaches from the middle to 1.
 const SPOT = `
 uniform mat4 matrix;
-uniform vec2 size;
-uniform float ratio;
 ${ON_MAP}
 ${STANDS}
 in vec2 point;
@@ -352,7 +354,7 @@ void main() {
 
 export const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
 export const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "turn", "tilt", "scale", "rect", "opacity",
-  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split"];
+  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split", "accum"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 export const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
@@ -363,4 +365,5 @@ export const PROGRAMS = {
   [RASTER]: [RASTER_PLACE, RASTER_PAINT],
   [SKY]: [PLACE, SKY_PAINT],
   [BUILDINGS]: [BUILDING_PLACE, BUILDING], [BUILDINGS_BY]: [BUILDING_PLACE, BUILDING, "BY 0"],
+  [HEATMAP_POINTS]: [heatmap_place(ON_MAP), HEATMAP_ADD], [-HEATMAP_POINTS]: [heatmap_place(ON_MAP), HEATMAP_ADD, "BY 0"], [HEATMAP_DRAW]: [RASTER_PLACE, HEATMAP_PAINT],
 };
