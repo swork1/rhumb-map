@@ -45,6 +45,7 @@ pub struct Camera {
     relief: Relief,
     /// How high something may stand on the ground, in meters. It can be seen when the ground below it is not on the screen.
     tall: f64,
+    limits: Limits,
 }
 
 /// Where a tile is on the screen. Its top left corner is from the middle of the screen, on the map before it is tilted.
@@ -127,8 +128,8 @@ pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera 
 
 /// The same with room left free at the edges. What it looks at is in the middle of the rest.
 pub fn Camera.beside(center: Center, zoom: f64, width: f64, height: f64, padding: Padding) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0 }
-    c.stay_in_world()
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0, limits: FREE }
+    c.stay_inside()
     c
 }
 
@@ -204,7 +205,7 @@ pub fn Camera.holding(c: Camera, place: (f64, f64), x: f64, y: f64) -> Camera {
     let new = c
     new.x = place.0 - east / c.world()
     new.y = place.1 - south / c.world()
-    new.stay_in_world()
+    new.stay_inside()
     new
 }
 
@@ -226,12 +227,6 @@ pub fn Camera.on_map(c: Camera, right: f64, down: f64) -> (f64, f64) { (right * 
 priv fn Camera.map_at(c: Camera, x: f64, y: f64) -> (f64, f64) {
     let (right, down) = c.under(x, y)
     c.on_map(right, down)
-}
-
-pub fn Camera.stay_in_world(mut c: Camera) {
-    if c.world() < c.height { c.zoom = (c.height / TILE).log2() }
-    let above = c.middle().1 / c.world()
-    c.y = within(c.y, above, 1.0 - c.height / c.world() + above)
 }
 
 /// The place in the middle of the screen, from -180 up to 180 degrees east.
@@ -269,7 +264,7 @@ pub fn Camera.moved(c: Camera, right: f64, down: f64) -> Camera {
     let (east, south) = c.map_at(c.middle().0 + right, c.middle().1 + down)
     new.x -= east / c.world()
     new.y -= south / c.world()
-    new.stay_in_world()
+    new.stay_inside()
     new
 }
 
@@ -282,12 +277,12 @@ pub fn Camera.dragged(c: Camera, right: f64, down: f64, x: f64, y: f64) -> Camer
 pub fn Camera.zoomed(c: Camera, zoom: f64, x: f64, y: f64) -> Camera {
     let new = c
     new.zoom = within(zoom, 0.0, ZOOM_MOST)
-    new.stay_in_world()
+    new.stay_inside()
     let change = 1.0 / c.world() - 1.0 / new.world()
     let (east, south) = c.map_at(x, y)
     new.x = c.x + east * change
     new.y = c.y + south * change
-    new.stay_in_world()
+    new.stay_inside()
     new
 }
 

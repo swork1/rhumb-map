@@ -29,6 +29,7 @@ pub struct Motion {
     zoom_most: f64,
     pitch_least: f64,
     pitch_most: f64,
+    limits: camera.Limits,
     /// Letting go with north this close to the top puts it there, in degrees.
     snap: f64,
     /// Since the page last heard.
@@ -46,7 +47,7 @@ pub struct Motion {
 
 pub fn Motion.new() -> Motion {
     Motion {
-        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, snap: 0.0,
+        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, limits: camera.Limits.of(.None, true), snap: 0.0,
         moved: false, zoomed: false, rotated: false, tilted: false, moving: false, zooming: false, rotating: false, tilting: false, dragging: false,
     }
 }
@@ -59,6 +60,15 @@ pub fn Motion.within_pitch(m: Motion, pitch: f64) -> f64 { std.num.max(m.pitch_l
 pub fn View.limit_pitch(mut view: View, least: f64, most: f64) {
     if least == least { view.motion.pitch_least = std.num.max(0.0, least) }
     if most == most { view.motion.pitch_most = std.num.min(camera.PITCH_MOST, most) }
+}
+
+/// Keeps the map inside an area, and says whether the world is drawn again beside itself.
+pub fn View.limit_place(mut view: View, area: Option<camera.Bounds>, copies: bool, width: f64, height: f64) {
+    // Where the old limits held the map, it stays when they go.
+    let eye = view.camera(width, height)
+    if view.center is .Some(_) { view.center = .Some(eye.center()) }
+    if view.zoom is .Some(_) { view.zoom = .Some(eye.zoom()) }
+    view.motion.limits = camera.Limits.of(area, copies)
 }
 
 pub fn View.pitch_limits(view: View) -> (f64, f64) { (view.motion.pitch_least, view.motion.pitch_most) }

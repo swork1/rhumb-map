@@ -9,31 +9,52 @@ import { readBox, readFit, readPadding, readTrip } from "./trip.js";
 /** Names something that is not supported yet. */
 export const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
 
+const copyOf = (area) => new LngLatBounds(LngLatBounds.convert(area).toArray());
+
 /** What a `Map` can do with its place. The last thing that a call here takes can be an object: its fields are then in the events of the movement. */
 export class Moves extends Evented {
   #engine;
   #size;
   #changed;
   #isRemoved;
+  #area = null; // what `setMaxBounds` was given
+  #copies = true;
   #snap; // how close to north is as good as north, in degrees
 
   /** `size` gives the size of the map in pixels of the page, and `changed` gets the names of what happened, and what the page adds to the
    *  events of a movement that starts. */
-  constructor(engine, { size, changed, isRemoved, snap }) {
+  constructor(engine, { size, changed, isRemoved, snap, maxBounds, copies = true }) {
     super();
     this.#engine = engine;
     this.#size = size;
     this.#changed = changed;
     this.#isRemoved = isRemoved;
     this.#snap = snap;
+    this.#area = maxBounds ? copyOf(maxBounds) : null;
+    this.#copies = copies;
+    this.#limitPlace();
   }
 
   getCenter() { return new LngLat(...this.#engine.where(this.#size()).slice(0, 2)); }
   getZoom() { return this.#engine.where(this.#size())[2]; }
   getMinZoom() { return this.#engine.where(this.#size())[3]; }
   getMaxZoom() { return this.#engine.where(this.#size())[4]; }
-  setMinZoom(zoom) { return this.#limitZoom(zoom ?? 0, undefined); }
-  setMaxZoom(zoom) { return this.#limitZoom(undefined, zoom ?? 22); }
+  setMinZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(zoom ?? 0, undefined)); }
+  setMaxZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(undefined, zoom ?? 22)); }
+
+  /** The area that the map stays in, or `null`. */
+  getMaxBounds() { return this.#area && copyOf(this.#area); }
+  setMaxBounds(area) {
+    this.#area = area ? copyOf(area) : null;
+    return this.#limit(() => this.#limitPlace(this.#size()));
+  }
+
+  /** Whether the world is drawn again beside itself. */
+  getRenderWorldCopies() { return this.#copies; }
+  setRenderWorldCopies(copies) {
+    this.#copies = copies ?? true;
+    return this.#limit(() => this.#limitPlace(this.#size()));
+  }
 
   /** Which way is up on the screen: from -180 to 180 degrees, clockwise from north. */
   getBearing() { return this.#engine.where(this.#size())[6]; }
@@ -41,8 +62,8 @@ export class Moves extends Evented {
   getPitch() { return this.#engine.where(this.#size())[7]; }
   getMinPitch() { return this.#engine.where(this.#size())[8]; }
   getMaxPitch() { return this.#engine.where(this.#size())[9]; }
-  setMinPitch(pitch) { return this.#limitPitch(pitch ?? 0, undefined); }
-  setMaxPitch(pitch) { return this.#limitPitch(undefined, pitch ?? 60); }
+  setMinPitch(pitch) { return this.#limit(() => this.#engine.limitPitch(pitch ?? 0, undefined)); }
+  setMaxPitch(pitch) { return this.#limit(() => this.#engine.limitPitch(undefined, pitch ?? 60)); }
 
   /** Moves smoothly. `web/trip.js` lists the options. */
   easeTo(options, data) { return this.#go(false, options, data); }
@@ -124,18 +145,18 @@ export class Moves extends Evented {
   /** The place on the earth at a point of the map. */
   unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
 
-  #limitZoom(...limits) {
-    const before = this.getZoom();
-    this.#engine.limitZoom(...limits);
-    const now = this.getZoom();
-    return now === before ? this : this.setZoom(now);
-  }
+  #limitPlace(size) { this.#engine.limitPlace(this.#area?.toArray().flat(), this.#copies, size); }
 
-  #limitPitch(...limits) {
-    const before = this.getPitch();
-    this.#engine.limitPitch(...limits);
-    const now = this.getPitch();
-    return now === before ? this : this.setPitch(now);
+  /** Sets a limit, and goes to where it moves the map. */
+  #limit(set) {
+    const before = this.#engine.where(this.#size());
+    set();
+    const now = this.#engine.where(this.#size());
+    const [lng, lat, zoom, , , , , pitch] = now;
+    const moved = (...parts) => parts.some((i) => Math.abs(now[i] - before[i]) > 1e-9);
+    if (moved(0, 1, 2, 7)) return this.jumpTo({ center: moved(0, 1) ? [lng, lat] : undefined, zoom: moved(2) ? zoom : undefined, pitch: moved(7) ? pitch : undefined });
+    this.triggerRepaint();
+    return this;
   }
 
   #go(fly, options, data) {

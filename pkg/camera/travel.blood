@@ -98,7 +98,7 @@ pub fn Travel.at(t: Travel, part: f64) -> Camera {
         new.x += (t.to.x - t.from.x) * across
         new.y += (t.to.y - t.from.y) * across
     }
-    new.stay_in_world()
+    new.stay_inside()
     new
 }
 
@@ -107,8 +107,9 @@ priv fn asinh(x: f64) -> f64 {
     if x < 0.0 { -size } else { size }
 }
 
-/// The same place, in the copy of the world that is nearest to another camera.
+/// The same place, in the copy of the world that is nearest to another camera. Limits are only in one of them.
 priv fn Camera.near(c: Camera, other: Camera) -> Camera {
+    if c.is_kept_sideways() { return c }
     let new = c
     new.x -= (c.x - other.x).round()
     new

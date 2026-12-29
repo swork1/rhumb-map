@@ -160,6 +160,14 @@ pub fn map_limit_pitch(map: u64, least: f64, most: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_pitch(least, most) }
 }
 
+/// Keeps the map inside an area, in degrees, or lets it go everywhere when one of them is not a number. The world is drawn again beside
+/// itself with `copies` 1, and once with 0.
+@export("map_limit_place")
+pub fn map_limit_place(map: u64, west: f64, south: f64, east: f64, north: f64, copies: f64, width: f64, height: f64) {
+    let area = if (west + south + east + north).is_finite() { Option<camera.Bounds>.Some(camera.Bounds { west, south, east, north }) } else { Option<camera.Bounds>.None }
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_place(area, copies != 0.0, width, height) }
+}
+
 /// Whether two fingers may tilt the map, and whether the mouse does while it turns it: 1, or 0.
 @export("map_set_tilting")
 pub fn map_set_tilting(map: u64, fingers: u32, mouse: u32) {
