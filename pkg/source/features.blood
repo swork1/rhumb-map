@@ -88,8 +88,7 @@ priv fn order_of(sort: expression.Expression, zoom: f64, count: u64, about: |u64
         let value = sort.value(zoom, .Some(about(i))) catch { expression.NoValue { .. } => expression.Value.Null }
         order.push((if value is .Number { n } && n.is_finite() { n } else { 0.0 }, i))
     }
-    order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) } })
-    order
+    [order[i] for i in sorting.order_of([key for (key, _) in order], 1)]
 }
 
 priv fn order_in(choice: Choice, place: rhumb_tile.Place, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Vec<(f64, u64)> {

@@ -298,10 +298,10 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
         unused.push((used, key))
     }
     if unused.len() <= r.keep { return }
-    unused.sort()
+    let order = sorting.order_of([used.to_f64() for (used, _) in unused], 1)
     let drop_count = unused.len() - r.keep
     for i in 0..drop_count {
-        let key = unused[i].1
+        let key = unused[order[i]].1
         if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }
         if r.tables.remove(key) is .Some(table) { for n in table.numbers() { news.gone_pictures.push(n) } }
         let _ = r.grids.remove(key)

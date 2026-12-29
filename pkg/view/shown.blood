@@ -78,8 +78,8 @@ pub fn MapFile.let_go(mut file: MapFile, shown: Vec<Shown>, now: u64, keep: u64,
         size += tile.size
     }
     if size <= keep { return }
-    unused.sort()
-    for (_, key, bytes) in unused {
+    for i in sorting.order_of([used.to_f64() for (used, _, _) in unused], 1) {
+        let (_, key, bytes) = unused[i]
         if size <= keep { return }
         let .Some(tile) = file.tiles.remove(key) else { continue }
         let _ = file.used.remove(key)

@@ -52,9 +52,9 @@ priv fn turns_of(runs: Vec<Vec<(f64, u64)>>, counts: Vec<u64>) -> Vec<(u64, u64,
         let first: u64 = 0
         for (key, end) in runs[i] { all.push((key, i, first, end)); first = end }
     }
-    all.sort_by({ (a: (f64, u64, u64, u64), b: (f64, u64, u64, u64)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) } })
     let turns: Vec<(u64, u64, u64)> = []
-    for (_, i, first, end) in all {
+    for n in sorting.order_of([key for (key, _, _, _) in all], 1) {
+        let (_, i, first, end) = all[n]
         let last = turns.len()
         if last > 0 && turns[last - 1].0 == i { turns[last - 1].2 = end } else { turns.push((i, first, end)) }
     }
