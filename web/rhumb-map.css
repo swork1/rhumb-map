@@ -46,7 +46,8 @@
 .mapboxgl-ctrl-group button + button { border-top: 1px solid #ddd; }
 .mapboxgl-ctrl-group button:hover:enabled { background: #0001; }
 .mapboxgl-ctrl-group button:disabled { color: #bbb; cursor: default; }
-.mapboxgl-ctrl-group .mapboxgl-ctrl-icon { display: block; width: 100%; height: 100%; }
+/* The buttons of a page can have their own picture here. */
+.mapboxgl-ctrl-group .mapboxgl-ctrl-icon { display: block; width: 100%; height: 100%; background-position: center; background-repeat: no-repeat; }
 .mapboxgl-ctrl-zoom-in .mapboxgl-ctrl-icon, .mapboxgl-ctrl-zoom-out .mapboxgl-ctrl-icon {
   background: linear-gradient(currentcolor, currentcolor) center / 12px 2px no-repeat, linear-gradient(currentcolor, currentcolor) center / 0 no-repeat; }
 .mapboxgl-ctrl-zoom-in .mapboxgl-ctrl-icon { background-size: 12px 2px, 2px 12px; }
