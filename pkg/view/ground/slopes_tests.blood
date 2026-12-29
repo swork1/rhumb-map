@@ -34,7 +34,8 @@ test "a line label on 3D ground projects each vertex with its own height and per
     let spot = camera.Spot { z: 12, x: 2048, y: 2048, world: 0 }
     let frame = eye.tile_at(spot)
     let line = symbol.Line { points: [(0.2, 0.5), (0.5, 0.5), (0.8, 0.5)] }
-    let out = projected_line(line, frame, s, (0.5, 0.5))
+    let (out, after) = projected_line(line, frame, .Some(s), (0.5, 0.5), 1, 1000.0)
+    assert after == 1 && out.points.len() == 3
     assert out.points[1].0.abs() < 0.0001 && out.points[1].1.abs() < 0.0001
     let expect_end = frame.on(s.at(0.8, 0.5), (0.0, 0.0)).at(0.8, 0.5)
     let origin = frame.on(s.at(0.5, 0.5), (0.0, 0.0)).at(0.5, 0.5)

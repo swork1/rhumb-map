@@ -1,0 +1,72 @@
+/// Putting lines on the screen for words that face it.
+namespace view
+
+/// Next to the eye they get no larger than this.
+priv const SIZE_MOST: f64 = 4.0
+
+/// The size of letters along a line in pixels of what their line is in: the map before it is tilted when they lie on it, or else the screen.
+priv fn size_on(frame: camera.Frame, spot: Spot, lying: bool) -> f64 {
+    let scale = frame.scale_at(spot.x, spot.y)
+    std.num.min(0.5 + 0.5 * (if lying { 1.0 / scale } else { scale }), SIZE_MOST)
+}
+
+priv fn place_on_line(spot: Spot, frame: camera.Frame, lying: bool) -> symbol.Spot {
+    let (east, south) = (frame.turn(1.0, 0.0), frame.turn(0.0, 1.0))
+    let (right, down) = if lying { ((east.0, south.0), (east.1, south.1)) } else { frame.slopes_at(spot.x, spot.y) }
+    symbol.Spot { at: (spot.x, spot.y), after: spot.after, side: frame.side, right, down }
+}
+
+/// The point of the screen for a point of the tile, at the height of the ground there.
+priv fn projected_at(frame: camera.Frame, slopes: Option<view Slopes>, x: f64, y: f64) -> (f64, f64) {
+    if slopes is .Some(s) { frame.on(s.at(x, y), (0.0, 0.0)).at(x, y) } else { frame.at(x, y) }
+}
+
+priv fn projected_point(frame: camera.Frame, slopes: Option<view Slopes>, origin: (f64, f64), at: (f64, f64)) -> (f64, f64) {
+    let p = projected_at(frame, slopes, at.0, at.1)
+    (p.0 - origin.0, p.1 - origin.1)
+}
+
+/// A line in screen pixels relative to `anchor`, following perspective and the ground heights of the points
+/// that words `reach` pixels from the anchor need. Also returns the anchor's point index in that part of the line.
+priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: Option<view Slopes>, anchor: (f64, f64), after: u64, reach: f64) -> (symbol.Line, u64) {
+    let origin = projected_at(frame, slopes, anchor.0, anchor.1)
+    let all = line.points
+    let count = all.len()
+    if count == 0 { return (symbol.Line { points: [] }, 0) }
+    let i = std.num.min(after, count - 1)
+    let p0 = projected_point(frame, slopes, origin, all[i])
+    let forward: Vec<(f64, f64)> = [p0]
+    if i + 1 < count {
+        let p1 = projected_point(frame, slopes, origin, all[i + 1])
+        forward.push(p1)
+        let far = p1.0.hypot(p1.1)
+        let prev = p1
+        let j = i + 2
+        while j < count && far < reach {
+            let pj = projected_point(frame, slopes, origin, all[j])
+            far += (pj.0 - prev.0).hypot(pj.1 - prev.1)
+            forward.push(pj)
+            prev = pj
+            j += 1
+        }
+    }
+    let back: Vec<(f64, f64)> = []
+    let far = p0.0.hypot(p0.1)
+    let prev = p0
+    let j = i
+    while j > 0 && far < reach {
+        j -= 1
+        let pj = projected_point(frame, slopes, origin, all[j])
+        far += (pj.0 - prev.0).hypot(pj.1 - prev.1)
+        back.push(pj)
+        prev = pj
+    }
+    back.reverse()
+    let points: Vec<(f64, f64)> = Vec.with_capacity(back.len() + forward.len())
+    for p in back { points.push(p) }
+    for p in forward { points.push(p) }
+    (symbol.Line { points }, i - j)
+}
+
+/// The form of a text along a line times 2, and 1 more when it goes against the line.
+priv fn number_of(course: symbol.Course) -> u64 { (if course.down { 2u64 } else { 0 }) + if course.back { 1u64 } else { 0 } }

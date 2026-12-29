@@ -293,8 +293,6 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     results
 }
 
-/// Next to the eye they get no larger than this.
-priv const SIZE_MOST: f64 = 4.0
 /// The perspective ratio is 1 in the middle and falls towards the horizon. A label with less than this is left out.
 priv const PERSPECTIVE_LEAST: f64 = 0.6
 
@@ -371,8 +369,10 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
         for form in 0..bent_forms.len() {
             let bent = bent_forms[form]
             let scale = if shows[i].since > 0.0 && form == shows[i].choice / 2 { scale_of(made, spot, layout, eye.zoom()) * size_on(frame, spot, lying) } else { 0.0 }
-            let lies = if scale == 0.0 { [] } else if !lying && slopes is .Some(s) {
-                bent.lies(projected_line(made.lines[spot.line], frame, s, (spot.x, spot.y)), symbol.Spot { at: (0.0, 0.0), after: spot.after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }, scale, shows[i].choice % 2 == 1)
+            let lies = if scale == 0.0 { [] } else if !lying && !eye.is_even() {
+                let reach = (std.num.max(bent.start.abs(), bent.end.abs()) + bent.offset.0.abs()) * scale + 2.0
+                let (line, after) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
+                bent.lies(line, symbol.Spot { at: (0.0, 0.0), after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }, scale, shows[i].choice % 2 == 1)
             } else { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) }
             if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
@@ -395,32 +395,6 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
     tile.made[at].showing.insert(name, shows.clone())
     file.tiles.insert(key, tile)
 }
-
-/// The size of letters along a line in pixels of what their line is in: the map before it is tilted when they lie on it, or else the screen.
-priv fn size_on(frame: camera.Frame, spot: Spot, lying: bool) -> f64 {
-    let scale = frame.scale_at(spot.x, spot.y)
-    std.num.min(0.5 + 0.5 * (if lying { 1.0 / scale } else { scale }), SIZE_MOST)
-}
-
-priv fn place_on_line(spot: Spot, frame: camera.Frame, lying: bool) -> symbol.Spot {
-    let (east, south) = (frame.turn(1.0, 0.0), frame.turn(0.0, 1.0))
-    let (right, down) = if lying { ((east.0, south.0), (east.1, south.1)) } else { frame.slopes_at(spot.x, spot.y) }
-    symbol.Spot { at: (spot.x, spot.y), after: spot.after, side: frame.side, right, down }
-}
-
-/// A line in screen pixels relative to `anchor`, following perspective and the ground heights of each vertex.
-priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: view Slopes, anchor: (f64, f64)) -> symbol.Line {
-    let origin = frame.on(slopes.at(anchor.0, anchor.1), (0.0, 0.0)).at(anchor.0, anchor.1)
-    let points: Vec<(f64, f64)> = Vec.with_capacity(line.points.len())
-    for q in line.points {
-        let p = frame.on(slopes.at(q.0, q.1), (0.0, 0.0)).at(q.0, q.1)
-        points.push((p.0 - origin.0, p.1 - origin.1))
-    }
-    symbol.Line { points }
-}
-
-/// The form of a text along a line times 2, and 1 more when it goes against the line.
-priv fn number_of(course: symbol.Course) -> u64 { (if course.down { 2u64 } else { 0 }) + if course.back { 1u64 } else { 0 } }
 
 /// The room that words along a line need, and which way they go. `.None` for other words.
 /// The second value is false when the place is too far away to show.
@@ -447,9 +421,12 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     let standing = if forms.len() > 1 { Option<view symbol.Bent>.Some(forms[1]) } else { Option<view symbol.Bent>.None }
     let upright = words.upright.flag_at(eye.zoom())
     let boxes: Vec<symbol.Box> = []
-    if !lying && slopes is .Some(s) {
-        let line = projected_line(made.lines[spot.line], frame, s, (spot.x, spot.y))
-        let on = symbol.Spot { at: (0.0, 0.0), after: spot.after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }
+    if !lying && !eye.is_even() {
+        let need = std.num.max(own.start.abs(), own.end.abs())
+        if standing is .Some(other) { need = std.num.max(need, std.num.max(other.start.abs(), other.end.abs())) }
+        let reach = (need + own.offset.0.abs()) * scale + 2.0
+        let (line, after) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
+        let on = symbol.Spot { at: (0.0, 0.0), after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }
         let .Some(course) = own.way(standing, line, on, scale, upright) else { return none }
         let form: u64 = if course.down { 1 } else { 0 }
         for (right, down) in forms[form].circles(line, on, scale, course.back, radius / larger) {
@@ -505,3 +482,4 @@ pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: styl
     for i in sorting.order_of([-rank.to_f64() for (rank, _) in all], 1) { if known.insert(all[i].1) { features.push(all[i].1) } }
     features
 }
+
