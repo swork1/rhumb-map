@@ -164,12 +164,14 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
         manners: own.manners("text"), padding: own.get("text-padding"), needs: Setting.black().needs(),
     }
     let touches = [manners, words.manners].any({ m => m.touch != .Never || m.ignored })
-    let by_height = match own.get("symbol-z-order").word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => sort is .None && touches }
+    let z_order = own.get("symbol-z-order").word_at(0.0, .None)
+    let by_height = match z_order { "viewport-y" => true, "source" => false, _ => sort is .None && touches }
+    let place_by_height = z_order == "viewport-y"
     let layout = Layout {
         text: text.clone(), image: own.get("icon-image"), size: own.get("icon-size"), turn: own.get("icon-rotate"), offset: own.get("icon-offset"),
         align: own.get("icon-anchor"), fit: own.get("icon-text-fit"), fit_room: own.get("icon-text-fit-padding"), placement: own.get("symbol-placement"),
         spacing: own.get("symbol-spacing"), aligned: own.get("icon-rotation-alignment"), upright: own.get("icon-keep-upright"),
-        lies: own.get("icon-pitch-alignment"), sort, by_height, manners, padding: own.get("icon-padding"), needs: Setting.black().needs(), words: .None,
+        lies: own.get("icon-pitch-alignment"), sort, by_height, place_by_height, manners, padding: own.get("icon-padding"), needs: Setting.black().needs(), words: .None,
     }
     layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align, layout.size, layout.padding, layout.placement, layout.spacing, layout.aligned, layout.upright, layout.lies])
     if layout.sort is .Some(s) { layout.needs.join(s.needs()) }

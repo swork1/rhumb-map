@@ -569,10 +569,12 @@ icon-text-fit/stretch-nine-part-just-width
 icon-text-fit/stretch-three-part
 icon-text-fit/stretch-two-part
 icon-text-fit/stretch-underscale
+icon-text-fit/text-variable-anchor-overlap
 icon-text-fit/textFit-anchors-long
 icon-text-fit/textFit-anchors-short
 icon-text-fit/textFit-collision
 icon-text-fit/textFit-grid-long-vertical
+icon-text-fit/textFit-grid-short
 icon-text-fit/textFit-grid-short-vertical
 icon-text-fit/width
 icon-text-fit/width-padding

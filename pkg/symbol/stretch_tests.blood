@@ -64,6 +64,10 @@ test "an image keeps its shape as far as it says" {
     assert image.box_for(long, .Larger, .Shape, middle) == long
     assert image.box_for(long, .Shape, .Shape, middle) == wide
     assert image.box_for(long, .Shape, .Larger, middle) == (Box { top: -12.0, bottom: 12.0, ..long })
+    // Fractional aspect-ratio sizes round up, matching the shape step.
+    let odd = Image { width: 10.0, height: 10.0, content: .Some([0.0, 0.0, 7.0, 3.0]), ..sign() }
+    let tall = Box { left: -2.0, top: -5.0, right: 2.0, bottom: 5.0 }
+    assert odd.box_for(tall, .Shape, .Shape, middle) == (Box { left: -12.0, right: 12.0, ..tall })
 }
 
 test "an image can keep its width or its height" {
