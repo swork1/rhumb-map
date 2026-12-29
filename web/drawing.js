@@ -272,14 +272,8 @@ export class Drawing {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
       } else if (step === HILLSHADE) {
-        const [id, slopeScale, latTop, latBottom, exag, method, count, nearest] = take(8);
-        const azimuths = [], altitudes = [], shadows = [], highlights = [];
-        for (let i = 0; i < 4; i++) {
-          const [az, alt] = take(2);
-          azimuths.push(az); altitudes.push(alt);
-          shadows.push(...take(4)); highlights.push(...take(4));
-        }
-        const accent = take(4);
+        const [id] = take(1);
+        const shade = take(60);
         const rect = take(4);
         const matrix = take(16);
         const raster = this.#rasters.get(id);
@@ -287,10 +281,10 @@ export class Drawing {
         gl.disable(gl.STENCIL_TEST);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, raster.texture);
-        const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
+        const filter = shade[3] > 0.5 ? gl.NEAREST : gl.LINEAR;
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, latTop, latBottom, exag, method, count, azimuths, altitudes, shadows, highlights, accent, slopeTable: 0 });
+        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, shade, slopeTable: 0 });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -321,7 +315,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, latTop, latBottom, exag, method, count: lights, azimuths, altitudes, shadows, highlights, accent, slopeTable }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, shade, slopeTable }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -373,17 +367,7 @@ export class Drawing {
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
     if (slopeTable !== undefined) gl.uniform1i(places.slopeTable, slopeTable);
-    if (latTop !== undefined) { gl.uniform1f(places.latTop, latTop); gl.uniform1f(places.latBottom, latBottom); }
-    if (exag !== undefined) gl.uniform1f(places.exag, exag);
-    if (method !== undefined) gl.uniform1f(places.method, method);
-    if (lights !== undefined) gl.uniform1f(places.count, lights);
-    if (azimuths) {
-      gl.uniform1fv(places.azimuths, azimuths);
-      gl.uniform1fv(places.altitudes, altitudes);
-      gl.uniform4fv(places.shadows, shadows);
-      gl.uniform4fv(places.highlights, highlights);
-    }
-    if (accent) gl.uniform4fv(places.accent, accent);
+    if (shade) gl.uniform4fv(places.shade, shade);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
     if (measure !== undefined && !pat) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);

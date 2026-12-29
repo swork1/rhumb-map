@@ -14,18 +14,10 @@ pub struct HeightTable {
     pub around: u64,
 }
 
-/// The looks of a hillshade layer, worked out for one zoom.
+/// The looks of a hillshade layer, worked out for one zoom, in the order the shader reads them.
 @derive(Copy)
 priv struct HillshadeLook {
-    method: f32,
-    exag: f32,
-    count: f32,
-    nearest: f32,
-    azimuths: [f32; 4],
-    altitudes: [f32; 4],
-    shadows: [f32; 16],
-    highlights: [f32; 16],
-    accent: [f32; 4],
+    shade: [f32; 60],
 }
 
 /// Takes the pixels of a picture of heights for a source that draws hillshade. Returns false when nobody waits for it.
@@ -149,35 +141,38 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
     if highlights.len() > count { count = highlights.len() }
     if count > 4 { count = 4 }
     let bearing = if h.anchor.word_at(zoom, .None) == "map" { 0.0 } else { eye.bearing() * PI / 180.0 }
-    let azimuths: [f32; 4] = [0.0; 4]
-    let alts: [f32; 4] = [0.0; 4]
-    let shadow4: [f32; 16] = [0.0; 16]
-    let highlight4: [f32; 16] = [0.0; 16]
+    let shade: [f32; 60] = [0.0; 60]
+    shade[0] = method
+    shade[1] = exag.to_f32()
+    shade[2] = count.to_f32()
+    shade[3] = if h.resampling.word_at(zoom, .None) == "nearest" { 1.0 } else { 0.0 }
+    let base = 1.875 - exag * 1.75
+    shade[6] = base.to_f32()
+    shade[7] = std.f64.pow(base, PI / 2.0).to_f32()
+    shade[8] = accent.r
+    shade[9] = accent.g
+    shade[10] = accent.b
+    shade[11] = accent.a
     for i in 0..4u64 {
-        azimuths[i] = (number_at(directions, i) * PI / 180.0 + bearing).to_f32()
-        alts[i] = (number_at(altitudes, i) * PI / 180.0).to_f32()
+        let az = number_at(directions, i) * PI / 180.0 + bearing
+        let alt = number_at(altitudes, i) * PI / 180.0
+        let at = 12 + 12 * i
+        shade[at] = alt.cos().to_f32()
+        shade[at + 1] = alt.sin().to_f32()
+        shade[at + 2] = (-az.cos()).to_f32()
+        shade[at + 3] = (-az.sin()).to_f32()
         let s = color_at(shadows, i)
+        shade[at + 4] = s.r
+        shade[at + 5] = s.g
+        shade[at + 6] = s.b
+        shade[at + 7] = s.a
         let l = color_at(highlights, i)
-        shadow4[4 * i] = s.r
-        shadow4[4 * i + 1] = s.g
-        shadow4[4 * i + 2] = s.b
-        shadow4[4 * i + 3] = s.a
-        highlight4[4 * i] = l.r
-        highlight4[4 * i + 1] = l.g
-        highlight4[4 * i + 2] = l.b
-        highlight4[4 * i + 3] = l.a
+        shade[at + 8] = l.r
+        shade[at + 9] = l.g
+        shade[at + 10] = l.b
+        shade[at + 11] = l.a
     }
-    let look = HillshadeLook {
-        method,
-        exag: exag.to_f32(),
-        count: count.to_f32(),
-        nearest: if h.resampling.word_at(zoom, .None) == "nearest" { 1.0 } else { 0.0 },
-        azimuths,
-        altitudes: alts,
-        shadows: shadow4,
-        highlights: highlight4,
-        accent: [accent.r, accent.g, accent.b, accent.a],
-    }
+    let look = HillshadeLook { shade }
     for spot in spots {
         let key = tiles.tile_key(spot.z, spot.x, spot.y)
         if r.tiles.get_view(key) is .Some(_) {
@@ -240,18 +235,13 @@ priv fn RasterSource.emit_hillshade(
     eye: camera.Camera,
     look: HillshadeLook,
 ) {
-    let .Some(grid) = r.grids.get_view(key) else { return }
     let spot = tiles.key_spot(key)
-    let slope_scale = tile_slope_scale(spot, grid.width)
     let (lat_top, lat_bottom) = tile_latitudes(spot)
-    for n in [HILLSHADE, number.to_f32(), slope_scale, lat_top, lat_bottom, look.exag, look.method, look.count, look.nearest] { steps.push(n) }
-    for i in 0..4u64 {
-        steps.push(look.azimuths[i])
-        steps.push(look.altitudes[i])
-        for j in 0..4u64 { steps.push(look.shadows[4 * i + j]) }
-        for j in 0..4u64 { steps.push(look.highlights[4 * i + j]) }
-    }
-    for n in look.accent { steps.push(n) }
+    let shade = look.shade
+    shade[4] = lat_top
+    shade[5] = lat_bottom
+    for n in [HILLSHADE, number.to_f32()] { steps.push(n) }
+    for n in shade { steps.push(n) }
     for n in uv { steps.push(n) }
     for n in eye.matrix(area) { steps.push(n) }
 }
