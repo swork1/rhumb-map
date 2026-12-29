@@ -32,8 +32,14 @@ export function readTrip(fly, options, edges, warn) {
 }
 
 /** The numbers for `map_fit`. */
-export function readFit(area, { padding = 0, offset = [0, 0], maxZoom = Infinity, bearing = 0 } = {}) {
+export function readFit(area, options) {
   const [[west, south], [east, north]] = LngLatBounds.convert(area).toArray();
   if (![west, south, east, north].every(Number.isFinite)) throw new Error("this area is empty");
-  return [west, south, east, north, ...readPadding(padding), ...pointOf(offset), maxZoom, bearing];
+  return fitNumbers([west, south, east, north], options, 0);
 }
+
+/** The same for a box on the screen that is turned with the map, with the places of two corners. */
+export const readBox = (a, b, options) => fitNumbers([a.lng, a.lat, b.lng, b.lat], options, 1);
+
+const fitNumbers = (edges, { padding = 0, offset = [0, 0], maxZoom = Infinity, bearing = 0 } = {}, turned) =>
+  [...edges, ...readPadding(padding), ...pointOf(offset), maxZoom, bearing, turned];

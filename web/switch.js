@@ -1,12 +1,14 @@
 /** Something of a map that a page can turn on and off, such as `map.dragRotate`. */
 export class Switch {
   #on;
-  #changed;
+  #changed = () => {};
+
+  constructor(on) { this.#on = Boolean(on); }
 
   /** `changed` hears how it is, now and after every change. */
-  constructor(on, changed = () => {}) {
+  listen(changed) {
     this.#changed = changed;
-    this.#set(on);
+    changed(this.#on);
   }
 
   enable() { this.#set(true); }
@@ -14,7 +16,7 @@ export class Switch {
   isEnabled() { return this.#on; }
 
   #set(on) {
-    this.#on = Boolean(on);
-    this.#changed(this.#on);
+    this.#on = on;
+    this.#changed(on);
   }
 }

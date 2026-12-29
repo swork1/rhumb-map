@@ -84,3 +84,6 @@
 .mapboxgl-compact .mapboxgl-ctrl-attrib-button { display: block; }
 .mapboxgl-compact .mapboxgl-ctrl-attrib-inner { padding-left: 10px; }
 .mapboxgl-compact:not(.mapboxgl-compact-show) .mapboxgl-ctrl-attrib-inner { display: none; }
+
+.mapboxgl-boxzoom { position: absolute; top: 0; left: 0; box-sizing: border-box; border: 2px dashed #222; background: #fff8; pointer-events: none; }
+.mapboxgl-crosshair .mapboxgl-canvas-container { cursor: crosshair !important; }

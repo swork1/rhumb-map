@@ -34,15 +34,33 @@ pub fn Padding.towards(p: Padding, to: Padding, part: f64) -> Padding {
 /// The closest camera with this direction on top that shows all of an area, with its middle moved by `offset`. `.None` when the padding leaves no room.
 /// `edges` is the room that the map leaves free all the time, and `padding` comes on top of it.
 pub fn Camera.fit(area: Bounds, padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64, bearing: f64, width: f64, height: f64) -> Option<Camera> {
-    let (across, down) = (width - padding.left - padding.right - edges.left - edges.right, height - padding.top - padding.bottom - edges.top - edges.bottom)
-    if !(across > 0.0 && down > 0.0) { return .None }
     let (top, bottom) = (north_to_south(area.north), north_to_south(area.south))
     let wide = (area.east - area.west) / 360.0
     // It goes over the line where the days begin.
     if wide < 0.0 { wide += 1.0 }
-    let c = Camera { x: area.west / 360.0 + 0.5 + wide / 2.0, y: (top + bottom) / 2.0, zoom: 0.0, width, height, aside: edges.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0 }.facing(bearing)
+    let c = looking_at((area.west / 360.0 + 0.5 + wide / 2.0, (top + bottom) / 2.0), edges, width, height).facing(bearing)
     let (east, south) = (std.num.max(wide, 0.0), (bottom - top).abs())
-    let larger = std.num.min(across / ((east * c.cos.abs() + south * c.sin.abs()) * TILE), down / ((east * c.sin.abs() + south * c.cos.abs()) * TILE))
+    c.fill((east * c.cos.abs() + south * c.sin.abs(), east * c.sin.abs() + south * c.cos.abs()), padding, edges, offset, zoom_most)
+}
+
+/// The same for a box whose sides go up and across on the screen when this direction is on top, with two corners across from each other.
+pub fn Camera.fit_corners(a: Center, b: Center, padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64, bearing: f64, width: f64, height: f64) -> Option<Camera> {
+    let ((ax, ay), (bx, by)) = ((a.lon / 360.0 + 0.5, north_to_south(a.lat)), (b.lon / 360.0 + 0.5, north_to_south(b.lat)))
+    let c = looking_at(((ax + bx) / 2.0, (ay + by) / 2.0), edges, width, height).facing(bearing)
+    let (right, down) = c.on_screen(bx - ax, by - ay)
+    c.fill((right.abs(), down.abs()), padding, edges, offset, zoom_most)
+}
+
+priv fn looking_at(place: (f64, f64), edges: Padding, width: f64, height: f64) -> Camera {
+    Camera { x: place.0, y: place.1, zoom: 0.0, width, height, aside: edges.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0 }
+}
+
+/// The camera that shows a box of this size in the middle of what is free. The size is a part of the world.
+priv fn Camera.fill(from: Camera, size: (f64, f64), padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64) -> Option<Camera> {
+    let c = from
+    let (across, down) = (c.width - padding.left - padding.right - edges.left - edges.right, c.height - padding.top - padding.bottom - edges.top - edges.bottom)
+    if !(across > 0.0 && down > 0.0) { return .None }
+    let larger = std.num.min(across / (size.0 * TILE), down / (size.1 * TILE))
     c.zoom = within(larger.log2(), 0.0, std.num.min(zoom_most, ZOOM_MOST))
     .Some(c.moved((padding.left - padding.right) / 2.0 + offset.0, (padding.top - padding.bottom) / 2.0 + offset.1))
 }

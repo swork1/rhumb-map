@@ -126,16 +126,21 @@ pub fn map_stop(map: u64) -> u32 {
 }
 
 /// Finds where an area fills the screen. `given` has its west, south, east and north in degrees, then the room to leave free at the
-/// top, right, bottom and left, how far to move it right and down, the closest zoom, and which way is up. Writes degrees east, degrees north and the
+/// top, right, bottom and left, how far to move it right and down, the closest zoom, which way is up, and 1 if
+/// the first four are two corners of a box that is turned like that. Writes degrees east, degrees north and the
 /// zoom. Returns 0 when there is no room.
 @export("map_fit")
 pub fn map_fit(map: u64, given: [f64], width: f64, height: f64, mut out: [f64]) -> u32 {
-    if given.len() < 12 || out.len() < 3 { return 0 }
+    if given.len() < 13 || out.len() < 3 { return 0 }
     let area = camera.Bounds { west: given[0], south: given[1], east: given[2], north: given[3] }
     let padding = camera.Padding { top: given[4], right: given[5], bottom: given[6], left: given[7] }
     let most = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
     let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
-    let .Some(eye) = camera.Camera.fit(area, padding, edges, (given[8], given[9]), std.num.min(given[10], most.1), given[11], width, height) else { return 0 }
+    let (offset, closest) = ((given[8], given[9]), std.num.min(given[10], most.1))
+    let found = if given[12] == 0.0 { camera.Camera.fit(area, padding, edges, offset, closest, given[11], width, height) } else {
+        camera.Camera.fit_corners(camera.Center { lon: given[0], lat: given[1] }, camera.Center { lon: given[2], lat: given[3] }, padding, edges, offset, closest, given[11], width, height)
+    }
+    let .Some(eye) = found else { return 0 }
     let center = eye.center()
     out[0] = center.lon
     out[1] = center.lat
@@ -161,10 +166,10 @@ pub fn map_set_tilting(map: u64, fingers: u32, mouse: u32) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_tilting(fingers != 0, mouse != 0) }
 }
 
-/// How close to north the map goes to north when it is let go, in degrees, and whether two fingers may turn it: 1, or 0.
+/// How close to north the map goes to north when it is let go, in degrees, and whether two fingers may turn and zoom it: 1, or 0.
 @export("map_set_turning")
-pub fn map_set_turning(map: u64, snap: f64, twists: u32) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_turning(snap, twists != 0) }
+pub fn map_set_turning(map: u64, snap: f64, twists: u32, pinches: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_turning(snap, twists != 0, pinches != 0) }
 }
 
 /// Whether one finger or the mouse may drag the map, and whether two quick taps zoom in: 1, or 0.

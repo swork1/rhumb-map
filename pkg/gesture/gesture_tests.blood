@@ -143,7 +143,7 @@ test "two fingers turn the map with them, once they mean it" {
     g.up(2, 0.0, false)
     assert !g.is_turning()
     let still = Gesture.new()
-    still.let_twist(false)
+    still.let_twist(false, true)
     for (id, at) in [(1i64, 0.0f64), (2, 180.0)] { let (x, y) = on_circle(at); still.down(id, x, y, 0.0) }
     assert twist(mut still, 0, 90) == 0.0 && !still.is_turning()
 }
@@ -200,4 +200,15 @@ test "the mouse tilts the map while it turns it" {
     assert m.tilt == 20.0 && m.turn == 0.0 && g.is_tilting()
     g.up(1, 0.0, false)
     assert !g.is_tilting()
+}
+
+test "two fingers do not zoom when a page turns that off" {
+    let g = Gesture.new()
+    g.let_twist(false, false)
+    g.down(1, 100.0, 100.0, 0.0)
+    g.down(2, 200.0, 100.0, 0.0)
+    let _ = g.moved(2, 260.0, 100.0, 10.0)
+    let made = g.moved(2, 300.0, 100.0, 20.0)
+    assert made.closer == 0.0 && made.turn == 0.0 && made.right == 20.0
+    assert !g.is_zooming()
 }

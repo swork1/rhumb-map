@@ -50,7 +50,7 @@ export class Engine {
     wasm.map_limit_zoom(this.#map, least, most);
   }
 
-  setTurning(snap, twists) { wasm.map_set_turning(this.#map, snap, twists ? 1 : 0); }
+  setTurning(snap, twists, pinches) { wasm.map_set_turning(this.#map, snap, twists ? 1 : 0, pinches ? 1 : 0); }
 
   limitPitch(least = NaN, most = NaN) { wasm.map_limit_pitch(this.#map, least, most); }
 
