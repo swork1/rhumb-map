@@ -6,6 +6,7 @@ background-color/colorSpace-oklch
 background-color/default
 background-color/function
 background-color/literal
+background-color/transition
 background-opacity/background-color
 background-opacity/background-pattern
 background-opacity/default
@@ -789,6 +790,7 @@ regressions/mapbox-gl-js#2523
 regressions/mapbox-gl-js#2533
 regressions/mapbox-gl-js#2534
 regressions/mapbox-gl-js#2762
+regressions/mapbox-gl-js#2769
 regressions/mapbox-gl-js#2787
 regressions/mapbox-gl-js#2846
 regressions/mapbox-gl-js#2929
@@ -846,6 +848,7 @@ regressions/mapbox-gl-js#6548
 regressions/mapbox-gl-js#6649
 regressions/mapbox-gl-js#6655
 regressions/mapbox-gl-js#6660
+regressions/mapbox-gl-js#6706
 regressions/mapbox-gl-js#6806
 regressions/mapbox-gl-js#7032
 regressions/mapbox-gl-js#7066
