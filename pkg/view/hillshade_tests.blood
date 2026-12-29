@@ -27,62 +27,13 @@ test "hillshade slopes use the tiles beside them" {
     assert r.pixel_of(a, 12, 0, 0, 0, 3) == 7000.0
     assert r.pixel_of(a, 12, 0, 0, 0, -1) == 1000.0
     assert r.pixel_of(a, 12, 0, 0, 2, 0) == 2000.0
-    let view = View.new()
-    let steps: Vec<f32> = []
-    assert r.table_for(tiles.tile_key(12, 0, 0), mut view, mut steps) is .Some(_)
-    // SLOPES, number, side, then the packed slope bytes. The bottom border rows are the first two rows of the tile below.
-    assert steps[0] == 40.0 && steps[2] == 4.0
-    let scale = tile_slope_scale(camera.Spot { z: 12, x: 0, y: 0, world: 0 }, 2).to_f64()
-    let red = ((250.0 * scale / 8.0 + 128.0 / 255.0) * 255.0).round()
-    let green = ((1750.0 * scale / 8.0 + 128.0 / 255.0) * 255.0).round()
-    let packed = (red + green * 256.0).to_f32()
-    assert steps[3 + 2 * 4 + 2] == packed
-    let .Some(table) = r.tables.get_view(tiles.tile_key(12, 0, 0)) else { fail std.Malformed { at: 0 } }
-    assert (table.around & (1u64 << 7)) != 0
-    assert r.pixel_of(b, 12, 0, 1, 0, -1) == 3000.0
-    assert r.pixel_of(b, 12, 0, 1, 0, -2) == 1000.0
-    let steps2: Vec<f32> = []
-    assert r.table_for(tiles.tile_key(12, 0, 1), mut view, mut steps2) is .Some(_)
-    let red2 = ((750.0 * scale / 8.0 + 128.0 / 255.0) * 255.0).round()
-    let green2 = ((1750.0 * scale / 8.0 + 128.0 / 255.0) * 255.0).round()
-    assert steps2[3 + 1 * 4 + 2] == (red2 + green2 * 256.0).to_f32()
-}
-
-priv fn old_height(r: RasterSource, grid: heights.Grid, x: i64, y: i64) -> f64 {
-    if x >= 0 && x < 4 && y >= 0 && y < 4 { grid.at(x, y) } else { r.pixel_of(grid, 12, 0, 0, x, y) }
-}
-
-test "new slope table matches the old one" {
-    let enc = heights.Encoding { red: 1.0, green: 0.0, blue: 0.0, base: 0.0 }
-    let pixels: Vec<u8> = []
-    for i in 0..16u64 { pixels.push((i * 7 % 11).to_u8()); pixels.push(0); pixels.push(0); pixels.push(255) }
-    let .Some(grid) = heights.Grid.read(4, 4, pixels, enc) else { fail std.Malformed { at: 0 } }
-    let r = RasterSource.new(tiles.Spec.empty())
-    r.grids.insert(tiles.tile_key(12, 0, 0), grid.clone())
-    let spot = camera.Spot { z: 12, x: 0, y: 0, world: 0 }
-    let buf = r.height_buffer(grid, spot)
-    let new = slope_table(grid, spot, buf)
-    let side = 6u64
-    let scale = tile_slope_scale(spot, 4).to_f64()
-    let old: Vec<f32> = []
-    for j in 0..side.to_i64() {
-        for i in 0..side.to_i64() {
-            let a = old_height(r, grid, i - 2, j - 2)
-            let b = old_height(r, grid, i - 1, j - 2)
-            let c = old_height(r, grid, i, j - 2)
-            let d = old_height(r, grid, i - 2, j - 1)
-            let f = old_height(r, grid, i, j - 1)
-            let g = old_height(r, grid, i - 2, j)
-            let hh = old_height(r, grid, i - 1, j)
-            let k = old_height(r, grid, i, j)
-            let dx = ((c + 2.0 * f + k) - (a + 2.0 * d + g)) / 8.0 * scale
-            let dy = ((g + 2.0 * hh + k) - (a + 2.0 * b + c)) / 8.0 * scale
-            let red = (std.num.min(std.num.max(dx / 8.0 + 128.0 / 255.0, 0.0), 1.0) * 255.0).round()
-            let green = (std.num.min(std.num.max(dy / 8.0 + 128.0 / 255.0, 0.0), 1.0) * 255.0).round()
-            old.push((red + green * 256.0).to_f32())
-        }
-    }
-    assert new == old
+    let list: Vec<f32> = []
+    r.add_heights(a, camera.Spot { z: 12, x: 0, y: 0, world: 0 }, mut list)
+    // Two more on each side. The last two rows are the first two of the tile below.
+    assert list.len() == 36
+    assert list[2 * 6..3 * 6].to_vec() == [1000.0, 1000.0, 1000.0, 2000.0, 2000.0, 2000.0]
+    assert list[4 * 6..5 * 6].to_vec() == [3000.0, 3000.0, 5000.0, 6000.0, 4000.0, 4000.0]
+    assert list[5 * 6 + 2] == 7000.0
 }
 
 test "hillshade tables are made once and again when a neighbor comes" {
@@ -113,7 +64,7 @@ test "hillshade tables are made once and again when a neighbor comes" {
     v.give_heights(tile758, 256, 256, pixels.clone())
     let with_tile = v.draw(256.0, 256.0)
     let again = v.draw(256.0, 256.0)
-    let table = 3 + 258 * 258
+    let table = 4 + 260 * 260
     assert with_tile.steps.len() - again.steps.len() == table
     v.give_heights(tile759, 256, 256, pixels.clone())
     let after = v.draw(256.0, 256.0)

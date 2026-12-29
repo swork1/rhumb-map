@@ -28,6 +28,7 @@ export class Drawing {
   #ground;
   #room; // how many pixels there are to draw on, to the right and down
   #heatmap;
+  #heights; // of the last tile whose slopes were found
 
   constructor(gl) {
     this.#gl = gl;
@@ -100,6 +101,8 @@ export class Drawing {
     for (const number of this.#shapes.keys()) this.drop(number);
     for (const number of this.#rasters.keys()) this.dropRaster(number);
     this.#heatmap.forget();
+    this.#gl.deleteTexture(this.#heights ?? null);
+    this.#heights = undefined;
   }
 
   /** `ratio` is how many pixels of the canvas there are for one of the page. `pictures` are those of the page, by number. */
@@ -263,8 +266,14 @@ export class Drawing {
         const [number, side] = take(2);
         this.#rasters.set(number, { texture: this.#ground.heights(side, take(side * side), this.#rasters.get(number)?.texture) });
       } else if (step === SLOPES) {
-        const [number, side] = take(2);
-        this.#rasters.set(number, { texture: this.#ground.slopes(side, take(side * side), this.#rasters.get(number)?.texture) });
+        const [number, side, scale] = take(3);
+        const texture = this.#ground.beginSlopes(side - 2);
+        this.#heights = this.#ground.heights(side, take(side * side), this.#heights);
+        gl.disable(gl.STENCIL_TEST);
+        this.#draw(SLOPES, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: WHOLE_SCREEN, rect: [0, 0, 1, 1], looks: [scale, 0, 0, 0] });
+        this.#rasters.set(number, { texture });
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, ...screen);
       } else if (step === STAND) {
         const [number, split] = take(2);
         this.#stand = number ? [this.#rasters.get(number).texture, split] : [undefined, 0];

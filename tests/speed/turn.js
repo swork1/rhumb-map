@@ -1,0 +1,82 @@
+// Moves a map drawn by our library or by MapLibre in a fixed way, and tells how long its pictures took.
+
+import * as rhumb from "/web/index.js";
+import * as maplibre from "/library/dist/maplibre-gl.mjs";
+
+maplibre.setWorkerUrl("/library/dist/maplibre-gl-worker.mjs");
+
+const STEPS = 90;
+const side = 256;
+
+/** Always the same numbers from 0 to 1. */
+function* numbers(seed = 1) { while (true) yield (seed = (seed * 48271) % 2147483647) / 2147483647; }
+
+/** A picture of hills, whose colors are heights as in Terrarium tiles. */
+async function hills() {
+  const picture = Object.assign(document.createElement("canvas"), { width: side, height: side });
+  const pen = picture.getContext("2d");
+  const all = pen.createImageData(side, side);
+  for (let i = 0; i < side * side; i++) {
+    const [x, y] = [i % side, Math.floor(i / side)].map((n) => (2 * Math.PI * n) / side);
+    const meters = 1500 + 400 * Math.sin(x) * Math.cos(y) + 90 * Math.sin(7 * x + 3 * y) + 20 * Math.sin(31 * x) * Math.sin(29 * y) + 32768;
+    all.data.set([meters / 256, meters % 256, (meters % 1) * 256, 255], 4 * i);
+  }
+  pen.putImageData(all, 0, 0);
+  return URL.createObjectURL(await new Promise((done) => picture.toBlob(done)));
+}
+
+function features(count, make) {
+  const next = numbers();
+  return { type: "FeatureCollection", features: Array.from({ length: count }, () => make(() => next.next().value)) };
+}
+const points = () => features(5000, (n) => ({ type: "Feature", properties: { weight: n() }, geometry: { type: "Point", coordinates: [n() * 0.2 - 0.1, n() * 0.2 - 0.1] } }));
+const buildings = () => features(5000, (n) => {
+  const [x, y, w, h] = [n() * 0.08 - 0.04, n() * 0.08 - 0.04, 0.0002 + n() * 0.0003, 0.0002 + n() * 0.0003];
+  return { type: "Feature", properties: { height: 10 + 60 * n() }, geometry: { type: "Polygon", coordinates: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]] } };
+});
+
+const picture = await hills(); // A short address: a library can copy it for each tile.
+const dem = () => ({ type: "raster-dem", encoding: "terrarium", tileSize: side, maxzoom: 14, tiles: [picture] });
+/** What is drawn, and from where. */
+const MAPS = {
+  hillshade: () => ({ zoom: 12, source: dem(), layer: { type: "hillshade" } }),
+  "hillshade on 3D ground": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "hillshade" }, terrain: { source: "s", exaggeration: 1 } }),
+  "3D ground alone": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "background", source: undefined, paint: { "background-color": "#9c6" } }, terrain: { source: "s", exaggeration: 1 } }),
+  heatmap: () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "heatmap", paint: { "heatmap-weight": ["get", "weight"] } } }),
+  buildings: () => ({ zoom: 14, pitch: 60, source: { type: "geojson", data: buildings() }, layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" } } }),
+};
+export const names = () => Object.keys(MAPS);
+
+export async function turn({ name, ours }) {
+  const { zoom, pitch = 0, source, layer, terrain } = MAPS[name]();
+  const container = document.body.appendChild(document.createElement("div"));
+  container.style.cssText = "width: 800px; height: 600px";
+  const style = { version: 8, sources: { s: source }, terrain, layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
+  const map = new (ours ? rhumb : maplibre).Map({ container, style, zoom, pitch, center: [0, 0], fadeDuration: 0, interactive: false, attributionControl: false });
+  const errors = [];
+  map.on("error", ({ error }) => errors.push(error.message));
+  await map.once("idle");
+  const gl = map.getCanvas().getContext("webgl2");
+  const one = new Uint8Array(4);
+  const times = [];
+  // All that a library does for a picture is in here. Reading a pixel waits until the graphics card is done as well.
+  const real = window.requestAnimationFrame;
+  window.requestAnimationFrame = (run) => real.call(window, (now) => {
+    const start = performance.now();
+    run(now);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
+    times.push(performance.now() - start);
+  });
+  for (let i = 0; i < STEPS; i++) {
+    const part = i / STEPS;
+    // Over new places, closer, and around.
+    map.jumpTo({ center: [0.06 * Math.sin(6.28 * part), 0.04 * part], zoom: zoom + 1.5 * Math.sin(3.14 * part), bearing: 90 * part });
+    await new Promise((done) => real.call(window, done));
+  }
+  window.requestAnimationFrame = real;
+  const card = gl.getExtension("WEBGL_debug_renderer_info");
+  const told = { times, errors, card: card && gl.getParameter(card.UNMASKED_RENDERER_WEBGL) };
+  map.remove();
+  container.remove();
+  return told;
+}

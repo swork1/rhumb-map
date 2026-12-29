@@ -1,13 +1,16 @@
 // What the graphics card runs for hillshade. `pkg/view/hillshade.blood` says what the numbers of a tile are.
 
-export const HILLSHADE_PLACE = `
-uniform mat4 matrix;
-uniform vec4 rect;
-in vec2 point;
-out highp vec2 place;
+// Finds the slopes of a tile from its heights, of which there are two more on each side.
+export const SLOPES_PAINT = `
+precision highp float;
+uniform highp sampler2D heights;
+uniform vec4 looks; // how much a meter counts
+out vec4 result;
+float at(int x, int y) { return texelFetch(heights, ivec2(gl_FragCoord.xy) + ivec2(x, y), 0).r; }
 void main() {
-  gl_Position = matrix * vec4(point, 0, 1);
-  place = mix(rect.xy, rect.zw, point);
+  float left = at(0, 0) + 2.0 * at(0, 1) + at(0, 2), right = at(2, 0) + 2.0 * at(2, 1) + at(2, 2);
+  float top = at(0, 0) + 2.0 * at(1, 0) + at(2, 0), bottom = at(0, 2) + 2.0 * at(1, 2) + at(2, 2);
+  result = vec4(vec2(right - left, bottom - top) / 64.0 * looks.x + 128.0 / 255.0, 0, 1);
 }`;
 
 export const HILLSHADE_PAINT = `

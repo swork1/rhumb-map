@@ -3,7 +3,7 @@
 import { SQUARE, square_place } from "./atlas.js";
 import { BUILDING, building_place } from "./buildings.js";
 import { HEATMAP_ADD, HEATMAP_PAINT, heatmap_place } from "./heatmap.js";
-import { HILLSHADE_PAINT, HILLSHADE_PLACE } from "./hillshade.js";
+import { HILLSHADE_PAINT, SLOPES_PAINT } from "./hillshade.js";
 import { SKY_PAINT } from "./sky.js";
 
 /** The numbers of the steps, as `pkg/view/drawing.blood` has them. */
@@ -367,6 +367,6 @@ export const PROGRAMS = {
   [RASTER]: [RASTER_PLACE, RASTER_PAINT],
   [SKY]: [PLACE, SKY_PAINT],
   [BUILDINGS]: [BUILDING_PLACE, BUILDING], [BUILDINGS_BY]: [BUILDING_PLACE, BUILDING, "BY 0"],
-  [HILLSHADE]: [HILLSHADE_PLACE, HILLSHADE_PAINT],
+  [HILLSHADE]: [RASTER_PLACE, HILLSHADE_PAINT], [SLOPES]: [RASTER_PLACE, SLOPES_PAINT],
   [HEATMAP_POINTS]: [heatmap_place(ON_MAP), HEATMAP_ADD], [-HEATMAP_POINTS]: [heatmap_place(ON_MAP), HEATMAP_ADD, "BY 0"], [HEATMAP_DRAW]: [RASTER_PLACE, HEATMAP_PAINT],
 };

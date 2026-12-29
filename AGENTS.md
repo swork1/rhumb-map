@@ -11,6 +11,7 @@ Read only what the task needs.
 - **Writing Blood:** the [Blood skill](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/SKILL.md), [style guide](https://github.com/anomalyco/blood/blob/v0.0.24/docs/style.md), and [compiler errors and fixes](https://github.com/anomalyco/blood/blob/v0.0.24/skills/blood/references/traps.md). Offline: `blood guide`.
 - **Commands:** `scripts/setup-blood.sh` installs the compiler as `.cache/bin/blood`, and the packages in `package.lock`. `blood pkg lock` writes that file. `scripts/check.sh` runs every check. `scripts/build-wasm.sh` builds the WebAssembly, and `scripts/package.sh` packs the library for npm. `scripts/try.sh` serves a page to try the map on. Its **Speed** button shows what each picture spends its time on.
 - **Picture tests:** `scripts/compat.sh` draws MapLibre's render tests and compares the pictures, and asks its query tests. The top of the script lists its options. `.cache/compat/report.html` shows what differs. `scripts/samples.sh` draws our sample maps with both libraries.
+- **Speed:** `scripts/speed.sh` moves maps in a fixed way with both libraries, and tells how long the pictures take. A new kind of layer gets a map in `tests/speed/turn.js`.
 - **Expression tests:** `scripts/expressions.sh` works out those of MapLibre's style spec, and compares the answers.
 - **Finding code:** `blood map` and `blood show`. Do not write file or function lists into docs.
 - **Merging:** [pull-requests.yml](.github/workflows/pull-requests.yml).

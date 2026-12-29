@@ -9,7 +9,7 @@ priv fn count(steps: Vec<f32>, what: f32) -> u64 {
     let (at, found) = (0u64, 0u64)
     while at < steps.len() {
         if steps[at] == what { found += 1 }
-        at += if steps[at] == CLEAR || steps[at] == COVER { 5 } else if steps[at] == PICTURE { 4 } else if steps[at] == PICTURE_DONE { 1 } else if steps[at] == TILT { 5 } else if steps[at] == DRAPE { 25 } else if steps[at] == SLOPES { let side = steps[at + 2].to_u64(); 3 + side * side } else if steps[at] == HILLSHADE { 82 } else { 1000000 }
+        at += if steps[at] == CLEAR || steps[at] == COVER { 5 } else if steps[at] == PICTURE { 4 } else if steps[at] == PICTURE_DONE { 1 } else if steps[at] == TILT { 5 } else if steps[at] == DRAPE { 25 } else if steps[at] == SLOPES { let side = steps[at + 2].to_u64(); 4 + side * side } else if steps[at] == HILLSHADE { 82 } else { 1000000 }
     }
     found
 }
@@ -21,7 +21,7 @@ priv fn slopes_at_start(steps: Vec<f32>) -> u64 {
         if steps[at] == CLEAR || steps[at] == TILT { at += 5 }
         else if steps[at] == SLOPES {
             let side = steps[at + 2].to_u64()
-            at += 3 + side * side
+            at += 4 + side * side
             found += 1
         } else { break }
     }
@@ -36,7 +36,7 @@ priv fn painted(steps: Vec<f32>) -> Vec<u64> {
         if step == CLEAR || step == TILT || step == COVER { at += 5 }
         else if step == SLOPES {
             let side = steps[at + 2].to_u64()
-            at += 3 + side * side
+            at += 4 + side * side
         } else if step == PICTURE {
             found.push(steps[at + 1].to_u64())
             at += 4

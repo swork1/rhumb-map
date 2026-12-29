@@ -98,6 +98,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let .Some(s) = view.style else { return d }
     view.find_slopes(mut d.steps, shown, tiles, eye.zoom())
     view.place_symbols(mut d.steps, shown, tiles, eye)
+    view.find_hillshade_slopes(mut d.steps, s, shown, eye.zoom())
     if view.last_layers.len() > 0 { for n in [TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks.new()
     let clear = true
@@ -173,7 +174,6 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             .Hillshade { hillshade: h } => {
                 clear = false
                 let spots = [s.area for s in shown[h.source]]
-                view.send_hillshade_tables(mut d.steps, h, spots)
                 view.draw_hillshade(mut d.steps, h, spots, if !view.motion.moving { eye.on_pixels() } else { eye })
             }
             .Fill { .. } | .Line { .. } | .Raster { .. } => {
