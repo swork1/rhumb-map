@@ -402,14 +402,15 @@ export class Map extends StyleCalls {
 
   /** Downloads something, and draws again with it. */
   async #bring(order) {
-    if (order.source) this.#data.orders(order.source);
+    const tile = order.tile ? { tileID: { canonical: { z: order.z, x: order.x, y: order.y } } } : undefined;
+    if (order.source) this.#data.orders(order.source, tile);
     const came = await deliver(order, {
       engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this.#pictures,
       addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed,
     });
     if (!came) return;
     this.triggerRepaint();
-    if (order.source) this.#data.came(order.source);
+    if (order.source) this.#data.came(order.source, tile);
   }
 
   /** Gives the map a tile, or a picture that lies on it. */
@@ -458,13 +459,14 @@ export class Map extends StyleCalls {
     const size = this.#size();
     this.#tell(this.#engine.goOn(time, size));
     if (this.#removed) return;
+    if (this.listens("renderstart")) { this.fire("renderstart"); if (this.#removed) return; }
     if (this.#placed.follow() || this.#moving) this.triggerRepaint();
     // A map that moves has to keep up with the screen, and shows larger or smaller tiles for a moment.
     if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { calls, complete } = this.#engine.draw(size, this.#canvas.ratio);
     if (this.#engine.isFading() || this.#repaints) this.triggerRepaint();
-    const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
+    const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems, tile_errors } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
@@ -486,13 +488,10 @@ export class Map extends StyleCalls {
       if (!this.listens("styleimagemissing") && !this.hasImage(id)) console.warn(`Rhumb Map: there is no image "${id}". The page can add it with addImage.`);
     }
     for (const what of unsupported) warn(what);
-    for (const problem of problems) this.fire("error", { error: new Error(problem) });
+    for (const [i, problem] of problems.entries()) { const t = tile_errors.find((e) => e.at === i); this.fire("error", { error: new Error(problem), ...(t && { sourceId: t.source, tile: { tileID: { canonical: { z: t.z, x: t.x, y: t.y } } } }) }); }
     this.#data.drawn();
     if (!this.#styled || !this.#complete || this.#removed) return;
-    if (!this.#loaded) {
-      this.#loaded = true;
-      this.fire("load");
-    }
+    if (!this.#loaded) { this.#loaded = true; this.fire("load"); }
     if (this.#frame === 0) this.fire("idle");
   }
 }

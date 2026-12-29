@@ -98,9 +98,10 @@ export interface MapBoxZoomEvent extends MapEvent<Event> {}
 export interface MapStyleDataEvent extends MapEvent { dataType: "style" }
 export interface MapSourceDataEvent extends MapEvent {
   dataType: "source"; sourceId: string; readonly source: SourceSpecification; isSourceLoaded: boolean; sourceDataType?: "metadata" | "content" | "idle";
+  tile?: { tileID: { canonical: { z: number; x: number; y: number } } };
 }
 export type MapDataEvent = MapStyleDataEvent | MapSourceDataEvent;
-export interface ErrorEvent extends MapEvent { error: Error }
+export interface ErrorEvent extends MapEvent { error: Error; sourceId?: string; tile?: { tileID: { canonical: { z: number; x: number; y: number } } } }
 
 type Named<Names extends string, Told> = { [name in Names]: Told };
 type PointingEvents = Named<"mousedown" | "mouseup" | "preclick" | "click" | "dblclick" | "mousemove" | "mouseover" | "mouseout" | "contextmenu", MapMouseEvent>
@@ -109,7 +110,7 @@ type PointingEvents = Named<"mousedown" | "mouseup" | "preclick" | "click" | "db
 export type MapEvents = PointingEvents
   & Named<"movestart" | "move" | "moveend" | "zoomstart" | "zoom" | "zoomend" | "rotatestart" | "rotate" | "rotateend" | "pitchstart" | "pitch" | "pitchend" | "dragstart" | "drag" | "dragend", MapMoveEvent>
   & Named<"boxzoomstart" | "boxzoomend" | "boxzoomcancel", MapBoxZoomEvent>
-  & Named<"load" | "idle" | "render" | "resize" | "remove" | "style.load" | "webglcontextrestored", MapEvent>
+  & Named<"load" | "idle" | "renderstart" | "render" | "resize" | "remove" | "style.load" | "webglcontextrestored", MapEvent>
   & Named<"styledata" | "styledataloading", MapStyleDataEvent> & Named<"sourcedata" | "sourcedataloading", MapSourceDataEvent> & Named<"data" | "dataloading", MapDataEvent>
   & { error: ErrorEvent; styleimagemissing: MapEvent & { id: string }; webglcontextlost: MapEvent<WebGLContextEvent>;
     cooperativegestureprevented: MapEvent<WheelEvent | TouchEvent> & { gestureType: string } };

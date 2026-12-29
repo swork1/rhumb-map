@@ -210,13 +210,17 @@ pub fn View.height_at(view: View, place: camera.Center, exaggerated: bool) -> Op
 
 pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, pixels: [u8]) {
     if std.mem.take(mut view.ground) is .Some(g) {
+        let err_from = view.news.tile_errors.len()
         let hit = g.give(number, width, height, pixels, view.clock.now, mut view.news)
+        name_tile_errors(mut view.news, err_from, g.id)
         view.ground = .Some(g)
         if hit { return }
     }
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            let err_from = view.news.tile_errors.len()
             let hit = r.give_heights(number, width, height, pixels, view.clock.now, mut view.news)
+            if view.style is .Some(s) { name_tile_errors(mut view.news, err_from, s.sources[i].id) }
             view.files[i].raster = .Some(r)
             if hit { return }
         }

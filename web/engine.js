@@ -187,7 +187,7 @@ export class Engine {
   /** `{ downloads, jobs, shapes, gone, gone_pictures, missing_images, unsupported, problems }` since the last time. `wasm/exports.blood` says what is in them. */
   news() {
     const length = wasm.map_news(this.#map) >>> 0;
-    if (length === 0) return { downloads: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] };
+    if (length === 0) return { downloads: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], tile_errors: [] };
     const news = this.#answer(length);
     const shapes = news.shapes.filter(({ length }) => length > 0).map(({ number, each, length, order }) => ({
       number, each, points: memory.numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),

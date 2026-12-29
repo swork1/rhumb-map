@@ -110,7 +110,7 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
         let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, ratio)
         counter += 1
         r.loading.insert(key, counter)
-        news.orders.push(Order { heights: r.for_heights, ..Order.raster(counter, url) })
+        news.orders.push(Order { heights: r.for_heights, z: s.z, x: s.x, y: s.y, ..Order.raster(counter, url) })
     }
     r.wanted = wanted
     // Nobody has to wait for the coarse ones.
@@ -281,7 +281,7 @@ pub fn RasterSource.refuse(mut r: RasterSource, number: u64, why: str, mut news:
         let _ = r.loading.remove(key)
         let _ = r.missing.insert(key)
         let spot = tiles.key_spot(key)
-        if why != "" { news.problems.push("tile ${spot.z}/${spot.x}/${spot.y}: $why") }
+        if why != "" { note_tile_problem(mut news, spot, why) }
         return true
     }
     false

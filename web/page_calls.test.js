@@ -153,3 +153,32 @@ test("dragPan options and dragPan.enable configure throw gliding", async () => {
   assert.equal(got.still, 0);
   assert.ok(got.glided > 1, `expected glide > 1, got ${got.glided}`);
 });
+
+test("renderstart fires before render, sourcedata carries tile, and failed tiles report tile and sourceId", async () => {
+  const got = await browser.run(async ({ Map }) => {
+    const origFetch = window.fetch;
+    window.fetch = async (url, init) => String(url).includes("/fail/") ? new Response("boom", { status: 500 }) : origFetch(url, init);
+    try {
+      const container = document.body.appendChild(document.createElement("div"));
+      container.style.cssText = "width: 256px; height: 256px";
+      const map = new Map({ container, zoom: 0, center: [0, 0] });
+      const order = [];
+      const tiles = [];
+      const errors = [];
+      map.on("renderstart", () => order.push("renderstart"));
+      map.on("render", () => order.push("render"));
+      map.on("sourcedata", (e) => { if (e.tile) tiles.push([e.sourceId, e.tile.tileID.canonical]); });
+      map.on("error", (e) => errors.push([e.sourceId, e.tile?.tileID?.canonical]));
+      map.setStyle({ version: 8, sources: { bad: { type: "raster", tiles: ["/fail/{z}/{x}/{y}.png"], maxzoom: 0 } }, layers: [{ id: "b", type: "raster", source: "bad" }] });
+      await map.once("idle");
+      map.remove();
+      return { order: order.slice(0, 2), tiles, errors };
+    } finally {
+      window.fetch = origFetch;
+    }
+  });
+
+  assert.deepEqual(got.order, ["renderstart", "render"]);
+  assert.deepEqual(got.tiles[0], ["bad", { z: 0, x: 0, y: 0 }]);
+  assert.deepEqual(got.errors[0], ["bad", { z: 0, x: 0, y: 0 }]);
+});

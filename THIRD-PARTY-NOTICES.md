@@ -120,4 +120,6 @@ How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes fr
 
 How `pkg/graphics/hillshade.blood` and `pkg/view/hills/` shade hills, scale slopes at low zooms and treat tile borders follows MapLibre GL JS's hillshade and hillshade-prepare shaders and its hillshade drawing, for the formulas, constants and drawing order. No code was copied.
 
+How `Camera.from_to` in `pkg/camera/eye.blood`, `getCameraTargetElevation` in `web/moves.js`, and the `dragPan` glide options in `pkg/gesture/gesture.blood` follow MapLibre GL JS's `src/camera/mercator_camera_solver.ts`, `src/ui/map.ts`, `src/ui/handler/shim/drag_pan.ts`, and `src/ui/handler_inertia.ts` for their formulas and defaults. No code was copied.
+
 The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors). The numbers in `pkg/color/spaces.blood` come from there too, and from Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/).
