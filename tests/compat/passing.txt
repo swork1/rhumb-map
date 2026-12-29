@@ -260,6 +260,7 @@ feature-state/vector-source
 feature-state/with-global-state
 field-of-view/default
 field-of-view/field-of-view-10
+field-of-view/field-of-view-150
 field-of-view/field-of-view-90
 fill-antialias/false
 fill-color/default
