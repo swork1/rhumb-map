@@ -3,7 +3,7 @@
 import { makeProgram } from "./programs.js";
 
 const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP] = [1, 2, 3, 4, 5, 6, 7, 8];
-const [DEEP, , EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64, 128];
+const [DEEP, EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64];
 const [ALL, MARKED, MARKS] = [0, 1, 2];
 const [SMALLER, CLOSEST] = [2, 4];
 const WHOLE = -1;

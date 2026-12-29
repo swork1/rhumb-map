@@ -27,12 +27,12 @@ pub const KEEP: f32 = 8.0
 
 /// How something is drawn, added.
 pub const DEEP: f32 = 1.0 // hidden by what is nearer
-pub const EXACT: f32 = 4.0 // only as near as what is there
-pub const FRONT: f32 = 8.0 // only what faces the eye
-pub const UNSEEN: f32 = 16.0 // no color
-pub const ADDS: f32 = 32.0 // colors add up
-pub const SCREENS: f32 = 64.0 // the same, but never above 1
-pub const REPLACES: f32 = 128.0 // what is below has no part in it
+pub const EXACT: f32 = 2.0 // only as near as what is there
+pub const FRONT: f32 = 4.0 // only what faces the eye
+pub const UNSEEN: f32 = 8.0 // no color
+pub const ADDS: f32 = 16.0 // colors add up
+pub const SCREENS: f32 = 32.0 // the same, but never above 1
+pub const REPLACES: f32 = 64.0 // what is below has no part in it
 
 /// Which pixels the marks leave.
 pub const ALL: f32 = 0.0

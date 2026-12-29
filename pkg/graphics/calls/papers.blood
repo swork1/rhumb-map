@@ -131,14 +131,12 @@ pub fn Teller.paint(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     }
     if step == DEPTH_END {
         let (picture, width, height) = (t.depth_picture, t.depth_size.0, t.depth_size.1)
-        let (coarse, many) = (steps[at + 1], steps[at + 2])
+        let (order, many) = (steps[at + 1], steps[at + 2])
         t.say([MAKE, picture, 0.0, COLORS, width, height, -1.0, TARGET, picture, 0.0, width, height, 1.0, WIPE, 7.0, 1.0, 1.0, 1.0, 1.0])
         let all = std.mem.replace(mut t.depths, [])
         let i = 0u64
         while i < all.len() {
-            let order = if coarse != 0.0 { coarse } else { all[i + 1] }
-            let length = if coarse != 0.0 { many } else { all[i + 2] }
-            t.draw_how(WITH_DEPTH, DEEP, ALL, 0.0, (all[i], 0.0, length), CORNERS, all[i + 5..i + 21])
+            t.draw_how(WITH_DEPTH, DEEP, ALL, 0.0, (all[i], 0.0, many), CORNERS, all[i + 5..i + 21])
             t.calls[t.start + 6] = order
             t.give(NET_POINTS, [all[i + 3]])
             t.give(NET_PART, [0.0, 0.0, 0.0, all[i + 4]])

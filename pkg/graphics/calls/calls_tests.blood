@@ -44,13 +44,13 @@ test "the ground is drawn again into a picture of its depth for circles" {
     let steps: Vec<f32> = [DEPTH_BEGIN, GROUND_DEPTH, 200.0, 100.0]
     for n in [DRAPE, 3.0, 7.0, 9.0, 6.0, 131.0, 0.0, 0.0, 1.0, 5.0] { steps.push(n) }
     for _ in 0..16 { steps.push(0.0) }
-    for n in [DEPTH_END, 0.0, 0.0] { steps.push(n) }
+    for n in [DEPTH_END, 8.0, 12.0] { steps.push(n) }
     let calls = told(steps)
     let at = starts(calls)
     assert [calls[a] for a in at] == [TARGET, DRAW, MAKE, TARGET, WIPE, DRAW, TARGET]
     assert calls[at[2] + 1] == GROUND_DEPTH && calls[at[2] + 4] == 200.0 && calls[at[2] + 5] == 100.0
     assert calls[at[3] + 1] == GROUND_DEPTH && calls[at[3] + 5] == 1.0
-    assert calls[at[5] + 1] == WITH_DEPTH && calls[at[5] + 6] == 9.0 && calls[at[5] + 9] == 6.0
+    assert calls[at[5] + 1] == WITH_DEPTH && calls[at[5] + 6] == 8.0 && calls[at[5] + 9] == 12.0
     assert calls[at[6] + 1] == 0.0
 }
 

@@ -76,14 +76,20 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let has_sky = s.terrain is .Some(_)
     if has_sky { add_sky(mut d.steps, s, eye, false) }
     let depths = s.terrain is .Some(_) && s.layers.any({ layer => layer.shows(eye.zoom()) && layer.look is .Circle { .. } })
-    if depths {
-        let (wide, tall) = (std.num.max((width * view.ratio / 2.0).ceil(), 1.0), std.num.max((height * view.ratio / 2.0).ceil(), 1.0))
-        for n in [graphics.DEPTH_BEGIN, graphics.GROUND_DEPTH, wide.to_f32(), tall.to_f32()] { d.steps.push(n) }
-    }
+    if depths { for n in [graphics.DEPTH_BEGIN, graphics.GROUND_DEPTH, width.to_f32(), height.to_f32()] { d.steps.push(n) } }
     if s.terrain is .Some(_) { view.drape(mut d.steps, s, [i for i in 0..s.layers.len() if s.layers[i].shows(eye.zoom()) && !s.layers[i].stands()], shown, eye) }
     if depths {
-        let coarse = if view.ground is .Some(g) && g.orders[2] != 0 { (g.orders[2].to_f32(), length_of(2).to_f32()) } else { (0.0f32, 0.0f32) }
-        for n in [graphics.DEPTH_END, coarse.0, coarse.1] { d.steps.push(n) }
+        let (order, many) = if std.mem.take(mut view.ground) is .Some(g) {
+            if g.orders[0] == 0 {
+                view.counter += 1
+                g.orders[0] = view.counter
+                view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: [0.0], order: order_of_net(0) })
+            }
+            let found = (g.orders[0].to_f32(), length_of(0).to_f32())
+            view.ground = .Some(g)
+            found
+        } else { (0.0f32, 0.0f32) }
+        for n in [graphics.DEPTH_END, order, many] { d.steps.push(n) }
     }
     // Some of the ground still has an old picture.
     if view.ground is .Some(g) && g.behind { d.complete = false }

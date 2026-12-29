@@ -50,6 +50,7 @@ void main() {
   soft = vec2(max(sizes.y, gl_Position.w / larger / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
   if (lies) gl_Position = on_ground(gl_Position, point, beside * reach * larger);
   else gl_Position.xy += beside * vec2(1, -1) * reach * larger * 2.0 * ratio / size;
+  if (seen <= 0.0) gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);
   away = beside;
 }
 "#
