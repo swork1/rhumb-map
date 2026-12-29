@@ -52,7 +52,7 @@ pub fn Camera.fit_corners(a: Center, b: Center, padding: Padding, edges: Padding
 }
 
 priv fn looking_at(place: (f64, f64), edges: Padding, width: f64, height: f64) -> Camera {
-    Camera { x: place.0, y: place.1, zoom: 0.0, width, height, aside: edges.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
+    Camera { x: place.0, y: place.1, zoom: 0.0, width, height, aside: edges.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
 }
 
 /// The camera that shows a box of this size in the middle of what is free. The size is a part of the world.

@@ -51,7 +51,7 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
     if shadows.len() > count { count = shadows.len() }
     if highlights.len() > count { count = highlights.len() }
     if count > 4 { count = 4 }
-    let bearing = if h.anchor.word_at(zoom, .None) == "map" { 0.0 } else { eye.bearing() * PI / 180.0 }
+    let bearing = if h.anchor.word_at(zoom, .None) == "map" { 0.0 } else { eye.screen_bearing() * PI / 180.0 }
     let shade: [f32; 60] = [0.0; 60]
     shade[0] = method
     shade[1] = exag.to_f32()

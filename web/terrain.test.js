@@ -129,3 +129,40 @@ test("icons and circles stand on the hills, and hide behind them", async () => {
   for (const i of [0, 1]) assert.ok(flat[i] !== null && hilly[i] < flat[i] - 3 && behind[i] === null && without[i] !== null, said);
   assert.ok(Math.abs(hilly[0] - hilly[1]) < 1, said);
 });
+
+test("a fill moved on the viewport stays on the screen when the map is turned on 3D ground", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 128px; height: 128px";
+    const picture = document.createElement("canvas");
+    picture.width = picture.height = 4;
+    const drawing = picture.getContext("2d");
+    drawing.fillStyle = "rgb(1, 134, 160)";
+    drawing.fillRect(0, 0, 4, 4);
+    const area = { type: "Polygon", coordinates: [[[0, 0], [0, 20], [20, 20], [20, 0], [0, 0]]] };
+    const map = new Map({ container, attributionControl: false, interactive: false, preserveDrawingBuffer: true, fadeDuration: 0, zoom: 1, center: [10, 10], bearing: 90,
+      style: { version: 8, sources: { heights: { type: "raster-dem", tiles: [picture.toDataURL()], maxzoom: 0 }, areas: { type: "geojson", data: area } },
+        layers: [{ id: "b", type: "background", paint: { "background-color": "white" } },
+          { id: "a", type: "fill", source: "areas", paint: { "fill-color": "#f00", "fill-translate": [30, 0], "fill-translate-anchor": "viewport" } }] } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    map.setTerrain({ source: "heights", exaggeration: 0 });
+    await map.once("idle");
+    const gl = map.getCanvas().getContext("webgl2");
+    const all = new Uint8Array(128 * 128 * 4);
+    gl.readPixels(0, 0, 128, 128, gl.RGBA, gl.UNSIGNED_BYTE, all);
+    let [sumX, sumY, count] = [0, 0, 0];
+    for (let i = 0; i < 128 * 128; i++) if (all[4 * i] > 200 && all[4 * i + 1] < 50) {
+      sumX += i % 128;
+      sumY += 127 - Math.floor(i / 128);
+      count++;
+    }
+    map.remove();
+    return { x: sumX / count, y: sumY / count, count, errors };
+  });
+  assert.deepEqual(seen.errors, []);
+  assert.ok(seen.count > 100, `${seen.count}`);
+  assert.ok(seen.x > 70, `moved right ${seen.x}`);
+  assert.ok(Math.abs(seen.y - 64) < 12, `stayed level ${seen.y}`);
+});
