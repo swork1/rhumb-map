@@ -8,7 +8,7 @@ priv fn rest(mut g: Gesture, from: f64) -> Move {
         if !g.is_going_on() { return sum }
         time += 16.0
         let m = g.step(time)
-        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y, turn: sum.turn + m.turn, tilt: sum.tilt + m.tilt, in_middle: m.in_middle }
+        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y, turn: sum.turn + m.turn, tilt: sum.tilt + m.tilt, in_middle: m.in_middle, zooms_middle: m.zooms_middle }
     }
     sum
 }
@@ -229,4 +229,42 @@ test "two fingers do not zoom when a page turns that off" {
     let made = g.moved(2, 300.0, 100.0, 20.0)
     assert made.closer == 0.0 && made.turn == 0.0 && made.right == 20.0
     assert !g.is_zooming()
+}
+
+/// A tap, and then a finger that comes down at `x` and goes down by 74 pixels, after 10 that start it.
+priv fn swipe(mut g: Gesture, x: f64, wait: f64) -> Move {
+    g.finger_down(1, 100.0, 100.0, 0.0)
+    g.up(1, 50.0, false)
+    g.finger_down(2, x, 100.0, 50.0 + wait)
+    let _ = g.moved(2, x, 110.0, 70.0 + wait)
+    g.moved(2, x, 174.0, 90.0 + wait)
+}
+
+test "one finger zooms after a tap, around the middle of the map" {
+    let g = Gesture.new()
+    let made = swipe(mut g, 105.0, 100.0)
+    assert near(made.closer, 0.5) && made.zooms_middle && made.right == 0.0 && made.down == 0.0
+    assert g.is_zooming() && !g.is_dragging() && g.active() == 4
+    assert near(g.moved(2, 105.0, 46.0, 200.0).closer, -1.0)
+    g.up(2, 210.0, false)
+    assert !g.is_busy()
+}
+
+test "a finger that comes too late or too far away drags, and so does one when a page turns that off" {
+    let tries: Vec<[f64; 2]> = [[105.0, 400.0], [160.0, 100.0], [105.0, 100.0]]
+    for i in 0..tries.len() {
+        let g = Gesture.new()
+        g.let_swipe(i < 2, false)
+        let made = swipe(mut g, tries[i][0], tries[i][1])
+        assert made.closer == 0.0 && made.down == 64.0 && g.is_dragging()
+    }
+}
+
+test "a second finger turns a swipe into a pinch, which can be around the middle of the map" {
+    let g = Gesture.new()
+    g.let_swipe(true, true)
+    let _ = swipe(mut g, 100.0, 100.0)
+    g.finger_down(3, 200.0, 174.0, 300.0)
+    let made = g.moved(3, 300.0, 174.0, 310.0)
+    assert near(made.closer, 1.0) && made.zooms_middle && made.in_middle
 }

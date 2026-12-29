@@ -190,9 +190,10 @@ pub fn map_set_tilting(map: u64, fingers: u32, mouse: u32, turns: u32) {
 pub fn map_active(map: u64) -> u32 { std.hot.with_box<Held, u32>(map) { held => held.view.active() } }
 
 /// How close to north the map goes to north when it is let go, in degrees, and whether two fingers may turn and zoom it: 1, or 0.
+/// `swipes` says whether one finger may zoom it right after a tap, and `centered` whether two do all that around the middle of the map.
 @export("map_set_turning")
-pub fn map_set_turning(map: u64, snap: f64, twists: u32, pinches: u32) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_turning(snap, twists != 0, pinches != 0) }
+pub fn map_set_turning(map: u64, snap: f64, twists: u32, pinches: u32, swipes: u32, centered: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_turning(snap, twists != 0, pinches != 0, swipes != 0, centered != 0) }
 }
 
 /// Whether one finger or the mouse may drag the map, and whether two quick taps zoom in: 1, or 0.
@@ -201,14 +202,15 @@ pub fn map_set_dragging(map: u64, drags: u32, taps: u32) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_dragging(drags != 0, taps != 0) }
 }
 
-/// A finger, or the mouse with its button down: `what` is 0 when it comes down, 1 when it moves, 2 when it goes up, 3 when
+/// A finger, or the mouse with its button down: `what` is 0 when a mouse or a pen comes down and 6 when a finger does, 1 when it moves, 2 when it goes up, 3 when
 /// the browser takes it away, 4 when it comes down to turn the map, and 5 when it comes down but does not move the map alone. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
 @export("map_finger")
 pub fn map_finger(map: u64, what: u32, finger: i32, x: f64, y: f64, time: f64, width: f64, height: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held =>
         let id = finger.to_i64()
         match what {
-            0 => held.view.finger_down(id, x, y, time),
+            0 => held.view.mouse_down(id, x, y, time),
+            6 => held.view.finger_down(id, x, y, time),
             1 => held.view.finger_moved(id, x, y, time, width, height),
             4 => held.view.turn_down(id, x, y),
             5 => held.view.touch_down(id, x, y, time),

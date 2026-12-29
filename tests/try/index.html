@@ -11,7 +11,7 @@
   button { font: inherit; padding: 8px 12px }
 </style>
 <div id="map"></div>
-<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="hills">Hills</button> <button id="shaded">Shaded</button> <button id="buildings">Buildings</button> <button id="heat">Heat</button> <button id="world">World</button> <button id="speed">Speed</button> <span id="says"></span>
+<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="hills">Hills</button> <button id="shaded">Shaded</button> <button id="buildings">Buildings</button> <button id="heat">Heat</button> <button id="world">World</button> <button id="speed">Speed</button> <button id="fingers">Two fingers</button> <span id="says"></span>
   <div id="tracker" hidden><canvas id="bars" width="300" height="100"></canvas><br><button id="test">Test</button> <button id="compare">Compare</button> <button id="send">Send</button> <button id="clear">Clear</button></div></div>
 <script type="module">
   import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
@@ -65,6 +65,11 @@
   }
   for (const name of Object.keys(places)) document.getElementById(name).onclick = () => show(name);
   show("streets");
+  // With this on, one finger scrolls the page and two move the map.
+  document.getElementById("fingers").onclick = () => {
+    map.setCooperativeGestures(!map.getCooperativeGestures());
+    says.textContent = map.getCooperativeGestures() ? "two fingers move the map" : "one finger moves the map";
+  };
 
   // Tapping on something says what it is.
   map.on("click", ({ point, lngLat }) => {
