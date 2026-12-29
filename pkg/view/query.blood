@@ -82,8 +82,10 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                 let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, free, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2)
                 let .Some(at) = target else { continue }
                 let building = layer.look is .Building { .. }
-                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, about, _ =>
+                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, make, _ =>
                     if layer.look is .Building { building: b } {
+                        let about = Option<expression.Feature>.None
+                        if b.height.needs().feature || b.base.needs().feature { about = .Some(made(make)) }
                         measure_building(at, view.ground, b, tile.shapes, tile.extent, feature, about, eye.zoom(), eye)
                     } else {
                         at.measure(view.ground, layer, tile, feature, eye.zoom())
@@ -418,6 +420,9 @@ priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.
         .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
     }
 }
+
+/// Asks for the feature of a hit, only when it is needed.
+priv fn made(make: || -> expression.Feature) -> expression.Feature { make() }
 
 /// Whether two hits are pieces of the same building.
 priv fn same_building(a: source.Hit, a_tile: u64, b: source.Hit, b_tile: u64) -> bool {

@@ -4,7 +4,7 @@ namespace view
 /// How far a building is from the eye where the box sees it, or `.None` when it is not hit.
 priv fn measure_building(
     t: Target, ground: Option<Ground>, b: style.Building, shapes: rhumb_tile.Shapes, extent: i64,
-    feature: rhumb_tile.Feature, about: expression.Feature, zoom: f64, eye: camera.Camera,
+    feature: rhumb_tile.Feature, about: Option<expression.Feature>, zoom: f64, eye: camera.Camera,
 ) -> Option<f64> {
     if feature.kind != rhumb_tile.AREA { return .None }
     let e = extent.to_f64()
@@ -17,8 +17,8 @@ priv fn measure_building(
         }
     }
     if outline.len() < 3 { return .None }
-    let height = b.height.number_at(zoom, .Some(about))
-    let base = b.base.number_at(zoom, .Some(about))
+    let height = if about is .Some(f) { b.height.number_at(zoom, .Some(f)) } else { b.height.number_at(zoom, .None) }
+    let base = if about is .Some(f) { b.base.number_at(zoom, .Some(f)) } else { b.base.number_at(zoom, .None) }
     // Without tilt, a building covers the same place as its area.
     if eye.pitch() == 0.0 {
         let parts: Vec<(Vec<(f64, f64)>, bool)> = []
