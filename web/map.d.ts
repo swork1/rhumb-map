@@ -64,9 +64,9 @@ export interface MapOptions {
   locale?: { [name: string]: string };
   localFontFamily?: string; localIdeographFontFamily?: string; crossSourceCollisions?: boolean; fadeDuration?: number;
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
-  antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
-  /** Nothing here needs one. */
-  accessToken?: string;
+  antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; failIfMajorPerformanceCaveat?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
+  /** No key, no logo, and no timing, metrics or test mode here. */
+  accessToken?: string; logoPosition?: ControlPosition; collectResourceTiming?: boolean; performanceMetricsCollection?: boolean; testMode?: boolean;
 }
 
 export type ImageLike = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas | ImageBitmap | ImageData | { width: number; height: number; data: Uint8Array | Uint8ClampedArray };

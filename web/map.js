@@ -32,7 +32,8 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
-  "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "accessToken"]; // Nothing here needs one, but pages may give it.
+  "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "failIfMajorPerformanceCaveat",
+  "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
 export class Map extends StyleCalls {
   #engine;
@@ -76,7 +77,7 @@ export class Map extends StyleCalls {
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
-    const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
+    const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, cooperativeGestures = false, locale, hash = false } = options;
     this.#globalState = globalState;
@@ -97,7 +98,7 @@ export class Map extends StyleCalls {
     this.#holder = document.createElement("div");
     this.#holder.className = "mapboxgl-canvas-container";
     this.#container.append(this.#holder);
-    this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, title: this.#words["Map.Title"] });
+    this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {

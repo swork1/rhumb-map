@@ -82,3 +82,36 @@ test("calculateCameraOptionsFromTo matches eye and rejects identical points", as
   assert.ok(Math.abs(got.pitch - 50) < 1e-4);
   assert.equal(got.threw, true);
 });
+
+test("no-op Map options do not warn, unknown ones still do, and failIfMajorPerformanceCaveat reaches WebGL", async () => {
+  const got = await browser.run(({ Map }, style) => {
+    const warnings = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
+    let contextAttrs;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+      if (type === "webgl2") contextAttrs = attrs;
+      return origGetContext.call(this, type, attrs);
+    };
+    try {
+      const container = document.body.appendChild(document.createElement("div"));
+      container.style.cssText = "width: 100px; height: 100px";
+      const map = new Map({ container, style, logoPosition: "top-left", collectResourceTiming: true, performanceMetricsCollection: false, testMode: true, failIfMajorPerformanceCaveat: true });
+      const caveat = contextAttrs?.failIfMajorPerformanceCaveat;
+      const noneForKnown = [...warnings];
+      const map2 = new Map({ container, style, refreshExpiredTiles: false });
+      const forMissing = warnings.slice(noneForKnown.length);
+      map.remove();
+      map2.remove();
+      return { noneForKnown, forMissing, caveat };
+    } finally {
+      console.warn = origWarn;
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+    }
+  }, style);
+
+  assert.deepEqual(got.noneForKnown, []);
+  assert.ok(got.forMissing.some((w) => w.includes("refreshExpiredTiles")));
+  assert.equal(got.caveat, true);
+});
