@@ -10,6 +10,8 @@ pub struct KnownSource {
     text: str,
     /// Why it cannot be used, or empty.
     missing: str,
+    /// Settings that nobody knows, or that change nothing in what is drawn. Layers can use the source without them.
+    ignored: Vec<str>,
 }
 
 /// Where a layer gets its shapes.
@@ -85,6 +87,7 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
     let url: Option<str> = .None
     let kind: Option<str> = .None
     let extra: Option<str> = .None
+    let ignored: Vec<str> = []
     let credit = ""
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at, base)? }
@@ -106,7 +109,8 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
                 }
             }
             "attribution" => { credit = words(field.value, "$at.attribution")? }
-            "volatile" | "promoteId" => {}
+            "volatile" => {}
+            "promoteId" => { ignored.push(key) }
             _ => { if extra is .None { extra = .Some(key) } }
         }
     }
@@ -116,18 +120,24 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None, heights: .None }, text: "", missing }
+    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None, heights: .None }, text: "", missing, ignored }
 }
 
 priv fn read_vector_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
-    let (spec, missing) = read_tile_spec(source, at, true, base)?
+    let (spec, missing, ignored) = read_tile_spec(source, at, true, base)?
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
         source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .None, vector: .Some(spec), heights: .None },
         text: "",
-        missing: if missing.len() > 0 { missing[0].clone() } else { "" },
+        missing,
+        ignored,
     }
+}
+
+/// Says which settings of a source do nothing.
+pub fn Style.tell_ignored(mut style: Style, known: KnownSource) {
+    for key in known.ignored { style.unsupported.push("source \"${known.source.id}\": $key") }
 }
 
 /// Whether the address ends in `.rhumb`, before any `?` or `#`.

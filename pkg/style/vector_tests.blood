@@ -23,12 +23,14 @@ test "vector sources accept tiles, TileJSON URLs, and keep .rhumb as map files" 
     assert s.sources[2].vector is .None && s.sources[2].url == "/map.rhumb?v=1"
 }
 
-test "vector promoteId and unknown options stay in unsupported, and invalid specs fail" {
+test "a source with settings that do nothing is used without them, and invalid specs fail" {
     let s = Style.from_json(r#"{"version": 8, "sources": {
-        "v": {"type": "vector", "tiles": ["/t/{z}/{x}/{y}.mvt"], "promoteId": "id"}
+        "v": {"type": "vector", "tiles": ["/t/{z}/{x}/{y}.mvt"], "promoteId": "id", "generateId": true},
+        "r": {"type": "raster", "tiles": ["/r/{z}/{x}/{y}.png"], "other": 1},
+        "g": {"type": "geojson", "data": {}, "other": 1}
     }, "layers": [{"id": "a", "type": "fill", "source": "v", "source-layer": "land"}]}"#)?
-    assert s.layers.len() == 0
-    assert s.unsupported == ["layer \"a\": promoteId of a source"]
+    assert s.layers.len() == 1
+    assert s.unsupported == ["source \"v\": promoteId", "source \"v\": generateId", "source \"r\": other", "source \"g\": other"]
 
     assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector"}}, "layers": []}"#)).is_err()
     assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector", "tiles": ["a"], "scheme": "odd"}}, "layers": []}"#)).is_err()

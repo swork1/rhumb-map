@@ -33,7 +33,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     match what {
         "addSource" => {
             if given.len() < 3 { fail BadStyle { at: "source \"$id\"", why: "is missing" } }
-            add_source(id, given[2], mut known)?
+            style.add_source(id, given[2], mut known)?
         }
         "removeSource" => style.remove_source(id, mut known)?,
         "setData" => style.set_data(id, json_at(given, 2)?, mut known)?,
@@ -80,9 +80,10 @@ priv fn text_at(given: Vec<std.json.Cursor>, i: u64) -> Option<str> fails { BadS
     .Some(words(given[i], "the id")?)
 }
 
-priv fn add_source(id: str, json: std.json.Cursor, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+priv fn Style.add_source(mut style: Style, id: str, json: std.json.Cursor, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     if known.any({ k => k.source.id == id }) { fail BadStyle { at: "source \"$id\"", why: "is in the style already" } }
     known.push(know_source(id, json, "")?)
+    style.tell_ignored(known[known.len() - 1])
 }
 
 pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
@@ -125,7 +126,7 @@ pub fn Style.add_layer(mut style: Style, given: str, before: Option<str>, mut kn
     if before is .Some(other) { let _ = style.place_of(other)? }
     let sources = known.len()
     if std.json.Cursor.new(std.bytes.of_str(text)).get_field("source")? is .Some(source) && source.kind()? == .Object {
-        add_source(id, source, mut known)?
+        style.add_source(id, source, mut known)?
         text = with_field(text, "source", .Some(std.json.encode(id.clone())))?
     }
     let (_, layer) = try { read_layer(std.json.Cursor.new(std.bytes.of_str(text)), "layer \"$id\"", known, mut style)? } catch {

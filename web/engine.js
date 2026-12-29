@@ -17,14 +17,16 @@ const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 /** The part of one map that is in the WebAssembly. */
 export class Engine {
   #map;
+  #last; // where it was when it went
 
   constructor() {
     this.#map = wasm.map_new();
     wasm.map_send_jobs(this.#map, 1);
   }
 
-  /** Forgets the map. After this, nothing else here may be called. */
-  remove() {
+  /** Forgets the map. After this, only `written` and `where` may be called. */
+  remove(size) {
+    this.#last = this.where(size);
     wasm.map_remove(this.#map);
     this.#map = undefined;
   }
@@ -83,6 +85,7 @@ export class Engine {
 
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
   where({ width, height }) {
+    if (this.#map === undefined) return this.#last;
     return memory.doubles(14, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
@@ -99,6 +102,7 @@ export class Engine {
 
   /** The "style", a "layer" or "source" of it with this id, or the "credits" of its sources. `undefined` when it is not there. */
   written(what, id = "") {
+    if (this.#map === undefined) return undefined; // The map is gone, but pages may still ask while they clean up.
     const length = memory.withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source", "credits"].indexOf(what), at, size) >>> 0);
     return length > 0 ? this.#answer(length) : undefined;
   }

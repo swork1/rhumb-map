@@ -63,6 +63,7 @@ priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, 
     if !version { fail BadStyle { at: "version", why: "is missing" } }
     let .Some(files) = sources else { fail BadStyle { at: "sources", why: "is missing" } }
     let known = read_sources(files, base)?
+    for one in known { style.tell_ignored(one) }
     if terrain is .Some(value) {
         let missing: Vec<str> = []
         let new = read_terrain(value, known, mut missing)?

@@ -47,6 +47,7 @@ export class Map extends Moves {
   #controls;
   #layerListeners = new LayerListeners(this);
   #asked = false; // the page asks for features
+  #leaving = false; // the page hears that the map goes
   #removed = false;
 
   constructor(options) {
@@ -337,7 +338,10 @@ export class Map extends Moves {
   }
 
   remove() {
-    if (this.#removed) return;
+    if (this.#removed || this.#leaving) return;
+    this.#leaving = true;
+    // The page may ask the map something for the last time, also when its popups close.
+    this.fire("remove");
     this.#removed = true;
     this.#downloads.stop();
     this.#loads.stop();
@@ -349,10 +353,9 @@ export class Map extends Moves {
     this.#input?.stop();
     cancelAnimationFrame(this.#frame);
     this.#canvas.remove();
-    this.#engine.remove();
+    this.#engine.remove(this.#size());
     this.#holder.remove();
     this.#container.classList.remove("mapboxgl-map");
-    this.fire("remove");
   }
 
   /** Downloads a part of a map file, and draws again with it. */
