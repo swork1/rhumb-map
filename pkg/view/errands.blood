@@ -55,7 +55,7 @@ pub fn Making.can_go(w: Making) -> bool { w.of.kind.for_workshop() is .Some(_) }
 pub fn Kind.for_workshop(kind: Kind) -> Option<workshop.Kind> {
     match kind {
         .Areas => .Some(.Areas),
-        .Lines { kind: k } => .Some(.Lines { kind: k }),
+        .Lines { kind: k, .. } => .Some(.Lines { kind: k }),
         .Circles => .Some(.Circles),
         .Buildings => .Some(.Buildings),
         .Icons { .. } | .Words { .. } | .WordImages { .. } => .None,
@@ -101,7 +101,7 @@ pub fn MapFile.send(
         shapes.push((by.counter, w.of.clone()))
         job.shapes.push(workshop.Wish {
             number: by.counter, kind, source_layer: w.of.source_layer.clone(), filter: if w.of.filter is .Some(n) { s.filters[n].text.clone() } else { "" },
-            looks: w.looks.clone(), measured: w.measured, offset: w.offset, id_from: file.source.id_of(w.of.source_layer),
+            ends: if w.of.ends() is .Some(n) { s.ends[n].text.clone() } else { "" }, looks: w.looks.clone(), measured: w.measured, offset: w.offset, id_from: file.source.id_of(w.of.source_layer),
         })
     }
     by.counter += 1

@@ -27,6 +27,8 @@ pub struct Wish {
     pub offset: bool,
     /// The property that is the id. Empty for the id that the tile has.
     pub id_from: str,
+    /// The text of [[line.Ends]], or nothing.
+    pub ends: str,
 }
 
 /// A shape that was made. Where nothing came of a wish, there is none.
@@ -109,18 +111,26 @@ pub fn do_job(bytes: [u8]) -> Done {
             let .Some(read) = read_filter(w.filter) else { continue }
             Option<expression.Expression>.Some(read)
         }
+        let ends = if w.ends == "" { Option<line.Ends>.None } else {
+            let .Some(read) = read_ends(w.ends) else { continue }
+            Option<line.Ends>.Some(read)
+        }
         let groups = source.Groups.new()
         let choice = source.Choice {
             filter: if filter is .Some(f) { .Some(f) } else { .None }, zoom: job.zoom,
             looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset,
         }
-        let points = make(from, number, place, w.kind, w.source_layer, choice, mut groups)
+        let points = make(from, number, place, w.kind, w.source_layer, if ends is .Some(e) { .Some(e) } else { .None }, choice, mut groups)
         if points.drawn() > 0 { done.shapes.push(Made { number: w.number, points, groups: groups.features }) }
     }
     done
 }
 
 /// The style read it before, so it can be read.
+priv fn read_ends(text: str) -> Option<line.Ends> {
+    try { .Some(line.Ends.read(text)?) } catch { std.json.Bad { .. } | expression.Wrong { .. } | expression.NotYet { .. } => .None }
+}
+
 priv fn read_filter(text: str) -> Option<expression.Expression> {
     try { .Some(expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?))?) } catch {
         std.json.Bad { .. } | expression.Wrong { .. } | expression.NotYet { .. } => .None

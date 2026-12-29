@@ -17,6 +17,8 @@ pub struct Style {
     pub filters: Vec<Filter>,
     free_filters: Vec<u64>,
     /// How the icons and words of symbol layers lie, each once, like the filters.
+    pub ends: Vec<line.Ends>,
+    free_ends: Vec<u64>,
     pub layouts: Vec<Layout>,
     free_layouts: Vec<u64>,
     /// Where the map starts, unless the page says so.
@@ -238,6 +240,9 @@ pub struct Line {
     pub source_layer: str,
     pub filter: Option<u64>,
     pub kind: line.Kind,
+    /// Which of the style's [[Style.ends]] it has, if they differ by zoom or feature.
+    pub ends: Option<u64>,
+    cap: Setting,
     color: Setting,
     opacity: Setting,
     pub pattern: Option<Setting>,
