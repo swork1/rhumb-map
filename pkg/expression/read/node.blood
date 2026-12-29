@@ -117,7 +117,7 @@ priv fn fit(move node: Node, want: Type, how: Fit, at: str) -> Node fails { Wron
 /// Works out what is always the same, so that mistakes in it show at once.
 priv fn fold(move node: Node, at: str) -> Node fails { Wrong } {
     match node.op {
-        .Constant { .. } | .Var { .. } | .Let | .Zoom | .Given { .. } | .Own { .. } | .Id | .Properties | .State | .Within { .. } | .Shape | .Error => { return node }
+        .Constant { .. } | .Var { .. } | .Let | .Zoom | .Given { .. } | .Own { .. } | .Seen { .. } | .Id | .Properties | .State | .Within { .. } | .Shape | .Error => { return node }
         .Get | .Has if node.args.len() == 1 => { return node }
         _ => {}
     }

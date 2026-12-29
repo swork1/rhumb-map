@@ -23,6 +23,8 @@ pub enum Op {
     Given { value: Value }
     /// What only one setting knows: how dense a heatmap is or how far along a line something is, from 0 to 1, or what a cluster has so far.
     Own { word: str }
+    /// Which of [[SEEN]].
+    Seen { at: u64 }
     Get
     Has
     Id

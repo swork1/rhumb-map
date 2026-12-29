@@ -379,6 +379,8 @@ fill-translate-anchor/viewport
 fill-translate/default
 fill-translate/function
 fill-translate/literal
+filter/bearing
+filter/distance-from-camera
 filter/equality
 filter/global-state
 filter/in
@@ -386,6 +388,7 @@ filter/legacy-equality
 filter/mixed-legacy-expression
 filter/modulo
 filter/none
+filter/pitch
 geojson/clustered
 geojson/clustered-filter
 geojson/clustered-properties

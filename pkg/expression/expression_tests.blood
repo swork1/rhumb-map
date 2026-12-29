@@ -85,6 +85,18 @@ test "filters let the right features through, in the new way and the old" {
     for text in bad { if passes(text)? { std.test.assert_eq(text, "passes", "stopped") } }
 }
 
+test "what depends on how the map lies is split off a filter" {
+    let read = Expression.read_filter(Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(r#"["all", ["==", ["get", "level"], 3], ["<", ["pitch"], ["get", "level"]], ["<", ["distance-from-center"], 1]]"#))?))?
+    let (same, seen) = read.split()
+    assert same.passes(10.0, trail()) && same.needs.own.len() == 0
+    let .Some(rest) = seen else { fail NotYet { what: "a part" } }
+    assert rest.needs.names == ["level"] && rest.needs.own == ["pitch", "distance-from-center"]
+    for (pitch, center, want) in [(2.0f64, 0.0f64, true), (4.0, 0.0, false), (2.0, 1.5, false)] {
+        let now = Value.List { items: [Value.Number { n } for n in [pitch, 0.0, 1.0, center]] }
+        assert rest.passes_seen(10.0, .Some(trail()), now) == want
+    }
+}
+
 test "a wrong filter says where" {
     for (text, want) in [("7", ""), ("[]", ""), (r#"["=", "a", 1]"#, "[0]"), (r#"["any", ["==", "a"]]"#, "[1]"), (r#"["in", "a", 1, [2]]"#, "[3]")] {
         let at = try { let _ = passes(text)?; "fine" } catch { Wrong { at, .. } => at.clone(), e => fail e }

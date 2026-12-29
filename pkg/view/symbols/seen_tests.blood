@@ -1,0 +1,29 @@
+namespace view
+
+/// How much there is to see of a word with this filter, a little north of the middle of a map that is tilted and turned like that.
+priv fn seen_with(filter: str, pitch: f64, bearing: f64) -> f64 fails { style.BadStyle } {
+    let v = View.new()
+    let _ = v.set_style(with_a_word("}, \"filter\": $filter, \"paint\": {").replace("\"center\": [20, 20]", "\"center\": [20, 0], \"pitch\": $pitch, \"bearing\": $bearing"))?
+    draw_at(mut v, 1000.0)
+    draw_at(mut v, 2000.0)
+    all_strength(v)
+}
+
+test "icons and words can show only when the map lies in some way" {
+    let cases: Vec<(str, f64, f64, f64)> = [
+        (r#"["<", ["pitch"], 30]"#, 0.0, 0.0, 1.0), (r#"["<", ["pitch"], 30]"#, 45.0, 0.0, 0.0),
+        (r#"["==", ["bearing"], 90]"#, 0.0, 90.0, 1.0), (r#"["==", ["bearing"], 90]"#, 0.0, 0.0, 0.0),
+        // North is further away, or nearer when south is on top.
+        (r#"[">", ["distance-from-camera"], 1]"#, 45.0, 0.0, 1.0), (r#"[">", ["distance-from-camera"], 1]"#, 45.0, 180.0, 0.0),
+        (r#"[">", ["distance-from-center"], 0]"#, 0.0, 0.0, 1.0), (r#"[">", ["distance-from-center"], 0]"#, 0.0, 180.0, 0.0),
+        (r#"["<", ["distance-from-center"], 0.15]"#, 0.0, 0.0, 1.0),
+        // The rest of the filter counts too, also next to it.
+        (r#"["all", ["==", ["get", "name"], "A"], ["<", ["pitch"], 30]]"#, 0.0, 0.0, 1.0),
+        (r#"["all", ["==", ["get", "name"], "B"], ["<", ["pitch"], 30]]"#, 0.0, 0.0, 0.0),
+        (r#"["case", ["==", ["get", "name"], "A"], ["<", ["pitch"], 30], true]"#, 45.0, 0.0, 0.0),
+        (r#"["case", ["==", ["get", "name"], "B"], ["<", ["pitch"], 30], true]"#, 45.0, 0.0, 1.0),
+    ]
+    for (filter, pitch, bearing, want) in cases {
+        std.test.assert_eq("$filter at $pitch and $bearing", "${seen_with(filter, pitch, bearing)?}", "$want")
+    }
+}

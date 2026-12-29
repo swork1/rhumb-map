@@ -10,7 +10,8 @@ pub struct Expression {
 @derive(Eq, std.Json)
 pub struct Needs {
     pub zoom: bool,
-    /// What only one setting knows and this uses: `heatmap-density`, `line-progress`, `elevation` or `accumulated`.
+    /// What only one setting knows and this uses: `heatmap-density`, `line-progress`, `elevation` or `accumulated`,
+    /// and in filters also those of [[SEEN]].
     pub own: Vec<str>,
     /// Whether features can differ. If not, one value counts for all.
     pub feature: bool,
@@ -90,7 +91,9 @@ pub fn Expression.read(json: Value, want: Type) -> Expression fails { Wrong, Not
     let scope = Scope { names: [], types: [] }
     // Everything can be turned into text, so a style may leave that out here, but not deeper inside.
     let node = read_node(json, want, if want == .Text { Fit.Convert } else { Fit.Check }, mut scope, "")?
-    Expression { needs: needs_of(node), node }
+    let needs = needs_of(node)
+    for word in SEEN { if needs.own.contains(word) { fail Wrong { at: "", why: "can use \"$word\" only in the filter of icons and words" } } }
+    Expression { needs, node }
 }
 
 pub fn Expression.constant(value: Value) -> Expression {
@@ -177,6 +180,7 @@ priv fn Needs.add(mut needs: Needs, node: Node) {
     match node.op {
         .Zoom => { needs.zoom = true }
         .Own { word } => { if !needs.own.contains(word) { needs.own.push(word.clone()) } }
+        .Seen { at } => { if !needs.own.contains(SEEN[at]) { needs.own.push(SEEN[at].clone()) } }
         .Shape => { needs.feature = true }
         .Id => { needs.feature = true; needs.id = true }
         .Within { area } => {
