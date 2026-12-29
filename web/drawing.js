@@ -272,7 +272,7 @@ export class Drawing {
       } else if (step === HILLSHADE) {
         const [id, slopeScale, alphaScale, lx, ly] = take(5);
         const shadow = take(3), highlight = take(3), accent = take(3);
-        const [method, nearest] = take(2);
+        const [method, altitude, zoomScale, nearest] = take(4);
         const rect = take(4);
         const matrix = take(16);
         const raster = this.#rasters.get(id);
@@ -283,7 +283,7 @@ export class Drawing {
         const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, slopeScale, alphaScale, light: [lx, ly], shadow, highlight, accent, method, heightTable: 0 });
+        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, slopeScale, alphaScale, light: [lx, ly], shadow, highlight, accent, method, altitude, zoomScale, heightTable: 0 });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -314,7 +314,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, slopeScale, alphaScale, light, shadow, highlight, accent, method, heightTable }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, slopeScale, alphaScale, light, shadow, highlight, accent, method, altitude, zoomScale, heightTable }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -373,6 +373,8 @@ export class Drawing {
     if (highlight) gl.uniform3fv(places.highlight, highlight);
     if (accent) gl.uniform3fv(places.accent, accent);
     if (method !== undefined) gl.uniform1f(places.method, method);
+    if (altitude !== undefined) gl.uniform1f(places.altitude, altitude);
+    if (zoomScale !== undefined) gl.uniform1f(places.zoomScale, zoomScale);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
     if (measure !== undefined && !pat) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);

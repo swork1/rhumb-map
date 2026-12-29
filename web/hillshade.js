@@ -17,7 +17,7 @@ uniform float slopeScale;
 uniform float alphaScale;
 uniform vec2 light;
 uniform vec3 shadow, highlight, accent;
-uniform float method;
+uniform float method, altitude, zoomScale;
 in highp vec2 place;
 out vec4 result;
 float h(vec2 p, float n, float side) {
@@ -33,6 +33,13 @@ void main() {
     - (h(p + vec2(-1, -1), n, side) + 2.0 * h(p + vec2(0, -1), n, side) + h(p + vec2(1, -1), n, side))) / 8.0;
   float g = length(vec2(dx, dy));
   vec2 u = g > 0.0 ? vec2(dx, dy) / g : vec2(0.0);
+  if (method > 0.5 && method < 1.5) {
+    float slope = atan(slopeScale * g);
+    float shade = sin(altitude) * cos(slope) + cos(altitude) * sin(slope) * dot(light, u);
+    vec3 color = mix(shadow, highlight, clamp(shade, 0.0, 1.0));
+    result = vec4(color, 1.0);
+    return;
+  }
   float s = 0.5 + 0.5 * 0.7943 * dot(light, u);
   float w = 0.1206 * sin(2.0 * atan(slopeScale * g));
   float a = 0.9603 * tanh(alphaScale * g);

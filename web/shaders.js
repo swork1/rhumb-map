@@ -354,7 +354,7 @@ void main() {
 
 export const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
 export const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "turn", "tilt", "scale", "rect", "opacity",
-  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split", "heightTable", "slopeScale", "alphaScale", "light", "shadow", "highlight", "accent", "method"];
+  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split", "heightTable", "slopeScale", "alphaScale", "light", "shadow", "highlight", "accent", "method", "altitude", "zoomScale"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 export const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],

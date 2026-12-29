@@ -23,6 +23,8 @@ priv struct HillshadeLook {
     highlight: [f32; 3],
     accent: [f32; 3],
     method: f32,
+    altitude: f32,
+    zoom_scale: f32,
     nearest: f32,
 }
 
@@ -114,12 +116,16 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
         "multidirectional" => 4.0,
         _ => 0.0,
     }
+    let altitudes = h.altitudes_at(zoom)
+    let altitude = (if altitudes.len() > 0 { altitudes[0] } else { 45.0 }) * PI / 180.0
     let look = HillshadeLook {
         light: hillshade_light(h, eye, zoom),
         shadow: rgb(shadows[0]),
         highlight: rgb(highlights[0]),
         accent: rgb(accent),
         method,
+        altitude: altitude.to_f32(),
+        zoom_scale: std.num.max(1.0, std.f64.pow(2.0, (10.0 - zoom) / 2.0)).to_f32(),
         nearest: if h.resampling.word_at(zoom, .None) == "nearest" { 1.0 } else { 0.0 },
     }
     for spot in spots {
@@ -196,7 +202,7 @@ priv fn RasterSource.emit_hillshade(
     for n in look.shadow { steps.push(n) }
     for n in look.highlight { steps.push(n) }
     for n in look.accent { steps.push(n) }
-    for n in [look.method, look.nearest] { steps.push(n) }
+    for n in [look.method, look.altitude, look.zoom_scale, look.nearest] { steps.push(n) }
     for n in uv { steps.push(n) }
     for n in eye.matrix(area) { steps.push(n) }
 }
