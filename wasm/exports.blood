@@ -104,6 +104,16 @@ pub fn map_put_eye(map: u64, x: f64, y: f64, z: f64, bearing: f64, pitch: f64, w
     std.hot.with_box_mut<Held, u32>(map) { mut held => held.view.put_eye(camera.Eye { x, y, z }, bearing, pitch, width, height); held.view.tell() }
 }
 
+/// Writes center lon/lat, zoom, bearing and pitch of a camera at one place looking at another. Returns 0 when both are the same point.
+@export("map_camera_from_to")
+pub fn map_camera_from_to(map: u64, flon: f64, flat: f64, fh: f64, tlon: f64, tlat: f64, th: f64, width: f64, height: f64, mut out: [f64]) -> u32 {
+    if out.len() < 5 { return 0 }
+    let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
+    let .Some((to, zoom, bearing, pitch)) = eye.from_to(camera.Center { lon: flon, lat: flat }, fh, camera.Center { lon: tlon, lat: tlat }, th) else { return 0 }
+    out[0] = to.lon; out[1] = to.lat; out[2] = zoom; out[3] = bearing; out[4] = pitch
+    1
+}
+
 /// Keeps so many pixels free at the edges of the screen. The page hears of it after the next `map_jump`.
 @export("map_pad")
 pub fn map_pad(map: u64, top: f64, right: f64, bottom: f64, left: f64) {

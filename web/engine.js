@@ -45,6 +45,9 @@ export class Engine {
 
   /** Puts the eye at a place on the square map of the world. */
   putEye({ x, y, z }, bearing, pitch, { width, height }) { return events(wasm.map_put_eye(this.#map, x, y, z, bearing, pitch, width, height)); }
+  cameraFromTo(from, fh, to, th, { width, height }) {
+    return memory.lend(40, (at) => wasm.map_camera_from_to(this.#map, from.lng, from.lat, fh, to.lng, to.lat, th, width, height, at, 5) === 1 ? [...new Float64Array(wasm.memory.buffer, at, 5)] : undefined);
+  }
 
   /** Keeps `[top, right, bottom, left]` pixels free. The next `jump` tells the events. */
   pad(edges) { wasm.map_pad(this.#map, ...edges); }

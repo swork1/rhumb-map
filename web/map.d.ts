@@ -240,6 +240,7 @@ export class Map extends Evented<MapEvents> {
   getCameraTargetElevation(): number;
   getFreeCameraOptions(): FreeCameraOptions;
   setFreeCameraOptions(camera: FreeCameraOptions, data?: EventData): this;
+  calculateCameraOptionsFromTo(from: LngLatLike, fromHeight: number, to: LngLatLike, toHeight: number): { center: LngLat; zoom: number; bearing: number; pitch: number };
 
   jumpTo(options: CameraOptions, data?: EventData): this;
   easeTo(options: EaseToOptions, data?: EventData): this;

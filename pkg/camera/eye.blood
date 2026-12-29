@@ -38,3 +38,16 @@ priv const HEIGHT_TURNS: u64 = 5
 
 /// How long so many meters are at a place, as a part of the width of the world.
 priv fn part_of_world(meters: f64, y: f64) -> f64 { meters / AROUND * (PI * (1.0 - 2.0 * y)).cosh() }
+
+/// The place, zoom, bearing and pitch of a camera at one place and height looking at another. `.None` when both are the same point.
+pub fn Camera.from_to(c: Camera, from: Center, from_height: f64, to: Center, to_height: f64) -> Option<(Center, f64, f64, f64)> {
+    let (fy, ty) = (north_to_south(from.lat), north_to_south(to.lat))
+    let (dx, dy, dz) = ((to.lon - from.lon) / 360.0, ty - fy, part_of_world(to_height, ty) - part_of_world(from_height, fy))
+    let dist = (dx * dx + dy * dy + dz * dz).sqrt()
+    if dist == 0.0 || !dist.is_finite() { return .None }
+    let angle = within(dx.hypot(dy) / dist, 0.0, 1.0).acos() * 180.0 / PI
+    let zoom = (c.height * c.away / (dist * TILE)).log2()
+    let bearing = dx.atan2(-dy) * 180.0 / PI
+    let pitch = if dz < 0.0 { 90.0 - angle } else { 90.0 + angle }
+    .Some((to, zoom, bearing, pitch))
+}

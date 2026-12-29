@@ -160,6 +160,12 @@ export class Moves extends Evented {
     this.#changed(events, data);
     return this;
   }
+  /** The center, zoom, bearing and pitch of a camera at one place looking at another. */
+  calculateCameraOptionsFromTo(from, fromHeight, to, toHeight) {
+    const found = this.#engine.cameraFromTo(LngLat.convert(from), fromHeight, LngLat.convert(to), toHeight, this.#size());
+    if (!found) throw new Error("cannot calculate camera options when from and to are the same point");
+    return { center: new LngLat(found[0], found[1]), zoom: found[2], bearing: found[3], pitch: found[4] };
+  }
   #eye() { return new MercatorCoordinate(...this.#engine.where(this.#size()).slice(15)); }
 
   /** Room that stays free at the edges, for what the page puts there: one number, or `{ top, right, bottom, left }`. The place that the map looks at

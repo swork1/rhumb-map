@@ -61,3 +61,24 @@ test("isPointOnSurface distinguishes sky from ground on tilted maps", async () =
   assert.deepEqual(got.tilted, [false, true, true]);
   assert.equal(got.afterRemove, false);
 });
+
+test("calculateCameraOptionsFromTo matches eye and rejects identical points", async () => {
+  const got = await browser.run(({ Map }, style) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 600px; height: 400px";
+    const map = new Map({ container, style, center: [10, 40], zoom: 12, bearing: 35, pitch: 50 });
+    const pos = map.getFreeCameraOptions().position;
+    const opts = map.calculateCameraOptionsFromTo(pos.toLngLat(), pos.toAltitude(), [10, 40], 0);
+    let threw = false;
+    try { map.calculateCameraOptionsFromTo([1, 2], 5, [1, 2], 5); } catch { threw = true; }
+    map.remove();
+    return { lon: opts.center.lng, lat: opts.center.lat, zoom: opts.zoom, bearing: opts.bearing, pitch: opts.pitch, threw };
+  }, style);
+
+  assert.ok(Math.abs(got.lon - 10) < 1e-6);
+  assert.ok(Math.abs(got.lat - 40) < 1e-6);
+  assert.ok(Math.abs(got.zoom - 12) < 1e-4);
+  assert.ok(Math.abs(got.bearing - 35) < 1e-4);
+  assert.ok(Math.abs(got.pitch - 50) < 1e-4);
+  assert.equal(got.threw, true);
+});
