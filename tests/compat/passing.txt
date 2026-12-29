@@ -459,6 +459,7 @@ query/regressions/mapbox-gl-js#4417
 query/regressions/mapbox-gl-js#5172
 query/regressions/mapbox-gl-js#5554
 query/regressions/mapbox-gl-js#6075
+query/regressions/mapbox-gl-js#6555
 query/regressions/maplibre-gl-js#8542
 query/regressions/maplibre-gl-js#8542-2
 query/regressions/maplibre-gl-js#8874

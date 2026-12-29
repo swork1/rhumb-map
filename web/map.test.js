@@ -10,6 +10,22 @@ after(() => browser.close());
 
 // Every function below runs in the page, so each has to bring all it needs.
 
+test("a page can ask the map something while it goes, and after that", async () => {
+  const seen = await browser.run(({ Map, Popup }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    const map = new Map({ container, center: [0, 0], zoom: 1 });
+    const seen = [];
+    const look = () => { map.remove(); seen.push(map.getSource("a") === undefined, map.getZoom()); };
+    new Popup().setLngLat([0, 0]).setText("a").addTo(map).on("close", look);
+    map.on("remove", () => seen.push("gone"));
+    map.remove();
+    look();
+    return seen;
+  });
+  assert.deepEqual(seen, [true, 1, "gone", true, 1]);
+});
+
 test("a map fills its container with the background, and tells when it is done", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));
@@ -137,7 +153,7 @@ test("memory that the WebAssembly lends is given back", async () => {
       engine.draw({ width: 300, height: 200 });
       engine.news();
       engine.setStyle("{");
-      engine.remove();
+      engine.remove({ width: 300, height: 200 });
     };
     for (let i = 0; i < 3; i++) use();
     const size = memory.buffer.byteLength;

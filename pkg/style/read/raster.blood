@@ -1,9 +1,10 @@
 /// Sources and layers of type `raster`: picture tiles such as satellite imagery.
 namespace style
 
-priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base: str) -> (tiles.Spec, Vec<str>) fails { BadStyle, std.json.Bad } {
+priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base: str) -> (tiles.Spec, str, Vec<str>) fails { BadStyle, std.json.Bad } {
     let spec = tiles.Spec.empty()
-    let missing: Vec<str> = []
+    let missing = ""
+    let ignored: Vec<str> = []
     let fields = source
     while fields.next_field()? is .Some(field) {
         let value = field.value
@@ -24,12 +25,8 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
                 }
             }
             "tileSize" => {
-                if for_vector { missing.push("tileSize of a vector source") }
+                if for_vector { ignored.push(key) }
                 else { spec.tile_size = .Some(number(value, "$at.tileSize", tiles.TILE_LEAST, 4096.0)?) }
-            }
-            "promoteId" => {
-                if for_vector { missing.push("promoteId of a source") }
-                else { missing.push("$key of a source") }
             }
             "minzoom" => { spec.min_zoom = .Some(number(value, "$at.minzoom", 0.0, 24.0)?.floor().to_u64()) }
             "maxzoom" => { spec.max_zoom = .Some(number(value, "$at.maxzoom", 0.0, 24.0)?.floor().to_u64()) }
@@ -54,7 +51,9 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
                 })
             }
             "attribution" => { spec.credit = .Some(words(value, "$at.attribution")?) }
-            _ => { missing.push("$key of a source") }
+            // Then the tiles may be of another format.
+            "encoding" => { missing = "encoding of a source" }
+            _ => { ignored.push(key) }
         }
     }
     if spec.url == "" && spec.tiles.len() == 0 {
@@ -63,17 +62,18 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
     if spec.min_zoom is .Some(lo) && spec.max_zoom is .Some(hi) && lo > hi {
         fail BadStyle { at: "$at.minzoom", why: "is above maxzoom" }
     }
-    (spec, missing)
+    (spec, missing, ignored)
 }
 
 priv fn read_raster_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
-    let (spec, missing) = read_tile_spec(source, at, false, base)?
+    let (spec, missing, ignored) = read_tile_spec(source, at, false, base)?
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
         source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec), vector: .None, heights: .None },
         text: "",
-        missing: if missing.len() > 0 { missing[0].clone() } else { "" },
+        missing,
+        ignored,
     }
 }
 
