@@ -298,10 +298,13 @@ fill-extrusion-multiple/interleaved-layers
 fill-extrusion-multiple/multiple
 fill-extrusion-opacity/default
 fill-extrusion-opacity/property-function
+fill-extrusion-opacity/property-function-pattern
+fill-extrusion-pattern/2x-on-1x-add-image-dds
 fill-extrusion-pattern/@2x
 fill-extrusion-pattern/feature-expression
 fill-extrusion-pattern/function
 fill-extrusion-pattern/function-2
+fill-extrusion-pattern/global-state
 fill-extrusion-pattern/literal
 fill-extrusion-pattern/missing
 fill-extrusion-pattern/opacity
@@ -1313,6 +1316,7 @@ symbol-z-order/viewport-y
 terrain/below-sea-level-high-zoom
 terrain/fill-extrusion-multiple
 terrain/fill-extrusion-vertical-gradient
+terrain/fill-extrusion-vertical-gradient-pattern
 terrain/fill-outline
 terrain/fog
 terrain/fog-layer-above-symbol

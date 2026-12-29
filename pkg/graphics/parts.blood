@@ -73,21 +73,24 @@ vec4 onMap(vec2 by) {
 }
 "#
 
-/// How high the ground is at a place of the tile in meters, as `pkg/view/ground/slopes.blood` has it. Beyond the tile it goes on as before.
+/// How high the ground is at a place of the tile in meters, as `pkg/view/ground/slopes.blood` has it. The heights reach `margin` parts beyond
+/// each side, and beyond that it goes on as before.
 pub const HEIGHT_AT: str = r#"
 uniform highp sampler2D heights;
 uniform float split; // into how many parts the heights split each side, or 0 for flat ground
+uniform float margin; // how many more parts the heights reach beyond the tile on each side
 float height_in(vec2 at) {
-  vec2 from = min(floor(at), split - 1.0), part = at - from;
+  vec2 from = min(floor(at), split + 2.0 * margin - 1.0), part = at - from;
   ivec2 i = ivec2(from) + 1;
   vec2 rows = mix(vec2(texelFetch(heights, i, 0).r, texelFetch(heights, i + ivec2(0, 1), 0).r), vec2(texelFetch(heights, i + ivec2(1, 0), 0).r, texelFetch(heights, i + 1, 0).r), part.x);
   return mix(rows.x, rows.y, part.y);
 }
 float height_at(vec2 place) {
   if (split == 0.0) return 0.0;
-  vec2 at = clamp(place, 0.0, 1.0) * split, over = place * split - at;
+  float reach = margin / split;
+  vec2 at = clamp(place, -reach, 1.0 + reach) * split + margin, over = place * split + margin - at;
   float height = height_in(at), far = length(over);
-  return far == 0.0 ? height : height + (height - height_in(clamp(at - over / far * 8.0, 0.0, split))) * far / 8.0;
+  return far == 0.0 ? height : height + (height - height_in(clamp(at - over / far * 8.0, 0.0, split + 2.0 * margin))) * far / 8.0;
 }
 "#
 

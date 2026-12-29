@@ -13,7 +13,7 @@ test "a building has a roof and four walls that look away from it" {
         assert b.points.len() == 20 * BUILDING_EACH && b.triangles.len() == 3 * (2 + 2 * 4)
         for i in 0..20 {
             let p = b.points[i * BUILDING_EACH..(i + 1) * BUILDING_EACH]
-            assert p[3] == 1638.0 * 4096.0 + 1229.0
+            assert p[3] == 1774.0 * 4096.0 + 1501.0
             if i < 4 { assert p[2] == ROOF && p[4] == 7.0; continue }
             assert p[4] == 6.0 || p[4] == 7.0
             if p[2] == 0.5 { assert p[0] == 0.1 } else if p[2] == 0.0 { assert p[0] == 0.5 } else if p[2] == 0.25 { assert p[1] == 0.6 } else { assert p[2] == -0.25 && p[1] == 0.2 }
@@ -32,8 +32,8 @@ test "walls outside of the tile are left out, and so are lines" {
     let b = Buildings.new(false)
     b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0), .Some(0)])
     assert b.points.len() == (4 + 4 * 3) * BUILDING_EACH && b.triangles.len() == 3 * 2 * 3
-    // It stands where it goes over the border.
-    assert b.points[3] == 1638.0 * 4096.0
+    // It stands at the middle of its points.
+    assert b.points[3] == 1774.0 * 4096.0 + 1228.0
 }
 
 /// Every roof triangle turns counterclockwise from above, and every wall triangle counterclockwise from outside.
@@ -87,6 +87,29 @@ test "roofs and walls turn the same way seen from outside" {
         assert b.triangles.len() == 3 * (2 + 2 * 8)
         check_turns(b)
     }
+}
+
+test "the pattern along a wall does not count the edges that were cut at the tile's side" {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [at(10, -10), at(30, -10), at(30, 20), at(10, 20)]
+    shapes.parts = [rhumb_tile.Part { points: run(0, 4), closed: true, role: .Outline }]
+    shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 1), triangles: run(0, 0), parent: .None }]
+    let b = Buildings.new(true)
+    b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+    // The top edge, outside the tile, is no wall and does not count in the length of the ring.
+    assert b.points.len() == 16 * (BUILDING_EACH + 1)
+    let along: Vec<f32> = []
+    for i in 0..16 {
+        let p = b.points[i * (BUILDING_EACH + 1)..(i + 1) * (BUILDING_EACH + 1)]
+        if p[2] != ROOF { along.push(p[BUILDING_EACH]) }
+    }
+    assert along == [0.3, 0.0, 0.3, 0.0, 0.5, 0.3, 0.5, 0.3, 0.8, 0.5, 0.8, 0.5]
+}
+
+test "a building's ground is the middle of its points, rounded down" {
+    let ring = [at(10, 20), at(50, 20), at(50, 60), at(10, 60), at(10, 20)]
+    let (x, y) = ground_middle(ring, 100.0)
+    assert x == 2457.0 / 8192.0 && y == 3276.0 / 8192.0
 }
 
 test "a building beside the tile is left out with its roof" {

@@ -5,6 +5,10 @@ namespace fill
 pub const ROOF: f32 = 2.0
 /// The place that says how high the ground under a building is: so many steps down, times this, and so many to the right.
 priv const STEPS: f64 = 4096.0
+/// How far outside the tile a building's middle may be, as wide as a tile's buffer, and as the heights reach.
+priv const REACH: f64 = 0.25
+/// The whole range of those places.
+priv const SPAN: f64 = 1.0 + 2.0 * REACH
 
 /// Five numbers for each point: x and y, where the tile goes from 0 to 1, then which way its wall looks, as [[facing]] says, then the
 /// place of [[ground_of]], and last two times the number of the feature's group, and 1 more at the top. With a pattern, how far along
@@ -33,7 +37,7 @@ pub fn Buildings.add(mut b: Buildings, layer: rhumb_tile.Layer, groups: [Option<
         if feature.kind != rhumb_tile.AREA { continue }
         let known: std.Map<(i64, i64), u32> = std.Map.new()
         let beside: std.Set<(i64, i64)> = std.Set.new()
-        let ground = 0.0f32
+        let ground = ground_of(shapes, feature, extent)
         let is_beside = false
         let rings: Vec<(u64, f32)> = []
         for i in feature.parts.start..feature.parts.end {
@@ -41,10 +45,7 @@ pub fn Buildings.add(mut b: Buildings, layer: rhumb_tile.Layer, groups: [Option<
             if part.role == .LeftOut { continue }
             let points = shapes.points_of(part)
             // Its holes follow. All that is beside the tile is in the next one, where the ground is known.
-            if part.role == .Outline {
-                is_beside = is_outside(points, layer.extent)
-                ground = ground_of(points, extent)
-            }
+            if part.role == .Outline { is_beside = is_outside(points, layer.extent) }
             if is_beside { for p in points { let _ = beside.insert((p.x, p.y)) }; continue }
             for p in points {
                 known.insert((p.x, p.y), b.next())
@@ -84,8 +85,7 @@ priv fn Buildings.add_walls(mut b: Buildings, ring: [rhumb_tile.Point], extent: 
     let (along, total) = along_of(ring, extent.to_f64())
     for i in 0..count {
         let (p, q) = (ring[i], ring[(i + 1) % count])
-        if p.x == q.x && p.y == q.y { continue }
-        if p.x < 0 && q.x < 0 || p.y < 0 && q.y < 0 || p.x > extent && q.x > extent || p.y > extent && q.y > extent { continue }
+        if cut_edge(p, q, extent.to_f64()) { continue }
         let way = facing((q.y - p.y) * outward, (p.x - q.x) * outward)
         let (along_p, along_q) = if i + 1 < count { (along[i + 1], along[i]) } else { (total, along[i]) }
         let first = b.next()
@@ -101,14 +101,21 @@ priv fn turn_of(a: rhumb_tile.Point, b: rhumb_tile.Point, c: rhumb_tile.Point) -
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// How far along the ring each point is, from the first point, with the tile from 0 to 1, and the whole length.
+/// Whether an edge lies along a side of the tile outside it, so it is not a wall and does not count in the pattern's length.
+priv fn cut_edge(p: rhumb_tile.Point, q: rhumb_tile.Point, extent: f64) -> bool {
+    let (px, py, qx, qy) = (p.x.to_f64(), p.y.to_f64(), q.x.to_f64(), q.y.to_f64())
+    p.x == q.x && p.y == q.y || px < 0.0 && qx < 0.0 || py < 0.0 && qy < 0.0 || px > extent && qx > extent || py > extent && qy > extent
+}
+
+/// How far along the ring each point is, from the first point, with the tile from 0 to 1, and the whole length. Edges that are
+/// not walls count for nothing.
 priv fn along_of(ring: [rhumb_tile.Point], extent: f64) -> (Vec<f64>, f64) {
     let count = ring.len()
     let along: Vec<f64> = Vec.filled(count, 0.0)
     let total = 0.0
     for i in 0..count {
         let (p, q) = (ring[i], ring[(i + 1) % count])
-        let far = (q.x - p.x).to_f64().hypot((q.y - p.y).to_f64()) / extent
+        let far = if cut_edge(p, q, extent) { 0.0 } else { (q.x - p.x).to_f64().hypot((q.y - p.y).to_f64()) / extent }
         if i + 1 < count { along[i + 1] = along[i] + far }
         total += far
     }
@@ -122,53 +129,50 @@ priv fn facing(east: i64, south: i64) -> f32 {
     (south.to_f64().atan2(east.to_f64()) / 6.283185307179586).to_f32()
 }
 
-/// The lowest and the highest of these.
-pub fn ends_of(all: Vec<f64>) -> (f64, f64) {
-    let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
-    for n in all { low = std.num.min(low, n); high = std.num.max(high, n) }
-    (low, high)
-}
-
 /// Whether no part of a ring is in the tile.
 priv fn is_outside(ring: [rhumb_tile.Point], extent: i64) -> bool {
     ring.all({ p => p.x <= 0 }) || ring.all({ p => p.y <= 0 }) || ring.all({ p => p.x >= extent }) || ring.all({ p => p.y >= extent })
 }
 
-/// The middle of a building's outline, in the tile from 0 to 1. One that is also in the next tile has to stand as high there, so then it
-/// is the middle of where it goes over the border.
+/// The middle of a building's outline, in the tile from 0 to 1: the average of its points, rounded down to whole units of the tile, as
+/// the other maps do. A ring that ends where it started counts that point once.
 pub fn ground_middle(ring: [rhumb_tile.Point], extent: f64) -> (f64, f64) {
-    let (left, right) = ends_of([p.x.to_f64() / extent for p in ring])
-    let (top, bottom) = ends_of([p.y.to_f64() / extent for p in ring])
-    let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0)
-    if left < 0.0 && right > 0.0 || left < 1.0 && right > 1.0 {
-        x = if left < 0.0 { 0.0 } else { 1.0 }
-        y = middle_on_border([(p.x.to_f64() / extent - x, p.y.to_f64() / extent) for p in ring])
+    let (sx, sy, count) = (0.0f64, 0.0f64, 0u64)
+    let scale = 8192.0 / extent
+    let many = if ring.len() > 1 && ring[ring.len() - 1] == ring[0] { ring.len() - 1 } else { ring.len() }
+    for i in 0..many {
+        sx += (ring[i].x.to_f64() * scale).round()
+        sy += (ring[i].y.to_f64() * scale).round()
+        count += 1
     }
-    if top < 0.0 && bottom > 0.0 || top < 1.0 && bottom > 1.0 {
-        y = if top < 0.0 { 0.0 } else { 1.0 }
-        x = middle_on_border([(p.y.to_f64() / extent - y, p.x.to_f64() / extent) for p in ring])
-    }
-    (x, y)
+    if count == 0 { return (0.0, 0.0) }
+    ((sx / count.to_f64()).floor() / 8192.0, (sy / count.to_f64()).floor() / 8192.0)
 }
 
-/// The place on the ground that says how high a building stands: the middle of it.
-priv fn ground_of(ring: [rhumb_tile.Point], extent: f64) -> f32 {
-    let (x, y) = ground_middle(ring, extent)
-    (step_at(y) * STEPS + step_at(x)).to_f32()
-}
-
-/// The middle of the part of a border that is in a ring. For each of its points: how far it is on one side, and where along the border.
-pub fn middle_on_border(ring: Vec<(f64, f64)>) -> f64 {
-    let all: Vec<f64> = []
-    for i in 0..ring.len() {
-        let (p, q) = (ring[i], ring[(i + 1) % ring.len()])
-        if (p.0 < 0.0) != (q.0 < 0.0) { all.push(p.1 + (q.1 - p.1) * p.0 / (p.0 - q.0)) }
+/// The place on the ground that says how high a building stands: the middle of all its rings, holes too.
+priv fn ground_of(shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature, extent: f64) -> f32 {
+    let (sx, sy, count) = (0.0f64, 0.0f64, 0u64)
+    let scale = 8192.0 / extent
+    for i in feature.parts.start..feature.parts.end {
+        let part = shapes.parts[i]
+        if part.role == .LeftOut { continue }
+        let ring = shapes.points_of(part)
+        let many = if ring.len() > 1 && ring[ring.len() - 1] == ring[0] { ring.len() - 1 } else { ring.len() }
+        for k in 0..many {
+            sx += (ring[k].x.to_f64() * scale).round()
+            sy += (ring[k].y.to_f64() * scale).round()
+            count += 1
+        }
     }
-    let (low, high) = ends_of(all)
-    if all.len() == 0 { 0.0 } else { (low + high) / 2.0 }
+    if count == 0 { return pack_ground(0.0, 0.0) }
+    pack_ground((sx / count.to_f64()).floor() / 8192.0, (sy / count.to_f64()).floor() / 8192.0)
 }
 
-priv fn step_at(place: f64) -> f64 { (std.num.min(std.num.max(place, 0.0), 1.0) * (STEPS - 1.0)).round() }
+priv fn pack_ground(x: f64, y: f64) -> f32 { (step_at(y) * STEPS + step_at(x)).to_f32() }
+
+priv fn step_at(place: f64) -> f64 {
+    ((std.num.min(std.num.max(place, -REACH), 1.0 + REACH) + REACH) / SPAN * (STEPS - 1.0)).round()
+}
 
 priv fn Buildings.next(b: Buildings) -> u32 { (b.points.len() / b.each()).to_u32() }
 

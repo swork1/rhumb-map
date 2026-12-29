@@ -51,8 +51,8 @@ priv fn View.find_slopes_of(mut view: View, mut steps: Vec<f32>, mut g: Ground, 
     }
     if number == 0 { view.counter += 1; number = view.counter }
     g.made += 1
-    let all = g.net(spot, from)
-    for n in [graphics.HEIGHTS, number.to_f32(), POINTS.to_f32()] { steps.push(n) }
+    let all = g.slopes_net(spot, from)
+    for n in [graphics.HEIGHTS, number.to_f32(), SIDE.to_f32()] { steps.push(n) }
     for n in all { steps.push(n) }
     g.slopes.insert(key, Slopes { number, from, all, used: view.drawings })
 }
@@ -64,19 +64,37 @@ priv fn stand_on(mut steps: Vec<f32>, ground: Option<Ground>, spot: camera.Spot)
     for n in [graphics.STAND, number.to_f32(), PARTS.to_f32()] { steps.push(n) }
 }
 
-/// The height at a point of the tile, from 0 to 1. The shaders in `web/shaders.js` do the same.
+/// The height at a point of the tile, from 0 to 1. The heights reach `MARGIN` parts beyond it, and beyond those they go on as before.
 pub fn Slopes.at(s: Slopes, x: f64, y: f64) -> f64 {
-    let (right, down) = (inside(x) * PARTS.to_f64(), inside(y) * PARTS.to_f64())
-    let (i, j) = (std.num.min(right.to_u64(), PARTS - 1), std.num.min(down.to_u64(), PARTS - 1))
-    let (across, along) = (right - i.to_f64(), down - j.to_f64())
-    // The first point of each row, and the first row, are drawn lower.
-    let first = (j + 1) * POINTS + i + 1
-    let above = s.all[first].to_f64() * (1.0 - across) + s.all[first + 1].to_f64() * across
-    let below = s.all[first + POINTS].to_f64() * (1.0 - across) + s.all[first + POINTS + 1].to_f64() * across
-    above * (1.0 - along) + below * along
+    let (split, margin) = (PARTS.to_f64(), MARGIN.to_f64())
+    let reach = margin / split
+    let (px, py) = (within(x, reach), within(y, reach))
+    let (ax, ay) = (px * split + margin, py * split + margin)
+    let over_x = if x.is_nan() { 0.0 } else { x * split + margin - ax }
+    let over_y = if y.is_nan() { 0.0 } else { y * split + margin - ay }
+    let height = s.height_in(ax, ay)
+    let far = over_x.hypot(over_y)
+    if far == 0.0 { return height }
+    let (bx, by) = (std.num.min(std.num.max(ax - over_x / far * 8.0, 0.0), split + 2.0 * margin), std.num.min(std.num.max(ay - over_y / far * 8.0, 0.0), split + 2.0 * margin))
+    height + (height - s.height_in(bx, by)) * far / 8.0
+}
+
+priv fn within(x: f64, reach: f64) -> f64 {
+    if x > 0.0 { std.num.min(x, 1.0 + reach) } else if x < 0.0 { std.num.max(x, -reach) } else { 0.0 }
 }
 
 priv fn inside(x: f64) -> f64 { if x > 0.0 { std.num.min(x, 1.0) } else { 0.0 } }
+
+/// The height between the points of the wider net, whose first point is `MARGIN` parts outside the tile.
+priv fn Slopes.height_in(s: Slopes, ax: f64, ay: f64) -> f64 {
+    let cells = PARTS.to_f64() + 2.0 * MARGIN.to_f64()
+    let (from_x, from_y) = (std.num.min(ax.floor(), cells - 1.0), std.num.min(ay.floor(), cells - 1.0))
+    let (across, along) = (ax - from_x, ay - from_y)
+    let first = ((from_y.to_i64() + 1) * SIDE.to_i64() + from_x.to_i64() + 1).to_u64()
+    let above = s.all[first].to_f64() * (1.0 - across) + s.all[first + 1].to_f64() * across
+    let below = s.all[first + SIDE].to_f64() * (1.0 - across) + s.all[first + SIDE + 1].to_f64() * across
+    above * (1.0 - along) + below * along
+}
 
 /// The tile for what stands at a point of it.
 priv fn standing_at(frame: camera.Frame, slopes: Option<view Slopes>, x: f64, y: f64) -> camera.Frame {

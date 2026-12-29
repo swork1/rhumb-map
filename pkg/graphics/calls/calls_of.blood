@@ -135,5 +135,6 @@ pub fn Teller.show(mut t: Teller, place: f32, picture: f32, table: f32, read: f3
 /// Gives it the heights that shapes stand on.
 pub fn Teller.give_ground(mut t: Teller) {
     t.give(SPLIT, [t.stand.1])
+    t.give(MARGIN, [GROUND_MARGIN])
     t.show(GROUND_HEIGHTS, t.stand.0, 0.0, NEAREST)
 }

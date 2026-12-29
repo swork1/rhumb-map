@@ -1,12 +1,30 @@
 namespace view
 
 test "heights between the points of a tile are mixed" {
-    let all = net_of { column, row => column * 10.0 + row }
+    let cells = PARTS + 2 * MARGIN + 1
+    let all = wide_of(cells, { column, row => (column - MARGIN.to_f64()) * 10.0 + (row - MARGIN.to_f64()) })
     let s = Slopes { number: 1, from: .Nothing, all, used: 0 }
     assert s.at(0.0, 0.0) == 0.0 && s.at(1.0, 1.0) == PARTS.to_f64() * 11.0
     assert (s.at(1.5 / 128.0, 0.25 / 128.0) - 15.25).abs() < 0.0001
-    // What is beside the tile is as high as its edge.
-    assert s.at(-1.0, 0.0) == 0.0 && s.at(2.0, std.f64.NAN) == 1280.0
+    // The heights reach a quarter of the tile beyond it, and beyond that they go on as before.
+    assert s.at(-0.25, 0.0) == -320.0 && s.at(-1.0, 0.0) == -1280.0
+    assert s.at(2.0, std.f64.NAN) == 2560.0
+}
+
+test "the heights under what stands reach past the tile" {
+    assert MARGIN.to_f32() == graphics.GROUND_MARGIN
+    let g = Ground.new(style.Style.from_json(HILLS)?.terrain ?? { fail std.Malformed { at: 0 } })
+    let pixels: Vec<u8> = []
+    for y in 0..8u64 { for x in 0..8u64 { pixels.push(128); pixels.push((x * 10 + y).to_u8()); pixels.push(0); pixels.push(255) } }
+    let .Some(grid) = heights.Grid.read(8, 8, pixels, heights.TERRARIUM) else { fail std.Malformed { at: 0 } }
+    g.grids.insert(tiles.tile_key(0, 0, 0), grid)
+    let spot = camera.Spot { z: 1, x: 1, y: 1, world: 0 }
+    let from = g.under(spot)
+    assert from is .Tile { .. }
+    let net = g.slopes_net(spot, from)
+    assert net.len() == SIDE * SIDE
+    // The middle of the tile, and a quarter of it outside the tile at the top left.
+    assert net[97 * SIDE + 97] == 60.5 && net[SIDE + 1] == 27.5
 }
 
 test "icons, words and circles get the heights of their tiles once" {
@@ -19,8 +37,8 @@ test "icons, words and circles get the heights of their tiles once" {
     v.give_heights(news.orders[0].number, 8, 8, plain(8, 1000))
     let first = v.draw(512.0, 512.0).steps
     let at = first.index_of(graphics.HEIGHTS) ?? { fail std.Malformed { at: 0 } }
-    assert first[at + 2] == POINTS.to_f32() && first[at + 3 + POINTS + 1] == 1000.0
-    assert v.draw(512.0, 512.0).steps.len() + 3 + POINTS * POINTS <= first.len()
+    assert first[at + 2] == SIDE.to_f32() && first[at + 3 + SIDE + 1] == 1000.0
+    assert v.draw(512.0, 512.0).steps.len() + 3 + SIDE * SIDE <= first.len()
     // Flat ground has no use for them.
     let _ = v.take_news()
     let _ = v.change(r#"["setTerrain", null]"#)?
@@ -28,7 +46,8 @@ test "icons, words and circles get the heights of their tiles once" {
 }
 
 test "a line label on 3D ground projects each vertex with its own height and perspective" {
-    let all = net_of { column, row => if column > 64.0 { 1000.0 } else { 0.0 } + row * 5.0 }
+    let cells = PARTS + 2 * MARGIN + 1
+    let all = wide_of(cells, { column, row => if column - MARGIN.to_f64() > 64.0 { 1000.0 } else { 0.0 } + (row - MARGIN.to_f64()) * 5.0 })
     let s = Slopes { number: 1, from: .Nothing, all, used: 0 }
     let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 12.0, 512.0, 512.0).tilted(60.0).on_ground(camera.Relief { base: 0.0, low: 0.0, high: 2000.0, deepest: 0.0, times: 1.0 })
     let spot = camera.Spot { z: 12, x: 2048, y: 2048, world: 0 }
