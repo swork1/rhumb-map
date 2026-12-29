@@ -6,7 +6,7 @@ priv fn label(text: str, length: f64) -> Option<Label> { .Some(Label { text: tex
 
 /// The places of a tile with 512 pixels.
 priv fn places(points: Vec<(f64, f64)>, length: f64, spacing: Option<f64>, turn: f64) -> Vec<(i64, i64, i64)> {
-    let found = places_along([route(points, 0)], [label("a", length)], Along { side: 512.0, larger: 1.0, spacing, turn }).anchors
+    let found = places_along([route(points, 0)], [label("a", length)], Along { side: 512.0, larger: 1.0, parts: 1, spacing, turn }).anchors
     [((a.x * 512.0).round().to_i64(), (a.y * 512.0).round().to_i64(), a.turn.round().to_i64()) for a in found]
 }
 
@@ -23,8 +23,8 @@ test "places along a line are apart, and the label fits before the first and aft
 
 test "a line that comes from another tile begins at the side of this one" {
     assert places([(-0.5, 0.5), (1.5, 0.5)], 40.0, .Some(128.0), 45.0) == [(64, 256, 0), (192, 256, 0), (320, 256, 0), (448, 256, 0)]
-    assert inside([(-0.5, 0.5), (0.5, 0.5), (0.5, 1.5), (0.75, 1.5), (0.75, 0.5)]) == [[(0.0, 0.5), (0.5, 0.5), (0.5, 1.0)], [(0.75, 1.0), (0.75, 0.5)]]
-    assert inside([(2.0, 2.0), (3.0, 3.0)]).len() == 0
+    assert inside([(-0.5, 0.5), (0.5, 0.5), (0.5, 1.5), (0.75, 1.5), (0.75, 0.5)], 0.0) == [[(0.0, 0.5), (0.5, 0.5), (0.5, 1.0)], [(0.75, 1.0), (0.75, 0.5)]]
+    assert inside([(2.0, 2.0), (3.0, 3.0)], 0.0).len() == 0
 }
 
 test "words do not go around a sharp corner" {
@@ -52,7 +52,7 @@ test "pieces with the same text become one line" {
 
 test "the same words are not close to each other" {
     let lines: Vec<Route> = [route([(0.1, 0.5), (0.9, 0.5)], 0), route([(0.1, 0.51), (0.9, 0.51)], 1)]
-    let how = Along { side: 512.0, larger: 1.0, spacing: .Some(1000.0), turn: 45.0 }
+    let how = Along { side: 512.0, larger: 1.0, parts: 1, spacing: .Some(1000.0), turn: 45.0 }
     assert places_along(lines, [label("a", 10.0), label("a", 10.0)], how).anchors.len() == 1
     assert places_along(lines, [label("a", 10.0), label("b", 10.0)], how).anchors.len() == 2
     assert places_along(lines, [label("", 10.0), label("", 10.0)], how).anchors.len() == 2
@@ -66,4 +66,13 @@ test "the outline of an area goes around clockwise, whichever way the file has i
         add_routes(mut found, layer(3, [(.Outline, points.clone())]), [.Some(0)])
         assert found.len() == 1 && found[0].points == [(0.1, 0.5), (0.1, 0.1), (0.5, 0.1), (0.1, 0.5)]
     }
+}
+
+test "a tile that is shown larger is cut, and each part gets places of its own" {
+    let how = Along { side: 1024.0, larger: 2.0, parts: 2, spacing: .Some(256.0), turn: 45.0 }
+    let found = places_along([route([(-0.5, 0.25), (1.5, 0.25)], 0)], [label("a", 40.0)], how)
+    assert [(a.x * 1024.0).round().to_i64() for a in found.anchors] == [128, 384, 640, 896]
+    assert found.lines.len() == 2 && found.lines[1].points == [(0.5, 0.25), (1.0, 0.25)] && found.anchors[2].line == 1
+    // What does not cross a part is not in it.
+    assert by_part([route([(0.1, 0.1), (0.2, 0.2)], 0), route([(0.6, 0.1), (0.6, 0.9)], 0)], 2) == [[0], [1], [], [1]]
 }
