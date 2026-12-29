@@ -177,3 +177,47 @@ test("updateData merges GeoJSON diffs, updates _data and serialize, and errors w
     errors: ['updateData: source "plain" has no feature ids (set id on features or promoteId)'],
   });
 });
+
+test("updateData stays lazy across repeated updates, refuses filtered sources, and getLayerProperty keeps null", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const map = new Map({ container, style: {
+      version: 8,
+      sources: {
+        s: { type: "geojson", data: { type: "FeatureCollection", features: [{ type: "Feature", id: 1, properties: { n: 0 }, geometry: { type: "Point", coordinates: [0, 0] } }] } },
+        f: { type: "geojson", filter: ["==", "n", 1], data: { type: "FeatureCollection", features: [{ type: "Feature", id: 1, properties: { n: 1 }, geometry: { type: "Point", coordinates: [0, 0] } }] } },
+      },
+      layers: [{ id: "p", type: "circle", source: "s", paint: { "circle-color": null } }],
+    } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    const nullKept = map.getLayerProperty("p", "circle-color") === null;
+    const src = map.getSource("s");
+    const realParse = JSON.parse;
+    let dataReads = 0;
+    JSON.parse = function (text, reviver) {
+      if (typeof text === "string" && text.includes("FeatureCollection")) dataReads++;
+      return realParse.call(this, text, reviver);
+    };
+    try {
+      for (let i = 1; i <= 10; i++) src.updateData({ update: [{ id: 1, addOrUpdateProperties: [{ key: "n", value: i }] }] });
+      const beforeRead = dataReads;
+      const n = src._data.features[0].properties.n;
+      const afterRead = dataReads;
+      map.getSource("f").updateData({ remove: [1] });
+      map.remove();
+      return { nullKept, beforeRead, n, afterRead, errors };
+    } finally {
+      JSON.parse = realParse;
+    }
+  });
+  assert.deepEqual(seen, {
+    nullKept: true,
+    beforeRead: 0,
+    n: 10,
+    afterRead: 1,
+    errors: ['updateData: source "f" cannot use updateData on a source with a filter'],
+  });
+});

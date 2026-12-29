@@ -258,7 +258,7 @@ export class Map extends StyleCalls {
     if (["image", "canvas", "video"].includes(source?.type)) return this.#placed.source(id, source);
     if (source?.type !== "geojson") return source && { id, ...source };
     const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
-    return geojsonSource(id, source, (...call) => this.#change(...call), ask);
+    return geojsonSource(id, source, (...call) => this.#change(...call), ask, () => this.#engine.written("source", id)?.data);
   }
 
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */

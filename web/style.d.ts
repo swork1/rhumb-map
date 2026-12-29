@@ -105,6 +105,7 @@ export interface GeoJSONSource {
   readonly type: "geojson";
   serialize(): GeoJSONSourceSpecification;
   setData(data: GeoJSONData): this;
+  /** Applies `{ removeAll, remove, add, update }` by feature id or `promoteId`. Refused with `generateId` or a source `filter`. */
   updateData(diff: GeoJSONSourceDiff): this;
   getClusterOptions(): Required<ClusterOptions>;
   setClusterOptions(options: ClusterOptions): this;

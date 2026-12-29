@@ -1,7 +1,7 @@
 // What a page gets when it asks for a source with GeoJSON.
 
-/** `written` is the source as the style has it. `change` changes the style, and `ask` answers a question about the source, or says with a text what is wrong. */
-export function geojsonSource(id, { data, ...rest }, change, ask) {
+/** `written` is the source as the style has it. `change` changes the style, `ask` answers a question about the source, and `readData` returns its current GeoJSON. */
+export function geojsonSource(id, { data, ...rest }, change, ask, readData) {
   // What is in a cluster, as a promise, or for `tell(error, answer)`.
   const inside = (question, tell) => {
     const answer = ask({ source: id, ...question });
@@ -14,10 +14,11 @@ export function geojsonSource(id, { data, ...rest }, change, ask) {
   let current = data;
   const own = {
     id, ...rest,
-    get _data() { if (dirty) { current = ask({ source: id, what: "data" }); dirty = false; } return current; },
+    get _data() { if (dirty) { current = readData(); dirty = false; } return current; },
     set _data(next) { current = next; dirty = false; },
     serialize: () => ({ ...rest, data: own._data }),
     setData(data) { change("setData", id, data); own._data = data; return own; },
+    /** Applies `{ removeAll, remove, add, update }` by feature id or `promoteId`; refused with `generateId` or a source `filter`. */
     updateData(diff) { change("updateData", id, diff); dirty = true; return own; },
     getClusterOptions: () => ({ cluster: rest.cluster ?? false, clusterMaxZoom: rest.clusterMaxZoom ?? (rest.maxzoom ?? 18) - 1, clusterRadius: rest.clusterRadius ?? 50 }),
     setClusterOptions(options) { change("setClusterOptions", id, options); Object.assign(rest, options); return own; },

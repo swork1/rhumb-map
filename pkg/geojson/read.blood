@@ -8,6 +8,7 @@ pub struct BadData { pub why: str }
 /// Degrees beyond this are a mistake. Up to there, places come around the world again.
 priv const DEGREES_MOST: f64 = 100000.0
 
+@inline(never)
 pub fn Data.read(text: [u8], options: Options) -> Data fails { BadData } {
     let data = Data { features: [], shapes: [], options: options.clone(), filter: read_filter(options.filter), clusters: .None, edited: false }
     try {
@@ -54,6 +55,7 @@ priv fn type_of(json: std.json.Cursor) -> str fails { BadData, std.json.Bad } {
     kind.as_str()?
 }
 
+@inline(never)
 pub fn Data.add_feature(mut data: Data, json: std.json.Cursor, number: u64) fails { BadData, std.json.Bad } {
     let about = expression.Feature { shape: .Unknown, id: .Null, names: [], values: [], state: .Null, inside: [] }
     let geometry: Option<std.json.Cursor> = .None

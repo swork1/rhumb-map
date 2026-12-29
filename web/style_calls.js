@@ -19,7 +19,15 @@ export class StyleCalls extends Moves {
   getFilter(id) { return this.getLayer(id)?.filter; }
   getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
   getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }
-  getLayerProperty(id, name) { const l = this.getLayer(id); return l?.paint?.[name] ?? l?.layout?.[name] ?? (["minzoom", "maxzoom", "filter", "source", "source-layer"].includes(name) ? l?.[name] : undefined); }
+  getLayerProperty(id, name) {
+    const layer = this.getLayer(id);
+    if (!layer) return undefined;
+    if (layer.paint && name in layer.paint) return this.getPaintProperty(id, name);
+    if (layer.layout && name in layer.layout) return this.getLayoutProperty(id, name);
+    return ["minzoom", "maxzoom", "filter", "source", "source-layer"].includes(name) ? layer[name] : undefined;
+  }
+  /** Changes a paint or layout setting, or `minzoom`, `maxzoom`, `filter`, `source` or `source-layer`. */
+  setLayerProperty(id, name, value) { return this.#change("setLayerProperty", id, name, value); }
 
   /** Where the heights of the ground come from: `{ source, exaggeration }`, or nothing for flat ground. */
   setTerrain(terrain) { return this.#change("setTerrain", terrain); }
@@ -37,9 +45,11 @@ export class StyleCalls extends Moves {
   setLight(light) { return this.#change("setLight", light); }
   getLight() { return this.getStyle()?.light; }
 
+  /** How long paint changes wait and last (`{ duration, delay }`). Left out parts keep their value. */
   setTransition(transition) { return this.#change("setTransition", transition); }
   getTransition() { const s = this.getStyle(); return s ? { duration: s.transition?.duration ?? 300, delay: s.transition?.delay ?? 0 } : null; }
 
+  /** Only `mercator` is drawn; any other projection warns and the map stays flat. */
   setProjection(projection) { return this.#change("setProjection", projection); }
   getProjection() { return { name: "mercator", type: "mercator" }; }
 
@@ -62,8 +72,10 @@ export class StyleCalls extends Moves {
   setGlyphs(url) { return this.setGlyphsUrl(url); }
   getGlyphs() { return this.getGlyphsUrl(); }
 
+  /** Replaces the style's sprite sheet or sheets (`null` removes all). Images added by the page stay. */
   setSprite(url) { return this.#change("setSprite", url); }
   getSprite() { const s = this.getStyle()?.sprite; return !s ? [] : typeof s === "string" ? [{ id: "default", url: s }] : s; }
+  /** Adds a named sprite sheet to the style. Its icons get the prefix `id:` unless `id` is `"default"`. */
   addSprite(id, url) { return this.#change("addSprite", id, url); }
   removeSprite(id) { return this.#change("removeSprite", id); }
 
@@ -75,5 +87,4 @@ export class StyleCalls extends Moves {
   setFilter(id, filter) { return this.#change("setFilter", id, filter); }
   setPaintProperty(id, name, value) { return this.#change("setPaintProperty", id, name, value); }
   setLayoutProperty(id, name, value) { return this.#change("setLayoutProperty", id, name, value); }
-  setLayerProperty(id, name, value) { return this.#change("setLayerProperty", id, name, value); }
 }
