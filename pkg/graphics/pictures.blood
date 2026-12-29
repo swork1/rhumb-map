@@ -1,0 +1,39 @@
+namespace graphics
+
+/// The corners of a picture.
+pub const PICTURE_PLACE: str = r#"
+uniform mat4 matrix;
+uniform vec4 rect;
+in vec2 point;
+out highp vec2 place;
+void main() {
+  gl_Position = matrix * vec4(point, 0, 1);
+  place = mix(rect.xy, rect.zw, point);
+}
+"#
+
+/// The picture, with other colors.
+pub const PICTURE_PAINT: str = r#"
+precision highp float;
+uniform sampler2D atlas;
+uniform float opacity;
+uniform vec4 adjust; // hue (rad), bmin, bmax, sat
+uniform float contrast;
+in vec2 place;
+out vec4 result;
+void main() {
+  vec4 c = texture(atlas, place);
+  vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+  if (adjust.x != 0.0) {
+    float co = cos(adjust.x), si = sin(adjust.x);
+    vec3 k = vec3(sqrt(1.0 / 3.0));
+    rgb = rgb * co + cross(k, rgb) * si + k * dot(k, rgb) * (1.0 - co);
+  }
+  float more = adjust.w > 0.0 ? 1.0 / max(1.0 - adjust.w, 0.001) : 1.0 + adjust.w; // How far a color is from gray, times this.
+  rgb = mix(vec3((rgb.r + rgb.g + rgb.b) / 3.0), rgb, more);
+  rgb = contrast > 0.0 ? (rgb - 0.5) / max(1.0 - contrast, 1e-6) + 0.5 : (rgb - 0.5) * (1.0 + contrast) + 0.5;
+  rgb = mix(vec3(adjust.y), vec3(adjust.z), clamp(rgb, 0.0, 1.0));
+  float a = c.a * opacity;
+  result = vec4(rgb * a, a);
+}
+"#

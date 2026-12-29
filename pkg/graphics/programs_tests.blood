@@ -1,0 +1,11 @@
+namespace graphics
+
+test "programs have all their parts" {
+    for name in ["area", "outline", "line", "circle", "square", "pattern", "picture", "building", "sky", "ground", "slopes", "hillshade", "heatmap points", "heatmap"] {
+        let .Some((place, paint)) = program(name) else { fail std.Malformed { at: 0 } }
+        for text in [place, paint] { assert text.contains("void main()") && !text.contains("#include") && !text.contains("#error") }
+    }
+    let .Some((line, _)) = program("line") else { fail std.Malformed { at: 0 } }
+    assert line.contains("vec2 side_of(vec4 side)")
+    assert program("nothing") is .None
+}

@@ -1,0 +1,6 @@
+/// What the graphics card runs, as text in GLSL.
+Package {
+    name: "graphics"
+    caps: []
+    deps: []
+}

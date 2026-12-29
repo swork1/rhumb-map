@@ -1,0 +1,32 @@
+namespace graphics
+
+/// The corners of areas and thin lines.
+pub const PLACE: str = r#"
+uniform mat4 matrix;
+uniform vec2 size;
+#include given
+in vec2 point;
+out highp vec3 exact; // The place on the screen times how far away it is, and that, because WebGL mixes both as on the map.
+void main() {
+#include look
+  gl_Position = matrix * vec4(point, 0, 1);
+  exact = vec3((gl_Position.xy + gl_Position.w) * 0.5 * size, gl_Position.w);
+}
+"#
+
+/// One color.
+pub const PLAIN: str = r#"
+precision mediump float;
+#include taken
+out vec4 result;
+void main() { result = color; }
+"#
+
+/// WebGL draws lines with hard steps. A pixel gets fainter the further its middle is from the exact line.
+pub const SOFT: str = r#"
+precision highp float;
+#include taken
+in vec3 exact;
+out vec4 result;
+void main() { result = color * (1.0 - smoothstep(0.0, 1.0, distance(exact.xy / exact.z, gl_FragCoord.xy))); }
+"#
