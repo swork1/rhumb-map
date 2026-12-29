@@ -1,6 +1,7 @@
 // The calls of a page that move a map, or ask where it looks. How it moves is worked out in `pkg/view` and `pkg/camera`.
 
 import { Evented } from "./events.js";
+import { anglesOf, FreeCameraOptions, MercatorCoordinate } from "./free_camera.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
 import { pointOf } from "./point.js";
@@ -139,6 +140,23 @@ export class Moves extends Evented {
     this.#changed(["movestart", "move", "moveend"], data);
     return this;
   }
+
+  /** Where the camera is and where it looks, for a page that changes that and gives it back. */
+  getFreeCameraOptions() {
+    const [bearing, pitch] = this.#engine.where(this.#size()).slice(6, 8);
+    const camera = new FreeCameraOptions(this.#eye(), null, (place) => this.queryTerrainElevation(place));
+    camera.setPitchBearing(pitch, bearing);
+    return camera;
+  }
+  setFreeCameraOptions({ position, orientation }, data) {
+    if (this.#isRemoved()) return this;
+    const [pitch, bearing] = orientation ? anglesOf(orientation) : [this.getPitch(), this.getBearing()];
+    const events = this.#engine.putEye(position ?? this.#eye(), bearing, pitch, this.#size());
+    this.triggerRepaint();
+    this.#changed(events, data);
+    return this;
+  }
+  #eye() { return new MercatorCoordinate(...this.#engine.where(this.#size()).slice(15)); }
 
   /** Room that stays free at the edges, for what the page puts there: one number, or `{ top, right, bottom, left }`. The place that the map looks at
    *  is in the middle of the rest, and it turns around that. */

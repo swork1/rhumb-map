@@ -115,6 +115,13 @@ pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64
     }
 }
 
+/// Goes to where the eye is at this place. Nothing happens when that is below the ground.
+pub fn View.put_eye(mut view: View, eye: camera.Eye, bearing: f64, pitch: f64, width: f64, height: f64) {
+    let from = view.camera(width, height).facing(bearing).tilted(view.motion.within_pitch(pitch))
+    let .Some(to) = from.from_eye(eye) { place => view.height_at(place, true) ?? 0.0 } else { return }
+    view.jump(.Some(to.center()), .Some(view.motion.within_limits(to.zoom())), .Some(to.bearing()), .Some(to.pitch()))
+}
+
 /// Keeps room free at the edges of the screen. What the map looks at goes to the middle of the rest.
 pub fn View.pad(mut view: View, padding: camera.Padding) {
     view.stop()
