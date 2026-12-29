@@ -3,13 +3,14 @@
 import { Atlas } from "./atlas.js";
 import { Ground, sharpen } from "./ground.js";
 import {
-  ATLAS, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
+  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 import { giveSky } from "./sky.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const WHOLE_SCREEN = new Float32Array([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
+const FURTHEST = WHOLE_SCREEN.map((n, i) => (i === 14 ? 1 : n));
 
 export class Drawing {
   #gl;
@@ -32,6 +33,7 @@ export class Drawing {
     this.#square = this.#points(2, WHOLE);
     this.#ground = new Ground(gl);
     gl.enable(gl.BLEND);
+    gl.depthFunc(gl.LEQUAL);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
   }
 
@@ -111,6 +113,7 @@ export class Drawing {
     let measure; // for dashes or line-pattern in the next step
     let offset; // for line-offset in the next step
     let linePat; // for line-pattern in the next step
+    let once = false; // whether buildings draw each pixel once
     const take = (count) => steps.subarray(at, at += count);
     while (at < steps.length) {
       const [step] = take(1);
@@ -166,6 +169,25 @@ export class Drawing {
         const [shape, first, count, mark] = take(4);
         this.#stayInside(mark);
         this.#draw(step, this.#shapes.get(shape), gl.TRIANGLES, first, count, { looks: take(12), matrix: take(16) });
+      } else if (step === BUILDINGS) {
+        const [number, count, layer] = take(3);
+        const shape = this.#shapes.get(number);
+        if (layer) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
+        const all = layer ? {} : { color: take(4), sizes: take(4) };
+        gl.enable(gl.DEPTH_TEST);
+        if (!once) gl.disable(gl.STENCIL_TEST);
+        this.#draw(layer ? BUILDINGS_BY : BUILDINGS, shape, gl.TRIANGLES, 0, count, { ...all, looks: take(12), matrix: take(16) });
+        gl.disable(gl.DEPTH_TEST);
+      } else if (step === SEEN_THROUGH) {
+        const [pass] = take(1);
+        once = pass === 2;
+        gl.colorMask(pass !== 1, pass !== 1, pass !== 1, pass !== 1);
+        gl.depthFunc(once ? gl.EQUAL : gl.LEQUAL);
+        if (once) {
+          gl.enable(gl.STENCIL_TEST);
+          gl.stencilFunc(gl.EQUAL, 0, 255);
+          gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+        }
       } else if (step === ATLAS) {
         const [which] = take(1);
         this.#atlases[which].resize(...take(2));
@@ -226,7 +248,10 @@ export class Drawing {
         const [over] = take(1);
         sky = take(19);
         gl.disable(gl.STENCIL_TEST);
-        this.#draw(SKY, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: WHOLE_SCREEN, sky, over });
+        // It is as far away as can be, and what is in front of that stays.
+        if (over) gl.enable(gl.DEPTH_TEST);
+        this.#draw(SKY, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: FURTHEST, sky, over });
+        gl.disable(gl.DEPTH_TEST);
       } else if (step === RASTER) {
         const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
         const rect = take(4);

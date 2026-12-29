@@ -35,7 +35,7 @@ pkg/*   one job each: all the real work
 | Tile addresses, TileJSON metadata, and which tiles cover a view | `pkg/tiles/` |
 | Heights of the ground, from the colors of a picture | `pkg/heights/` |
 | Reading GeoJSON, and cutting it into tiles. What cuts areas into triangles is in Rhumb Tile | `pkg/geojson/` |
-| Turning areas into triangles and edges for the graphics card | `pkg/fill/` |
+| Turning areas into triangles and edges for the graphics card, or into buildings with walls and a roof | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
 | Turning points into squares for circles | `pkg/circle/` |
 | Letters: the files of a style, those drawn with the fonts of the device, and which of the two it is | `pkg/letters/` |
@@ -43,7 +43,7 @@ pkg/*   one job each: all the real work
 | Room for many small pictures in one large one, for icons and for letters | `pkg/shelves/` |
 | The images for icons and patterns: their names, sizes and sheets, and where each lies in the one picture that the graphics card has. The page keeps the pixels, in `web/pictures.js` | `pkg/images/` |
 | How far a feature is from a point or a box | `pkg/hit/` |
-| Turning areas, lines and circles of a tile into shapes, also in another thread. `web/workshop.js` starts that | `pkg/workshop/` |
+| Turning areas, buildings, lines and circles of a tile into shapes, also in another thread. `web/workshop.js` starts that | `pkg/workshop/` |
 | What a map remembers, how it moves, and what to draw next. Which features are in a place is in `query.blood`, which words and icons show in `symbols/`, and how the map lies over hills in `ground/` | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |

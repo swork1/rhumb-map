@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, terrain: .None, terrain_is_new: false, sky: .None, unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), unsupported: [] }
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
@@ -40,12 +40,17 @@ priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, 
                 style.sky = read_sky(value, mut missing)?
                 for what in missing { style.unsupported.push(what.clone()) }
             }
+            "light" => {
+                let missing: Vec<str> = []
+                style.light = read_light(value, mut missing)?
+                for what in missing { style.unsupported.push(what.clone()) }
+            }
             // The rest say something about the map without drawing anything, or only matter to layers that say so themselves.
             "center" => { style.center = .Some(read_center(value, "center")?) }
             "bearing" => { style.bearing = .Some(number(value, key, -std.f64.INFINITY, std.f64.INFINITY)?) }
             "pitch" => { style.pitch = .Some(number(value, key, -1000.0, 1000.0)?) }
             "roll" => { if number(value, key, -1000.0, 1000.0)? != 0.0 { turned.push(key.clone()) } }
-            "name" | "metadata" | "centerAltitude" | "state" | "light" => {}
+            "name" | "metadata" | "centerAltitude" | "state" => {}
             "glyphs" => {
                 if value.kind()? != .Null {
                     let raw = words(value, "glyphs")?

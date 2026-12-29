@@ -1,0 +1,53 @@
+/// Layers of type `fill-extrusion`: areas with walls and a roof.
+namespace style
+
+/// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
+priv fn read_building(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    check_source(from, known, at, mut missing)?
+    let shade = Setting.black()
+    let opacity = Setting.number(1.0, 0.0, 1.0)
+    let height = Setting.number(0.0, 0.0, std.f64.INFINITY)
+    let base = Setting.number(0.0, 0.0, std.f64.INFINITY)
+    let darker = Setting.flag(true)
+    let translate = Shift.none()
+    let place = "$at.paint"
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "fill-extrusion-color" => shade.read(value, place, key, mut missing)?,
+                "fill-extrusion-opacity" => opacity.read(value, place, key, mut missing)?,
+                "fill-extrusion-height" => height.read(value, place, key, mut missing)?,
+                "fill-extrusion-base" => base.read(value, place, key, mut missing)?,
+                "fill-extrusion-vertical-gradient" => darker.read(value, place, key, mut missing)?,
+                "fill-extrusion-translate" => translate.by.read(value, place, key, mut missing)?,
+                "fill-extrusion-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
+                // How fast a later change shows. A new style shows at once.
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    if layout is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let key = field.key_str()?
+            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        }
+    }
+    if missing.len() > 0 { return .None }
+    let by_feature = needs_of([shade, opacity, height, base])
+    .Some(.Building { building: Building {
+        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
+        color: shade, opacity, height, base, darker, by_feature, translate,
+    } })
+}

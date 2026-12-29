@@ -44,6 +44,7 @@ priv fn Wanted.is_for(w: Wanted, look: style.Look) -> bool {
         .Fill { fill: f } => w.kind == .Areas && w.filter == f.filter && w.source_layer == f.source_layer,
         .Line { line: l } => w.kind is .Lines { kind } && kind == l.kind && w.filter == l.filter && w.source_layer == l.source_layer,
         .Circle { circle: c } => w.kind == .Circles && w.filter == c.filter && w.source_layer == c.source_layer,
+        .Building { building: b } => w.kind == .Buildings && w.filter == b.filter && w.source_layer == b.source_layer,
         .Symbol { symbol: s } => {
             let of_layout = match w.kind {
                 .Icons { layout } | .Words { layout } | .WordImages { layout } => layout == s.layout,

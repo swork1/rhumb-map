@@ -57,6 +57,7 @@ pub fn Kind.for_workshop(kind: Kind) -> Option<workshop.Kind> {
         .Areas => .Some(.Areas),
         .Lines { kind: k } => .Some(.Lines { kind: k }),
         .Circles => .Some(.Circles),
+        .Buildings => .Some(.Buildings),
         .Icons { .. } | .Words { .. } | .WordImages { .. } => .None,
     }
 }

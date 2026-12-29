@@ -76,7 +76,7 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
             }
             let ready = if is_mvt { file.find(place, [w.clone()].to_vec(), s, mut by.news) } else { found }
             if ready is .Tile { .. } {
-                if w.of.kind == .Areas { if is_mvt { file.source.fold_layer(w.of.source_layer) } else { file.source.fold_areas() } }
+                if w.of.kind == .Areas || w.of.kind == .Buildings { if is_mvt { file.source.fold_layer(w.of.source_layer) } else { file.source.fold_areas() } }
                 file.make(number, place, w, whole_zoom, s, mut half.tile, mut by)
             }
         }

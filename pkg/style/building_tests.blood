@@ -1,0 +1,22 @@
+namespace style
+
+test "buildings have heights in meters, and a light falls on them" {
+    let s = Style.from_json(r##"{"version": 8, "sources": {"a": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "light": {"intensity": 0.2, "color-transition": {}}, "layers": [
+        {"id": "b", "type": "fill-extrusion", "source": "a", "paint": {"fill-extrusion-height": ["get", "h"], "fill-extrusion-base": 3, "fill-extrusion-vertical-gradient": false}},
+        {"id": "c", "type": "fill-extrusion", "source": "a", "paint": {"fill-extrusion-pattern": "brick"}}]}"##)?
+    assert s.layers.len() == 1 && s.unsupported == ["layer \"c\": fill-extrusion-pattern"]
+    let .Building { building: b } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert b.by_feature is .Some(_) && b.base.number_at(3.0, .None) == 3.0 && !b.darker.flag_at(3.0) && s.layers[0].stands()
+    assert s.light.intensity.number_at(3.0, .None) == 0.2 && s.light.position.numbers_at(3.0) == [1.15, 210.0, 30.0] && s.light.anchor.word_at(3.0, .None) == "viewport"
+    let _ = s.change(r##"["setLight", {"anchor": "map", "position": ["interpolate", ["linear"], ["zoom"], 0, ["literal", [1, 0, 0]], 10, ["literal", [3, 90, -90]]]}]"##)?
+    assert s.light.position.numbers_at(5.0) == [2.0, 45.0, -45.0] && s.light.intensity.number_at(3.0, .None) == 0.5 && s.to_json().contains("literal")
+    let _ = s.change(r##"["setLight", null]"##)?
+    assert s.light.anchor.word_at(3.0, .None) == "viewport" && !s.to_json().contains("\"light\"")
+}
+
+test "a light with a mistake is refused" {
+    for bad in [r##"{"intensity": 2}"##, r##"{"position": [1, 2]}"##, r##"{"anchor": "moon"}"##] {
+        let refused = try { let _ = Style.from_json("{\"version\": 8, \"sources\": {}, \"layers\": [], \"light\": $bad}")?; "" } catch { BadStyle { at, .. } => at }
+        assert refused.starts_with("light.")
+    }
+}
