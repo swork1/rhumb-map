@@ -26,11 +26,16 @@ priv fn read_sky(value: std.json.Cursor, mut missing: Vec<str>) -> Option<Sky> f
     .Some(sky)
 }
 
+pub fn Style.put_sky(mut style: Style, json: str) fails { BadStyle, std.json.Bad } {
+    let missing: Vec<str> = []
+    let filled = style.fill_in(json)?
+    style.sky = read_sky(std.json.Cursor.new(std.bytes.of_str(filled)), mut missing)?
+    for what in missing { style.unsupported.push(what.clone()) }
+}
+
 /// Gives the map another sky, or none. `json` is like `sky` in a style.
 pub fn Style.set_sky(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
-    let missing: Vec<str> = []
-    style.sky = if json is .Some(text) { read_sky(std.json.Cursor.new(std.bytes.of_str(text)), mut missing)? } else { Option<Sky>.None }
-    for what in missing { style.unsupported.push(what.clone()) }
+    style.put_sky(json ?? "null")?
     style.rest.retain({ (part: (str, str)) -> bool => part.0 != "sky" })
     if json is .Some(text) { style.rest.push(("sky", text.clone())) }
 }

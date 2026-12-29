@@ -293,7 +293,7 @@ pub fn map_point(map: u64, lon: f64, lat: f64, width: f64, height: f64, mut out:
 pub fn map_text(map: u64, what: u32, id: [u8]) -> u32 {
     let name = std.text.from_utf8_slice(id) catch { std.Malformed { .. } => { return 0 } }
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
-        held.answer = held.view.text_of(match what { 1 => "layer", 2 => "source", 3 => "credits", _ => "style" }, name)
+        held.answer = held.view.text_of(match what { 1 => "layer", 2 => "source", 3 => "credits", 4 => "state", _ => "style" }, name)
         held.answer.len().to_u32()
     }
 }

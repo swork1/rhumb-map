@@ -230,6 +230,10 @@ export class Map extends Moves {
     return Number.isNaN(height) ? null : height;
   }
 
+  /** Values for all of the style, which its layers use with `["global-state", name]`. `null` is the default that the style has. */
+  setGlobalStateProperty(name, value) { return this.#change("setGlobalStateProperty", name, value); }
+  getGlobalState() { return this.#engine.written("state") ?? {}; }
+
   addSource(id, source) { return this.#change("addSource", id, source); }
   removeSource(id) { return this.#change("removeSource", id); }
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */

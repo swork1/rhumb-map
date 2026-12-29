@@ -37,6 +37,7 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
         }
         .Or => work_out(args[0], at, mut known) catch { NoValue { .. } => work_out(args[1], at, mut known)? },
         .Zoom => .Number { n: at.zoom },
+        .Given { value } => value.clone(),
         .Density => .Number { n: at.density },
         .Id => if at.feature is .Some(f) { f.id.clone() } else { .Null },
         .Shape => .Text { text: if at.feature is .Some(f) { f.shape.name() } else { "Unknown" } },

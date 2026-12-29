@@ -1,8 +1,10 @@
 /// What all layers have: an id, a type, and the zooms where they show.
 namespace style
 
-/// The id of a layer, and the layer if it can be drawn and is not hidden. `Style.unsupported` says what is missing for that.
-priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut style: Style) -> (str, Option<Layer>) fails { BadStyle, std.json.Bad } {
+/// The id of a layer, which is given as JSON, and the layer if it can be drawn and is not hidden. `Style.unsupported` says what is missing for that.
+priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style) -> (str, Option<Layer>) fails { BadStyle, std.json.Bad } {
+    let filled = style.fill_in(json)?
+    let layer = std.json.Cursor.new(std.bytes.of_str(filled))
     need_kind(layer, .Object, at, "an object")?
     let id: Option<str> = .None
     let kind: Option<str> = .None
@@ -34,7 +36,8 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
             "source" => { from.source = .Some(words(value, "$at.source")?) }
             "source-layer" => { from.layer = .Some(words(value, "$at.source-layer")?) }
             "filter" => { from.filter = style.read_filter(value, "$at.filter", mut missing)? }
-            "metadata" => {}
+            // Old styles have "interactive". It says nothing: all layers can be asked for.
+            "metadata" | "interactive" => {}
             _ => { missing.push(key.clone()) }
         }
     }
@@ -94,8 +97,14 @@ priv fn is_layer_type(kind: str) -> bool {
 priv fn is_hidden(layout: std.json.Cursor, at: str, mut missing: Vec<str>) -> bool fails { BadStyle, std.json.Bad } {
     let .Some(visibility) = layout.get_field("visibility")? else { return false }
     if visibility.kind()? == .Array {
-        missing.push("an expression for visibility")
-        return false
+        let given = expression.Value.from_json(std.json.Value.parse_bytes(visibility.raw()?)?)
+        let read = expression.Expression.read(given, .Text) catch {
+            expression.Wrong { at: inside, why } => fail BadStyle { at: "$at.layout.visibility$inside", why },
+            expression.NotYet { what } => { missing.push("$what for visibility"); return false }
+        }
+        if read.needs.feature || read.needs.zoom { fail BadStyle { at: "$at.layout.visibility", why: "cannot differ by zoom or feature" } }
+        let word = read.value(0.0, .None) catch { expression.NoValue { .. } => { return false } }
+        return word == expression.Value.Text { text: "none" }
     }
     let shown = words(visibility, "$at.layout.visibility")?
     if shown != "visible" && shown != "none" { fail BadStyle { at: "$at.layout.visibility", why: "must be \"visible\" or \"none\"" } }

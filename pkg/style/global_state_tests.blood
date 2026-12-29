@@ -1,0 +1,36 @@
+namespace style
+
+const STYLE: str = r##"{"version": 8, "state": {"wide": {"default": 3}, "sort": {"default": "a"}}, "sources": {"s": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}},
+    "layers": [{"id": "l", "type": "line", "source": "s", "filter": ["==", ["get", "sort"], ["global-state", "sort"]], "paint": {"line-width": ["global-state", "wide"]}},
+        {"id": "m", "type": "line", "source": "s", "layout": {"visibility": ["global-state", "seen"]}}]}"##
+
+priv fn width_of(s: Style) -> f64 {
+    for l in s.layers { if l.look is .Line { line } && l.id == "l" { return line.width.number_at(0.0, .None) } }
+    -1.0
+}
+
+test "layers follow the values that a page gives to the style" {
+    let s = Style.from_json(STYLE)?
+    assert s.unsupported.len() == 0 && width_of(s) == 3.0 && s.layers.len() == 2
+    let numbers = [l.number for l in s.layers]
+    assert s.change(r#"["setGlobalStateProperty", "wide", 7]"#)?.len() == 0
+    assert width_of(s) == 7.0 && [l.number for l in s.layers] == numbers
+    assert s.state_text() == r#"{"sort":"a","wide":7}"#
+    // What does not fit is as if the style said nothing.
+    assert s.change(r#"["setGlobalStateProperty", "wide", "far"]"#)?.len() == 0 && width_of(s) == 1.0
+    assert s.change(r#"["setGlobalStateProperty", "wide", null]"#)?.len() == 0 && width_of(s) == 3.0
+    assert s.change(r#"["setGlobalStateProperty", "seen", "none"]"#)?.len() == 0 && s.layers.len() == 1
+    // The page gets back what it gave.
+    assert s.layer_text("l") is .Some(text) && text.contains(r#"["global-state", "wide"]"#)
+}
+
+test "only the filter that uses a value changes with it" {
+    let s = Style.from_json(STYLE)?
+    let before = s.layers[0].filter()
+    assert s.change(r#"["setGlobalStateProperty", "wide", 7]"#)?.len() == 0 && s.layers[0].filter() == before
+    assert s.change(r#"["setGlobalStateProperty", "sort", "b"]"#)?.len() == 0 && s.layers[0].filter() != before
+}
+
+test "a wrong state is refused" {
+    assert try { Style.from_json(r#"{"version": 8, "state": 5, "sources": {}, "layers": []}"#)?; "" } catch { BadStyle { at, .. } => at } == "state"
+}

@@ -19,6 +19,8 @@ pub enum Op {
     Or
 
     Zoom
+    /// What the page or the style gave for everything.
+    Given { value: Value }
     /// How dense the heatmap is where it is drawn, from 0 to 1.
     Density
     Get
