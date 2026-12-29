@@ -17,7 +17,7 @@ pub const MAKE: f32 = 4.0
 /// Puts a piece of a picture of the page into a picture: the number of that, where the piece starts, how large it is, then the two numbers of the
 /// other, and where it goes.
 pub const COPY: f32 = 5.0
-/// The same with the numbers of the pixels: the two numbers, where they go, how wide and high, and the pixels.
+/// The same with the numbers of the pixels: the two numbers, where they go, how wide and high, and all that the picture holds there.
 pub const WRITE: f32 = 6.0
 /// Which points of a shape to draw from now on: the shape, how many, and the points.
 pub const ORDER: f32 = 7.0

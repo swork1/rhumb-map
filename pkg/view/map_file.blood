@@ -16,6 +16,8 @@ pub struct MapFile {
     /// The tiles of which everything is here about the layers in `full_of`, by the key of their place.
     full: std.Set<u64>,
     full_of: Vec<str>,
+    /// What the page says about its features.
+    states: source.States,
     /// Nothing was missing in the last drawing.
     settled: bool,
     /// The tiles that were read, by the key of their place.
@@ -114,8 +116,8 @@ priv struct Made {
     size: u64,
     /// The feature that stands for each group. Empty when all look the same.
     groups: Vec<expression.Feature>,
-    /// The layers that have a table for these groups on the graphics card, and the version and zoom that it is for, and the `rest` of [[MapFile.fill_tables]].
-    tables: std.Map<u64, (u64, f64, u64)>,
+    /// The layers that have a table for these groups on the graphics card, and what it is for.
+    tables: std.Map<u64, TableFor>,
     /// For icons and words that are sorted over all tiles, as [[Squares]] says.
     runs: Vec<(f64, u64)>,
     /// The places of its icons or words, as [[Squares]] says, and for each table which of them show, as the graphics card knows it.
@@ -131,7 +133,20 @@ priv struct Made {
     bearing: f64,
 }
 
+/// What the numbers of a table were worked out from.
+@derive(Copy, Eq)
+priv struct TableFor {
+    /// Of the layer.
+    version: u64,
+    zoom: f64,
+    /// As in [[MapFile.fill_tables]].
+    rest: u64,
+    /// Of what the page says about features.
+    states: u64,
+}
+
 pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
+    let states = source.States.new()
     let raster = if from.raster is .Some(spec) {
         let r = RasterSource.new(spec)
         if from.heights is .Some(enc) { r.for_heights = true; r.full = true; r.encoding = .Some(enc) }
@@ -148,7 +163,7 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
+    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
 }
 
 /// Whether its words have to be made again: letters came that it waits for, or all lost their places.

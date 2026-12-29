@@ -20,6 +20,8 @@ pub const LINES: f32 = 7.0
 /// The looks of each group: first a color, then for areas the color of the edges, and for lines the four sizes. For circles
 /// they are as in `CIRCLES`. It starts with the shape, the layer, and how many numbers there are.
 pub const TABLE: f32 = 8.0
+/// New looks of one group in a table that is there: the shape, the layer, how many groups there are, which it is, how many numbers, and those.
+pub const TABLE_PART: f32 = 47.0
 /// These are like the three above, but the looks are in a table: instead of the color and the sizes
 /// they have the number of the layer.
 pub const TRIANGLES_BY: f32 = 9.0

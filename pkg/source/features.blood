@@ -66,7 +66,7 @@ priv fn choose_own(choice: Choice, data: geojson.Data, piece: geojson.Piece, mut
 
 /// A feature with no more than what is asked for.
 priv fn only(f: expression.Feature, needs: expression.Needs) -> expression.Feature {
-    let one = expression.Feature { shape: f.shape, id: if needs.id { f.id.clone() } else { .Null }, names: [], values: [] }
+    let one = expression.Feature { shape: f.shape, id: if needs.id { f.id.clone() } else { .Null }, names: [], values: [], state: .Null }
     for i in 0..f.names.len() {
         if !needs.all && !needs.names.contains(f.names[i]) { continue }
         one.names.push(f.names[i].clone())
@@ -114,7 +114,7 @@ priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Vec<K
     }
     let id = expression.Value.Null
     if i < layer.ids.len() { if layer.ids[i] is .Some(n) { id = .Number { n: n.to_f64() } } }
-    expression.Feature { shape, id, names, values }
+    expression.Feature { shape, id, names, values, state: .Null }
 }
 
 /// What someone wants to know about the features of a layer.

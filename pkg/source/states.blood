@@ -1,0 +1,80 @@
+/// What a page says about single features, such as that the mouse is over one. Expressions see it with `feature-state`.
+namespace source
+
+/// So many changes are followed one by one. After more, everything is looked at again.
+priv const CHANGES_MOST: u64 = 16
+
+pub struct States {
+    /// An object for each feature: by the layer of the tiles, then by its id as text.
+    layers: std.Map<str, std.Map<str, expression.Value>>,
+    /// Counts the changes.
+    pub version: u64,
+    /// The last of them: the layer and the id.
+    changes: Vec<(str, str)>,
+}
+
+pub fn States.new() -> States { States { layers: std.Map.new(), version: 0, changes: [] } }
+
+/// What is said about the feature with this id: an object, or `.Null` for nothing.
+pub fn States.about(s: States, layer: str, id: str) -> expression.Value {
+    let .Some(ids) = s.layers.get_view(layer) else { return .Null }
+    ids.get_cloned(id) ?? .Null
+}
+
+/// Puts what is said about a feature into it.
+pub fn States.tell(s: States, layer: str, mut f: expression.Feature) {
+    f.state = if s.layers.len() == 0 || f.id is .Null { .Null } else { s.about(layer, f.id.to_text()) }
+}
+
+/// Says more about a feature. What was said under other names stays.
+pub fn States.add(mut s: States, layer: str, id: str, more: expression.Value) {
+    let .Object { names: new_names, values: new_values } = more else { return }
+    let (names, values): (Vec<str>, Vec<expression.Value>) = if s.about(layer, id) is .Object { names, values } { (names.clone(), values.clone()) } else { ([], []) }
+    let same = true
+    for i in 0..new_names.len() {
+        let at = names.len()
+        for j in 0..names.len() { if names[j] == new_names[i] { at = j } }
+        if at == names.len() { names.push(new_names[i].clone()); values.push(new_values[i].clone()); same = false }
+        else if values[at] != new_values[i] { values[at] = new_values[i].clone(); same = false }
+    }
+    if !same { s.put(layer, id, .Object { names, values }) }
+}
+
+/// Forgets what was said about a feature under a name, or all about it, or about the whole layer.
+pub fn States.remove(mut s: States, layer: str, id: Option<str>, name: Option<str>) {
+    let .Some(one) = id else {
+        if s.layers.remove(layer) is .Some(_) { s.version += 1; s.changes = [] }
+        return
+    }
+    let .Object { names, values } = s.about(layer, one) else { return }
+    let .Some(which) = name else { s.put(layer, one, .Null); return }
+    if !names.contains(which) { return }
+    let kept = [i for i in 0..names.len() if names[i] != which]
+    s.put(layer, one, .Object { names: [names[i].clone() for i in kept], values: [values[i].clone() for i in kept] })
+}
+
+priv fn States.put(mut s: States, layer: str, id: str, state: expression.Value) {
+    let ids = s.layers.remove(layer) ?? std.Map.new()
+    if state is .Null { let _ = ids.remove(id) } else { ids.insert(id.clone(), state.clone()) }
+    s.layers.insert(layer.clone(), ids)
+    s.version += 1
+    if s.changes.len() == CHANGES_MOST { let _ = s.changes.try_remove(0) }
+    s.changes.push((layer.clone(), id.clone()))
+}
+
+/// The ids of a layer about which something else is said since a version. `.None` when those are too many to know.
+pub fn States.since(s: States, version: u64, layer: str) -> Option<Vec<str>> {
+    let missed = s.version - version
+    if missed > s.changes.len() { return .None }
+    let ids: Vec<str> = []
+    for (of, id) in s.changes[s.changes.len() - missed..] { if of == layer && !ids.contains(id) { ids.push(id.clone()) } }
+    .Some(ids)
+}
+
+/// Which of the features have this id.
+pub fn with_id(features: Vec<expression.Feature>, id: str) -> Vec<u64> {
+    // Text for each of them would take long.
+    let number = std.num.parse_f64(id) catch { std.Malformed { .. } => std.f64.NAN }
+    if (expression.Value.Number { n: number }).to_text() != id { number = std.f64.NAN }
+    [i for i in 0..features.len() if features[i].id is .Number { n } && n == number || features[i].id is .Text { text } && text == id]
+}

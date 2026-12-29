@@ -15,6 +15,8 @@ pub struct Needs {
     /// Whether features can differ. If not, one value counts for all.
     pub feature: bool,
     pub id: bool,
+    /// It asks for what the page says about one feature.
+    pub state: bool,
     /// The properties that it looks at.
     pub names: Vec<str>,
     /// It can look at any property.
@@ -46,9 +48,11 @@ pub struct Feature {
     /// At least the properties in [[Needs.names]] that it has.
     pub names: Vec<str>,
     pub values: Vec<Value>,
+    /// What the page says about it: an object, or `.Null` for nothing.
+    pub state: Value,
 }
 
-/// The same text for features that are the same for every expression.
+/// The same text for features that are the same in the map.
 pub fn Feature.key(f: Feature) -> str {
     let shape = match f.shape { .Unknown => "", .Point => "p", .Line => "l", .Area => "a" }
     "$shape${f.id.to_json()}${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()}"
@@ -61,7 +65,7 @@ pub fn Feature.to_json(f: Feature) -> str {
 }
 
 pub fn Feature.from_json(text: str) -> Feature fails { std.json.Bad } {
-    let f = Feature { shape: .Unknown, id: .Null, names: [], values: [] }
+    let f = Feature { shape: .Unknown, id: .Null, names: [], values: [], state: .Null }
     if Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) is .List { items } && items.len() == 3 {
         if items[0] is .Number { n } { f.shape = if n == 1.0 { .Point } else if n == 2.0 { .Line } else if n == 3.0 { .Area } else { .Unknown } }
         f.id = items[1].clone()
@@ -133,7 +137,10 @@ priv fn needs_of(node: Node) -> Needs {
     needs
 }
 
-pub fn Needs.nothing() -> Needs { Needs { zoom: false, density: false, feature: false, id: false, names: [], all: false } }
+pub fn Needs.nothing() -> Needs { Needs { zoom: false, density: false, feature: false, id: false, state: false, names: [], all: false } }
+
+/// All that a map says about a feature.
+pub fn Needs.everything() -> Needs { Needs { feature: true, id: true, all: true, ..Needs.nothing() } }
 
 /// All that either needs.
 pub fn Needs.join(mut needs: Needs, other: Needs) {
@@ -141,6 +148,7 @@ pub fn Needs.join(mut needs: Needs, other: Needs) {
     needs.density = needs.density || other.density
     needs.feature = needs.feature || other.feature
     needs.id = needs.id || other.id
+    needs.state = needs.state || other.state
     needs.all = needs.all || other.all
     for name in other.names { if !needs.names.contains(name) { needs.names.push(name.clone()) } }
 }
@@ -151,6 +159,7 @@ priv fn Needs.add(mut needs: Needs, node: Node) {
         .Density => { needs.density = true }
         .Shape => { needs.feature = true }
         .Id => { needs.feature = true; needs.id = true }
+        .State => { needs.feature = true; needs.id = true; needs.state = true }
         .Properties => { needs.feature = true; needs.all = true }
         .Get | .Has => {
             // With a second argument it looks into that, and not into the feature.

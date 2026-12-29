@@ -241,6 +241,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
         }
     }
     if s.for_all && read.needs.feature { fail BadStyle { at, why: "cannot differ by feature" } }
+    if read.needs.state && place.ends_with(".layout") { fail BadStyle { at, why: "cannot use \"feature-state\" here" } }
     if read.needs.density && !s.density { fail BadStyle { at, why: "cannot use \"heatmap-density\" here" } }
     if given is .Number { n } && (n < s.low || n > s.high) {
         fail BadStyle { at, why: if s.high == std.f64.INFINITY { "must be at least ${s.low.to_i64()}" } else { "must be from ${s.low.to_i64()} to ${s.high.to_i64()}" } }

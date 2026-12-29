@@ -288,12 +288,13 @@ pub fn map_point(map: u64, lon: f64, lat: f64, width: f64, height: f64, mut out:
 }
 
 /// Returns the length of a part of the style in JSON, which `map_answer` gives: `what` is 0 for all of it, 1 for the layer
-/// with this id, 2 for a source, and 3 for a list of the credits of all sources. 0 when it is not there.
+/// with this id, 2 for a source, 3 for a list of the credits of all sources, 4 for the values that the page gave to all of it, and 5 for
+/// what it said about a feature: the id is JSON with its `source`, `sourceLayer` and `id`. 0 when it is not there.
 @export("map_text")
 pub fn map_text(map: u64, what: u32, id: [u8]) -> u32 {
     let name = std.text.from_utf8_slice(id) catch { std.Malformed { .. } => { return 0 } }
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
-        held.answer = held.view.text_of(match what { 1 => "layer", 2 => "source", 3 => "credits", 4 => "state", _ => "style" }, name)
+        held.answer = held.view.text_of(match what { 1 => "layer", 2 => "source", 3 => "credits", 4 => "state", 5 => "feature", _ => "style" }, name)
         held.answer.len().to_u32()
     }
 }

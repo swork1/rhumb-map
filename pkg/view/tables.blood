@@ -9,18 +9,38 @@ pub fn MapFile.fill_tables(
     rest: u64,
     looks: |mut Vec<f32>, camera.Spot, expression.Feature|,
 ) {
+    let now = TableFor { version: layer.version, zoom: if needs.zoom { zoom } else { 0.0 }, rest, states: if needs.state { file.states.version } else { 0 } }
+    let name = if file.source.is_geojson() { "" } else { wanted.source_layer }
     for s in shown {
         let key = place_of(s.from).key()
         let .Some(old) = file.tiles.get_view(key) else { continue }
         let .Some(at) = place_in(old.made, wanted) else { continue }
-        if old.made[at].tables.get_cloned(layer.number) is .Some((version, at_zoom, at_rest)) && version == layer.version && (at_zoom == zoom || !needs.zoom) && at_rest == rest { continue }
-        let groups = old.made[at].groups
-        for n in [graphics.TABLE, old.made[at].held.number.to_f32(), layer.number.to_f32(), 0.0] { steps.push(n) }
-        let start = steps.len()
-        for g in groups.view_of() { looks(mut steps, s.from, g) }
-        steps[start - 1] = (steps.len() - start).to_f32()
+        let before = old.made[at].tables.get_cloned(layer.number)
+        if before == .Some(now) { continue }
         let .Some(tile) = file.tiles.remove(key) else { continue }
-        tile.made[at].tables.insert(layer.number, (layer.version, zoom, rest))
+        let all = std.mem.take(mut tile.made)
+        let about = [all[at].held.number.to_f32(), layer.number.to_f32()]
+        // The mouse can go from one feature to the next in each picture, so only what changed is worked out then.
+        let few: Option<Vec<str>> = if before is .Some(b) && b == (TableFor { states: b.states, ..now }) { file.states.since(b.states, name) } else { .None }
+        if few is .Some(ids) {
+            for id in ids {
+                for g in source.with_id(all[at].groups, id) {
+                    file.states.tell(name, mut all[at].groups[g])
+                    for n in [graphics.TABLE_PART, about[0], about[1], all[at].groups.len().to_f32(), g.to_f32(), 0.0] { steps.push(n) }
+                    let start = steps.len()
+                    looks(mut steps, s.from, all[at].groups[g])
+                    steps[start - 1] = (steps.len() - start).to_f32()
+                }
+            }
+        } else {
+            if now.states > 0 { for g in 0..all[at].groups.len() { file.states.tell(name, mut all[at].groups[g]) } }
+            for n in [graphics.TABLE, about[0], about[1], 0.0] { steps.push(n) }
+            let start = steps.len()
+            for g in all[at].groups.view_of() { looks(mut steps, s.from, g) }
+            steps[start - 1] = (steps.len() - start).to_f32()
+        }
+        all[at].tables.insert(layer.number, now)
+        tile.made = all
         file.tiles.insert(key, tile)
     }
 }

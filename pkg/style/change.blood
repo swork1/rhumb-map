@@ -207,6 +207,8 @@ pub fn Style.source_text(style: Style, id: str) -> Option<str> {
     .None
 }
 
+pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => k.source.id == id && k.source.geojson is .Some(_) }) }
+
 /// The style as JSON, with all changes.
 pub fn Style.to_json(style: Style) -> str {
     let parts = ["${std.json.encode(name.clone())}:$value" for (name, value) in style.rest]
