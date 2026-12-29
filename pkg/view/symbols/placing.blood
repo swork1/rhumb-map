@@ -385,9 +385,11 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
         if bent_forms.len() > 0 { continue }
         let choices = made.choices[spot.group].view_of()
         let forms = (if i + 1 < made.spots.len() { made.spots[i + 1].first } else { made.numbers }) - spot.first
+        let feature = if spot.group < made.groups.len() { Option<view expression.Feature>.Some(made.groups[spot.group]) } else { Option<view expression.Feature>.None }
+        let along = if wanted.kind is .Icons { icon_along_shift(layout, spot, feature, frame, eye.zoom()) } else { (0.0f64, 0.0f64) }
         for form in 0..forms {
             let on = shows[i].since > 0.0 && choices[shows[i].choice].form == form
-            let (right, down) = if on { choices[shows[i].choice].shift } else { (0.0f64, 0.0f64) }
+            let (right, down) = if on { let (r, d) = choices[shows[i].choice].shift; (r + along.0, d + along.1) } else { (0.0f64, 0.0f64) }
             let more = if leans { leaning(spot, frame, eye) } else { 0.0 }
             let over = (more + if flips && is_upside_down(spot.way - eye.bearing() + more) { 180.0 } else { 0.0 }).to_f32()
             for n in [if on { shows[i].mark().to_f32() } else { 0.0 }, right.to_f32(), down.to_f32(), over] { steps.push(n) }

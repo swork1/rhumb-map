@@ -83,5 +83,19 @@ priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: Option<vi
     (symbol.Line { points }, i - j)
 }
 
+/// How far an icon that follows a line moves along and beside it, in pixels of the map before it is tilted.
+priv fn icon_along_shift(layout: style.Layout, spot: Spot, feature: Option<view expression.Feature>, frame: camera.Frame, zoom: f64) -> (f64, f64) {
+    if !layout.icons_lie(zoom) || !layout.is_on_lines(zoom) || !layout.icons_turn(zoom) { return (0.0, 0.0) }
+    let (along, beside) = layout.offset.pair_at(zoom, feature)
+    if along == 0.0 && beside == 0.0 { return (0.0, 0.0) }
+    let size = layout.size.number_at(zoom, feature)
+    let denom = (0.5 + 0.5 * frame.scale_at(spot.x, spot.y)) * size
+    if denom == 0.0 { return (0.0, 0.0) }
+    let scale = line_scale(frame, spot, size / letters.SIZE, true) / denom
+    let angle = spot.way * std.f64.PI / 180.0
+    let (cos, sin) = (angle.cos(), angle.sin())
+    ((along * cos - beside * sin) * scale, (along * sin + beside * cos) * scale)
+}
+
 /// The form of a text along a line times 2, and 1 more when it goes against the line.
 priv fn number_of(course: symbol.Course) -> u64 { (if course.down { 2u64 } else { 0 }) + if course.back { 1u64 } else { 0 } }
