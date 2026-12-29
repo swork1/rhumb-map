@@ -8,6 +8,7 @@ const isHover = (type) => ENTERS.includes(type) || LEAVES.includes(type);
 const channelOf = (type) => (isHover(type) ? "mousemove" : type);
 const featureKey = (f) => JSON.stringify(f.id != null ? [f.source, f.sourceLayer, f.id] : [f.layer?.id, f.properties, f.geometry]);
 const sameFeature = (a, b) => Boolean(a) === Boolean(b) && (!a || featureKey(a) === featureKey(b));
+const layerKey = (ids) => JSON.stringify([...ids].sort());
 
 export class LayerListeners {
   #map;
@@ -20,31 +21,26 @@ export class LayerListeners {
   on(type, layers, listener, once = false) {
     if (typeof listener !== "function") throw new Error(`a listener for "${type}" must be a function`);
     const layerIds = [layers].flat();
-    this.#all.push({ type, key: JSON.stringify([...layerIds].sort()), layerIds, listener, once, channel: channelOf(type), inside: false });
-    this.#sync();
+    this.#add({ type, key: layerKey(layerIds), layerIds, listener, once, channel: channelOf(type), inside: false });
   }
 
   off(type, layers, listener) {
-    const key = JSON.stringify([...[layers].flat()].sort());
-    this.#all = this.#all.filter((entry) => entry.handler || !(entry.type === type && entry.key === key && entry.listener === listener));
-    this.#sync();
+    const key = layerKey([layers].flat());
+    this.#drop((entry) => entry.handler || !(entry.type === type && entry.key === key && entry.listener === listener));
   }
 
   addInteraction(id, { type, target, filter, handler }) {
     if (this.#all.some((entry) => entry.id === id)) throw new Error(`there is already an interaction "${id}"`);
     if (typeof handler !== "function") throw new Error(`a handler for "${id}" must be a function`);
     const layerIds = target?.layerId === undefined ? null : [target.layerId].flat();
-    this.#all.push({ id, type, target, layerIds, filter, handler, channel: channelOf(type), hovered: null });
-    this.#sync();
+    this.#add({ id, type, target, layerIds, filter, handler, channel: channelOf(type), hovered: null });
     return Boolean(layerIds);
   }
 
-  removeInteraction(id) {
-    this.#all = this.#all.filter((entry) => entry.id !== id);
-    this.#sync();
-  }
-
-  stop() { this.#all = []; this.#sync(); }
+  removeInteraction(id) { this.#drop((entry) => entry.id !== id); }
+  stop() { this.#drop(() => false); }
+  #add(entry) { this.#all.push(entry); this.#sync(); }
+  #drop(keep) { this.#all = this.#all.filter(keep); this.#sync(); }
 
   #sync() {
     const needed = new Set(this.#all.map((entry) => entry.channel));
@@ -62,8 +58,16 @@ export class LayerListeners {
     const cache = new Map();
     const lookup = (entry) => this.#featuresFor(entry, channel, event.point, cache);
     const active = this.#all.filter((entry) => entry.channel === channel || (channel === "mouseout" && isHover(entry.type)));
-    this.#dispatchLayers(active.filter((entry) => !entry.handler), channel, event, lookup);
-    this.#dispatchInteractions(active.filter((entry) => entry.handler).reverse(), channel, event, lookup);
+    this.#dispatchLayers(active.filter((entry) => !entry.handler), event, lookup);
+    const interactions = active.filter((entry) => entry.handler).reverse();
+    if (channel === "mousemove" || channel === "mouseout") this.#dispatchHover(interactions, LEAVES, false, event, lookup);
+    if (channel === "mouseout") { for (const entry of interactions) if (ENTERS.includes(entry.type)) entry.hovered = null; return; }
+    if (channel === "mousemove") this.#dispatchHover(interactions, ENTERS, true, event, lookup);
+    this.#each(interactions, (entry) => entry.type === channel, (entry, stopped) => {
+      if (stopped.has(channel)) return;
+      if (entry.layerIds) this.#tryFeatures(entry, event, lookup(entry), stopped);
+      else if (this.#invoke(entry, event, undefined) !== false) stopped.add(channel);
+    });
   }
 
   #featuresFor(entry, channel, point, cache) {
@@ -83,11 +87,11 @@ export class LayerListeners {
     for (const entry of active) if (keep(entry) && this.#all.includes(entry)) run(entry, stopped);
   }
 
-  #dispatchLayers(entries, channel, event, lookup) {
+  #dispatchLayers(entries, event, lookup) {
     this.#each(entries, () => true, (entry) => {
       const features = lookup(entry);
       const tell = (found) => {
-        if (entry.once) { this.#all = this.#all.filter((one) => one !== entry); this.#sync(); }
+        if (entry.once) this.#drop((one) => one !== entry);
         entry.listener.call(this.#map, about(event, entry.type, found));
       };
       if (!isHover(entry.type)) { if (features.length > 0) tell(features); return; }
@@ -98,30 +102,16 @@ export class LayerListeners {
     });
   }
 
-  #dispatchInteractions(entries, channel, event, lookup) {
-    if (channel === "mousemove" || channel === "mouseout") {
-      this.#each(entries, (entry) => LEAVES.includes(entry.type), (entry, stopped) => {
-        const previous = entry.hovered;
-        const current = lookup(entry)[0] ?? null;
-        if (sameFeature(previous, current)) return;
-        entry.hovered = current;
-        if (previous && !stopped.has(entry.type) && this.#invoke(entry, event, previous) !== false) stopped.add(entry.type);
-      });
-    }
-    if (channel === "mouseout") { for (const entry of entries) if (ENTERS.includes(entry.type)) entry.hovered = null; return; }
-    if (channel === "mousemove") {
-      this.#each(entries, (entry) => ENTERS.includes(entry.type) && entry.layerIds, (entry, stopped) => {
-        const matches = lookup(entry);
-        const top = matches[0] ?? null;
-        if (sameFeature(entry.hovered, top)) return;
-        entry.hovered = top;
-        if (top && !stopped.has(entry.type)) this.#tryFeatures(entry, event, matches, stopped);
-      });
-    }
-    this.#each(entries, (entry) => entry.type === channel, (entry, stopped) => {
-      if (stopped.has(channel)) return;
-      if (entry.layerIds) this.#tryFeatures(entry, event, lookup(entry), stopped);
-      else if (this.#invoke(entry, event, undefined) !== false) stopped.add(channel);
+  #dispatchHover(entries, types, isEnter, event, lookup) {
+    this.#each(entries, (entry) => types.includes(entry.type) && (!isEnter || entry.layerIds), (entry, stopped) => {
+      const matches = lookup(entry);
+      const previous = entry.hovered;
+      const current = matches[0] ?? null;
+      if (sameFeature(previous, current)) return;
+      entry.hovered = current;
+      if (stopped.has(entry.type)) return;
+      if (isEnter && current) this.#tryFeatures(entry, event, matches, stopped);
+      else if (!isEnter && previous && this.#invoke(entry, event, previous) !== false) stopped.add(entry.type);
     });
   }
 
