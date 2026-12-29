@@ -65,6 +65,7 @@ export class Canvas {
   draw(steps, pictures) { if (!this.#gl.isContextLost()) this.#drawing.follow(steps, this.#ratio, pictures); }
 
   remove() {
+    this.#drawing.forget();
     this.element.remove();
     this.#gl.getExtension("WEBGL_lose_context")?.loseContext();
   }

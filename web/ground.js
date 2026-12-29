@@ -42,7 +42,7 @@ export function sharpen(gl) {
 
 export class Ground {
   #gl;
-  #frame;
+  frame;
   #marks; // which tile each pixel of a picture belongs to
   #side = 0;
   #program;
@@ -61,9 +61,9 @@ export class Ground {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       sharpen(gl);
     }
-    this.#frame ??= gl.createFramebuffer();
+    this.frame ??= gl.createFramebuffer();
     this.#marks ??= gl.createRenderbuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#frame);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
     if (this.#side !== side) {
       gl.bindRenderbuffer(gl.RENDERBUFFER, this.#marks);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, side, side);

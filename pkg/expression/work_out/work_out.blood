@@ -9,6 +9,7 @@ priv const SIZE_MOST: u64 = 1000000
 priv struct Moment {
     zoom: f64,
     feature: Option<view Feature>,
+    density: f64,
 }
 
 /// `known` are the values of names. One that went wrong counts only when it is used.
@@ -36,6 +37,7 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
         }
         .Or => work_out(args[0], at, mut known) catch { NoValue { .. } => work_out(args[1], at, mut known)? },
         .Zoom => .Number { n: at.zoom },
+        .Density => .Number { n: at.density },
         .Id => if at.feature is .Some(f) { f.id.clone() } else { .Null },
         .Shape => .Text { text: if at.feature is .Some(f) { f.shape.name() } else { "Unknown" } },
         .Properties => if at.feature is .Some(f) { .Object { names: f.names.clone(), values: f.values.clone() } } else { .Object { names: [], values: [] } },

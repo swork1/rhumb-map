@@ -1,0 +1,52 @@
+namespace view
+
+priv fn heatmap_style(paint: str) -> style.Style fails { style.BadStyle } {
+    let source = r#"{"version": 8, "sources": {"a": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": ["#
+    style.Style.from_json("$source{\"id\": \"h\", \"type\": \"heatmap\", \"source\": \"a\", \"source-layer\": \"a\", \"paint\": $paint}]}")?
+}
+
+test "a heatmap takes its radius, weight and intensity from the style and the feature" {
+    let s = heatmap_style(r#"{"heatmap-radius": 12, "heatmap-weight": 0.5, "heatmap-intensity": 2}"#)?
+    let .Heatmap { heatmap: h } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert looks_of_heatmap(h, 3.0, .None) == [12.0, 0.5, 0.0, 0.0]
+    let d = heatmap_style(r#"{"heatmap-radius": ["get", "r"], "heatmap-weight": ["get", "w"]}"#)?
+    let .Heatmap { heatmap: hd } = d.layers[0].look else { fail std.Malformed { at: 0 } }
+    let feature = expression.Feature { shape: .Point, id: .Null, names: ["r", "w"], values: [.Number { n: 12.0 }, .Number { n: 0.5 }] }
+    assert looks_of_heatmap(hd, 3.0, .Some(feature)) == [12.0, 0.5, 0.0, 0.0]
+    assert wanted_heatmap(h).kind == .Circles && wanted_heatmap(h).source_layer == "a"
+}
+
+test "a heatmap draws its points, colors and opacity in order" {
+    let s = heatmap_style(r#"{"heatmap-radius": 12, "heatmap-weight": 0.5, "heatmap-intensity": 2, "heatmap-opacity": 0.7}"#)?
+    let .Heatmap { heatmap: h } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    let news = News.new()
+    let file = MapFile.new(style.Source { id: "a", change: .All, url: "/a.rhumb", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None }, mut news)
+    let held = Held { number: 1, triangles: 3, edges: 0 }
+    let made: Vec<Made> = [Made { of: Wanted { source_layer: "a", kind: .Circles, filter: .None, old: false }, held, size: 100, groups: [], tables: std.Map.new(), runs: [], spots: [], choices: [], names: [], bent: [], lines: [], numbers: 0, showing: std.Map.new(), order: [], bearing: 0.0 }]
+    file.tiles.insert(rhumb_tile.Place { z: 0, x: 0, y: 0 }.key(), Tile { done: [], wishes: 0, made, size: 100, zoom: 0.0, images: [], images_version: 0, waits: false, letters_seen: (0, 0) })
+    file.used.insert(rhumb_tile.Place { z: 0, x: 0, y: 0 }.key(), 0)
+    let spot = camera.Spot { z: 0, x: 0, y: 0, world: 0 }
+    let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, 256.0, 128.0)
+    let steps: Vec<f32> = []
+    add_heatmap(mut steps, file, [Shown { area: spot, from: spot }], h, 7, eye)
+    assert steps.len() == 1052
+    assert steps[0] == 43.0 && steps[1] == 44.0 && steps[2] == 1.0 && steps[3] == 0.0 && steps[4] == 3.0 && steps[5] == 0.0
+    assert steps[6] == 12.0 && steps[7] == 0.5 && steps[8] == 2.0
+    assert steps[25] == 45.0
+    assert steps[26..30].to_vec() == [0.0, 0.0, 1.0, 0.0]
+    let last = 26 + 255 * 4
+    assert steps[last..last + 4].to_vec() == [1.0, 0.0, 0.0, 1.0]
+    assert steps[1050] == 46.0 && steps[1051] == 0.7
+}
+
+test "a heatmap with no opacity draws nothing" {
+    let s = heatmap_style(r#"{"heatmap-opacity": 0}"#)?
+    let .Heatmap { heatmap: h } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    let news = News.new()
+    let file = MapFile.new(style.Source { id: "a", change: .All, url: "/a.rhumb", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None }, mut news)
+    let spot = camera.Spot { z: 0, x: 0, y: 0, world: 0 }
+    let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, 256.0, 128.0)
+    let steps: Vec<f32> = []
+    add_heatmap(mut steps, file, [Shown { area: spot, from: spot }], h, 7, eye)
+    assert steps.len() == 0
+}

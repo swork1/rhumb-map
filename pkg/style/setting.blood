@@ -25,6 +25,8 @@ pub struct Setting {
     form: Form,
     /// The only words that it can be, or empty.
     words: Vec<str>,
+    /// Whether it may use `heatmap-density`.
+    density: bool,
 }
 
 pub fn Setting.number(n: f64, low: f64, high: f64) -> Setting { Setting.of(.Number { n }, low, high) }
@@ -37,7 +39,16 @@ pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).fo
 pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
 
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
-    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, form: .Plain, words: [] }
+    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, form: .Plain, words: [], density: false }
+}
+
+/// The colors of a heatmap, from its density. The default goes from clear blue to red.
+pub fn Setting.heatmap_color() -> Setting {
+    let text = r#"["interpolate",["linear"],["heatmap-density"],0,"rgba(0, 0, 255, 0)",0.1,"royalblue",0.3,"cyan",0.5,"lime",0.7,"yellow",1,"red"]"#
+    let fallback = expression.Value.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+    let parsed = std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => { return Setting { expression: expression.Expression.constant(fallback), otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: [], density: true } } }
+    let e = expression.Expression.read(expression.Value.from_json(parsed), .Color) catch { expression.Wrong { .. } | expression.NotYet { .. } => expression.Expression.constant(fallback) }
+    Setting { expression: e, otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: [], density: true }
 }
 
 /// Four numbers: above, on the right, below and on the left.
@@ -98,6 +109,12 @@ pub fn Setting.number_at(s: Setting, zoom: f64, feature: Option<view expression.
 
 pub fn Setting.color_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     if s.value(zoom, feature) is .Color { color: c } { c.shown() } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+}
+
+/// The color at a density of a heatmap.
+pub fn Setting.color_at_density(s: Setting, zoom: f64, density: f64) -> color.Color {
+    let value = s.expression.value_at(zoom, .None, density) catch { expression.NoValue { .. } => s.otherwise.clone() }
+    if value is .Color { color: c } { c.shown() } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
 }
 
 pub fn Setting.numbers_at(s: Setting, zoom: f64) -> Vec<f64> {
@@ -224,6 +241,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
         }
     }
     if s.for_all && read.needs.feature { fail BadStyle { at, why: "cannot differ by feature" } }
+    if read.needs.density && !s.density { fail BadStyle { at, why: "cannot use \"heatmap-density\" here" } }
     if given is .Number { n } && (n < s.low || n > s.high) {
         fail BadStyle { at, why: if s.high == std.f64.INFINITY { "must be at least ${s.low.to_i64()}" } else { "must be from ${s.low.to_i64()} to ${s.high.to_i64()}" } }
     }

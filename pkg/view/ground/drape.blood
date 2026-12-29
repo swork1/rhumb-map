@@ -282,6 +282,10 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
             continue
         }
         let .Some(from) = layer.source() else { continue }
+        if layer.look is .Heatmap { heatmap: h } {
+            if h.opacity.number_at(zoom, .None) > 0.0 { add_heatmap(mut list, view.files[h.source], tiles_near(shown[h.source], area), h, layer.number, eye) }
+            continue
+        }
         if view.files[from].raster is .None && !view.files[from].has_shapes(here[from], layer) { continue }
         view.draw_flat(mut list, mut marks, layer, here[from], at_once, eye)
     }
@@ -325,6 +329,23 @@ priv fn parts_in(shown: Vec<Shown>, area: camera.Spot) -> Vec<Shown> {
         let (high, low) = if s.area.z < area.z { (s.area, area) } else { (area, s.area) }
         if low.x >> (low.z - high.z) != high.x || low.y >> (low.z - high.z) != high.y { continue }
         let one = Shown { area: camera.Spot { world: 0, ..s.area }, from: camera.Spot { world: 0, ..s.from } }
+        if !all.contains(one) { all.push(one) }
+    }
+    all
+}
+
+/// The tiles in this one and less than its width beside it, each in the world that is nearest. What is further away does not reach into it.
+priv fn tiles_near(shown: Vec<Shown>, area: camera.Spot) -> Vec<Shown> {
+    let side = 1.0 / (1u64 << area.z).to_f64()
+    let (left, top) = (area.x.to_f64() * side, area.y.to_f64() * side)
+    let all: Vec<Shown> = []
+    for s in shown {
+        let wide = 1.0 / (1u64 << s.from.z).to_f64()
+        let (x, y) = (s.from.x.to_f64() * wide, s.from.y.to_f64() * wide)
+        let world = (left + side / 2.0 - x - wide / 2.0).round()
+        if x + world >= left + 2.0 * side || x + world + wide <= left - side || y >= top + 2.0 * side || y + wide <= top - side { continue }
+        let from = camera.Spot { world: world.to_i64(), ..s.from }
+        let one = Shown { area: from, from }
         if !all.contains(one) { all.push(one) }
     }
     all

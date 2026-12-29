@@ -264,3 +264,13 @@ test "tiles that new heights bring into view are asked for at once" {
         assert d.complete || v.fading || v.news.orders.len() > 0
     }
 }
+
+priv fn whole_tile(x: u64, y: u64) -> Shown {
+    let s = camera.Spot { z: 3, x, y, world: 0 }
+    Shown { area: s, from: s }
+}
+
+test "what is right beside a tile is near it, also across the edge of the world" {
+    let near = tiles_near([whole_tile(0, 3), whole_tile(1, 3), whole_tile(2, 3), whole_tile(7, 4), whole_tile(0, 5), whole_tile(5, 3)], camera.Spot { z: 3, x: 0, y: 3, world: 0 })
+    assert [(s.from.x, s.from.y, s.from.world) for s in near] == [(0u64, 3u64, 0i64), (1, 3, 0), (7, 4, -1)]
+}

@@ -104,6 +104,8 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 
 How `web/drawing.js` softens edges and circles, how `web/atlas.js` draws letters and icons that can have any color, how `pkg/symbol/lines.blood` breaks text into lines, where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
+How `web/heatmap.js` and `pkg/view/heatmap.blood` draw heatmaps follows MapLibre GL JS's heatmap shaders and drawing: the Gaussian kernel, the size of its square, the quarter-size picture, and the color ramp. No code was copied.
+
 How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes from [TinySDF](https://github.com/mapbox/tiny-sdf), and how it finds distances from Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/). No code was copied.
 
 How `web/hillshade.js` and `pkg/view/hillshade.blood` shade hills, scale slopes at low zooms and treat tile borders follows MapLibre GL JS's hillshade and hillshade-prepare shaders and its hillshade drawing, for the formulas, constants and drawing order. No code was copied.

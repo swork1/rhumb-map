@@ -4,8 +4,6 @@
 // A corner goes `beside` its place in pixels of the page, before the size, and `around` is where it is in the atlas.
 export const square_place = (stands) => `
 uniform mat4 matrix;
-uniform vec2 size;
-uniform float ratio;
 ${stands}
 uniform vec3 turn; // The cosine and sine of how far they turn with the map, and 1 when they lie on it.
 in vec2 point;

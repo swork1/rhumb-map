@@ -32,6 +32,12 @@ pub fn View.fill_tables_of(mut view: View, mut steps: Vec<f32>, layer: style.Lay
                 for n in looks_of_lines(l, zoom, one) { list.push(n) }
             }
         }
+        .Heatmap { heatmap: h } => {
+            let .Some(needs) = h.by_feature else { return }
+            view.files[h.source].fill_tables(mut steps, shown, wanted_heatmap(h), layer, needs, zoom, 0) { mut list, _, one =>
+                for n in looks_of_heatmap(h, zoom, .Some(one)) { list.push(n) }
+            }
+        }
         _ => {}
     }
 }
