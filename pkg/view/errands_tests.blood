@@ -3,7 +3,7 @@ namespace view
 priv const AWAY_STYLE: str = r#"{"version": 8, "zoom": 0, "sources": {"v": {"type": "vector", "tiles": ["/{z}/{x}/{y}.mvt"], "maxzoom": 1}}, "layers": [
     {"id": "a", "type": "fill", "source": "v", "source-layer": "land", "filter": ["==", ["id"], 7], "paint": {"fill-color": ["case", ["==", ["id"], 7], "red", "blue"]}},
     {"id": "b", "type": "line", "source": "v", "source-layer": "land", "layout": {"line-join": ["case", ["==", ["id"], 7], "round", "bevel"], "line-cap": ["step", ["zoom"], "butt", 1, "round"]}, "paint": {"line-dasharray": [2, 1]}},
-    {"id": "c", "type": "circle", "source": "v", "source-layer": "land"}, {"id": "d", "type": "fill", "source": "v", "source-layer": "none"}
+    {"id": "c", "type": "circle", "source": "v", "source-layer": "land", "layout": {"circle-sort-key": ["-", ["id"]]}}, {"id": "d", "type": "fill", "source": "v", "source-layer": "none"}
 ]}"#
 
 /// A map that has its tile at zoom 0.

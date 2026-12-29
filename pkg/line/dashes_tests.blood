@@ -41,7 +41,7 @@ priv fn line_of(larger: f64, points: Vec<(i64, i64)>, way: Option<(f64, f64)>) -
     let lines = Lines.new(Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05, graded: way is .Some(_) }, .GroupAndDistance)
     if way is .Some(part) { lines.know([part]) }
     lines.enlarge(larger)
-    lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+    lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)], [])
     lines
 }
 

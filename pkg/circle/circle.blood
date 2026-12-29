@@ -8,9 +8,11 @@ pub struct Circles {
     /// Six corners for each circle: its middle, with the tile from 0 to 1, then -1 or 1 to the side and down. With `grouped`,
     /// the number of the feature's group comes last.
     pub corners: Vec<f32>,
+    /// For circles that are sorted: what they are sorted by, and at which corner those with that end.
+    pub runs: Vec<(f64, u64)>,
 }
 
-pub fn Circles.new(grouped: bool) -> Circles { Circles { grouped, corners: [] } }
+pub fn Circles.new(grouped: bool) -> Circles { Circles { grouped, corners: [], runs: [] } }
 
 /// How many numbers there are for each corner.
 pub fn Circles.each(circles: Circles) -> u64 { if circles.grouped { 5 } else { 4 } }
@@ -20,9 +22,11 @@ priv const SQUARE: [(f32, f32); 6] = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1
 
 /// Adds a circle for each point of a layer, also for those of lines and outlines. `groups` says for each feature which group it
 /// is in, or `.None` to leave it out. What is outside the tile is also in the tile next to it, so it is left out here.
-pub fn Circles.add(mut circles: Circles, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
+/// `order` has all features in the order in which they are drawn, after what they are sorted by, or nothing to take them as they come.
+pub fn Circles.add(mut circles: Circles, layer: rhumb_tile.Layer, groups: [Option<u64>], order: [(f64, u64)]) {
     let extent = layer.extent
-    for number in 0..layer.shapes.features.len() {
+    for turn in 0..layer.shapes.features.len() {
+        let number = if order.len() > 0 { order[turn].1 } else { turn }
         let .Some(group) = groups[number] else { continue }
         let feature = layer.shapes.features[number]
         for i in feature.parts.start..feature.parts.end {
@@ -31,7 +35,15 @@ pub fn Circles.add(mut circles: Circles, layer: rhumb_tile.Layer, groups: [Optio
             // A closed ring has its first point again at the end.
             if part.closed && part.points.end > part.points.start { circles.add_point(layer.shapes.points[part.points.start], extent, group) }
         }
+        if order.len() > 0 { circles.end_run(order[turn].0) }
     }
+}
+
+priv fn Circles.end_run(mut circles: Circles, key: f64) {
+    let end = circles.corners.len() / circles.each()
+    let last = circles.runs.len()
+    if end == if last > 0 { circles.runs[last - 1].1 } else { 0 } { return }
+    if last > 0 && circles.runs[last - 1].0 == key { circles.runs[last - 1].1 = end } else { circles.runs.push((key, end)) }
 }
 
 priv fn Circles.add_point(mut circles: Circles, p: rhumb_tile.Point, extent: i64, group: u64) {

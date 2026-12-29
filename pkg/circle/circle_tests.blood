@@ -20,14 +20,20 @@ priv fn layer() -> rhumb_tile.Layer {
 
 test "each point in the tile gives a square" {
     let c = Circles.new(false)
-    c.add(layer(), [.Some(0), .None])
+    c.add(layer(), [.Some(0), .None], [])
     assert c.corners.len() == 6 * c.each()
     assert c.corners[0..8].to_vec() == [0.5, 0.25, -1.0, -1.0, 0.5, 0.25, 1.0, -1.0]
 }
 
 test "points of lines count too, and each corner says its group" {
     let c = Circles.new(true)
-    c.add(layer(), [.Some(3), .Some(7)])
+    c.add(layer(), [.Some(3), .Some(7)], [])
     assert c.corners.len() == 2 * 6 * c.each()
     assert c.corners[4] == 3.0 && c.corners[6 * c.each() + 4] == 7.0
+}
+
+test "sorted circles say where each run ends" {
+    let c = Circles.new(false)
+    c.add(layer(), [.Some(0), .Some(0)], [(1.0, 1), (2.0, 0)])
+    assert c.runs.len() == 2 && c.runs[0].0 == 1.0 && c.runs[1] == (2.0, c.corners.len() / 4)
 }

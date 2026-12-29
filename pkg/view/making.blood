@@ -71,7 +71,7 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
             by.steps -= 1
             half.next += 1
             if is_mvt && by.sends && w.can_go() {
-                if half.take_far(w.of) is .Some(news) { by.news.shapes.push(Shape { number: news.number, each: news.each, numbers: [], order: [] }); half.tile.add(Made.of(w.of, news.number, (news.triangles, news.drawn, news.size), news.groups)) }
+                if half.take_far(w.of) is .Some(news) { by.news.shapes.push(Shape { number: news.number, each: news.each, numbers: [], order: [] }); half.tile.add(Made { runs: news.runs.clone(), ..Made.of(w.of, news.number, (news.triangles, news.drawn, news.size), news.groups) }) }
                 continue
             }
             let ready = if is_mvt { file.find(place, [w.clone()].to_vec(), s, mut by.news) } else { found }
@@ -156,7 +156,7 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
     let own = by.counter
     let choice = source.Choice {
         filter: if w.of.filter is .Some(n) { .Some(s.filters[n].expression) } else { .None },
-        zoom: whole_zoom, looks: w.needed(), measured: w.measured, offset: w.offset,
+        sort: if w.of.sort is .Some(n) { .Some(s.sorts[n].expression) } else { .None }, zoom: whole_zoom, looks: w.needed(), measured: w.measured, offset: w.offset,
     }
     let groups = source.Groups.new()
     let squares = Squares.empty()
@@ -174,6 +174,7 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
     } else if w.of.kind.for_workshop() is .Some(kind) {
         let made = workshop.make(file.source, number, place, kind, w.of.source_layer, if w.of.ends() is .Some(n) { .Some(s.ends[n]) } else { .None }, choice, mut groups)
         let counts = (made.triangles, made.drawn(), made.size())
+        squares.runs = made.runs
         (Shape { number: own, each: made.each, numbers: made.numbers, order: made.order }, counts)
     } else { return }
     if counts.1 == 0 { return }

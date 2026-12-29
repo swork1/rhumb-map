@@ -131,3 +131,28 @@ pub fn Style.read_filter(mut style: Style, value: std.json.Cursor, at: str, mut 
     style.filters.push(new)
     .Some(style.filters.len() - 1)
 }
+
+/// The number of what features are sorted by, or `.None` when it is the same for all. Layers with the same one share it.
+pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) -> Option<u64> fails { BadStyle, std.json.Bad } {
+    let sort = Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY)
+    sort.read(value, place, key, mut missing)?
+    if !sort.expression.needs.feature { return .None }
+    let text = text_of(value)?
+    for i in 0..style.sorts.len() { if style.sorts[i].text == text { return .Some(i) } }
+    let new = Filter { text, expression: sort.expression.clone() }
+    if style.free_sorts.try_pop() is .Some(i) { style.sorts[i] = new; return .Some(i) }
+    style.sorts.push(new)
+    .Some(style.sorts.len() - 1)
+}
+
+/// Reads a layout that has nothing but `key`, what features are sorted by.
+pub fn Style.read_only_sort(mut style: Style, layout: Option<std.json.Cursor>, at: str, key: str, mut missing: Vec<str>) -> Option<u64> fails { BadStyle, std.json.Bad } {
+    let found: Option<u64> = .None
+    let .Some(settings) = layout else { return found }
+    while settings.next_field()? is .Some(field) {
+        let name = field.key_str()?
+        if name == key { found = style.read_sort(field.value, "$at.layout", key, mut missing)? }
+        else if name != "visibility" && field.value.kind()? != .Null { missing.push(name) }
+    }
+    found
+}

@@ -16,7 +16,7 @@ priv fn read_line(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let shape = read_shape(layout, at, mut missing)?
+    let shape = read_shape(layout, at, mut missing, mut style)?
     let kind = shape.kind()
     let shade = Setting.black()
     let opacity = Setting.number(1.0, 0.0, 1.0)
@@ -70,13 +70,13 @@ priv fn read_line(
     // Lines with other ends are in other groups.
     let by_feature = needs_of([shade, opacity, width, gap, blur, offset, pattern, shape.cap, shape.join, shape.miter_limit, shape.round_limit])
     .Some(.Line { line: Line {
-        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
+        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort: shape.sort,
         kind, ends: style.use_ends(shape.varied), cap: shape.cap, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate,
         gradient: if kind.graded { stops_of(gradient) } else { [] }, dashes: if dashed && !patterned { .Some(dashes) } else { .None },
     } })
 }
 
-/// Ends and corners, from the layout of a layer.
+/// Ends and corners, and what lines are sorted by, from the layout of a layer.
 priv struct Shape {
     cap: Setting,
     join: Setting,
@@ -84,12 +84,13 @@ priv struct Shape {
     round_limit: Setting,
     /// The names of those that differ by zoom or feature, and what the style writes for them.
     varied: Vec<str>,
+    sort: Option<u64>,
 }
 
-priv fn read_shape(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> Shape fails { BadStyle, std.json.Bad } {
+priv fn read_shape(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>, mut style: Style) -> Shape fails { BadStyle, std.json.Bad } {
     let shape = Shape {
         cap: Setting.word(["butt", "round", "square"]), join: Setting.word(["miter", "bevel", "round"]),
-        miter_limit: Setting.number(2.0, 0.0, LIMIT_MOST), round_limit: Setting.number(1.05, 0.0, LIMIT_MOST), varied: [],
+        miter_limit: Setting.number(2.0, 0.0, LIMIT_MOST), round_limit: Setting.number(1.05, 0.0, LIMIT_MOST), varied: [], sort: .None,
     }
     let .Some(object) = layout else { return shape }
     let place = "$at.layout"
@@ -99,6 +100,10 @@ priv fn read_shape(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<st
         let key = field.key_str()?
         let varies = match key {
             "visibility" => false,
+            "line-sort-key" => {
+                shape.sort = style.read_sort(value, place, key, mut missing)?
+                false
+            }
             "line-cap" => shape.cap.read_ends(value, place, key, mut missing)?,
             "line-join" => shape.join.read_ends(value, place, key, mut missing)?,
             "line-miter-limit" => shape.miter_limit.read_ends(value, place, key, mut missing)?,

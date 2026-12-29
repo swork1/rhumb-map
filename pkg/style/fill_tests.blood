@@ -46,7 +46,7 @@ test "areas that cannot be drawn yet are left out, and their source is not used"
         (r#"{"type": "vector", "tiles": ["/{z}"], "encoding": "mlt"}"#, "", "encoding of a source"),
         (r#"{"type": "vector", "url": "/a.rhumb", "minzoom": 2}"#, "", "minzoom of a source"),
         (FILE, r#", "source-layer": "land", "filter": ["distance", {}]"#, "the expression \"distance\" for filter"),
-        (FILE, r#", "source-layer": "land", "layout": {"fill-sort-key": 1}"#, "fill-sort-key"),
+        (FILE, r#", "source-layer": "land", "layout": {"fill-other": 1}"#, "fill-other"),
     ]
     for (source, extra, want) in cases {
         let s = Style.from_json(with_areas(source, extra))?

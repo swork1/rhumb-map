@@ -18,10 +18,12 @@ pub fn Fill.each(fill: Fill) -> u64 { if fill.grouped { 3 } else { 2 } }
 
 /// Adds the areas of a layer. `groups` says for each feature which group it is in, or `.None` to leave it out. Points are
 /// left out, and lines that have no triangles.
-pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
+/// `order` has all features in the order in which they are drawn, after what they are sorted by, or nothing to take them as they come.
+pub fn Fill.add(mut fill: Fill, layer: rhumb_tile.Layer, groups: [Option<u64>], order: [(f64, u64)]) {
     let shapes = layer.shapes
     let extent = layer.extent.to_f64()
-    for number in 0..shapes.features.len() {
+    for turn in 0..shapes.features.len() {
+        let number = if order.len() > 0 { order[turn].1 } else { turn }
         let feature = shapes.features[number]
         let .Some(group) = groups[number] else { continue }
         if feature.kind != rhumb_tile.AREA && feature.triangles.len() == 0 { continue }

@@ -307,6 +307,7 @@ fill-pattern/opacity
 fill-pattern/precision
 fill-pattern/uneven-pattern
 fill-pattern/zoomed
+fill-sort-key/literal
 fill-translate-anchor/map
 fill-translate-anchor/viewport
 fill-translate/default
@@ -628,6 +629,7 @@ line-pitch/pitchAndBearing
 line-round-limit/default
 line-round-limit/global-state
 line-round-limit/property-function
+line-sort-key/literal
 line-translate/default
 line-translate/literal
 line-triangulation/default

@@ -76,8 +76,10 @@ pub fn Lines.each(lines: Lines) -> u64 {
 
 /// Adds the lines of a layer, and the outlines of its areas. `groups` says for each feature which group it
 /// is in, or `.None` to leave it out. Dots are left out.
-pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
-    for number in 0..layer.shapes.features.len() {
+/// `order` has all features in the order in which they are drawn, after what they are sorted by, or nothing to take them as they come.
+pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer, groups: [Option<u64>], order: [(f64, u64)]) {
+    for turn in 0..layer.shapes.features.len() {
+        let number = if order.len() > 0 { order[turn].1 } else { turn }
         let feature = layer.shapes.features[number]
         let .Some(group) = groups[number] else { continue }
         if feature.kind != LINE && feature.kind != rhumb_tile.AREA { continue }

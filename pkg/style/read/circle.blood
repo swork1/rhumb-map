@@ -48,17 +48,11 @@ priv fn read_circle(
             }
         }
     }
-    if layout is .Some(object) {
-        let settings = object
-        while settings.next_field()? is .Some(field) {
-            let key = field.key_str()?
-            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
-        }
-    }
+    let sort = style.read_only_sort(layout, at, "circle-sort-key", mut missing)?
     if missing.len() > 0 { return .None }
     let by_feature = needs_of([shade, opacity, radius, blur, edge, edge_opacity, edge_width])
     .Some(.Circle { circle: Circle {
-        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
+        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort,
         color: shade, opacity, radius, blur, edge, edge_opacity, edge_width, by_feature, lies, shrinks, translate,
     } })
 }

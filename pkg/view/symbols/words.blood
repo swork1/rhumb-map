@@ -1,7 +1,7 @@
 /// The words of a layer.
 namespace view
 
-priv fn wanted_words(s: style.Symbol) -> Wanted { Wanted { source_layer: s.source_layer.clone(), kind: .Words { layout: s.layout }, filter: s.filter, old: false } }
+priv fn wanted_words(s: style.Symbol) -> Wanted { Wanted { source_layer: s.source_layer.clone(), kind: .Words { layout: s.layout }, filter: s.filter, sort: .None, old: false } }
 
 priv fn wanted_word_images(s: style.Symbol) -> Wanted { Wanted { kind: .WordImages { layout: s.layout }, ..wanted_words(s) } }
 
