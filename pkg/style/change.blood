@@ -72,18 +72,28 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
         }
         "setFilter" => style.edit(id, "filter", json_at(given, 2)?, known)?,
         "setLayerZoomRange" => {
-            let old = style.written[style.place_of(id)?].text.clone()
-            let new = with_field(with_field(old, "minzoom", json_at(given, 2)?)?, "maxzoom", json_at(given, 3)?)?
-            style.read_again(id, new, known)?
+            style.set_zoom_range(id, json_at(given, 2)?, json_at(given, 3)?, known)?
         }
         "setPaintProperty" | "setLayoutProperty" => {
             if given.len() < 3 { fail BadStyle { at: "the property", why: "is missing" } }
             let part = if what == "setPaintProperty" { "paint" } else { "layout" }
-            let old = field_in(style.written[style.place_of(id)?].text, part)? ?? "{}"
-            let new = with_field(old, words(given[2], "the property")?, json_at(given, 3)?)?
-            let before = style.fill_in(style.written[style.place_of(id)?].text)?
-            style.edit(id, part, .Some(new), known)?
-            if part == "paint" { style.go_softly(id, before)? }
+            style.set_property(id, part, words(given[2], "the property")?, json_at(given, 3)?, known)?
+        }
+        "setLayerProperty" => {
+            if given.len() < 3 { fail BadStyle { at: "the property", why: "is missing" } }
+            let name = words(given[2], "the property")?
+            let value = json_at(given, 3)?
+            let old = style.written[style.place_of(id)?].text.clone()
+            match name {
+                "minzoom" => style.set_zoom_range(id, value, field_in(old, "maxzoom")?, known)?,
+                "maxzoom" => style.set_zoom_range(id, field_in(old, "minzoom")?, value, known)?,
+                "filter" | "source" | "source-layer" => style.edit(id, name, value, known)?,
+                _ => {
+                    let kind = if field_in(old, "type")? is .Some(t) { words(std.json.Cursor.new(std.bytes.of_str(t)), "the type")? } else { "" }
+                    let .Some(part) = property_part(kind, name) else { fail BadStyle { at: "layer \"$id\"", why: "has no property \"$name\"" } }
+                    style.set_property(id, part, name, value, known)?
+                }
+            }
         }
         _ => fail BadStyle { at: what, why: "is not a change of a style" },
     }
@@ -179,6 +189,20 @@ pub fn Style.put_layer(mut style: Style, layer: Written, drawn: Option<Layer>, b
         style.layers.insert(place, l.clone()) catch { std.NotFound { .. } => fail BadStyle { at: "layer \"${layer.id}\"", why: "has no place" } }
     }
     style.written.insert(at, layer.clone()) catch { std.NotFound { .. } => fail BadStyle { at: "layer \"${layer.id}\"", why: "has no place" } }
+}
+
+priv fn Style.set_zoom_range(mut style: Style, id: str, min: Option<str>, max: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let old = style.written[style.place_of(id)?].text.clone()
+    let new = with_field(with_field(old, "minzoom", min)?, "maxzoom", max)?
+    style.read_again(id, new, known)?
+}
+
+priv fn Style.set_property(mut style: Style, id: str, part: str, name: str, value: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let old = field_in(style.written[style.place_of(id)?].text, part)? ?? "{}"
+    let new = with_field(old, name, value)?
+    let before = style.fill_in(style.written[style.place_of(id)?].text)?
+    style.edit(id, part, .Some(new), known)?
+    if part == "paint" { style.go_softly(id, before)? }
 }
 
 /// Changes one part of a layer.

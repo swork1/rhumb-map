@@ -18,6 +18,7 @@ export class StyleCalls extends Moves {
   getFilter(id) { return this.getLayer(id)?.filter; }
   getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
   getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }
+  getLayerProperty(id, name) { const l = this.getLayer(id); return l?.paint?.[name] ?? l?.layout?.[name] ?? (["minzoom", "maxzoom", "filter", "source", "source-layer"].includes(name) ? l?.[name] : undefined); }
 
   /** Where the heights of the ground come from: `{ source, exaggeration }`, or nothing for flat ground. */
   setTerrain(terrain) { return this.#change("setTerrain", terrain); }
@@ -58,4 +59,5 @@ export class StyleCalls extends Moves {
   setFilter(id, filter) { return this.#change("setFilter", id, filter); }
   setPaintProperty(id, name, value) { return this.#change("setPaintProperty", id, name, value); }
   setLayoutProperty(id, name, value) { return this.#change("setLayoutProperty", id, name, value); }
+  setLayerProperty(id, name, value) { return this.#change("setLayerProperty", id, name, value); }
 }

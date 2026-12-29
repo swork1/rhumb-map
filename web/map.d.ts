@@ -270,6 +270,8 @@ export class Map extends Evented<MapEvents> {
   setPaintProperty(id: string, name: string, value: ExpressionSpecification | any): this;
   getLayoutProperty(id: string, name: string): any;
   setLayoutProperty(id: string, name: string, value: ExpressionSpecification | any): this;
+  getLayerProperty(id: string, name: string): any;
+  setLayerProperty(id: string, name: string, value: ExpressionSpecification | any): this;
   /** Where the heights of the ground come from, or nothing for flat ground. */
   setTerrain(terrain?: TerrainSpecification | null): this;
   getTerrain(): TerrainSpecification | null;
