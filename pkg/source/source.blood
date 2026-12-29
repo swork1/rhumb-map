@@ -6,6 +6,8 @@ namespace source
 priv const FIRST: u64 = 16384
 /// After this many bytes the map is opened again. What was read from them takes several times as much memory.
 priv const GOT_MOST: u64 = 8000000
+/// How many tiles of GeoJSON to keep, besides the last one.
+priv const PIECES_MOST: u64 = 8
 
 pub struct Source {
     /// How to cut GeoJSON. Nothing for a map file.
@@ -13,6 +15,9 @@ pub struct Source {
     data: Option<geojson.Data>,
     /// The tile of the data that was found last.
     piece: Option<geojson.Piece>,
+    /// Which tile that is, and the ones before it. A tap asks for the same ones again, and cutting them takes long.
+    piece_key: u64,
+    pieces: Vec<(u64, geojson.Piece)>,
     /// Vector tiles fetched from a server, decoded lazily.
     mvt: Option<Mvt>,
     /// The start of the file, to open the map again. Empty when the server sent the whole file.
@@ -53,11 +58,11 @@ pub fn Source.from_geojson(move cut: geojson.Options) -> Source { Source.asking(
 
 /// Vector tiles from a server, fetched outside this package.
 pub fn Source.from_mvt(min_zoom: u64, max_zoom: u64) -> Source {
-    Source { cut: .None, data: .None, piece: .None, mvt: .Some(Mvt.new(min_zoom, max_zoom)), start: [], got: 0, map: .None, asked: [], wanted: [], lost: [], failed: false, id_from: [] }
+    Source { cut: .None, data: .None, piece: .None, piece_key: 0, pieces: [], mvt: .Some(Mvt.new(min_zoom, max_zoom)), start: [], got: 0, map: .None, asked: [], wanted: [], lost: [], failed: false, id_from: [] }
 }
 
 priv fn Source.asking(move cut: Option<geojson.Options>, first: rhumb_tile.Range) -> Source {
-    Source { cut, data: .None, piece: .None, mvt: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false, id_from: [] }
+    Source { cut, data: .None, piece: .None, piece_key: 0, pieces: [], mvt: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false, id_from: [] }
 }
 
 /// The property that is the id in this layer. Empty for the id that the tile has.
@@ -84,6 +89,8 @@ pub fn Source.read(mut s: Source, text: [u8]) fails { rhumb_tile.Bad } {
         }
     }
     s.data = .Some(read)
+    s.piece = .None
+    s.pieces = []
 }
 
 /// The first and last zoom with tiles, once the start of the file is here.
@@ -109,10 +116,16 @@ pub fn Source.take_wanted(mut s: Source) -> Vec<rhumb_tile.Range> {
 /// Looks for a tile with all that the questions need, and asks for what is missing. A failure is about this tile only.
 pub fn Source.find(mut s: Source, place: rhumb_tile.Place, questions: Vec<Question>) -> Found fails { rhumb_tile.Bad } {
     if s.data is .Some(data) {
-        let piece = data.piece(place)
-        let found = if piece.of.len() > 0 { Found.Tile { number: 0 } } else { Found.Nothing }
-        s.piece = .Some(piece)
-        return found
+        let key = place.key()
+        if s.piece is .None || s.piece_key != key {
+            if std.mem.take(mut s.piece) is .Some(old) { s.pieces.push((s.piece_key, old)) }
+            let at = s.pieces.len()
+            for i in 0..s.pieces.len() { if s.pieces[i].0 == key { at = i } }
+            s.piece = if s.pieces.try_remove(at) is .Some((_, known)) { .Some(known) } else { .Some(data.piece(place)) }
+            s.piece_key = key
+            if s.pieces.len() > PIECES_MOST { let _ = s.pieces.try_remove(0) }
+        }
+        return if s.piece is .Some(piece) && piece.of.len() > 0 { .Tile { number: 0 } } else { .Nothing }
     }
     if std.mem.take(mut s.mvt) is .Some(m) {
         let names = [q.layer.clone() for q in questions]

@@ -88,6 +88,8 @@ export async function turn({ name, ours }) {
   map.addImage("bricks", { width: 16, height: 16, data: Uint8Array.from({ length: 1024 }, (_, i) => (i % 4 === 3 ? 255 : (i >> 2) % 8 * 20 + 80)) });
   map.triggerRepaint();
   await map.once("idle");
+  // The driver of the graphics card works on programs again after their first pictures, and one picture waits for that. This is not about it.
+  for (let i = 0; i < 20; i++) { map.triggerRepaint(); await map.once("render"); }
   if (moves) map.getSource("s").play();
   const gl = map.getCanvas().getContext("webgl2");
   const one = new Uint8Array(4);

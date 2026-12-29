@@ -50,7 +50,8 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
         tiles.sort_by { a, b => a.area.z.cmp(b.area.z).then(a.area.world.cmp(b.area.world)).then(a.area.y.cmp(b.area.y)).then(a.area.x.cmp(b.area.x)) }
         for shown in tiles {
             let place = place_of(shown.from)
-            let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
+            // Most tiles have nothing there. Finding out what is in one takes long, so that comes last.
+            let number: Option<u64> = .None
             for i in layers {
                 let layer = s.layers[i]
                 if layer.look is .Symbol { symbol } {
@@ -58,6 +59,15 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     if done.contains((i, shown.from)) { continue }
                     done.push((i, shown.from))
                 }
+                let labels: Vec<u64> = if layer.look is .Symbol { symbol } { view.files[file].labels_in(q.box, shown.from, symbol, s.layouts[symbol.layout], layer.number, view.ground, eye) } else { [] }
+                if layer.look is .Symbol { .. } && labels.len() == 0 { continue }
+                let (right, down) = moved_by(layer, eye)
+                let free = layer.look is .Circle { .. } || layer.look is .Building { .. } || layer.look is .Heatmap { .. }
+                let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, free, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2 || layer.look is .Heatmap { .. })
+                let near = if target is .Some(at) { at.near(layer, eye) } else { Option<source.Part>.None }
+                if labels.len() == 0 && (target is .None || near is .Some(part) && !is_in_tile(part)) { continue }
+                if number is .None { number = view.files[file].find_all(place, wanted) }
+                let .Some(found_tile) = number else { break }
                 let needs = layer.needs()
                 if q.filter is .Some(more) { needs.join(more.needs) }
                 let choice = source.Choice {
@@ -65,11 +75,10 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false,
                 }
                 if layer.look is .Symbol { symbol } {
-                    let labels = view.files[file].labels_in(q.box, shown.from, symbol, s.layouts[symbol.layout], layer.number, view.ground, eye)
                     let numbers = std.Set<u64>.new()
                     for n in labels { let _ = numbers.insert(n) }
                     let hits: std.Map<u64, source.Hit> = std.Map.new()
-                    let named = view.files[file].source.hits(number, place, layer.source_layer(), choice, view.files[file].states) { _, _, _, n => if numbers.contains(n) { Option<f64>.Some(0.0) } else { Option<f64>.None } }
+                    let named = view.files[file].source.hits(found_tile, place, layer.source_layer(), choice, view.files[file].states, .None) { _, _, _, n => if numbers.contains(n) { Option<f64>.Some(0.0) } else { Option<f64>.None } }
                     for h in named { hits.insert(h.number, h.clone()) }
                     for n in labels {
                         let .Some(h) = hits.get_view(n) else { continue }
@@ -79,13 +88,10 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     }
                     continue
                 }
-                let (right, down) = moved_by(layer, eye)
-                let free = layer.look is .Circle { .. } || layer.look is .Building { .. } || layer.look is .Heatmap { .. }
-                let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, free, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2 || layer.look is .Heatmap { .. })
                 let .Some(at) = target else { continue }
                 let building = layer.look is .Building { .. }
                 let tall = view.files[file].tall
-                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice, view.files[file].states) { tile, feature, make, _ =>
+                let hits = view.files[file].source.hits(found_tile, place, layer.source_layer(), choice, view.files[file].states, near) { tile, feature, make, _ =>
                     if layer.look is .Building { building: b } {
                         measure_building(at, view.ground, b, tall, tile.shapes, tile.extent, feature, make, eye.zoom(), eye)
                     } else {
@@ -194,7 +200,7 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
         let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
         let needs = if more is .Some(filter) { filter.needs.clone() } else { expression.Needs.nothing() }
         let choice = source.Choice { filter: .None, sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false }
-        let hits = view.files[file].source.hits(number, place, source_layer, choice, view.files[file].states) { _, _, _, _ => Option<f64>.Some(0.0) }
+        let hits = view.files[file].source.hits(number, place, source_layer, choice, view.files[file].states, .None) { _, _, _, _ => Option<f64>.Some(0.0) }
         for h in hits {
             if more is .Some(filter) && !filter.passes(eye.zoom(), h.feature) { continue }
             found.push(describe(h, "", id, source_layer, camera.Spot { world: 0, ..shown.from }))
@@ -239,191 +245,6 @@ priv fn all_of(wanted: Vec<Making>) -> Vec<source.Question> {
         all.push(source.Question { layer: w.of.source_layer.clone(), needs: expression.Needs.everything() })
     }
     all
-}
-
-/// The box of the question on the screen, and where a tile is there.
-pub struct Target {
-    box: hit.Box,
-    frame: camera.Frame,
-    /// How large something of the layer is there, next to the middle of the screen.
-    scale: f64,
-    /// On hills, the tile of the frame.
-    hills: Option<camera.Spot>,
-    /// The point of the tile that the box is around, if that is small. The frame knows how steep the ground is there.
-    around: Option<(f64, f64)>,
-}
-
-/// Boxes up to this wide and high are at one place of the ground, in pixels of the page.
-priv const SMALL_BOX: f64 = 64.0
-
-/// What a box is around on hills.
-@derive(Copy)
-priv enum Standing {
-    Flat
-    Hills
-    Sky
-    Place { at: Touched }
-}
-
-priv fn View.stands_in(view: View, box: hit.Box, eye: camera.Camera) -> Standing {
-    if view.ground is .None { return .Flat }
-    if box.right - box.left > SMALL_BOX || box.bottom - box.top > SMALL_BOX { return .Hills }
-    if view.touched(eye, (box.left + box.right) / 2.0, (box.top + box.bottom) / 2.0) is .Some(at) { .Place { at } } else { .Sky }
-}
-
-/// The point of the screen for a point of the tile.
-pub fn Target.at(t: Target, ground: Option<Ground>, x: f64, y: f64) -> (f64, f64) {
-    let .Some(spot) = t.hills else { return t.frame.at(x, y) }
-    if t.around is .Some((left, top)) {
-        let (right, down) = t.frame.turn((x - left) * t.frame.side, (y - top) * t.frame.side)
-        return t.frame.beside(left, top, right, down)
-    }
-    standing_in(t.frame, spot, ground, x, y).at(x, y)
-}
-
-/// Whether a mountain is in front of a point of the tile.
-priv fn Target.is_hidden(t: Target, ground: Option<Ground>, x: f64, y: f64) -> bool {
-    let .Some(spot) = t.hills else { return false }
-    let .Some(g) = ground else { return false }
-    let frame = standing_in(t.frame, spot, ground, x, y)
-    // It takes long, so only for what can be in the box.
-    if t.box.to_point(frame.at(x, y)) > REACH_MOST { return false }
-    frame.is_hidden(x, y) { east, south => g.meters_at(east, south) }
-}
-
-/// The tile for a point of it, as high as the ground is there.
-priv fn standing_in(frame: camera.Frame, spot: camera.Spot, ground: Option<Ground>, x: f64, y: f64) -> camera.Frame {
-    let .Some(g) = ground else { return frame }
-    let across = (1u64 << spot.z).to_f64()
-    let .Some(meters) = g.meters_at((spot.x.to_f64() + x) / across, (spot.y.to_f64() + y) / across) else { return frame }
-    frame.on(meters, (0.0, 0.0))
-}
-
-/// The point of a tile, from 0 to 1 when it is inside, for a place of the world.
-priv fn point_in(spot: camera.Spot, at: (f64, f64)) -> (f64, f64) {
-    let across = (1u64 << spot.z).to_f64()
-    ((at.0 - spot.world.to_f64()) * across - spot.x.to_f64(), at.1 * across - spot.y.to_f64())
-}
-
-/// `.None` when nothing of the tile is in the box. `free` things also reach out of their tile. The layer is moved `by` so much.
-priv fn Target.of(box: hit.Box, by: (f64, f64), shown: Shown, eye: camera.Camera, ground: Option<Ground>, on: Standing, free: bool, same_size: bool) -> Option<Target> {
-    let inside = box
-    match on {
-        .Flat => {}
-        // Circles can reach into it.
-        .Sky => { if !free { return .None } }
-        .Hills => {}
-        .Place { at } => {
-            let across = (1u64 << shown.from.z).to_f64()
-            let (x, y) = point_in(shown.from, at.at)
-            let frame = eye.tile_at(shown.from).moved(by).on(at.meters, (at.climb.0 / across, at.climb.1 / across))
-            if !free {
-                // The box is too small to matter next to a tile, except at its border.
-                let (right, down) = point_in(shown.area, at.at)
-                let more = SMALL_BOX / eye.tile_at(shown.area).side / frame.scale_at(x, y)
-                if right < -more || down < -more || right > 1.0 + more || down > 1.0 + more { return .None }
-                if box.left == box.right && box.top == box.bottom && (right < 0.0 || down < 0.0 || right >= 1.0 || down >= 1.0) { return .None }
-                return .Some(Target { box, frame, scale: if same_size { 1.0 } else { frame.scale_at(x, y) }, hills: .Some(shown.from), around: .Some((x, y)) })
-            }
-            return .Some(Target { box, frame: eye.tile_at(shown.from).moved(by), scale: if same_size { 1.0 } else { frame.scale_at(x, y) }, hills: .Some(shown.from), around: .None })
-        }
-    }
-    if ground is .Some(_) {
-        let frame = eye.tile_at(shown.from).moved(by)
-        let (x, y) = frame.back((box.left + box.right) / 2.0, (box.top + box.bottom) / 2.0)
-        return .Some(Target { box, frame, scale: if same_size { 1.0 } else { frame.scale_at(x, y) }, hills: .Some(shown.from), around: .None })
-    }
-    if !free {
-        let area = eye.tile_at(shown.area).moved(by)
-        let corners = [area.at(x, y) for (x, y) in [(0.0f64, 0.0f64), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]]
-        let around = hit.Box.between(corners[0], corners[3])
-        for (x, y) in corners { around = hit.Box { left: std.num.min(around.left, x), top: std.num.min(around.top, y), right: std.num.max(around.right, x), bottom: std.num.max(around.bottom, y) } }
-        let .Some(both) = box.within(around) else { return .None }
-        // What is right on the border is in the next tile.
-        if both.left >= around.right || both.top >= around.bottom { return .None }
-        if both.left == both.right && both.top == both.bottom {
-            let (x, y) = area.back(both.left, both.top)
-            if x < 0.0 || y < 0.0 || x >= 1.0 || y >= 1.0 { return .None }
-        }
-        // The box around a turned tile is larger than the tile. What is found beside it is also in the next one.
-        inside = both
-    }
-    let frame = eye.tile_at(shown.from).moved(by)
-    let (x, y) = frame.back((box.left + box.right) / 2.0, (box.top + box.bottom) / 2.0)
-    .Some(Target { box: inside, frame, scale: if same_size || eye.pitch() == 0.0 { 1.0 } else { frame.scale_at(x, y) }, hills: .None, around: .None })
-}
-
-/// How far a feature is from the box, in pixels of the page. `.None` when it is not drawn by the layer, or too far away.
-priv fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, tile: rhumb_tile.Layer, feature: rhumb_tile.Feature, zoom: f64) -> Option<f64> {
-    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
-    let extent = tile.extent.to_f64()
-    let closed = feature.kind == rhumb_tile.AREA
-    for i in feature.parts.start..feature.parts.end {
-        let part = tile.shapes.parts[i]
-        if part.role == .LeftOut && layer.look is .Fill { .. } { continue }
-        // Those outside of the tile are in the next one too.
-        let point_layer = layer.look is .Circle { .. } || layer.look is .Heatmap { .. }
-        let points = [p for p in tile.shapes.points_of(part) if !point_layer || p.x >= 0 && p.y >= 0 && p.x.to_f64() < extent && p.y.to_f64() < extent]
-        parts.push(([t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in points if !(point_layer && t.is_hidden(ground, p.x.to_f64() / extent, p.y.to_f64() / extent))], part.role == .Hole))
-    }
-    let far = hit.FAR
-    match layer.look {
-        .Background { .. } | .Raster { .. } | .Building { .. } | .Hillshade { .. } => { return .None }
-        // Their room on the screen counts, as `labels_in` says.
-        .Symbol { .. } => { return .None }
-        .Fill { .. } => {
-            // Lines are filled when they have triangles, as in GeoJSON.
-            if closed || feature.triangles.len() > 0 { far = t.box.to_area([p.0.clone() for p in parts]) }
-        }
-        .Line { line: l } => {
-            if feature.kind != rhumb_tile.POINT {
-                if l.offset.needs().feature { return .Some(0.0) }
-                let by = l.offset.number_at(zoom, .None) * t.scale
-                for (part, hole) in parts {
-                    let kind = if closed { Option<bool>.Some(hole) } else { Option<bool>.None }
-                    let moved = if by != 0.0 { line.offset_points(part, closed, kind, by) } else { part }
-                    far = std.num.min(far, t.box.to_line(moved, closed))
-                }
-            }
-        }
-        .Circle { .. } | .Heatmap { .. } => { for (part, _) in parts { for p in part { far = std.num.min(far, t.box.to_point(p)) } } }
-    }
-    if far <= (if layer.differs() { REACH_MOST } else { reach_of(layer, zoom, .None) * t.scale }) { .Some(far) } else { .None }
-}
-
-/// Distance to a line after moving it sideways by `offset` pixels of the page.
-priv fn Target.offset_distance(t: Target, ground: Option<Ground>, h: source.Hit, offset: f64) -> f64 {
-    let extent = h.extent.to_f64()
-    let closed = h.shapes.features[0].kind == rhumb_tile.AREA
-    let far = hit.FAR
-    for part in h.shapes.parts {
-        let points = [t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in h.shapes.points_of(part)]
-        let kind = if closed { Option<bool>.Some(part.role == .Hole) } else { Option<bool>.None }
-        let moved = if offset != 0.0 { line.offset_points(points, closed, kind, offset) } else { points }
-        far = std.num.min(far, t.box.to_line(moved, closed))
-    }
-    far
-}
-
-/// How far a layer is moved to the right and down. For icons and words, that is in their room.
-priv fn moved_by(layer: style.Layer, eye: camera.Camera) -> (f64, f64) {
-    match layer.look {
-        .Background { .. } | .Symbol { .. } | .Raster { .. } | .Hillshade { .. } | .Heatmap { .. } => (0.0, 0.0),
-        .Fill { fill: f } => shift_of(f.translate, eye),
-        .Line { line: l } => shift_of(l.translate, eye),
-        .Circle { circle: c } => shift_of(c.translate, eye),
-        .Building { building: b } => shift_of(b.translate, eye),
-    }
-}
-
-/// How far a feature is drawn beside its shape, in pixels of the page.
-priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.Feature>) -> f64 {
-    match layer.look {
-        .Background { .. } | .Fill { .. } | .Symbol { .. } | .Raster { .. } | .Building { .. } | .Hillshade { .. } => 0.0,
-        .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
-        .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
-        .Heatmap { heatmap: h } => h.radius.number_at(zoom, feature),
-    }
 }
 
 /// Whether two hits are pieces of the same building.

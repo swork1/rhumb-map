@@ -13,63 +13,82 @@ pub struct Hit {
     pub far: f64,
 }
 
+/// A part of a tile, which goes from 0 to 1.
+@derive(Copy)
+pub struct Part {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
 /// The features in the layers with this name that go through the filter, and that `measure` gives a distance for. It gets their numbers too. The tile is the
-/// one that was found last. The features also know what `choice.looks` needs.
+/// one that was found last. The features also know what `choice.looks` needs. With `near`, all that is not in that part is left out without measuring it.
 pub fn Source.hits(
-    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, states: States,
+    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, states: States, near: Option<Part>,
     measure: |rhumb_tile.Layer, rhumb_tile.Feature, || -> expression.Feature, u64| -> Option<f64>,
 ) -> Vec<Hit> {
     let found: Vec<Hit> = []
     let all = expression.Needs.everything()
     if choice.looks is .Some(more) { all.join(more) }
-    let only_filter = Choice { looks: .None, sort: .None, ..choice }
+    if choice.filter is .Some(filter) { all.join(filter.needs) }
     if s.data is .Some(data) && s.piece is .Some(piece) {
-        let shapes = piece.layer.shapes
-        let to_pass = if choice.filter is .Some(filter) { areas_on(filter.needs, place) } else { [] }
-        let to_look = areas_on(all, place)
-        for i in 0..shapes.features.len() {
-            let about = data.features[piece.of[i]].clone()
-            if choice.filter is .Some(filter) && !passes(filter, choice.zoom, about, to_pass, piece.layer, i) { continue }
-            about.inside = inside_of(to_look, piece.layer, i)
-            let .Some(far) = measure(piece.layer, shapes.features[i], { => told(states, "", about) }, i) else { continue }
-            found.push(Hit { number: i, feature: told(states, "", about), shapes: only_shape(shapes, i), extent: piece.layer.extent, far })
-        }
+        let areas = areas_on(all, place)
+        add_hits(mut found, piece.layer, 0, choice, near, { i => told(states, "", expression.Feature { inside: inside_of(areas, piece.layer, i), ..data.features[piece.of[i]].clone() }) }, measure)
         return found
     }
+    let before: u64 = 0
     if s.mvt is .Some(m) {
         if m.current is .Some(key) && m.tiles.get_view(key) is .Some(tile) {
-            let before: u64 = 0
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
-                let chosen = choose(only_filter, place, s.id_of(name), tile.words, layer, mut Groups.new())
                 let columns = columns_for(all, place, s.id_of(name), tile.words, layer)
-                for i in 0..layer.shapes.features.len() {
-                    if chosen[i] is .None { continue }
-                    let .Some(far) = measure(layer, layer.shapes.features[i], { => told(states, name, feature(tile.words, layer, columns, i)) }, before + i) else { continue }
-                    found.push(Hit { number: before + i, feature: told(states, name, feature(tile.words, layer, columns, i)), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
-                }
+                add_hits(mut found, layer, before, choice, near, { i => told(states, name, feature(tile.words, layer, columns, i)) }, measure)
                 before += layer.shapes.features.len()
             }
         }
         return found
     }
     let .Some(map) = s.map else { return found }
-    let before: u64 = 0
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
-            let chosen = choose(only_filter, place, s.id_of(name), map.words, layer, mut Groups.new())
             let columns = columns_for(all, place, s.id_of(name), map.words, layer)
-            for i in 0..layer.shapes.features.len() {
-                if chosen[i] is .None { continue }
-                let .Some(far) = measure(layer, layer.shapes.features[i], { => told(states, name, feature(map.words, layer, columns, i)) }, before + i) else { continue }
-                found.push(Hit { number: before + i, feature: told(states, name, feature(map.words, layer, columns, i)), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
-            }
+            add_hits(mut found, layer, before, choice, near, { i => told(states, name, feature(map.words, layer, columns, i)) }, measure)
             before += layer.shapes.features.len()
         }
     }
     found
+}
+
+/// The hits in one layer. Most features are far away, so what is known about one is only put together when it is needed.
+priv fn add_hits(
+    mut found: Vec<Hit>, layer: rhumb_tile.Layer, before: u64, choice: Choice, near: Option<Part>, about: |u64| -> expression.Feature,
+    measure: |rhumb_tile.Layer, rhumb_tile.Feature, || -> expression.Feature, u64| -> Option<f64>,
+) {
+    let shapes = layer.shapes
+    for i in 0..shapes.features.len() {
+        if near is .Some(part) && !reaches(shapes, shapes.features[i], layer.extent.to_f64(), part) { continue }
+        let .Some(far) = measure(layer, shapes.features[i], { => about(i) }, before + i) else { continue }
+        let one = about(i)
+        if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
+        found.push(Hit { number: before + i, feature: one, shapes: only_shape(shapes, i), extent: layer.extent, far })
+    }
+}
+
+/// Whether the box around a feature touches this part of the tile.
+priv fn reaches(shapes: rhumb_tile.Shapes, one: rhumb_tile.Feature, extent: f64, part: Part) -> bool {
+    let (left, top, right, bottom) = (i64.MAX, i64.MAX, i64.MIN, i64.MIN)
+    for i in one.parts.start..one.parts.end {
+        for p in shapes.points_of(shapes.parts[i]) {
+            if p.x < left { left = p.x }
+            if p.x > right { right = p.x }
+            if p.y < top { top = p.y }
+            if p.y > bottom { bottom = p.y }
+        }
+    }
+    left.to_f64() <= part.right * extent && right.to_f64() >= part.left * extent && top.to_f64() <= part.bottom * extent && bottom.to_f64() >= part.top * extent
 }
 
 /// The feature with what the page says about it.

@@ -221,3 +221,24 @@ test "on a tilted map, everything is found where it is drawn" {
     assert asked(mut v, r#"{"box": [256, 242, 256, 242], "layers": ["dots"]}"#)? == "3"
     assert asked(mut v, r#"{"box": [300, 257, 300, 257], "layers": ["lines"]}"#)? == "2"
 }
+
+test "a tap finds the same with and without the quick look" {
+    // On a turned map, with lines and circles that reach far, near borders of tiles.
+    let v = View.new()
+    let _ = v.set_style(SHAPES.replace("\"line-width\": 4", "\"line-width\": 4, \"line-offset\": 6"))?
+    v.jump(.None, .Some(1.3), .Some(30.0), .None)
+    let _ = steps(mut v)
+    let found: u64 = 0
+    for i in 0u64..18 {
+        for j in 0u64..18 {
+            let (x, y) = (i.to_f64() * 29.0, j.to_f64() * 29.0)
+            let flat = asked(mut v, "{\"box\": [$x, $y, $x, $y]}")?
+            // With the smallest tilt there is no quick look.
+            v.jump(.None, .None, .None, .Some(0.000001))
+            assert asked(mut v, "{\"box\": [$x, $y, $x, $y]}")? == flat
+            v.jump(.None, .None, .None, .Some(0.0))
+            if flat != "" { found += 1 }
+        }
+    }
+    assert found > 20
+}
