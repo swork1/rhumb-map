@@ -9,6 +9,19 @@ priv fn read_state(root: std.json.Cursor) -> expression.Value fails { BadStyle, 
     defaults_in(expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?))
 }
 
+/// The defaults, but with what the page gives. `null` keeps the default.
+priv fn with_values(defaults: expression.Value, given: str) -> expression.Value fails { std.json.Bad } {
+    let .Object { names, values } = defaults.clone() else { return defaults.clone() }
+    let .Object { names: own, values: new } = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(given))?) else { return defaults.clone() }
+    for i in 0..own.len() {
+        if new[i] is .Null { continue }
+        let at = names.len()
+        for j in 0..names.len() { if names[j] == own[i] { at = j } }
+        if at < names.len() { values[at] = new[i].clone() } else { names.push(own[i].clone()); values.push(new[i].clone()) }
+    }
+    .Object { names, values }
+}
+
 priv fn defaults_in(state: expression.Value) -> expression.Value {
     let .Object { names, values } = state else { return .Object { names: [], values: [] } }
     .Object { names: names.clone(), values: [default_of(value) for value in values] }

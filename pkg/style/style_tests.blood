@@ -137,7 +137,7 @@ test "relative style addresses resolve against the style URL and update getStyle
         {"id": "d", "type": "circle", "source": "geo"},
         {"id": "e", "type": "circle", "source": "abs"}
     ]}"#
-    let s = Style.from_json_at(raw, base)?
+    let s = Style.from_json_at(raw, base, "{}")?
     assert s.sprites == [Sprite { prefix: "", url: "https://h.example/arcgis/rest/services/World/VectorTileServer/resources/sprites/sprite" }]
     assert s.glyphs == .Some("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/fonts/{fontstack}/{range}.pbf")
     assert s.sources[0].url == "https://h.example/arcgis/rest/services/World/VectorTileServer/"
@@ -157,7 +157,7 @@ test "relative style addresses resolve against the style URL and update getStyle
     assert out.contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/styles/places.geojson")
 
     // List form of sprites resolves each entry, and inline styles (no base) stay unchanged.
-    let multi = Style.from_json_at(r#"{"version": 8, "sprite": [{"id": "default", "url": "../sprites/s1"}, {"id": "alt", "url": "https://cdn.example/s2"}], "sources": {}, "layers": []}"#, base)?
+    let multi = Style.from_json_at(r#"{"version": 8, "sprite": [{"id": "default", "url": "../sprites/s1"}, {"id": "alt", "url": "https://cdn.example/s2"}], "sources": {}, "layers": []}"#, base, "{}")?
     assert multi.sprites[0].url == "https://h.example/arcgis/rest/services/World/VectorTileServer/resources/sprites/s1"
     assert multi.sprites[1].url == "https://cdn.example/s2"
     assert multi.to_json().contains("https://h.example/arcgis/rest/services/World/VectorTileServer/resources/sprites/s1")
