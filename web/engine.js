@@ -163,6 +163,9 @@ export class Engine {
   }
 
   /** How long icons and words take to come or go, in milliseconds. */
+  /** Whether to show the padding, the room of icons and words, and the tiles. */
+  showHelps(padding, boxes, tiles) { wasm.map_show_helps(this.#map, padding, boxes, tiles); }
+
   fade(duration) { wasm.map_fade(this.#map, duration); }
 
   /** Whether any did in the last drawing, so another has to follow. */

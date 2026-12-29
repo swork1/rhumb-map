@@ -25,6 +25,8 @@ pub const WITH_GRADIENT: f32 = 224.0
 /// The picture of a whole layer. The way to blend is added.
 pub const WITH_LAYER: f32 = 240.0
 pub const WITH_RELIEF: f32 = 256.0
+pub const WITH_FRAME: f32 = 272.0
+pub const WITH_SIGNS: f32 = 288.0
 /// The looks are in a table.
 pub const BY: f32 = 1.0
 /// Lines with dashes, lines that are moved sideways, and lines and buildings with a pattern.
@@ -32,7 +34,7 @@ pub const DASH: f32 = 2.0
 pub const SHIFT: f32 = 4.0
 pub const PAT: f32 = 8.0
 /// All of those are below this.
-pub const PROGRAMS: u64 = 272
+pub const PROGRAMS: u64 = 304
 
 /// The two texts of a program. Nothing when there is none with this number.
 pub fn program(number: u64) -> Option<(str, str)> {
@@ -54,6 +56,8 @@ pub fn program(number: u64) -> Option<(str, str)> {
         14 => (LINE_PLACE, LINE_PAINT),
         15 => (PICTURE_PLACE, LAYER_PAINT),
         16 => (PICTURE_PLACE, RELIEF_PAINT),
+        17 => (PICTURE_PLACE, FRAME_PAINT),
+        18 => (PICTURE_PLACE, SIGNS_PAINT),
         _ => { return .None }
     }
     let start = "#version 300 es\n#define ROW $ROW\n"

@@ -1,0 +1,84 @@
+/// What helps people who build a page to see why their map looks as it does.
+namespace graphics
+
+/// `rect` goes over the frame, in pixels: from 0 to its size, or for a circle around its middle. `sizes` is how wide the edge is and how large the
+/// frame, or 0 and the radius.
+pub const FRAME_PAINT: str = r#"
+precision highp float;
+uniform vec4 color;
+uniform vec4 sizes;
+in vec2 place;
+out vec4 result;
+void main() {
+  if (sizes.x == 0.0) {
+    result = color * smoothstep(-0.9, 0.0, -abs(length(place) - sizes.y));
+    return;
+  }
+  vec2 inside = min(place, sizes.yz - place);
+  if (min(inside.x, inside.y) > sizes.x) discard;
+  result = color;
+}
+"#
+
+/// Black signs on white. `rect` goes from 0 to how many signs there are, and from 0 to 1. `looks` has the squares of each sign, as [[SIGNS]] says.
+pub const SIGNS_PAINT: str = r#"
+precision highp float;
+uniform highp vec4 looks[5];
+in vec2 place;
+out vec4 result;
+void main() {
+  int at = clamp(int(place.x), 0, 19);
+  // Each sign has 3 by 5 squares, with empty ones around it.
+  ivec2 square = ivec2(fract(place.x) * 4.0, place.y * 7.0 - 1.0);
+  bool black = place.y * 7.0 > 1.0 && square.x < 3 && square.y < 5 && (int(looks[at / 4][at % 4]) >> (14 - 3 * square.y - square.x) & 1) == 1;
+  result = vec4(vec3(black ? 0.0 : 1.0), 1);
+}
+"#
+
+/// The squares of the digits from 0 to 9, a row of three after another from the top. The first is the highest of 15 bits.
+priv const DIGITS: [u64; 10] = [
+    0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111, 0b111_001_111_001_111, 0b101_101_111_001_001,
+    0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111, 0b111_101_111_001_111,
+]
+priv const SLASH: u64 = 0b001_001_010_100_100
+/// No name of a tile is longer.
+pub const SIGNS_MOST: u64 = 20
+
+/// The signs of a text of digits, with a slash for all others.
+pub fn signs_of(text: str) -> Vec<f32> {
+    let all: Vec<f32> = []
+    for byte in std.bytes.of_str(text) { if all.len() < SIGNS_MOST { all.push((if byte >= 48 && byte <= 57 { DIGITS[(byte - 48).to_u64()] } else { SLASH }).to_f32()) } }
+    all
+}
+
+/// Frames and names. Says where the next step is, or gives back `at` when this is none of them.
+pub fn Teller.draw_help(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    let whole = (WHOLE, 0.0f32, 4.0f32)
+    if step == FRAME {
+        let (left, top, wide, high, edge) = (steps[at + 5], steps[at + 6], steps[at + 7], steps[at + 8], steps[at + 9])
+        let (across, down) = (2.0 / t.paper.width, 2.0 / t.paper.height)
+        t.draw(WITH_FRAME, 0.0, whole, STRIP, [wide * across, 0.0, 0.0, 0.0, 0.0, -high * down, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, left * across - 1.0, 1.0 - top * down, 0.0, 1.0])
+        t.give(COLOR, steps[at + 1..at + 5])
+        t.give(RECT, if edge == 0.0 { [-wide / 2.0, -high / 2.0, wide / 2.0, high / 2.0] } else { [0.0, 0.0, wide, high] })
+        t.give(SIZES, [edge, if edge == 0.0 { wide / 2.0 / RING_ROOM } else { wide }, high, 0.0])
+        return at + 10
+    }
+    if step == BORDER {
+        let m = steps[at + 1..at + 17]
+        // First the upper and the lower side, and then the same with right and down swapped.
+        for matrix in [[m[i] for i in 0..16u64], [m[if i < 4 { i + 4 } else if i < 8 { i - 4 } else { i }] for i in 0..16u64]] {
+            t.draw(WITH_AREA, 0.0, whole, ENDS, matrix)
+            t.give(COLOR, [1.0, 0.0, 0.0, 1.0])
+        }
+        return at + 17
+    }
+    if step == NAME {
+        let end = at + 2 + SIGNS_MOST
+        t.draw(WITH_SIGNS, 0.0, whole, STRIP, steps[end..end + 16])
+        t.give(RECT, [-0.25, 0.0, steps[at + 1], 1.0])
+        t.give(LOOKS, steps[at + 2..end])
+        return end + 16
+    }
+    at
+}

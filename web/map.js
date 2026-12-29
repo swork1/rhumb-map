@@ -54,6 +54,7 @@ export class Map extends StyleCalls {
   #words;
   #fades;
   #repaints = false;
+  #helps = { showPadding: false, showCollisionBoxes: false, showTileBoundaries: false };
   #globalState; // what the page gives to each style
   #added; // what the page adds to the events of this movement
   #input;
@@ -180,6 +181,18 @@ export class Map extends StyleCalls {
   /** Whether the map draws again and again, also when nothing changes. */
   get repaint() { return this.#repaints; }
   set repaint(on) { this.#repaints = Boolean(on); this.triggerRepaint(); }
+  /** Lines that help to make a page: where the padding ends, how much room icons and words take, and where the tiles are. */
+  get showPadding() { return this.#helps.showPadding; }
+  set showPadding(on) { this.#help("showPadding", on); }
+  get showCollisionBoxes() { return this.#helps.showCollisionBoxes; }
+  set showCollisionBoxes(on) { this.#help("showCollisionBoxes", on); }
+  get showTileBoundaries() { return this.#helps.showTileBoundaries; }
+  set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
+  #help(name, on) {
+    this.#helps[name] = Boolean(on);
+    this.#engine.showHelps(...Object.values(this.#helps));
+    this.triggerRepaint();
+  }
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration() { return this.#fades; }
   setFadeDuration(duration) { this.#fades = duration; this.#engine.fade(duration); return this; }

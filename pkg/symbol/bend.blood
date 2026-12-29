@@ -135,15 +135,16 @@ pub fn Bent.lies(f: Bent, line: Line, on: Spot, scale: f64, back: bool) -> Vec<L
     all
 }
 
-/// Circles that cover the text, with their middles from its place.
+/// Circles along the text, with their middles from its place. There may be a small gap between two, so that a long text needs few.
 pub fn Bent.circles(f: Bent, line: Line, on: Spot, scale: f64, back: bool, radius: f64) -> Vec<(f64, f64)> {
     let all: Vec<(f64, f64)> = []
     let length = (f.end - f.start) * scale
-    // Each reaches to the middle of the next. A very long text gets no more than this.
-    let count = std.num.min((length / std.num.max(radius, 1.0)).ceil(), 1000.0).to_u64()
-    for i in 0..count + 1 {
-        let part = if count == 0 { 0.0 } else { i.to_f64() / count.to_f64() }
-        if f.lie(line, on, f.start + (f.end - f.start) * part, scale, back) is .Some(lie) { all.push((lie.x, lie.y)) }
+    let room = std.num.min(radius / 4.0, length / 2.0)
+    // A very long text gets no more than this.
+    let gaps = if length <= radius / 2.0 { 0 } else { std.num.min(((length - 2.0 * room) / (2.5 * std.num.max(radius, 1.0))).ceil(), 1000.0).to_u64() }
+    for i in 0..gaps + 1 {
+        let part = if gaps == 0 { 0.0 } else { i.to_f64() / gaps.to_f64() }
+        if f.lie(line, on, f.start + (room + (length - 2.0 * room) * part) / scale, scale, back) is .Some(lie) { all.push((lie.x, lie.y)) }
     }
     all
 }

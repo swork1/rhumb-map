@@ -58,6 +58,7 @@ priv struct Decided {
     source: u64,
     icons: Wanted,
     results: Vec<(Vec<Shows>, Vec<Shows>)>,
+    rooms: Rooms,
 }
 
 /// Fills the tables of what shows. Layers further up come first. Layers with the same icons and words share their room, because a style
@@ -65,6 +66,7 @@ priv struct Decided {
 /// `tiles` are those of [[MapFile.tiles_with_symbols]].
 pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Shown>>, tiles: Vec<Vec<Shown>>, eye: camera.Camera) {
     view.fading = false
+    view.rooms = []
     let layers: Vec<u64> = []
     let .Some(s) = view.style else { return }
     let crowds: Vec<symbol.Crowd> = []
@@ -85,10 +87,13 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         let same: Option<u64> = .None
         for j in 0..decided.len() { if decided[j].source == symbol.source && decided[j].icons == icons { same = .Some(j) } }
         if same is .None {
-            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, eye, view.clock, layer.number, view.ground)
+            let rooms = Rooms { shown: view.helps.boxes, ratio: view.ratio, words: [], icons: [] }
+            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, eye, view.clock, layer.number, view.ground, mut rooms)
             for (one, two) in results { for all in [one.view_of(), two.view_of()] { if all.any({ s => view.clock.is_fading(s) }) { view.fading = true } } }
-            decided.push(Decided { source: symbol.source, icons: icons.clone(), results })
+            decided.push(Decided { source: symbol.source, icons: icons.clone(), results, rooms })
         }
+        let rooms = decided[same ?? decided.len() - 1].rooms
+        if rooms.shown { view.rooms.push((layer.number, rooms.words.clone())); view.rooms.push((layer.number, rooms.icons.clone())) }
         let results = decided[same ?? decided.len() - 1].results
         for j in 0..groups.len() {
             let (from, table) = (groups[j].tile.from, table_of(layer.number, groups[j].tile.from.world))
@@ -194,7 +199,7 @@ priv fn part_of(s: Shown) -> (f64, f64, f64, f64) {
 }
 
 /// For each group, which icons show, and which words.
-priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, eye: camera.Camera, clock: Clock, layer: u64, ground: Option<Ground>) -> Vec<(Vec<Shows>, Vec<Shows>)> {
+priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, eye: camera.Camera, clock: Clock, layer: u64, ground: Option<Ground>, mut rooms: Rooms) -> Vec<(Vec<Shows>, Vec<Shows>)> {
     let results: Vec<(Vec<Shows>, Vec<Shows>)> = []
     let before: Vec<(Vec<Shows>, Vec<Shows>)> = [(g.icons.before.clone(), g.words.before.clone()) for g in groups]
     let lost: Vec<Lost> = []
@@ -248,7 +253,14 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         let bent = file.bent_area(group.words, i, layout, eye, frame.1)
         let words = if bent is .Some((area, _)) { [area.clone()].to_vec() } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), if layout.words_turn(eye.zoom()) { -eye.bearing() } else { 0.0 }) }
         let now = if i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
+        // Its icon can keep words along a line from showing that have room.
+        let free = rooms.shown && bent is .Some(_) && crowd.has_room(words[0], words_manners.touch)
         let found = crowd.place(icon, layout.manners, words, words_manners, now) { is_behind_hills(ground, frame.0, x, y, eye) }
+        if rooms.shown {
+            if icon.len() > 0 { add_room(mut rooms.icons, icon[if icon.len() > 1 { found.side } else { 0 }], found.icon, false, rooms.ratio) }
+            if words.len() > 1 && !found.words && made_of(file, group.words) is .Some(made) { add_room(mut rooms.words, in_the_middle(words[0], (frame.1).at(made.spots[i].x, made.spots[i].y)), false, true, rooms.ratio) }
+            else if words.len() > 0 { add_room(mut rooms.words, words[found.side], found.words || free, false, rooms.ratio) }
+        }
         if icon.len() > 0 { results[g].0[i] = clock.next(before[g].0[i], found.icon, if icon.len() > 1 { found.side } else { 0 }, if leans.0 { file.lies_at(group.icons, i, frame.0, flips) } else { flips }, at_once) }
         if words.len() > 0 { results[g].1[i] = clock.next(before[g].1[i], found.words, if bent is .Some((_, way)) { way } else { found.side }, if bent is .Some(_) && !eye.is_even() || leans.1 { file.lies_at(group.words, i, frame.1, bends) } else { bends }, at_once) }
     }
@@ -376,22 +388,21 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     let lying = layout.words_lie(eye.zoom())
     let scale = scale_of(made, spot, layout, eye.zoom()) * size_on(frame, spot, lying)
     let own = forms[0]
-    let radius = own.high * scale / 2.0 + words.padding.number_at(eye.zoom(), .None)
-    // How much larger that is on the screen.
+    // How much larger it is on the screen.
     let larger = if lying { frame.scale_at(spot.x, spot.y) } else { 1.0 }
+    let radius = own.high * scale * larger / 2.0 + words.padding.number_at(eye.zoom(), .None)
     let (x, y) = frame.at(spot.x, spot.y)
     // No letter is further from the place than this.
-    let reach = (forms[forms.len() - 1].end - forms[forms.len() - 1].start + own.end - own.start + own.offset.0.abs() + own.offset.1.abs()) * scale * larger * 1.5 + radius * larger + symbol.AROUND
+    let reach = (forms[forms.len() - 1].end - forms[forms.len() - 1].start + own.end - own.start + own.offset.0.abs() + own.offset.1.abs()) * scale * larger * 1.5 + radius + symbol.AROUND
     if x < -reach || y < -reach || x > eye.width + reach || y > eye.height + reach { return none }
     let on = place_on_line(spot, frame, lying)
     let standing = if forms.len() > 1 { Option<view symbol.Bent>.Some(forms[1]) } else { Option<view symbol.Bent>.None }
     let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, words.upright.flag_at(eye.zoom())) else { return none }
     let boxes: Vec<symbol.Box> = []
     let form: u64 = if course.down { 1 } else { 0 }
-    for (right, down) in forms[form].circles(made.lines[spot.line], on, scale, course.back, radius) {
+    for (right, down) in forms[form].circles(made.lines[spot.line], on, scale, course.back, radius / larger) {
         let (a, b) = if lying { frame.beside(spot.x, spot.y, right, down) } else { (x + right, y + down) }
-        let r = radius * larger
-        boxes.push(symbol.Box { left: a - r, top: b - r, right: a + r, bottom: b + r })
+        boxes.push(symbol.Box { left: a - radius, top: b - radius, right: a + radius, bottom: b + radius })
     }
     .Some((symbol.Area { boxes, round: true }, number_of(course)))
 }

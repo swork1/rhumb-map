@@ -1,0 +1,50 @@
+namespace view
+
+/// All steps of a kind, each as long as `long`.
+priv fn found(steps: Vec<f32>, kind: f32, long: u64) -> Vec<Vec<f32>> { [steps[i..i + long].to_vec() for i in 0..steps.len() if steps[i] == kind && i + long <= steps.len()] }
+
+/// The frames of all that have this color.
+priv fn frames(steps: Vec<f32>, shade: [f32; 4]) -> Vec<Vec<f32>> { [f[5..].to_vec() for f in found(steps, graphics.FRAME, 10) if f[1..5].to_vec() == shade.to_vec()] }
+
+test "the padding has lines where it ends, in pixels of the screen" {
+    let v = View.new()
+    let _ = v.set_style("{\"version\": 8, \"sources\": {}, \"layers\": []}")?
+    v.ratio = 2.0
+    v.pad(camera.Padding { top: 10.0, right: 20.0, bottom: 30.0, left: 40.0 })
+    assert found(v.draw(400.0, 300.0).steps, graphics.FRAME, 10).len() == 0
+    v.show_helps(Helps { padding: true, boxes: false, tiles: false })
+    let steps = v.draw(400.0, 300.0).steps
+    assert frames(steps, [1.0, 0.0, 0.0, 1.0]) == [[0.0, 11.0, 800.0, 6.0, 800.0]]
+    assert frames(steps, [0.0, 0.0, 1.0, 1.0]) == [[77.0, 0.0, 6.0, 600.0, 600.0]]
+    assert frames(steps, [1.0, 0.0, 1.0, 1.0]) == [[757.0, 0.0, 6.0, 600.0, 600.0]]
+    // The map looks at the middle of what is left.
+    assert frames(steps, [0.0, 1.0, 1.0, 1.0]) == [[418.0, 260.0, 4.0, 40.0, 40.0], [400.0, 278.0, 40.0, 4.0, 40.0]]
+}
+
+test "each tile has a border and its name" {
+    let v = View.new()
+    let _ = v.set_style(with_a_word(""))?
+    v.show_helps(Helps { padding: false, boxes: false, tiles: true })
+    v.zoom = .Some(0.0)
+    let steps = v.draw(512.0, 512.0).steps
+    let names = found(steps, graphics.NAME, 7)
+    // Two copies of the world can be seen.
+    assert found(steps, graphics.BORDER, 17).len() == 2 && names.len() == 2 && names[0] == names[1] && names[0][1] == 5.0 && names[0][2..].to_vec() == graphics.signs_of("0/0/0")
+}
+
+test "words that find room have a blue frame, and others a red one" {
+    let v = View.new()
+    let _ = v.set_style(with_a_word("").replace("\"coordinates\": [20, 20]}", "\"coordinates\": [[20, 20], [21, 20]]}").replace("\"Point\"", "\"MultiPoint\""))?
+    v.show_helps(Helps { padding: false, boxes: true, tiles: false })
+    let _ = v.draw(512.0, 512.0)
+    let _ = draw_letters(mut v, v.take_news())
+    let steps = v.draw(512.0, 512.0).steps
+    let (blue, red) = (frames(steps, [0.0, 0.0, 0.5, 0.25]), frames(steps, [0.5, 0.0, 0.0, 0.5]))
+    assert blue.len() == 1 && red.len() == 1 && blue[0][1..].to_vec() == red[0][1..].to_vec() && blue[0][0] < red[0][0]
+}
+
+test "a ring is around the same middle as its box" {
+    let steps: Vec<f32> = []
+    add_room(mut steps, symbol.Area { boxes: [symbol.Box { left: 10.0, top: 20.0, right: 20.0, bottom: 30.0 }], round: true }, true, true, 1.0)
+    assert steps.len() == 10 && (steps[5] + steps[7] / 2.0 - 15.0).abs() < 0.001 && (steps[7] - 12.0).abs() < 0.001 && steps[9] == 0.0
+}

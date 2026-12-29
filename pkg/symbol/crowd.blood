@@ -82,7 +82,7 @@ pub fn Crowd.place(mut crowd: Crowd, icon: [Area], icon_manners: Manners, words:
     Outcome { icon: icon_shows, words: words_show, side: side ?? 0 }
 }
 
-priv fn Crowd.has_room(crowd: Crowd, area: Area, touch: Touch) -> bool {
+pub fn Crowd.has_room(crowd: Crowd, area: Area, touch: Touch) -> bool {
     // Words along a line may reach further than what counts of the screen.
     touch == .Always || area.boxes.any({ box => crowd.cells_of(box) is .Some(_) }) && area.boxes.all({ box => crowd.is_free(box, area.round, touch) })
 }

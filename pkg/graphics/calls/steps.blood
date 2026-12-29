@@ -126,3 +126,12 @@ pub const LAYER: f32 = 50.0
 pub const LAYER_DONE: f32 = 51.0
 /// Colors a tile by its heights: the numbers of those and of the picture of the stops, the opacity, 1 if the heights are not smoothed, which part to show, then the matrix.
 pub const RELIEF: f32 = 52.0
+/// The edge of a box, in pixels of the screen: its color, left, top, width, height, and how wide the edge is. With 0 it is a ring instead, of which
+/// the radius is half the width divided by [[RING_ROOM]].
+pub const FRAME: f32 = 53.0
+/// How much larger the box of a ring is, so that its soft edge is not cut off.
+pub const RING_ROOM: f32 = 1.2
+/// A red line around a tile: the matrix.
+pub const BORDER: f32 = 54.0
+/// The name of a tile: how many signs, those of [[signs_of]] with 0 for the rest of [[SIGNS_MOST]], and the matrix.
+pub const NAME: f32 = 55.0

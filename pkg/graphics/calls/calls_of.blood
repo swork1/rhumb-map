@@ -55,6 +55,7 @@ priv fn Teller.tell(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if next == at { next = t.draw_flat(steps, at) }
     if next == at { next = t.fill_picture(steps, at) }
     if next == at { next = t.paint(steps, at) }
+    if next == at { next = t.draw_help(steps, at) }
     if next > at { return next }
     // There is none like this. What follows it cannot be read.
     t.calls.push(0.0)
