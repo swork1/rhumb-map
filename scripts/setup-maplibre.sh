@@ -2,7 +2,7 @@
 # Downloads what the tests compare against: MapLibre's render and query tests, the program it compares pictures with, and the tests of
 # expressions from its style spec.
 # They stay in .cache/maplibre, about 250 MB. Safe to run again. Usage: scripts/setup-maplibre.sh [--with-library]
-#   --with-library  also downloads MapLibre itself, to check that the tests pass with it
+#   --with-library  also downloads MapLibre itself, with its source, to compare with and to read
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 . scripts/pins.sh

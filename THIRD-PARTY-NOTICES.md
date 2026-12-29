@@ -30,6 +30,65 @@ The WebAssembly has the code of [Rhumb Tile](https://github.com/swork1/rhumb-til
 > ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS
 > SOFTWARE.
 
+Formulas and constants of what is drawn can follow [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js), so that the pictures match. The code is our own. [Followed, not copied](#followed-not-copied) says where.
+
+> Copyright (c) 2023, MapLibre contributors
+>
+> All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without modification,
+> are permitted provided that the following conditions are met:
+>
+>     * Redistributions of source code must retain the above copyright notice,
+>       this list of conditions and the following disclaimer.
+>     * Redistributions in binary form must reproduce the above copyright notice,
+>       this list of conditions and the following disclaimer in the documentation
+>       and/or other materials provided with the distribution.
+>     * Neither the name of MapLibre GL JS nor the names of its contributors
+>       may be used to endorse or promote products derived from this software
+>       without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+> "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+> LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+> A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+> CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+> EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+> PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+> PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+> LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+> NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+> SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+> Contains code from mapbox-gl-js v1.13 and earlier
+>
+> Version v1.13 of mapbox-gl-js and earlier are licensed under a BSD-3-Clause license
+>
+> Copyright (c) 2020, Mapbox
+> Redistribution and use in source and binary forms, with or without modification,
+> are permitted provided that the following conditions are met:
+>
+> * Redistributions of source code must retain the above copyright notice,
+>   this list of conditions and the following disclaimer.
+> * Redistributions in binary form must reproduce the above copyright notice,
+>   this list of conditions and the following disclaimer in the documentation
+>   and/or other materials provided with the distribution.
+> * Neither the name of Mapbox GL JS nor the names of its contributors
+>   may be used to endorse or promote products derived from this software
+>   without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+> "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+> LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+> A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+> CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+> EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+> PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+> PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+> LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+> NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+> EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ## Only for tests
 
 The tests download these, and compare our pictures with theirs:
@@ -46,6 +105,8 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 How `web/drawing.js` softens edges and circles, how `web/atlas.js` draws letters and icons that can have any color, how `pkg/symbol/lines.blood` breaks text into lines, where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
 How `pkg/view/building_hit.blood` finds buildings under a point or box, how `pkg/view/buildings.blood` draws patterned buildings in two passes, and how `web/buildings.js` lights patterns follow what MapLibre GL JS does, so that the pictures and answers match. No code was copied.
+
+How `web/heatmap.js` and `pkg/view/heatmap.blood` draw heatmaps follows MapLibre GL JS's heatmap shaders and drawing: the Gaussian kernel, the size of its square, the quarter-size picture, and the color ramp. No code was copied.
 
 How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes from [TinySDF](https://github.com/mapbox/tiny-sdf), and how it finds distances from Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/). No code was copied.
 

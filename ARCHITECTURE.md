@@ -37,7 +37,7 @@ pkg/*   one job each: all the real work
 | Reading GeoJSON, and cutting it into tiles. What cuts areas into triangles is in Rhumb Tile | `pkg/geojson/` |
 | Turning areas into triangles and edges for the graphics card, or into buildings with walls and a roof | `pkg/fill/` |
 | Turning lines into triangles, with their ends and turns | `pkg/line/` |
-| Turning points into squares for circles | `pkg/circle/` |
+| Turning points into squares for circles and heat maps | `pkg/circle/` |
 | Letters: the files of a style, those drawn with the fonts of the device, and which of the two it is | `pkg/letters/` |
 | Where the icons and words of a feature go, breaking words into lines, and turning both into squares | `pkg/symbol/` |
 | Room for many small pictures in one large one, for icons and for letters | `pkg/shelves/` |

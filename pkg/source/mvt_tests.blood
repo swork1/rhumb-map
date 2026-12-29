@@ -71,7 +71,7 @@ priv fn make_raw_layer(name: str, version: u32, extent: u32, kind: u64, commands
 }
 
 priv fn q(layer: str) -> Question {
-    Question { layer: layer.clone(), needs: expression.Needs { zoom: false, feature: true, id: true, names: [], all: true } }
+    Question { layer: layer.clone(), needs: expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true } }
 }
 
 test "decodes MVT v2 lazily with all property types, duplicate keys, ids, and polygon holes" {

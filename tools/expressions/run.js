@@ -40,7 +40,7 @@ function same(a, b) {
 function trouble({ expression, propertySpec, inputs = [], expected }) {
   const type = typeOf(propertySpec);
   if (type === undefined) return { notYet: `settings of type ${propertySpec.type}` };
-  const moments = inputs.map(([{ zoom, availableImages: images }, { properties, id, geometry }]) => ({ zoom, images, feature: { properties, id, shape: geometry?.type } }));
+  const moments = inputs.map(([{ zoom, availableImages: images, heatmapDensity }, { properties, id, geometry }]) => ({ zoom, images, density: heatmapDensity, feature: { properties, id, shape: geometry?.type } }));
   const answer = ask({ expression, type, filter: propertySpec?.type === "filter", tokens: propertySpec?.tokens, otherwise: ordinary(propertySpec?.default ?? null), moments });
   if (answer.result === "not yet") return { notYet: answer.why };
   const { result, isFeatureConstant, isZoomConstant } = expected.compiled;

@@ -30,7 +30,7 @@ test "what cannot be drawn yet is left out, and named" {
     let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}, "t": {"type": "raster-dem", "url": "/t.json"}}, "zoom": 3,
         "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {}, "layers": [
         {"id": "b", "type": "background", "paint": {"background-opacity": ["pitch"], "background-pattern": "p"}},
-        {"id": "c", "type": "heatmap", "source": "s"},
+        {"id": "c", "type": "hillshade", "source": "s"},
         {"id": "d", "type": "line", "source": "s", "source-layer": "x", "layout": {"visibility": "none"}},
         {"id": "e", "ref": "c"},
         {"id": "f", "type": "background", "layout": {"visibility": ["get", "x"]}}]}"#)?
@@ -40,10 +40,28 @@ test "what cannot be drawn yet is left out, and named" {
     std.test.assert_eq("said", said, std.text.join([
         "projection", "fog",
         "layer \"b\": the expression \"pitch\" for background-opacity",
-        "layer \"c\": type \"heatmap\"",
+        "layer \"c\": type \"hillshade\"",
         "layer \"e\", which has no type",
         "layer \"f\": an expression for visibility",
     ], "\n"))
+}
+
+test "a heatmap has its radius, weight, intensity, colors and opacity" {
+    let s = Style.from_json(r##"{"version": 8, "sources": {"a": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [
+        {"id": "h", "type": "heatmap", "source": "a", "paint": {"heatmap-radius": ["get", "r"], "heatmap-weight": 0.5, "heatmap-intensity": 0.2, "heatmap-opacity": 0.7}},
+        {"id": "c", "type": "heatmap", "source": "a", "paint": {"heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(0, 0, 0, 0)", 1, "red"]}}]}"##)?
+    assert s.layers.len() == 2 && s.unsupported.len() == 0
+    let .Heatmap { heatmap: h } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert h.by_feature is .Some(_) && h.radius.number_at(3.0, .None) == 30.0 && h.weight.number_at(3.0, .None) == 0.5
+    assert h.intensity.number_at(3.0, .None) == 0.2 && h.opacity.number_at(3.0, .None) == 0.7 && !s.layers[0].stands()
+    assert h.color_at(0.0).a == 0.0 && h.color_at(1.0) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }
+    let .Heatmap { heatmap: c } = s.layers[1].look else { fail std.Malformed { at: 0 } }
+    assert c.by_feature is .None && c.radius.number_at(3.0, .None) == 30.0 && c.color_at(0.5).r > 0.4
+    let source = r#"{"version": 8, "sources": {"a": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": ["#
+    for paint in [r#"{"heatmap-opacity": ["get", "x"]}"#, r#"{"heatmap-color": ["get", "x"]}"#, r#"{"heatmap-radius": ["heatmap-density"]}"#,
+        r#"{"heatmap-color": ["interpolate", ["linear"], ["zoom"], 0, "red", 10, "blue"]}"#] {
+        assert error("$source{\"id\": \"h\", \"type\": \"heatmap\", \"source\": \"a\", \"paint\": $paint}]}") != ""
+    }
 }
 
 test "a background is the same everywhere" {

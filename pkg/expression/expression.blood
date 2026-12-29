@@ -10,6 +10,8 @@ pub struct Expression {
 @derive(Eq, std.Json)
 pub struct Needs {
     pub zoom: bool,
+    /// Whether it uses `heatmap-density`.
+    pub density: bool,
     /// Whether features can differ. If not, one value counts for all.
     pub feature: bool,
     pub id: bool,
@@ -90,8 +92,13 @@ pub fn Expression.always(e: Expression) -> Option<view Value> { if e.node.op is 
 
 /// Works it out. Without a feature, all that it asks about one is `null`.
 pub fn Expression.value(e: Expression, zoom: f64, feature: Option<view Feature>) -> Value fails { NoValue } {
+    e.value_at(zoom, feature, 0.0)?
+}
+
+/// The same, with the density of a heatmap at a place.
+pub fn Expression.value_at(e: Expression, zoom: f64, feature: Option<view Feature>, density: f64) -> Value fails { NoValue } {
     let known: Vec<Result<Value, NoValue>> = []
-    work_out(e.node, Moment { zoom, feature }, mut known)?
+    work_out(e.node, Moment { zoom, feature, density }, mut known)?
 }
 
 /// Settings of a style may use the zoom only in one place: as the input of a `step` or `interpolate` that is not inside
@@ -126,11 +133,12 @@ priv fn needs_of(node: Node) -> Needs {
     needs
 }
 
-pub fn Needs.nothing() -> Needs { Needs { zoom: false, feature: false, id: false, names: [], all: false } }
+pub fn Needs.nothing() -> Needs { Needs { zoom: false, density: false, feature: false, id: false, names: [], all: false } }
 
 /// All that either needs.
 pub fn Needs.join(mut needs: Needs, other: Needs) {
     needs.zoom = needs.zoom || other.zoom
+    needs.density = needs.density || other.density
     needs.feature = needs.feature || other.feature
     needs.id = needs.id || other.id
     needs.all = needs.all || other.all
@@ -140,6 +148,7 @@ pub fn Needs.join(mut needs: Needs, other: Needs) {
 priv fn Needs.add(mut needs: Needs, node: Node) {
     match node.op {
         .Zoom => { needs.zoom = true }
+        .Density => { needs.density = true }
         .Shape => { needs.feature = true }
         .Id => { needs.feature = true; needs.id = true }
         .Properties => { needs.feature = true; needs.all = true }

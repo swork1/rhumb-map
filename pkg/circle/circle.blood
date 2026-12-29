@@ -26,15 +26,20 @@ pub fn Circles.add(mut circles: Circles, layer: rhumb_tile.Layer, groups: [Optio
         let .Some(group) = groups[number] else { continue }
         let feature = layer.shapes.features[number]
         for i in feature.parts.start..feature.parts.end {
-            for p in layer.shapes.points_of(layer.shapes.parts[i]) {
-                if p.x < 0 || p.y < 0 || p.x >= extent || p.y >= extent { continue }
-                let x = (p.x.to_f64() / extent.to_f64()).to_f32()
-                let y = (p.y.to_f64() / extent.to_f64()).to_f32()
-                for (right, down) in SQUARE {
-                    for n in [x, y, right, down] { circles.corners.push(n) }
-                    if circles.grouped { circles.corners.push(group.to_f32()) }
-                }
-            }
+            let part = layer.shapes.parts[i]
+            for p in layer.shapes.points_of(part) { circles.add_point(p, extent, group) }
+            // A closed ring has its first point again at the end.
+            if part.closed && part.points.end > part.points.start { circles.add_point(layer.shapes.points[part.points.start], extent, group) }
         }
+    }
+}
+
+priv fn Circles.add_point(mut circles: Circles, p: rhumb_tile.Point, extent: i64, group: u64) {
+    if p.x < 0 || p.y < 0 || p.x >= extent || p.y >= extent { return }
+    let x = (p.x.to_f64() / extent.to_f64()).to_f32()
+    let y = (p.y.to_f64() / extent.to_f64()).to_f32()
+    for (right, down) in SQUARE {
+        for n in [x, y, right, down] { circles.corners.push(n) }
+        if circles.grouped { circles.corners.push(group.to_f32()) }
     }
 }
