@@ -295,7 +295,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
 
 /// Next to the eye they get no larger than this.
 priv const SIZE_MOST: f64 = 4.0
-/// Further away than this perspective ratio, labels near the horizon are dropped.
+/// The perspective ratio is 1 in the middle and falls towards the horizon. A label with less than this is left out.
 priv const PERSPECTIVE_LEAST: f64 = 0.6
 
 /// Letters along a line lie in another way everywhere on a tilted map. This says where they are, next to `seen`.
@@ -305,7 +305,8 @@ priv fn MapFile.lies_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, 
     (seen.0 + 100.0 * y, seen.1 + 1000.0 * x)
 }
 
-/// The boxes on the screen that an icon or words can have, turned around their place, and whether it is close enough to show.
+/// The boxes on the screen that an icon or words can have, turned around their place.
+/// The second value is false when the place is too far away to show.
 priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turns: bool, eye: camera.Camera) -> (Vec<symbol.Area>, bool) {
     if i >= half.count { return ([], true) }
     let .Some(made) = made_of(file, half) else { return ([], true) }
@@ -371,7 +372,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
             let bent = bent_forms[form]
             let scale = if shows[i].since > 0.0 && form == shows[i].choice / 2 { scale_of(made, spot, layout, eye.zoom()) * size_on(frame, spot, lying) } else { 0.0 }
             let lies = if scale == 0.0 { [] } else if !lying && slopes is .Some(s) {
-                bent.lies(projected_line(made.lines[spot.line], flat, s, (spot.x, spot.y)), symbol.Spot { at: (0.0, 0.0), after: spot.after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }, scale, shows[i].choice % 2 == 1)
+                bent.lies(projected_line(made.lines[spot.line], frame, s, (spot.x, spot.y)), symbol.Spot { at: (0.0, 0.0), after: spot.after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }, scale, shows[i].choice % 2 == 1)
             } else { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) }
             if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
@@ -421,7 +422,8 @@ priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: view Slop
 /// The form of a text along a line times 2, and 1 more when it goes against the line.
 priv fn number_of(course: symbol.Course) -> u64 { (if course.down { 2u64 } else { 0 }) + if course.back { 1u64 } else { 0 } }
 
-/// The room that words along a line need, and which way they go, and whether it is close enough to show. `.None` for other words.
+/// The room that words along a line need, and which way they go. `.None` for other words.
+/// The second value is false when the place is too far away to show.
 priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layout, eye: camera.Camera, frame: camera.Frame, slopes: Option<view Slopes>) -> (Option<(symbol.Area, u64)>, bool) {
     if i >= half.count { return (.None, true) }
     let .Some(made) = made_of(file, half) else { return (.None, true) }
@@ -442,14 +444,23 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     // No letter is further from the place than this.
     let reach = (forms[forms.len() - 1].end - forms[forms.len() - 1].start + own.end - own.start + own.offset.0.abs() + own.offset.1.abs()) * scale * larger * 1.5 + radius + symbol.AROUND
     if x < -reach || y < -reach || x > eye.width + reach || y > eye.height + reach { return none }
-    let (line, on) = if !lying && slopes is .Some(s) {
-        (projected_line(made.lines[spot.line], frame, s, (spot.x, spot.y)), symbol.Spot { at: (0.0, 0.0), after: spot.after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) })
-    } else { (made.lines[spot.line].clone(), place_on_line(spot, frame, lying)) }
     let standing = if forms.len() > 1 { Option<view symbol.Bent>.Some(forms[1]) } else { Option<view symbol.Bent>.None }
-    let .Some(course) = own.way(standing, line, on, scale, words.upright.flag_at(eye.zoom())) else { return none }
+    let upright = words.upright.flag_at(eye.zoom())
     let boxes: Vec<symbol.Box> = []
+    if !lying && slopes is .Some(s) {
+        let line = projected_line(made.lines[spot.line], frame, s, (spot.x, spot.y))
+        let on = symbol.Spot { at: (0.0, 0.0), after: spot.after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }
+        let .Some(course) = own.way(standing, line, on, scale, upright) else { return none }
+        let form: u64 = if course.down { 1 } else { 0 }
+        for (right, down) in forms[form].circles(line, on, scale, course.back, radius / larger) {
+            boxes.push(symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius })
+        }
+        return (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
+    }
+    let on = place_on_line(spot, frame, lying)
+    let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, upright) else { return none }
     let form: u64 = if course.down { 1 } else { 0 }
-    for (right, down) in forms[form].circles(line, on, scale, course.back, radius / larger) {
+    for (right, down) in forms[form].circles(made.lines[spot.line], on, scale, course.back, radius / larger) {
         let (a, b) = if lying { frame.beside(spot.x, spot.y, right, down) } else { (x + right, y + down) }
         boxes.push(symbol.Box { left: a - radius, top: b - radius, right: a + radius, bottom: b + radius })
     }

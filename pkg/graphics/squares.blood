@@ -5,7 +5,7 @@ pub const SQUARE_PLACE: str = r#"
 uniform mat4 matrix;
 #include on_map
 #include stands
-uniform vec3 turn; // The cosine and sine of how far they turn with the map, and 1 when they lie on it.
+uniform vec3 turn; // The cosine and sine of how far they turn with the map, then 1 when lying on it and 2 when size changes with distance.
 layout(location = 0) in vec2 point;
 layout(location = 1) in vec2 beside;
 layout(location = 2) in vec2 around;
@@ -34,11 +34,11 @@ void main() {
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
   float over = radians(own.w);
   vec2 away = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over)) + own.yz;
-  // Further away they get only half as much smaller as the map. turn.z is 1/2 when lying on it, and -1/2 without perspective scaling.
+  // Further away they get only half as much smaller as the map. The bits of turn.z say: 1 lying on it, 2 size changes with distance.
   float far = max(gl_Position.w, 0.01);
-  bool lying = turn.z > 0.0;
-  float dist_ratio = lying ? far : 1.0 / far;
-  float larger = abs(turn.z) > 1.5 || turn.z < 0.0 ? 1.0 : clamp(0.5 + 0.5 * dist_ratio, 0.0, 4.0);
+  bool lying = mod(turn.z, 2.0) > 0.5;
+  bool perspective = turn.z >= 2.0;
+  float larger = perspective ? clamp(0.5 + 0.5 * (lying ? far : 1.0 / far), 0.0, 4.0) : 1.0;
   // What lies on the map has less room for its soft edge from top to bottom.
   fine = ratio * (lying ? larger / far * tilt.x : larger);
   vec2 by = vec2(away.x * turn.x + away.y * turn.y, away.y * turn.x - away.x * turn.y) * sizes.x * (lying ? larger : larger * far);
