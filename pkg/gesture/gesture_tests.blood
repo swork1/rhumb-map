@@ -79,6 +79,23 @@ test "two quick taps zoom in once, and slow or far ones do not" {
     assert tap_twice(150.0, 150.0).closer == 0.0
 }
 
+test "a page can turn off dragging and the zoom of two taps" {
+    let g = Gesture.new()
+    g.let_drag(false, false)
+    g.down(1, 0.0, 0.0, 0.0)
+    for i in 1..=10 { assert g.moved(1, i.to_f64() * 10.0, 0.0, i.to_f64() * 10.0) == Move.none() }
+    assert !g.is_busy()
+    // Two fingers still zoom.
+    g.down(2, 200.0, 0.0, 110.0)
+    assert near(g.moved(2, 300.0, 0.0, 120.0).closer, 1.0)
+    g.up(2, 130.0, false)
+    let _ = g.moved(1, 50.0, 0.0, 135.0)
+    g.up(1, 140.0, false)
+    assert !g.is_busy()
+    for at in [200.0f64, 300.0] { g.down(1, 5.0, 5.0, at); g.up(1, at + 20.0, false) }
+    assert !g.is_going_on()
+}
+
 test "the wheel zooms in steps that add up" {
     let g = Gesture.new()
     g.wheel(10.0, 20.0, -150.0, false)

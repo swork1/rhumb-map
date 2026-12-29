@@ -17,9 +17,10 @@ import { Switch } from "./switch.js";
 import { Uploads } from "./uploads.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "minPitch", "maxPitch", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
-  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragRotate", "touchZoomRotate", "touchPitch", "pitchWithRotate",
+  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
-  "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration"];
+  "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
+  "accessToken"]; // Nothing here needs one, but pages may give it.
 
 export class Map extends Moves {
   #engine;
@@ -29,10 +30,10 @@ export class Map extends Moves {
   #room; // the size of the map, in pixels of the page
   #sizes;
   #turn; // the last call of setStyle
-  #downloads = new Downloads();
+  #downloads;
   #pictures = new Pictures();
   #uploads;
-  #loads = new Downloads(); // of `loadImage`
+  #loads; // of `loadImage`
   #frame = 0; // the next drawing that the browser will do
   #styled = false;
   #complete = false; // the last drawing had everything
@@ -55,8 +56,10 @@ export class Map extends Moves {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, bearingSnap = 7, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
-      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300 } = options;
+      interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
+      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest } = options;
+    this.#downloads = new Downloads(transformRequest);
+    this.#loads = new Downloads(transformRequest);
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
@@ -97,6 +100,10 @@ export class Map extends Moves {
       else if (["mousedown", "touchstart", "dblclick"].includes(event.type)) this.#input?.letGo();
     } });
     this.dragRotate = new Switch(dragRotate);
+    this.scrollZoom = new Switch(scrollZoom);
+    const touch = () => this.#engine.setDragging(this.dragPan?.isEnabled() ?? dragPan, this.doubleClickZoom?.isEnabled() ?? doubleClickZoom);
+    this.dragPan = new Switch(dragPan, touch);
+    this.doubleClickZoom = new Switch(doubleClickZoom, touch);
     const fingers = new Switch(touchZoomRotate, (on) => this.#engine.setTurning(bearingSnap, on));
     this.touchZoomRotate = { enableRotation: () => fingers.enable(), disableRotation: () => fingers.disable() };
     this.touchPitch = new Switch(touchPitch, (on) => this.#engine.setTilting(on, pitchWithRotate));
@@ -106,6 +113,7 @@ export class Map extends Moves {
         wheel: (...given) => this.#engine.wheel(...given),
         after: () => this.triggerRepaint(),
         turns: () => this.dragRotate.isEnabled(),
+        wheels: () => this.scrollZoom.isEnabled(),
       });
       this.on("dragstart", () => this.#input.showDrag(true));
       this.on("dragend", () => this.#input.showDrag(false));
@@ -331,10 +339,10 @@ export class Map extends Moves {
   }
 
   /** Downloads a part of a map file, and draws again with it. */
-  async #bring({ number, url, start, end, picture, raster, heights, tile }) {
+  async #bring({ number, url, start, end, picture, raster, heights, tile, kind }) {
     if (tile && !raster) this.#engine.expectWork();
     try {
-      const part = await this.#downloads.part(url, start, end, number, raster || tile);
+      const part = await this.#downloads.part(url, start, end, number, tile, kind);
       if (!part) return;
       if (part.missing) this.#engine.refuse(number, "");
       else if (!picture) this.#engine.give(number, part.whole, part.bytes);

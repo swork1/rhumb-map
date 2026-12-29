@@ -78,6 +78,9 @@ pub fn View.set_turning(mut view: View, snap: f64, twists: bool) {
 /// Says whether two fingers may tilt the map, and whether the mouse does while it turns it.
 pub fn View.set_tilting(mut view: View, fingers: bool, mouse: bool) { view.motion.gesture.let_tilt(fingers, mouse) }
 
+/// Says whether one finger or the mouse may drag the map, and whether two quick taps zoom in.
+pub fn View.set_dragging(mut view: View, drags: bool, taps: bool) { view.motion.gesture.let_drag(drags, taps) }
+
 pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, view.motion.zoom_most) }
 
 /// Goes to a place at once. What is `.None` stays as it is.

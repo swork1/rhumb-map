@@ -29,7 +29,7 @@ export async function readPicture(bytes, options) {
 /** Downloads a picture for a page. */
 export async function loadPicture(downloads, url) {
   try {
-    const part = await downloads.part(url, 0, 0);
+    const part = await downloads.part(url, 0, 0, undefined, false, "Image");
     if (!part) throw new Error("the map is gone");
     return { data: await createImageBitmap(new Blob([part.bytes])) };
   } catch (error) {

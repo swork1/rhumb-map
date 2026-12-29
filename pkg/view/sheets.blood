@@ -33,7 +33,7 @@ pub fn View.load_sheets(mut view: View) -> bool {
         // Such a screen has room for icons with twice the pixels.
         let sharp = view.ratio > 1.0
         view.counter += 2
-        view.news.orders.push(Order.download(view.counter - 1, images.address(url, sharp, "json"), 0, 0, false))
+        view.news.orders.push(Order { kind: "SpriteJSON", ..Order.download(view.counter - 1, images.address(url, sharp, "json"), 0, 0, false) })
         view.news.orders.push(Order.download(view.counter, images.address(url, sharp, "png"), 0, 0, true))
         view.sheets[i].json = .Ordered { number: view.counter - 1 }
         view.sheets[i].picture = .Ordered { number: view.counter }

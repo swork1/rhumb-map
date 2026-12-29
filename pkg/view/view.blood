@@ -83,6 +83,8 @@ pub struct Order {
     /// Nothing to download, but a letter to draw in this font, for [[View.give_letter]].
     pub letter: str,
     pub font: str,
+    /// What it is for: "Source", "Tile", "Glyphs", "SpriteJSON" or "SpriteImage". A page that changes addresses can ask.
+    pub kind: str,
 }
 
 /// Triangles and edges, as numbers for the graphics card. `pkg/fill`, `pkg/line` and `pkg/circle` say what they
@@ -169,8 +171,8 @@ priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {
 }
 
 /// An order for a whole file, or for a part of it.
-pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, letter: "", font: "" } }
+pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, letter: "", font: "", kind: if picture { "SpriteImage" } else { "Source" } } }
 /// An order for a raster tile picture.
-pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, letter: "", font: "" } }
+pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, letter: "", font: "", kind: "Tile" } }
 /// An order for a vector tile.
-pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, heights: false, tile: true, letter: "", font: "" } }
+pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, heights: false, tile: true, letter: "", font: "", kind: "Tile" } }

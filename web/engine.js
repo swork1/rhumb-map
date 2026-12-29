@@ -44,6 +44,8 @@ export class Engine {
 
   setTilting(fingers, mouse) { wasm.map_set_tilting(this.#map, fingers ? 1 : 0, mouse ? 1 : 0); }
 
+  setDragging(drags, taps) { wasm.map_set_dragging(this.#map, drags ? 1 : 0, taps ? 1 : 0); }
+
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {
     return events(memory.withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));

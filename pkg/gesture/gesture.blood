@@ -82,6 +82,9 @@ pub struct Gesture {
     /// The tap before this one.
     tapped: Option<Trace>,
     dragging: bool,
+    /// Whether one finger or the mouse may drag the map, and whether two quick taps zoom in.
+    drags: bool,
+    taps: bool,
     /// Whether two fingers may turn the map, how far they went around each other since they came down, and whether that was enough.
     twists: bool,
     twist: f64,
@@ -110,7 +113,7 @@ pub struct Gesture {
 
 pub fn Gesture.new() -> Gesture {
     Gesture {
-        fingers: [], tap: .None, tapped: .None, dragging: false, twists: true, twist: 0.0, twisting: false, leans: true, leaning: .No, tilts: true, tilted: false, turner: .None, turning: false, left: 0.0, traces: [], speed: (0.0, 0.0), closer: 0.0, around: (0.0, 0.0),
+        fingers: [], tap: .None, tapped: .None, dragging: false, drags: true, taps: true, twists: true, twist: 0.0, twisting: false, leans: true, leaning: .No, tilts: true, tilted: false, turner: .None, turning: false, left: 0.0, traces: [], speed: (0.0, 0.0), closer: 0.0, around: (0.0, 0.0),
         stepped: .None,
     }
 }
@@ -140,6 +143,13 @@ pub fn Gesture.let_tilt(mut g: Gesture, fingers: bool, mouse: bool) {
     g.tilted = false
 }
 
+/// Says whether one finger or the mouse may drag the map, and whether two quick taps zoom in.
+pub fn Gesture.let_drag(mut g: Gesture, drags: bool, taps: bool) {
+    g.drags = drags
+    g.taps = taps
+    if !drags && g.fingers.len() < 2 { g.dragging = false; g.traces = []; g.speed = (0.0, 0.0) }
+}
+
 /// Says whether two fingers may turn the map.
 pub fn Gesture.let_twist(mut g: Gesture, on: bool) {
     g.twists = on
@@ -147,7 +157,7 @@ pub fn Gesture.let_twist(mut g: Gesture, on: bool) {
 }
 
 /// Stops everything. Fingers that are still there do nothing until they come down again.
-pub fn Gesture.stop(mut g: Gesture) { g = Gesture { twists: g.twists, leans: g.leans, tilts: g.tilts, ..Gesture.new() } }
+pub fn Gesture.stop(mut g: Gesture) { g = Gesture { drags: g.drags, taps: g.taps, twists: g.twists, leans: g.leans, tilts: g.tilts, ..Gesture.new() } }
 
 pub fn Gesture.down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) {
     g.fingers.retain({ f => f.id != id })
@@ -207,6 +217,13 @@ pub fn Gesture.moved(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) -> Move
         found = true
     }
     if !found { return Move.none() }
+    if !g.drags && g.fingers.len() == 1 {
+        g.tap = .None
+        g.tapped = .None
+        g.dragging = false
+        g.traces = []
+        return Move.none()
+    }
     let now = g.hold()
     g.traces.push(Trace { x: now.x, y: now.y, time })
     g.traces.retain({ t => time - t.time <= THROW_TIME })
@@ -295,6 +312,7 @@ pub fn Gesture.up(mut g: Gesture, id: i64, time: f64, lost: bool) {
 }
 
 priv fn Gesture.count_tap(mut g: Gesture, tap: Trace) {
+    if !g.taps { return }
     if g.tapped is .Some(old) && tap.time - old.time <= TAP_TIME && far(old, tap.x, tap.y) <= TAP_NEAR {
         g.tapped = .None
         g.closer = 1.0
