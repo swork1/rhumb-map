@@ -12,6 +12,7 @@ import { Engine } from "./engine.js";
 import { geojsonSource } from "./geojson_source.js";
 import { Hash } from "./hash.js";
 import { Input } from "./input.js";
+import { Interactions } from "./interactions.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
@@ -61,6 +62,7 @@ export class Map extends StyleCalls {
   #pointing = new AbortController();
   #controls;
   #layerListeners = new LayerListeners(this);
+  #interactions;
   #asked = false; // the page asks for features
   #leaving = false; // the page hears that the map goes
   #removed = false;
@@ -150,6 +152,13 @@ export class Map extends StyleCalls {
   }
 
   /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
+  addInteraction(id, options) {
+    this.#interactions ??= new Interactions(this, (point, layers, filters) => this.#removed || !this.#styled ? { features: [], matches: [] } : this.#found("addInteraction", this.#engine.query({ box: [point.x, point.y, point.x, point.y], layers, filters }, this.#size())));
+    if (this.#interactions.add(id, options)) this.#ask();
+    return this;
+  }
+  removeInteraction(id) { this.#interactions?.remove(id); return this; }
+
   on(type, ...rest) {
     if (rest.length < 2) return super.on(type, ...rest);
     this.#layerListeners.on(type, ...rest);
@@ -173,7 +182,6 @@ export class Map extends StyleCalls {
   getCanvas() { return this.#canvas.element; }
   getCanvasContainer() { return this.#holder; }
   getContainer() { return this.#container; }
-  /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */
   _getUIString(name) { return this.#words[name] ?? name; }
   getCooperativeGestures() { return this.cooperativeGestures?.isEnabled() ?? false; }
   setCooperativeGestures(on) { this.cooperativeGestures?.[on ? "enable" : "disable"](); return this; }
@@ -199,15 +207,10 @@ export class Map extends StyleCalls {
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
   isRotating() { return this.#rotating; }
-
-  /** Puts a control in a corner of the map, such as "top-right". */
   addControl(control, corner) { this.#controls.add(control, corner); return this; }
   removeControl(control) { this.#controls.remove(control); return this; }
   hasControl(control) { return this.#controls.has(control); }
-
-  /** The credits that the style and its map files want to be shown, as HTML that nobody checked. */
   getCredits() { return this.#engine.written("credits") ?? []; }
-
   isStyleLoaded() { return this.#styled; }
   /** Whether all of a source that can be seen is here, or cannot be had. */
   isSourceLoaded(id) {
@@ -388,6 +391,7 @@ export class Map extends StyleCalls {
     this.#turn = undefined;
     this.#pointing.abort();
     this.#layerListeners.stop();
+    this.#interactions?.stop();
     this.#controls.stop();
     this.#input?.stop();
     cancelAnimationFrame(this.#frame);

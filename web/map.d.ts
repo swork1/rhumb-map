@@ -72,6 +72,12 @@ export interface MapOptions {
 export type ImageLike = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas | ImageBitmap | ImageData | { width: number; height: number; data: Uint8Array | Uint8ClampedArray };
 export interface StyleImageMetadata { pixelRatio?: number; sdf?: boolean; stretchX?: [number, number][]; stretchY?: [number, number][]; content?: [number, number, number, number] }
 export interface QueryRenderedFeaturesOptions { layers?: string[]; filter?: FilterSpecification }
+export interface Interaction {
+  type: keyof LayerEvents;
+  target?: { layerId: string | string[] };
+  filter?: FilterSpecification;
+  handler: (event: any) => boolean | void;
+}
 
 export interface MapEvent<Original = undefined> { type: string; target: Map; originalEvent: Original }
 interface Pointing<Original> extends MapEvent<Original> {
@@ -149,6 +155,8 @@ export class Map extends Evented<MapEvents> {
   off<Name extends keyof LayerEvents>(type: Name, layers: string | string[], listener: (this: this, event: LayerEvents[Name]) => void): this;
   off<Name extends keyof MapEvents>(type: Name, listener: (this: this, event: MapEvents[Name]) => void): this;
   off(type: string, listener: (this: this, event: any) => void): this;
+  addInteraction(id: string, options: Interaction): this;
+  removeInteraction(id: string): this;
 
   readonly dragPan: Switch;
   readonly scrollZoom: ScrollZoomSwitch;
