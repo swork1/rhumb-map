@@ -4,10 +4,10 @@ namespace graphics
 pub const PATTERN_PLACE: str = r#"
 uniform mat4 matrix;
 uniform vec2 scale;
-in vec2 point;
+layout(location = 0) in vec2 point;
 #ifdef BY
   uniform highp sampler2D table;
-  in vec2 group;
+  layout(location = 3) in vec2 group;
   highp vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
 #else
   uniform vec4 looks[3];

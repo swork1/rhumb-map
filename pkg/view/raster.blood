@@ -3,8 +3,6 @@ namespace view
 
 /// Number of unused raster tile pictures kept on the graphics card per source.
 priv const RASTER_KEEP: u64 = 64
-/// Step opcode for drawing one raster tile quad (`web/drawing.js` follows it).
-priv const RASTER: f32 = 22.0
 priv const RASTER_PI: f64 = 3.141592653589793
 /// How many zooms deeper to search for child tiles standing in for a missing tile.
 priv const RASTER_DEEPER: u64 = 2
@@ -410,7 +408,7 @@ pub fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
 }
 
 priv fn emit_raster(mut steps: Vec<f32>, texture: u64, opacity: f32, look: [f32; 6], uv: [f32; 4], matrix: [f32; 16]) {
-    steps.push(RASTER)
+    steps.push(graphics.RASTER)
     steps.push(texture.to_f32())
     steps.push(opacity)
     for n in look { steps.push(n) }

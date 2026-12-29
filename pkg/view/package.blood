@@ -9,6 +9,7 @@ Package {
         Dep { name: "expression", caps: [] }
         Dep { name: "fill", caps: [] }
         Dep { name: "gesture", caps: [] }
+        Dep { name: "graphics", caps: [] }
         Dep { name: "heights", caps: [] }
         Dep { name: "hit", caps: [] }
         Dep { name: "images", caps: [] }

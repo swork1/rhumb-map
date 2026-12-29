@@ -1,0 +1,131 @@
+/// Turns the steps of a drawing into what the graphics card is told to do.
+namespace graphics
+
+/// Where the corners of [[WHOLE]] are to fill all that is drawn on.
+pub const EVERYWHERE: [f32; 16] = [2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, -1.0, 0.0, 1.0]
+pub const ALL_OF_IT: [f32; 4] = [0.0, 0.0, 1.0, 1.0]
+/// How many numbers of a [[DRAW]] come before what the program takes.
+priv const DRAW_STARTS: u64 = 11
+
+/// What is drawn on, and how the map lies on it.
+pub struct Paper {
+    picture: f32, // 0 for the screen
+    width: f32,
+    height: f32,
+    ratio: f32,
+    tilt: [f32; 4],
+}
+
+pub struct Teller {
+    calls: Vec<f32>,
+    start: u64, // of the last DRAW
+    paper: Paper,
+    screen: Option<Paper>, // while the paper is a piece of ground
+    changes: u64, // how often the paper or the sky changed
+    told: Vec<u64>, // for each program, how many of those it knows
+    stand: (f32, f32), // the heights under what follows, and into how many parts they split each side
+    time: [f32; 2],
+    sky: [f32; 19],
+    pass: f32, // of SEEN_THROUGH
+    dashes: (u64, u64), // where they are in the steps
+    // For the next lines:
+    measure: Option<f32>,
+    offset: Option<u64>,
+    pattern: Option<u64>,
+}
+
+/// `width` and `height` are how many pixels the screen has, and `ratio` is how many of those there are for one of the page.
+pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64) -> Vec<f32> {
+    let screen = Paper { picture: 0.0, width: width.to_f32(), height: height.to_f32(), ratio: ratio.to_f32(), tilt: [1.0, 0.0, 0.0, 0.0] }
+    let t = Teller {
+        calls: Vec.with_capacity(2 * steps.len()), start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
+        sky: [0.0; 19], pass: 0.0, dashes: (0, 0), measure: .None, offset: .None, pattern: .None,
+    }
+    t.target()
+    let at = 0u64
+    while at < steps.len() { at = t.tell(steps, at) }
+    t.calls
+}
+
+/// Does the step that starts here, and says where the next one does.
+priv fn Teller.tell(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let next = t.note(steps, at)
+    if next == at { next = t.draw_shape(steps, at) }
+    if next == at { next = t.draw_flat(steps, at) }
+    if next == at { next = t.fill_picture(steps, at) }
+    if next == at { next = t.paint(steps, at) }
+    if next > at { return next }
+    // There is none like this. What follows it cannot be read.
+    t.calls.push(0.0)
+    steps.len()
+}
+
+/// Remembers what counts for the steps that follow.
+priv fn Teller.note(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    if step == TILT { t.paper.tilt = [steps[at + 1], steps[at + 2], steps[at + 3], steps[at + 4]]; t.changes += 1; return at + 5 }
+    if step == TIME { t.time = [steps[at + 1], steps[at + 2]]; return at + 3 }
+    if step == STAND { t.stand = if steps[at + 1] == 0.0 { (0.0, 0.0) } else { (steps[at + 1], steps[at + 2]) }; return at + 3 }
+    if step == SEEN_THROUGH { t.pass = steps[at + 1]; return at + 2 }
+    if step == DASHES { let end = at + 4 + 2 * steps[at + 3].to_u64(); t.dashes = (at + 1, end); return end }
+    if step == DASHED { t.measure = .Some(steps[at + 1]); return at + 2 }
+    if step == OFFSET { t.offset = .Some(at + 1); return at + 3 }
+    if step == LINE_PAT { t.measure = .Some(steps[at + 2]); t.pattern = .Some(at + 1); return if steps[at + 1] == 0.0 { at + 9 } else { at + 3 } }
+    at
+}
+
+pub fn Teller.say(mut t: Teller, numbers: [f32]) { for n in numbers { t.calls.push(n) } }
+
+/// What is drawn next goes to the paper.
+pub fn Teller.target(mut t: Teller) {
+    t.say([TARGET, t.paper.picture, 0.0, t.paper.width, t.paper.height, if t.paper.picture == 0.0 { 0.0 } else { 1.0 }])
+    t.changes += 1
+}
+
+/// Starts to draw, with this mark or 0 for everywhere. `points` are the shape, the first point and how many.
+pub fn Teller.draw(mut t: Teller, with: f32, mark: f32, points: (f32, f32, f32), kind: f32, matrix: [f32]) {
+    t.draw_how(with, 0.0, if mark == 0.0 { ALL } else { MARKED }, mark, points, kind, matrix)
+}
+
+pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32, points: (f32, f32, f32), kind: f32, matrix: [f32]) {
+    t.start = t.calls.len()
+    t.say([DRAW, with, how, marks, mark, points.0, 0.0, kind, points.1, points.2, 0.0])
+    t.give(MATRIX, matrix)
+    // A program keeps what it was given.
+    if t.told[with.to_u64()] == t.changes { return }
+    t.told[with.to_u64()] = t.changes
+    t.give(SIZE, [t.paper.width, t.paper.height])
+    t.give(RATIO, [t.paper.ratio])
+    t.give(TILTED_BY, t.paper.tilt)
+    if with == WITH_SKY || with == WITH_GROUND {
+        t.give(FOG_COLORS, t.sky[0..12])
+        t.give(FOG_MARKS, t.sky[12..16])
+        t.give(FOG_FROM, t.sky[16..19])
+    }
+}
+
+/// Draws a picture over the whole paper.
+pub fn Teller.draw_over(mut t: Teller, with: f32) {
+    t.draw(with, 0.0, (WHOLE, 0.0, 4.0), STRIP, EVERYWHERE)
+    t.give(RECT, ALL_OF_IT)
+}
+
+/// Gives numbers to the program that draws.
+pub fn Teller.give(mut t: Teller, place: f32, numbers: [f32]) {
+    t.calls.push(place)
+    t.calls.push(numbers.len().to_f32())
+    t.say(numbers)
+    t.calls[t.start + DRAW_STARTS - 1] = (t.calls.len() - t.start - DRAW_STARTS).to_f32()
+}
+
+/// Gives it a picture.
+pub fn Teller.show(mut t: Teller, place: f32, picture: f32, table: f32, read: f32) {
+    t.say([place, 0.0, picture, table, read])
+    t.calls[t.start + DRAW_STARTS - 1] = (t.calls.len() - t.start - DRAW_STARTS).to_f32()
+}
+
+/// Gives it the heights that shapes stand on.
+pub fn Teller.give_ground(mut t: Teller) {
+    t.give(SPLIT, [t.stand.1])
+    t.show(GROUND_HEIGHTS, t.stand.0, 0.0, NEAREST)
+}

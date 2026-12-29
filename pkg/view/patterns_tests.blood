@@ -6,8 +6,8 @@ priv fn tables_and_pattern(steps: Vec<f32>) -> (u64, bool) {
     let tables: u64 = 0
     while i < steps.len() {
         let step = steps[i]
-        if step == PATTERN_BY { return (tables, true) }
-        i += if step == TABLE { tables += 1; 4 + steps[i + 3].to_u64() } else if step == TILE { 18 } else if step == NO_TILES { 1 } else { return (tables, false) }
+        if step == graphics.PATTERN_BY { return (tables, true) }
+        i += if step == graphics.TABLE { tables += 1; 4 + steps[i + 3].to_u64() } else if step == graphics.TILE { 18 } else if step == graphics.NO_TILES { 1 } else { return (tables, false) }
     }
     (tables, false)
 }

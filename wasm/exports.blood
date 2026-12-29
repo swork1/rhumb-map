@@ -6,7 +6,7 @@ namespace rhumb_map
 priv struct Held {
     view: view.View,
     answer: str,
-    steps: Vec<f32>,
+    calls: Vec<f32>,
     /// The page has not taken these shapes yet.
     shapes: Vec<view.Shape>,
     jobs: Vec<view.Job>,
@@ -80,7 +80,7 @@ priv struct NewShape {
 
 /// Makes a map, and returns the number that stands for it below.
 @export("map_new")
-pub fn map_new() -> u64 { std.hot.box_new<Held>(Held { view: view.View.new(), answer: "", steps: [], shapes: [], jobs: [] }) }
+pub fn map_new() -> u64 { std.hot.box_new<Held>(Held { view: view.View.new(), answer: "", calls: [], shapes: [], jobs: [] }) }
 
 /// Forgets a map.
 @export("map_remove")
@@ -328,24 +328,24 @@ pub fn map_prepare(map: u64, width: f64, height: f64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held => if held.view.prepare(width, height) { 1u32 } else { 0 } }
 }
 
-/// Works out what to draw on a screen of this size, in pixels of the page. `ratio` is how many pixels it has for one of those. Shapes that `map_prepare` did not make yet are left out. Returns how many numbers `map_steps` gives. They
+/// Works out what to draw on a screen of this size, in pixels of the page. `ratio` is how many pixels it has for one of those. Shapes that `map_prepare` did not make yet are left out. Returns how many numbers `map_calls` gives. They
 /// are below 0 when something is still on its way.
 @export("map_draw")
 pub fn map_draw(map: u64, width: f64, height: f64, ratio: f64) -> i32 {
     std.hot.with_box_mut<Held, i32>(map) { mut held =>
         held.view.ratio = ratio
         let drawing = held.view.draw_after(0, width, height)
-        let count = drawing.steps.len().to_i32()
-        held.steps = drawing.steps
+        held.calls = graphics.calls_of(drawing.steps, (width * ratio).floor(), (height * ratio).floor(), ratio)
+        let count = held.calls.len().to_i32()
         if drawing.complete { count } else { -count }
     }
 }
 
-/// The steps that `pkg/view/drawing.blood` explains.
-@export("map_steps")
-pub fn map_steps(map: u64, mut out: [f32]) {
-    let steps = std.hot.with_box_mut<Held, Vec<f32>>(map) { mut held => std.mem.take(mut held.steps) }
-    copy(mut out, steps)
+/// What the graphics card is told, as `pkg/graphics/calls/calls.blood` explains.
+@export("map_calls")
+pub fn map_calls(map: u64, mut out: [f32]) {
+    let calls = std.hot.with_box_mut<Held, Vec<f32>>(map) { mut held => std.mem.take(mut held.calls) }
+    copy(mut out, calls)
 }
 
 /// Returns the length of the news, a `News` in JSON, which `map_answer` gives. 0 when there is none.
@@ -520,12 +520,11 @@ pub fn map_refuse(map: u64, download: u64, why: [u8]) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.refuse(download, words) }
 }
 
-/// Writes the two texts of a program of the graphics card, with a 0 between them, and returns how long both are.
+/// Writes the two texts of a program of the graphics card and what programs take, with a 0 between them, and returns how long all are.
 @export("program_text")
-pub fn program_text(name: [u8], mut out: [u8]) -> u32 {
-    let text = std.text.from_utf8_slice(name) catch { std.Malformed { .. } => { return 0 } }
-    let .Some((place, paint)) = graphics.program(text) else { return 0 }
-    let both = "$place\u{0}$paint"
-    if out.len() >= both.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(both)) }
-    both.len().to_u32()
+pub fn program_text(number: u32, mut out: [u8]) -> u32 {
+    let .Some((place, paint)) = graphics.program(number.to_u64()) else { return 0 }
+    let all = "$place\u{0}$paint\u{0}${graphics.TAKES}"
+    if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
+    all.len().to_u32()
 }

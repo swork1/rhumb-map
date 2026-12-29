@@ -18,7 +18,7 @@ test "icons, words and circles get the heights of their tiles once" {
     assert news.unsupported.len() == 0
     v.give_heights(news.orders[0].number, 8, 8, plain(8, 1000))
     let first = v.draw(512.0, 512.0).steps
-    let at = first.index_of(HEIGHTS) ?? { fail std.Malformed { at: 0 } }
+    let at = first.index_of(graphics.HEIGHTS) ?? { fail std.Malformed { at: 0 } }
     assert first[at + 2] == POINTS.to_f32() && first[at + 3 + POINTS + 1] == 1000.0
     assert v.draw(512.0, 512.0).steps.len() + 3 + POINTS * POINTS <= first.len()
     // Flat ground has no use for them.

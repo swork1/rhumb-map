@@ -1,15 +1,6 @@
 /// Drawing repeating patterns for backgrounds, areas, and lines from the atlas of images.
 namespace view
 
-/// Areas or the whole screen with one pattern: shape (-1 for the whole screen), first point, how many points, mark,
-/// atlas rect (x, y, width, height), scale (x, y), origin (x, y), image ratio (negative for SDF), premultiplied color or opacity, matrix.
-priv const PATTERN: f32 = 24.0
-/// The same for areas whose pattern or opacity differs by feature: shape, first, count, mark, layer, scale (x, y), matrix.
-priv const PATTERN_BY: f32 = 25.0
-/// The next lines use a pattern: 1 if it is in the table of looks else 0, how many pixels a tile has where `along` is measured,
-/// and when 0: atlas rect (x, y, width, height) and logical size (width, height).
-priv const LINE_PAT: f32 = 26.0
-
 /// Finds the first image of `setting` that is in the atlas, or remembers the missing names so `styleimagemissing` fires.
 priv fn pick_pattern(setting: style.Setting, zoom: f64, feature: Option<view expression.Feature>, mut stock: Stock) -> Option<(images.Slot, images.Image)> {
     let names = setting.images_at(zoom, feature)
@@ -48,7 +39,7 @@ priv fn add_background_pattern(
     let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
     let tint = tint_of(image, b.color_at(zoom), opacity)
     for n in [
-        PATTERN, -1.0, 0.0, 4.0, 0.0,
+        graphics.PATTERN, -1.0, 0.0, 4.0, 0.0,
         slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
         cover.size.0.to_f32(), cover.size.1.to_f32(), wrap_mod(cover.origin.0, dw).to_f32(), wrap_mod(cover.origin.1, dh).to_f32(),
         signed_ratio(image), tint[0], tint[1], tint[2], tint[3],
@@ -72,7 +63,7 @@ priv fn add_fill_pattern(
         ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
             if r.held.triangles == 0 { return }
             let tile_z = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
-            for n in [PATTERN_BY, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(), layer.to_f32(), tile_z, tile_z] { list.push(n) }
+            for n in [graphics.PATTERN_BY, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(), layer.to_f32(), tile_z, tile_z] { list.push(n) }
             for n in r.matrix { list.push(n) }
         }
         return
@@ -86,7 +77,7 @@ priv fn add_fill_pattern(
         if r.held.triangles == 0 { return }
         let (tile_z, ox, oy) = tile_origin_px(r.place, r.world, zoom)
         for n in [
-            PATTERN, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(),
+            graphics.PATTERN, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(),
             slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
             tile_z.to_f32(), tile_z.to_f32(), wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(),
             signed_ratio(image), tint[0], tint[1], tint[2], tint[3],
@@ -128,9 +119,9 @@ priv fn add_line_pattern(
     if l.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
             let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
-            for n in [LINE_PAT, 1.0, measure] { list.push(n) }
-            if shifted { list.push(OFFSET); list.push(1.0); list.push(0.0) }
-            add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
+            for n in [graphics.LINE_PAT, 1.0, measure] { list.push(n) }
+            if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
+            add_points_by(mut list, graphics.LINES_BY, r, 0, r.held.triangles, layer)
         }
         return
     }
@@ -143,9 +134,9 @@ priv fn add_line_pattern(
     let (dw, dh) = ((slot.width.to_f64() / image.traits.ratio).to_f32(), (slot.height.to_f64() / image.traits.ratio).to_f32())
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
         let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
-        for n in [LINE_PAT, 0.0, measure, slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(), dw, dh] { list.push(n) }
-        if shifted { list.push(OFFSET); list.push(0.0); list.push(offset) }
-        add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
+        for n in [graphics.LINE_PAT, 0.0, measure, slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(), dw, dh] { list.push(n) }
+        if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }
+        add_points(mut list, graphics.LINES, r, 0, r.held.triangles, shade, sizes)
     }
 }
 

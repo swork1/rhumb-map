@@ -4,7 +4,7 @@ namespace graphics
 pub const GIVEN: str = r#"
 #ifdef BY
   uniform highp sampler2D table;
-  in vec2 group;
+  layout(location = 3) in vec2 group;
   flat out highp vec4 color;
   flat out highp vec4 sizes;
   #ifdef PAT

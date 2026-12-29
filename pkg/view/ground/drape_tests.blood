@@ -9,7 +9,7 @@ priv fn count(steps: Vec<f32>, what: f32) -> u64 {
     let (at, found) = (0u64, 0u64)
     while at < steps.len() {
         if steps[at] == what { found += 1 }
-        at += if steps[at] == CLEAR || steps[at] == COVER { 5 } else if steps[at] == PICTURE { 4 } else if steps[at] == PICTURE_DONE { 1 } else if steps[at] == TILT { 5 } else if steps[at] == DRAPE { 25 } else if steps[at] == SLOPES { let side = steps[at + 2].to_u64(); 4 + side * side } else if steps[at] == HILLSHADE { 82 } else { 1000000 }
+        at += if steps[at] == graphics.CLEAR || steps[at] == graphics.COVER { 5 } else if steps[at] == graphics.PICTURE { 4 } else if steps[at] == graphics.PICTURE_DONE { 1 } else if steps[at] == graphics.TILT { 5 } else if steps[at] == graphics.DRAPE { 25 } else if steps[at] == graphics.SLOPES { let side = steps[at + 2].to_u64(); 4 + side * side } else if steps[at] == graphics.HILLSHADE { 82 } else { 1000000 }
     }
     found
 }
@@ -18,8 +18,8 @@ priv fn count(steps: Vec<f32>, what: f32) -> u64 {
 priv fn slopes_at_start(steps: Vec<f32>) -> u64 {
     let (at, found) = (0u64, 0u64)
     while at < steps.len() {
-        if steps[at] == CLEAR || steps[at] == TILT { at += 5 }
-        else if steps[at] == SLOPES {
+        if steps[at] == graphics.CLEAR || steps[at] == graphics.TILT { at += 5 }
+        else if steps[at] == graphics.SLOPES {
             let side = steps[at + 2].to_u64()
             at += 4 + side * side
             found += 1
@@ -33,16 +33,16 @@ priv fn painted(steps: Vec<f32>) -> Vec<u64> {
     let (at, found) = (0u64, Vec.new<u64>())
     while at < steps.len() {
         let step = steps[at]
-        if step == CLEAR || step == TILT || step == COVER { at += 5 }
-        else if step == SLOPES {
+        if step == graphics.CLEAR || step == graphics.TILT || step == graphics.COVER { at += 5 }
+        else if step == graphics.SLOPES {
             let side = steps[at + 2].to_u64()
             at += 4 + side * side
-        } else if step == PICTURE {
+        } else if step == graphics.PICTURE {
             found.push(steps[at + 1].to_u64())
             at += 4
-        } else if step == PICTURE_DONE { at += 1 }
-        else if step == HILLSHADE { at += 82 }
-        else if step == DRAPE { at += 25 }
+        } else if step == graphics.PICTURE_DONE { at += 1 }
+        else if step == graphics.HILLSHADE { at += 82 }
+        else if step == graphics.DRAPE { at += 25 }
         else { break }
     }
     found
@@ -60,7 +60,7 @@ test "with terrain, a picture that waits still gets its table" {
     let pixels = plain(8, 1000)
     for o in v.take_news().orders { v.give_heights(o.number, 8, 8, pixels) }
     let first = v.draw(512.0, 512.0)
-    assert count(first.steps, PICTURE) == 1
+    assert count(first.steps, graphics.PICTURE) == 1
     assert slopes_at_start(first.steps) == 1
     assert v.fading
 }
@@ -105,7 +105,7 @@ test "after a neighbour comes, the picture is painted again, and others are not"
     for n in first { v.give_heights(n, 8, 8, pixels) }
     for _ in 0..16u64 { let _ = v.draw(1024.0, 1024.0) }
     let before = v.draw(1024.0, 1024.0)
-    assert count(before.steps, PICTURE) == 0
+    assert count(before.steps, graphics.PICTURE) == 0
     let .Some(g) = v.ground else { fail std.Malformed { at: 0 } }
     let .Some(near) = g.pictures.get_view(tiles.tile_key(2, 1, 1)) else { fail std.Malformed { at: 0 } }
     let .Some(far) = g.pictures.get_view(tiles.tile_key(2, 2, 2)) else { fail std.Malformed { at: 0 } }
@@ -125,26 +125,26 @@ test "a picture of the ground stays until something in it changes" {
     let first = v.draw(512.0, 512.0)
     let news = v.take_news()
     // Four tiles, with the order of their points.
-    assert first.complete && count(first.steps, DRAPE) == 4 && news.shapes.len() == 4 && news.gone.len() == 4
+    assert first.complete && count(first.steps, graphics.DRAPE) == 4 && news.shapes.len() == 4 && news.gone.len() == 4
     let again = v.draw(512.0, 512.0)
-    assert count(again.steps, PICTURE) == 0 && count(again.steps, DRAPE) == 4 && v.take_news().shapes.len() == 0
+    assert count(again.steps, graphics.PICTURE) == 0 && count(again.steps, graphics.DRAPE) == 4 && v.take_news().shapes.len() == 0
     v.jump(.None, .None, .Some(30.0), .Some(25.0))
-    assert count(v.draw(512.0, 512.0).steps, PICTURE) == 0
+    assert count(v.draw(512.0, 512.0).steps, graphics.PICTURE) == 0
     let _ = v.change(r##"["setPaintProperty", "b", "background-color", "#0f0"]"##)?
-    assert count(v.draw(512.0, 512.0).steps, PICTURE) == 4
+    assert count(v.draw(512.0, 512.0).steps, graphics.PICTURE) == 4
     // Lines keep their width, so another zoom needs others. They come one at a time, and all of the ground stays there.
     v.jump(.None, .Some(1.25), .None, .None)
     for left in [3u64, 2, 1, 0] {
         let next = v.draw(512.0, 512.0)
-        assert count(next.steps, PICTURE) == 1 && count(next.steps, DRAPE) == 4 && v.fading == (left > 0) && next.complete == (left == 0)
+        assert count(next.steps, graphics.PICTURE) == 1 && count(next.steps, graphics.DRAPE) == 4 && v.fading == (left > 0) && next.complete == (left == 0)
     }
-    assert count(v.draw(512.0, 512.0).steps, PICTURE) == 0
+    assert count(v.draw(512.0, 512.0).steps, graphics.PICTURE) == 0
     // On flat ground all of it goes.
     let _ = v.take_news()
     let _ = v.change(r#"["setTerrain", null]"#)?
     let gone = v.take_news()
     assert gone.gone.len() == 5 && gone.gone_pictures.len() == 5
-    assert count(v.draw(512.0, 512.0).steps, DRAPE) == 0
+    assert count(v.draw(512.0, 512.0).steps, graphics.DRAPE) == 0
 }
 
 test "other tiles stand in for one that has no picture yet" {
@@ -156,9 +156,9 @@ test "other tiles stand in for one that has no picture yet" {
     // Closer: new tiles show a part of the larger ones.
     v.jump(.None, .Some(2.0), .None, .None)
     let closer = v.draw(512.0, 512.0)
-    assert count(closer.steps, PICTURE) == 1 && count(closer.steps, DRAPE) == 4 && v.fading
+    assert count(closer.steps, graphics.PICTURE) == 1 && count(closer.steps, graphics.DRAPE) == 4 && v.fading
     let start = closer.steps.len() - 25
-    assert closer.steps[start] == DRAPE && closer.steps[start + 8] == 0.5
+    assert closer.steps[start] == graphics.DRAPE && closer.steps[start + 8] == 0.5
     for _ in 0..4u64 { let _ = v.draw(512.0, 512.0) }
     assert !v.fading
     let last = v.draw(512.0, 512.0).steps
@@ -186,12 +186,12 @@ test "nothing that a drawing needs is gone, however the map moves" {
         for n in news.gone_pictures { let _ = pictures.remove(n) }
         let at: u64 = 0
         while at < steps.len() {
-            if steps[at] == PICTURE { pictures.insert(steps[at + 1].to_u64()) }
-            if steps[at] == DRAPE {
+            if steps[at] == graphics.PICTURE { pictures.insert(steps[at + 1].to_u64()) }
+            if steps[at] == graphics.DRAPE {
                 assert pictures.contains(steps[at + 1].to_u64()) && shapes.contains(steps[at + 2].to_u64()) && shapes.contains(steps[at + 3].to_u64())
                 if steps[at + 8] < 1.0 { stood_in = true }
             }
-            at += if steps[at] == CLEAR || steps[at] == COVER { 5 } else if steps[at] == PICTURE { 4 } else if steps[at] == PICTURE_DONE { 1 } else if steps[at] == TILT { 5 } else if steps[at] == DRAPE { 25 } else { 1000000 }
+            at += if steps[at] == graphics.CLEAR || steps[at] == graphics.COVER { 5 } else if steps[at] == graphics.PICTURE { 4 } else if steps[at] == graphics.PICTURE_DONE { 1 } else if steps[at] == graphics.TILT { 5 } else if steps[at] == graphics.DRAPE { 25 } else { 1000000 }
         }
     }
     assert stood_in
@@ -204,11 +204,11 @@ test "smaller tiles stand in for one that has no picture yet" {
     let _ = v.draw(512.0, 512.0)
     v.give_heights(v.take_news().orders[0].number, 8, 8, plain(8, 1000))
     let last = v.draw(512.0, 512.0).steps
-    assert count(last, DRAPE) == 4 && !v.fading
+    assert count(last, graphics.DRAPE) == 4 && !v.fading
     // A quarter of each new tile can be seen, and that is still there. The first one is painted.
     v.jump(.None, .Some(1.95), .None, .None)
     let away = v.draw(512.0, 512.0)
-    assert count(away.steps, PICTURE) == 1 && count(away.steps, DRAPE) == 4 && v.fading
+    assert count(away.steps, graphics.PICTURE) == 1 && count(away.steps, graphics.DRAPE) == 4 && v.fading
     let net = away.steps[away.steps.len() - 25 + 2]
     assert [1u64, 2, 3, 4].any({ i => last[last.len() - 25 * i + 2] == net })
 }

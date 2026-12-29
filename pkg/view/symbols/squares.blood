@@ -1,22 +1,6 @@
 /// Drawing icons and words, which are both squares with a piece of an atlas in each.
 namespace view
 
-/// An atlas has another size and is empty: which, how wide it is, and how high. The atlas of icons is 0, and that of letters 1.
-priv const ATLAS: f32 = 16.0
-/// Puts a piece of a picture in the atlas of icons: the picture, where the piece is in it, its width and height, and where it goes.
-priv const PUT: f32 = 17.0
-/// Icons, or words: the shape, the first corner, how many corners, the mark, which atlas, which parts of them, the table
-/// that says which show, the cosine and sine of how far they turn with the map, 1 when they lie on a tilted map, the looks, and the matrix. The parts are 0 for all, 1 for only the halos, and 2 for only what is inside. The mark is 0 when nothing is cut off. The looks are the color, the color of the halo, then the size, the width of the
-/// halo, its blur, and a number: 1 for icons that have no colors of their own and for letters, 2 for icons of which each pixel is
-/// one of the screen, and 0 for others. For icons with colors, only the last number of the color counts, which says how clear they are.
-priv const SQUARES: f32 = 18.0
-/// The same, with the number of the layer instead of the looks, which are in its table.
-priv const SQUARES_BY: f32 = 19.0
-/// Puts a letter in the atlas of letters: where it goes, its width and height, and its pixels.
-priv const PUT_LETTER: f32 = 20.0
-/// The time for the icons and words that follow, and how long they take to come or go.
-priv const TIME: f32 = 21.0
-
 /// What a feature gets at each of its places.
 priv struct Drawn {
     /// The words, or the name of the image. By this it is found again in another tile.
@@ -116,12 +100,12 @@ priv fn looks_of_shade(s: style.Shade, size: f64, zoom: f64, feature: Option<vie
 /// The changes of both atlases, which have to come before what is drawn with them.
 priv fn add_atlases(mut steps: Vec<f32>, mut stock: Stock) {
     let (size, uploads) = stock.atlas.take_changes(stock.images)
-    if size is .Some((width, height)) { for n in [ATLAS, 0.0, width.to_f32(), height.to_f32()] { steps.push(n) } }
-    for u in uploads { for n in [PUT, u.picture.to_f32(), u.from.x.to_f32(), u.from.y.to_f32(), u.from.width.to_f32(), u.from.height.to_f32(), u.x.to_f32(), u.y.to_f32()] { steps.push(n) } }
+    if size is .Some((width, height)) { for n in [graphics.ATLAS, 0.0, width.to_f32(), height.to_f32()] { steps.push(n) } }
+    for u in uploads { for n in [graphics.PUT, u.picture.to_f32(), u.from.x.to_f32(), u.from.y.to_f32(), u.from.width.to_f32(), u.from.height.to_f32(), u.x.to_f32(), u.y.to_f32()] { steps.push(n) } }
     let (letters_size, letters) = stock.letters.take_changes()
-    if letters_size is .Some((width, height)) { for n in [ATLAS, 1.0, width.to_f32(), height.to_f32()] { steps.push(n) } }
+    if letters_size is .Some((width, height)) { for n in [graphics.ATLAS, 1.0, width.to_f32(), height.to_f32()] { steps.push(n) } }
     for u in letters {
-        for n in [PUT_LETTER, u.spot.x.to_f32(), u.spot.y.to_f32(), u.spot.width.to_f32(), u.spot.height.to_f32()] { steps.push(n) }
+        for n in [graphics.PUT_LETTER, u.spot.x.to_f32(), u.spot.y.to_f32(), u.spot.width.to_f32(), u.spot.height.to_f32()] { steps.push(n) }
         for p in u.pixels { steps.push(p.to_f32()) }
     }
 }
@@ -172,7 +156,7 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
 priv fn add_run(mut steps: Vec<f32>, r: Ready, first: u64, count: u64, paint: Paint, turn: [f32; 3]) {
     for part in [0.0f32, 1.0, 2.0] {
         if (part == 0.0) == paint.halos_first { continue }
-        let what = if paint.layer is .Some(_) { SQUARES_BY } else { SQUARES }
+        let what = if paint.layer is .Some(_) { graphics.SQUARES_BY } else { graphics.SQUARES }
         for n in [what, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32(), paint.atlas, part, table_of(paint.of, r.world).to_f32(), turn[0], turn[1], turn[2]] { steps.push(n) }
         if paint.layer is .Some(layer) { steps.push(layer.to_f32()) } else { for n in paint.looks { steps.push(n) } }
         for n in r.matrix { steps.push(n) }

@@ -1,13 +1,6 @@
 /// Drawing the circles of a layer.
 namespace view
 
-/// Circles, as squares with a circle in each: the shape, the first corner, how many corners, the mark, the looks, and the matrix.
-/// The mark is 0 when nothing is cut off. The looks are the color, the color of the edge, then the radius, the blur, how wide
-/// the edge is, and how it lies on a tilted map: 1 when it is flat on it, and 2 more when it is as large everywhere.
-priv const CIRCLES: f32 = 14.0
-/// The same, with the number of the layer instead of the looks, which are in its table.
-priv const CIRCLES_BY: f32 = 15.0
-
 priv fn wanted_circles(c: style.Circle) -> Wanted { Wanted { source_layer: c.source_layer.clone(), kind: .Circles, filter: c.filter, old: false } }
 
 priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
@@ -44,8 +37,8 @@ priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown:
 
 /// With a `layer`, the looks are in its table.
 priv fn add_circles_of(mut steps: Vec<f32>, r: Ready, looks: [f32; 12], layer: Option<u64>) {
-    if layer is .Some(number) { add_points_by(mut steps, CIRCLES_BY, r, 0, r.held.triangles, number); return }
-    for n in [CIRCLES, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32()] { steps.push(n) }
+    if layer is .Some(number) { add_points_by(mut steps, graphics.CIRCLES_BY, r, 0, r.held.triangles, number); return }
+    for n in [graphics.CIRCLES, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32()] { steps.push(n) }
     for n in looks { steps.push(n) }
     for n in r.matrix { steps.push(n) }
 }

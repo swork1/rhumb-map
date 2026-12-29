@@ -5,10 +5,11 @@ pub const HEATMAP_PLACE: str = r#"
 uniform mat4 matrix;
 #include on_map
 uniform vec4 looks; // radius, weight, intensity, 0
-in vec2 point, beside;
+layout(location = 0) in vec2 point;
+layout(location = 1) in vec2 beside;
 #ifdef BY
   uniform highp sampler2D table;
-  in vec2 group;
+  layout(location = 3) in vec2 group;
 #endif
 out highp vec2 away;
 flat out highp float strength;

@@ -18,7 +18,7 @@ pkg/*   one job each: all the real work
 - Packages declare `caps: []`, so the compiler stops them from touching files or the network. Work out what is needed, and let `web/` get it.
 - All maps on a page share one copy of the WebAssembly: browsers run out of room after about a hundred copies. JavaScript holds a number that stands for the map in there, and gives it back when the map is removed.
 - Only the shapes of vector tiles from a server are made in another thread, with a WebAssembly of its own. It remembers nothing: a job has the whole tile in it. `web/uploads.js` sends what it made to the graphics card in parts, and only then the map hears of it. If the browser starts no thread, the map makes them itself, a little in each picture.
-- Blood decides what is drawn and in which order, as a list of numbers. JavaScript only follows it. The browser downloads what the news after each drawing asks for, and then draws again.
+- Blood decides what is drawn and in which order, as a list of steps. `pkg/graphics/calls/` turns those into a few plain calls for the graphics card, and JavaScript only does what they say. The browser downloads what the news after each drawing asks for, and then draws again.
 - What a style asks for is drawn right, or it is left out and named in a warning. It is never drawn wrong without a word.
 - `wasm/` turns bytes and numbers into calls to the packages. It makes no decisions.
 
@@ -40,7 +40,7 @@ pkg/*   one job each: all the real work
 | Turning points into squares for circles and heat maps | `pkg/circle/` |
 | Letters: the files of a style, those drawn with the fonts of the device, and which of the two it is | `pkg/letters/` |
 | Where the icons and words of a feature go, breaking words into lines, and turning both into squares | `pkg/symbol/` |
-| The programs of the graphics card, in GLSL | `pkg/graphics/` |
+| The programs of the graphics card, in GLSL, and what it is told for each step of a drawing | `pkg/graphics/` |
 | Room for many small pictures in one large one, for icons and for letters | `pkg/shelves/` |
 | The images for icons and patterns: their names, sizes and sheets, and where each lies in the one picture that the graphics card has. The page keeps the pixels, in `web/pictures.js` | `pkg/images/` |
 | How far a feature is from a point or a box | `pkg/hit/` |
@@ -49,7 +49,7 @@ pkg/*   one job each: all the real work
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |
 | How a marker, a popup or a control looks | `web/rhumb-map.css`. Pages change these names in their own styles, so keep them |
-| A new way to draw | A step in `pkg/view/drawing.blood`, and what WebGL does for it in `web/drawing.js`, with its program in `pkg/graphics/` |
+| A new way to draw | A step in `pkg/graphics/calls/steps.blood`, the calls for it beside that, its program in `pkg/graphics/`, and what adds the step in `pkg/view/`. `web/drawing.js` stays as it is |
 | A picture of one of our sample maps, compared with MapLibre's | `tests/samples/run.js` |
 | A map whose speed is measured beside MapLibre's | `tests/speed/turn.js` |
 | A render or query test from MapLibre | Nothing: `scripts/compat.sh` runs them all. One that we differ from on purpose goes in `tests/compat/different.txt`, with the reason |

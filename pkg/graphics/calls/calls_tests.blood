@@ -1,0 +1,55 @@
+namespace graphics
+
+priv fn told(steps: Vec<f32>) -> Vec<f32> { calls_of(steps, 300.0, 200.0, 2.0) }
+
+/// Where each call starts.
+priv fn starts(calls: Vec<f32>) -> Vec<u64> {
+    let all: Vec<u64> = []
+    let at = 0u64
+    while at < calls.len() {
+        all.push(at)
+        let call = calls[at]
+        at += if call == DRAW { DRAW_STARTS + calls[at + 10].to_u64() } else if call == MAKE { 7 + if calls[at + 6] > 0.0 { calls[at + 6].to_u64() } else { 0 } } else if call == TARGET || call == WIPE { 6 } else { calls.len() }
+    }
+    all
+}
+
+test "areas are drawn where their mark is" {
+    let steps: Vec<f32> = [CLEAR, 0.1, 0.2, 0.3, 1.0, TRIANGLES, 7.0, 3.0, 6.0, 2.0, 1.0, 0.0, 0.0, 1.0]
+    for n in EVERYWHERE { steps.push(n) }
+    let calls = told(steps)
+    let at = starts(calls)
+    assert at.len() == 3
+    assert calls[at[0]..at[1]].to_vec() == [TARGET, 0.0, 0.0, 300.0, 200.0, 0.0]
+    assert calls[at[1]..at[2]].to_vec() == [WIPE, 7.0, 0.1, 0.2, 0.3, 1.0]
+    assert calls[at[2]..at[2] + 10].to_vec() == [DRAW, WITH_AREA, 0.0, MARKED, 2.0, 7.0, 0.0, CORNERS, 3.0, 6.0]
+}
+
+test "a program is told the size of the screen once" {
+    let steps: Vec<f32> = []
+    for _ in 0..2 { for n in [COVER, 1.0, 0.0, 0.0, 1.0] { steps.push(n) } }
+    let calls = told(steps)
+    let at = starts(calls)
+    assert at.len() == 3 && calls[at[1] + 10] > calls[at[2] + 10]
+}
+
+test "a piece of ground is painted into its picture, and then the screen goes on" {
+    let calls = told([PICTURE, 9.0, 64.0, 1.0, PICTURE_DONE])
+    let at = starts(calls)
+    assert [calls[a] for a in at] == [TARGET, MAKE, TARGET, WIPE, TARGET]
+    assert calls[at[2] + 1] == 9.0 && calls[at[4] + 1] == 0.0 && calls[at[4] + 3] == 300.0
+}
+
+test "the last row of a table is filled up" {
+    let steps: Vec<f32> = [TABLE, 5.0, 2.0, 4100.0]
+    for _ in 0..4100 { steps.push(1.0) }
+    let calls = told(steps)
+    assert calls[6..13].to_vec() == [MAKE, 5.0, 2.0, FOURS, 1024.0, 2.0, 8192.0]
+    assert calls.len() == 13 + 8192 && calls[13 + 4099] == 1.0 && calls[13 + 4100] == 0.0
+    assert told([TABLE, 5.0, 2.0, 0.0]).len() == 6
+}
+
+test "a step that is not known ends the drawing" {
+    let calls = told([99.0, 1.0, 2.0])
+    assert calls[6..].to_vec() == [0.0]
+}

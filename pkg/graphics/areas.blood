@@ -5,7 +5,7 @@ pub const PLACE: str = r#"
 uniform mat4 matrix;
 uniform vec2 size;
 #include given
-in vec2 point;
+layout(location = 0) in vec2 point;
 out highp vec3 exact; // The place on the screen times how far away it is, and that, because WebGL mixes both as on the map.
 void main() {
 #include look

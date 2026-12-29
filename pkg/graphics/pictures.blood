@@ -4,7 +4,7 @@ namespace graphics
 pub const PICTURE_PLACE: str = r#"
 uniform mat4 matrix;
 uniform vec4 rect;
-in vec2 point;
+layout(location = 0) in vec2 point;
 out highp vec2 place;
 void main() {
   gl_Position = matrix * vec4(point, 0, 1);

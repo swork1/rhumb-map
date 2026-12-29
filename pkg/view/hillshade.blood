@@ -1,10 +1,6 @@
 /// Drawing hillshade layers: heights of tiles as tables on the graphics card, and the steps that draw them.
 namespace view
 
-/// The step that draws one hillshade tile.
-pub const HILLSHADE: f32 = 39.0
-/// Finds the slopes of one tile: the number of their table, how many heights there are on a side, how much a meter counts, and the heights.
-pub const SLOPES: f32 = 40.0
 /// How many tiles get their slopes in one drawing.
 priv const TABLES_MOST: u64 = 2
 priv const PI: f64 = 3.141592653589793
@@ -69,7 +65,7 @@ priv fn RasterSource.make_table(mut r: RasterSource, key: u64, around: u64, mut 
     if r.tables.get_view(key) is .Some(old) { view.news.gone_pictures.push(old.number) }
     view.counter += 1
     let spot = tiles.key_spot(key)
-    for n in [SLOPES, view.counter.to_f32(), (grid.width + 4).to_f32(), tile_slope_scale(spot, grid.width)] { steps.push(n) }
+    for n in [graphics.SLOPES, view.counter.to_f32(), (grid.width + 4).to_f32(), tile_slope_scale(spot, grid.width)] { steps.push(n) }
     r.add_heights(grid, spot, mut steps)
     r.tables.insert(key, HeightTable { number: view.counter, around })
     r.used.insert(key, view.drawings)
@@ -196,7 +192,7 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
             let (top, bottom) = tile_latitudes(from)
             shade[4] = top
             shade[5] = bottom
-            for n in [HILLSHADE, table.number.to_f32()] { steps.push(n) }
+            for n in [graphics.HILLSHADE, table.number.to_f32()] { steps.push(n) }
             for n in shade { steps.push(n) }
             for n in uv_rect(area, from) { steps.push(n) }
             for n in eye.matrix(area) { steps.push(n) }

@@ -104,8 +104,6 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
     }
 }
 
-/// Icons or words that are drawn by their height: on a turned map, others are further down.
-priv const SORT: f32 = 27.0
 /// Tiles have so many steps from one side to the other. What is as high to a step counts as the same.
 priv const STEPS: f64 = 8192.0
 
@@ -121,7 +119,7 @@ priv fn MapFile.sort_turned(mut file: MapFile, mut steps: Vec<f32>, from: camera
     for i in 0..made.spots.len() { heights.push(((frame.turn(made.spots[i].x, made.spots[i].y).1 * STEPS).round(), i)) }
     // Of features at the same height the first one is on top.
     heights.sort_by({ (a: (f64, u64), b: (f64, u64)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { made.spots[b.1].feature.cmp(made.spots[a.1].feature).then(a.1.cmp(b.1)) } })
-    for n in [SORT, made.held.number.to_f32(), made.held.triangles.to_f32()] { steps.push(n) }
+    for n in [graphics.SORT, made.held.number.to_f32(), made.held.triangles.to_f32()] { steps.push(n) }
     for (_, i) in heights {
         let end = if i + 1 < made.spots.len() { made.spots[i + 1].corner } else { made.held.triangles }
         for corner in made.spots[i].corner..end { steps.push(corner.to_f32()) }
@@ -323,7 +321,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
     let name = (-table).to_u64()
     if old.made[at].showing.get_view(name) is .Some(before) && before == shows { return }
     let made = old.made[at]
-    for n in [TABLE, made.held.number.to_f32(), table.to_f32(), 4.0 * made.numbers.to_f32()] { steps.push(n) }
+    for n in [graphics.TABLE, made.held.number.to_f32(), table.to_f32(), 4.0 * made.numbers.to_f32()] { steps.push(n) }
     for i in 0..shows.len() {
         let spot = made.spots[i]
         let frame = if shows[i].since > 0.0 { standing_at(flat, slopes, spot.x, spot.y) } else { flat }

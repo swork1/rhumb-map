@@ -1,0 +1,114 @@
+/// What to draw, as a list of steps. Each step is a number that says what it is, then its own numbers. `calls_of.blood` turns them
+/// into what the graphics card is told to do.
+namespace graphics
+
+/// Red, green, blue and alpha of the whole screen, over nothing. Always the first step.
+pub const CLEAR: f32 = 1.0
+/// The same, over what is there.
+pub const COVER: f32 = 2.0
+/// Marks where a tile is: its mark, then its matrix. What is drawn with this mark stays inside.
+pub const TILE: f32 = 3.0
+/// Forgets all marks.
+pub const NO_TILES: f32 = 4.0
+/// Triangles of a shape, or its edges as lines: the shape, the first point, how many points, the mark, red,
+/// green, blue and alpha, then the matrix.
+pub const TRIANGLES: f32 = 5.0
+pub const EDGES: f32 = 6.0
+/// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
+/// in the middle goes, the blur, and the width that dashes count in, all in pixels of the page.
+pub const LINES: f32 = 7.0
+/// The looks of each group: first a color, then for areas the color of the edges, and for lines the four sizes. For circles
+/// they are as in `CIRCLES`. It starts with the shape, the layer, and how many numbers there are.
+pub const TABLE: f32 = 8.0
+/// These are like the three above, but the looks are in a table: instead of the color and the sizes
+/// they have the number of the layer.
+pub const TRIANGLES_BY: f32 = 9.0
+pub const EDGES_BY: f32 = 10.0
+pub const LINES_BY: f32 = 11.0
+/// The dashes of the next lines: how long their pattern is, 1 for round ends or 0, how many dashes, and for each where it starts
+/// and ends, in widths of the line.
+pub const DASHES: f32 = 12.0
+/// The next step has these dashes: how many pixels of the page a tile has where they are measured.
+pub const DASHED: f32 = 13.0
+/// Circles, as squares with a circle in each: the shape, the first corner, how many corners, the mark, the looks, and the matrix.
+/// The mark is 0 when nothing is cut off. The looks are the color, the color of the edge, then the radius, the blur, how wide
+/// the edge is, and how it lies on a tilted map: 1 when it is flat on it, and 2 more when it is as large everywhere.
+pub const CIRCLES: f32 = 14.0
+/// The same, with the number of the layer instead of the looks, which are in its table.
+pub const CIRCLES_BY: f32 = 15.0
+/// An atlas has another size and is empty: which, how wide it is, and how high. The atlas of icons is 0, and that of letters 1.
+pub const ATLAS: f32 = 16.0
+/// Puts a piece of a picture in the atlas of icons: the picture, where the piece is in it, its width and height, and where it goes.
+pub const PUT: f32 = 17.0
+/// Icons, or words: the shape, the first corner, how many corners, the mark, which atlas, which parts of them, the table
+/// that says which show, the cosine and sine of how far they turn with the map, 1 when they lie on a tilted map, the looks, and the matrix. The parts are 0 for all, 1 for only the halos, and 2 for only what is inside. The mark is 0 when nothing is cut off. The looks are the color, the color of the halo, then the size, the width of the
+/// halo, its blur, and a number: 1 for icons that have no colors of their own and for letters, 2 for icons of which each pixel is
+/// one of the screen, and 0 for others. For icons with colors, only the last number of the color counts, which says how clear they are.
+pub const SQUARES: f32 = 18.0
+/// The same, with the number of the layer instead of the looks, which are in its table.
+pub const SQUARES_BY: f32 = 19.0
+/// Puts a letter in the atlas of letters: where it goes, its width and height, and its pixels.
+pub const PUT_LETTER: f32 = 20.0
+/// The time for the icons and words that follow, and how long they take to come or go.
+pub const TIME: f32 = 21.0
+/// Draws a picture of a tile: its number, how much is seen of it, the turn of its colors, how dark and how bright they get, how much color and contrast
+/// there is, 1 to keep its pixels sharp, which part of it to show (left, top, width, height), then the matrix.
+pub const RASTER: f32 = 22.0
+/// The next lines are moved sideways: 1 when the offset is in the table of looks, else 0, then the offset in pixels of the page.
+pub const OFFSET: f32 = 23.0
+/// Areas or the whole screen with one pattern: shape (-1 for the whole screen), first point, how many points, mark,
+/// atlas rect (x, y, width, height), scale (x, y), origin (x, y), image ratio (negative for SDF), premultiplied color or opacity, matrix.
+pub const PATTERN: f32 = 24.0
+/// The same for areas whose pattern or opacity differs by feature: shape, first, count, mark, layer, scale (x, y), matrix.
+pub const PATTERN_BY: f32 = 25.0
+/// The next lines use a pattern: 1 if it is in the table of looks else 0, how many pixels a tile has where `along` is measured,
+/// and when 0: atlas rect (x, y, width, height) and logical size (width, height).
+pub const LINE_PAT: f32 = 26.0
+/// Icons or words that are drawn by their height: on a turned map, others are further down. The shape, how many points, and which.
+pub const SORT: f32 = 27.0
+/// How the map is tilted, for all that follows: how much lower it gets, how much nearer a pixel further down is, and where the place that it looks
+/// at is on the screen, as WebGL counts.
+pub const TILT: f32 = 28.0
+/// Begins a picture of the ground: its number, how many pixels it has on a side, and how many of those there are for one of the page.
+/// What follows is drawn into it, until the picture is done.
+pub const PICTURE: f32 = 29.0
+pub const PICTURE_DONE: f32 = 30.0
+/// Draws one of those over the ground: its number, the shape with the heights, the one with the order of the points, how many of those
+/// there are, how many points the net has on a side, which part of the picture is in it (left, top, and how wide), then the matrix.
+pub const DRAPE: f32 = 31.0
+/// Draws the sky: whether it lies over a flat map but not over buildings, with its fog, or behind hills, which get theirs when they are drawn. Then the colors
+/// of the sky, of the horizon and of the fog. Then where the colors of the sky begin and where the ground ends, both in pixels of the
+/// page above the middle of the screen, how high the sky changes its color, and how thick the fog is. Last where the fog begins, and
+/// where it takes the color of the horizon: 0 is the middle of the screen, and 1 the end of the ground. The last
+/// number is where that is: the part of the way from the eye that is behind the middle of the screen.
+pub const SKY: f32 = 32.0
+/// The heights of a tile: their number, how many there are on a side, and those of [[Ground.net]].
+pub const HEIGHTS: f32 = 33.0
+/// What follows stands on these heights: their number, or 0 for flat ground, and into how many parts they split each side.
+pub const STAND: f32 = 34.0
+/// Buildings: the shape, how many corners, and the layer whose table has the looks. That is 0 when all look the same, and then the looks
+/// follow: the color, then where they start, how high they are, how much is seen of them, and how many pixels a tile has. Then the light:
+/// where it comes from as seen on the tile, how strong it is, its color, whether walls get darker at the bottom, and how many times as
+/// high as it is the ground is drawn, with three numbers for nothing. Last the matrix.
+pub const BUILDINGS: f32 = 35.0
+/// How the next buildings are drawn: 0 as usual, 1 to find only what is in front, and 2 to draw only that, once for each pixel. So one that
+/// is seen through does not show what is behind it in the same layer.
+pub const SEEN_THROUGH: f32 = 36.0
+/// Buildings with a pattern: the same as [[BUILDINGS]], and when all look the same, the pattern's place in the atlas, where it starts,
+/// and its tint come after the looks.
+pub const BUILDINGS_PAT: f32 = 37.0
+/// Draws the shade of a tile: the number of its slopes, the 60 numbers that `hillshade.blood` explains, which part to show, then the matrix.
+pub const HILLSHADE: f32 = 39.0
+/// Finds the slopes of one tile: the number of their table, how many heights there are on a side, how much a meter counts, and the heights.
+pub const SLOPES: f32 = 40.0
+/// Starts a heatmap: clears its picture, which is smaller than the screen.
+pub const HEATMAP_BEGIN: f32 = 43.0
+/// Adds the points of a tile to the picture: the shape, the first point, how many, the layer whose table has the radius and weight
+/// (0 when all look the same), the radius, the weight, the intensity, and the matrix.
+pub const HEATMAP_POINTS: f32 = 44.0
+/// The same, with the radius and weight in the table of the layer.
+pub const HEATMAP_POINTS_BY: f32 = -44.0
+/// The colors of the heatmap, 256 of them, from density 0 to 1.
+pub const HEATMAP_COLORS: f32 = 45.0
+/// Draws the picture over the screen, with this opacity.
+pub const HEATMAP_DRAW: f32 = 46.0

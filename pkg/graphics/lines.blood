@@ -7,15 +7,15 @@ uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
 #include given
-in vec2 point;
+layout(location = 0) in vec2 point;
 #include tilted
-in vec2 beside;
-in vec2 around;
+layout(location = 1) in vec2 beside;
+layout(location = 2) in vec2 around;
 out highp vec2 away;
 out highp float fine; // how many pixels of the screen go across one of the page there
 #if defined(DASH) || defined(PAT)
   #ifndef BY
-    in vec2 group;
+    layout(location = 3) in vec2 group;
   #endif
   uniform float measure;
   out highp float along;
@@ -24,7 +24,7 @@ out highp float fine; // how many pixels of the screen go across one of the page
   flat out highp vec4 rect;
 #endif
 #ifdef SHIFT
-  in vec2 shift;
+  layout(location = 4) in vec2 shift;
   #ifndef BY
     uniform float offset;
   #endif

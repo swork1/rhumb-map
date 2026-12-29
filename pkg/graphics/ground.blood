@@ -4,7 +4,7 @@ namespace graphics
 pub const GROUND_PLACE: str = r#"
 uniform mat4 matrix;
 uniform int points; // on each side of the net, with the ones that hang down
-in vec2 group; // how high the point is
+layout(location = 3) in vec2 group; // how high the point is
 out highp vec2 at;
 void main() {
   at = vec2(clamp(ivec2(gl_VertexID % points, gl_VertexID / points) - 1, 0, points - 3)) / float(points - 3);

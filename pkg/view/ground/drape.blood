@@ -2,14 +2,6 @@
 /// card then draws that over a net of points, each as high as the ground is there.
 namespace view
 
-/// Begins a picture of the ground: its number, how many pixels it has on a side, and how many of those there are for one of the page.
-/// What follows is drawn into it, until the picture is done.
-priv const PICTURE: f32 = 29.0
-priv const PICTURE_DONE: f32 = 30.0
-/// Draws one of those over the ground: its number, the shape with the heights, the one with the order of the points, how many of those
-/// there are, how many points the net has on a side, which part of the picture is in it (left, top, and how wide), then the matrix.
-priv const DRAPE: f32 = 31.0
-
 /// Into how many parts the net of a tile splits each side.
 priv const PARTS: u64 = 128
 /// With one more point on each side, which hangs down to hide gaps between tiles.
@@ -213,7 +205,7 @@ priv fn Ground.push_drape(mut g: Ground, mut drapes: Vec<f32>, spot: camera.Spot
     let .Some(net) = g.nets.get_cloned(tiles.tile_key(spot.z, spot.x, spot.y)) else { return }
     let .Some((picture, part)) = g.picture_for(spot, now) else { return }
     let order = if g.moving { net.moving } else { 0u64 }
-    for n in [DRAPE, picture.to_f32(), net.number.to_f32(), g.orders[order].to_f32(), length_of(order).to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32()] { drapes.push(n) }
+    for n in [graphics.DRAPE, picture.to_f32(), net.number.to_f32(), g.orders[order].to_f32(), length_of(order).to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32()] { drapes.push(n) }
     for n in eye.matrix_on_ground(spot) { drapes.push(n) }
 }
 
@@ -269,7 +261,7 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
         if layer.look is .Background { background: b } {
             if b.pattern is .Some(p) { let _ = add_background_pattern(mut list, b, p, eye, mut view.stock); continue }
             let c = b.color_at(zoom)
-            if c.a > 0.0 { list.push(COVER); for part in times_alpha(c) { list.push(part) } }
+            if c.a > 0.0 { list.push(graphics.COVER); for part in times_alpha(c) { list.push(part) } }
             continue
         }
         let .Some(from) = layer.source() else { continue }
@@ -288,9 +280,9 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
         if waits { return .Waits }
         old.number
     } else { view.counter += 1; view.counter }
-    for n in [PICTURE, number.to_f32()] { steps.push(n) }
+    for n in [graphics.PICTURE, number.to_f32()] { steps.push(n) }
     for n in list[2..] { steps.push(n) }
-    steps.push(PICTURE_DONE)
+    steps.push(graphics.PICTURE_DONE)
     g.pictures.insert(key, GroundPicture { number, steps: list, zoom, looks: g.looks })
     .Painted
 }
