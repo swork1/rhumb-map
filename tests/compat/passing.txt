@@ -797,6 +797,8 @@ query/edge-cases/box-cutting-antimeridian-z0
 query/edge-cases/box-cutting-antimeridian-z1
 query/edge-cases/null-island
 query/edge-cases/unsorted-keys
+query/evaluated/line-width
+query/evaluated/within
 query/feature-state/default
 query/fill-extrusion-translate/multiple-layers
 query/fill-extrusion/base-in
@@ -825,6 +827,7 @@ query/geometry/multipoint
 query/geometry/multipolygon
 query/geometry/point
 query/geometry/polygon
+query/geometry/polygon-hole
 query/invisible-features/visibility-none
 query/invisible-features/zero-opacity
 query/line-gap-width/feature-state
@@ -838,6 +841,7 @@ query/line-offset/inside
 query/line-offset/inside-fractional
 query/line-offset/outside
 query/line-offset/outside-fractional
+query/line-offset/overzoom-duplicates
 query/line-offset/pattern-feature-state
 query/line-offset/property-function
 query/line-translate/inside
@@ -856,6 +860,7 @@ query/options/filter-true
 query/options/layers-multiple
 query/options/layers-one
 query/properties/geojson-nested-properties
+query/regressions/mapbox-gl-js#10074
 query/regressions/mapbox-gl-js#3534
 query/regressions/mapbox-gl-js#4417
 query/regressions/mapbox-gl-js#5172
@@ -863,6 +868,7 @@ query/regressions/mapbox-gl-js#5473
 query/regressions/mapbox-gl-js#5554
 query/regressions/mapbox-gl-js#6075
 query/regressions/mapbox-gl-js#6555
+query/regressions/mapbox-gl-js#7883
 query/regressions/mapbox-gl-js#8999
 query/regressions/mapbox-gl-js#8999-2
 query/regressions/maplibre-gl-js#8542
