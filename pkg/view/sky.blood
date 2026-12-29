@@ -5,6 +5,16 @@ namespace view
 priv const FOG_PITCH: f64 = 60.0
 priv const FOG_COMES: f64 = 10.0
 
+/// How thick the fog on the ground is: 0 until the map is tilted 60 degrees, and 1 at 70.
+pub fn fog_thickness(eye: camera.Camera) -> f64 {
+    std.num.min(std.num.max((eye.pitch() - FOG_PITCH) / FOG_COMES, 0.0), 1.0)
+}
+
+/// Whether fog is drawn on the ground: the style has a sky, and the map is tilted far enough.
+pub fn has_ground_fog(s: style.Style, eye: camera.Camera) -> bool {
+    s.sky is .Some(_) && fog_thickness(eye) > 0.0
+}
+
 pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bool) {
     let .Some((begin, end)) = eye.horizon() else { return }
     let .Some(sky) = s.sky else {
@@ -15,7 +25,7 @@ pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bo
         }
         return
     }
-    let fog = std.num.min(std.num.max((eye.pitch() - FOG_PITCH) / FOG_COMES, 0.0), 1.0)
+    let fog = fog_thickness(eye)
     let half = eye.tall() / 2.0
     if fog == 0.0 && end >= eye.above() { return }
     let zoom = eye.zoom()
