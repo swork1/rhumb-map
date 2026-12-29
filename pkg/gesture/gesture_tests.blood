@@ -162,6 +162,24 @@ test "the mouse turns the map without dragging it, and a turn can go on softly" 
     assert near(rest(mut g, 0.0).turn, -5.0) && !g.is_turning()
 }
 
+test "a gentle map needs two fingers to move and three to tilt" {
+    let g = Gesture.new()
+    g.touch_down(1, 100.0, 200.0, 0.0)
+    for i in 1..=20 { assert g.moved(1, 100.0, 200.0 - i.to_f64(), i.to_f64()) == Move.none() }
+    assert !g.is_dragging()
+    g.touch_down(2, 200.0, 180.0, 30.0)
+    let (down, tilt) = (0.0f64, 0.0f64)
+    for i in 1..=20 { for (id, x) in [(1i64, 100.0f64), (2, 200.0)] { let m = g.moved(id, x, 180.0 - i.to_f64(), 30.0); down += m.down; tilt += m.tilt } }
+    assert down == -20.0 && tilt == 0.0 && g.is_dragging()
+    g.touch_down(3, 300.0, 160.0, 60.0)
+    for i in 1..=20 { for (id, x) in [(1i64, 100.0f64), (2, 200.0), (3, 300.0)] { tilt += g.moved(id, x, 160.0 - i.to_f64(), 60.0).tilt } }
+    assert tilt > 0.0 && g.is_tilting()
+    // A tap is still one.
+    let other = Gesture.new()
+    for time in [0.0f64, 100.0] { other.touch_down(1, 5.0, 5.0, time); other.up(1, time + 20.0, false) }
+    assert other.is_zooming()
+}
+
 test "two fingers that go up side by side tilt the map, and nothing else" {
     let g = Gesture.new()
     g.down(1, 100.0, 200.0, 0.0)

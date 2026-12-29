@@ -188,7 +188,7 @@ pub fn map_set_dragging(map: u64, drags: u32, taps: u32) {
 }
 
 /// A finger, or the mouse with its button down: `what` is 0 when it comes down, 1 when it moves, 2 when it goes up, 3 when
-/// the browser takes it away, and 4 when it comes down to turn the map. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
+/// the browser takes it away, 4 when it comes down to turn the map, and 5 when it comes down but does not move the map alone. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
 @export("map_finger")
 pub fn map_finger(map: u64, what: u32, finger: i32, x: f64, y: f64, time: f64, width: f64, height: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held =>
@@ -197,6 +197,7 @@ pub fn map_finger(map: u64, what: u32, finger: i32, x: f64, y: f64, time: f64, w
             0 => held.view.finger_down(id, x, y, time),
             1 => held.view.finger_moved(id, x, y, time, width, height),
             4 => held.view.turn_down(id, x, y),
+            5 => held.view.touch_down(id, x, y, time),
             _ => held.view.finger_up(id, time, what == 3),
         }
     }

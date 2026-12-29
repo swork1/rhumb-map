@@ -52,7 +52,7 @@ export class GeolocateControl extends Evented {
     this.#map = map;
     this.#box = element("div", "mapboxgl-ctrl mapboxgl-ctrl-group");
     this.#box.hidden = !this.#options.showButton;
-    this._geolocateButton = controlButton(this.#box, "mapboxgl-ctrl-geolocate", "Find my location", () => this.trigger());
+    this._geolocateButton = controlButton(this.#box, "mapboxgl-ctrl-geolocate", map._getUIString("GeolocateControl.FindMyLocation"), () => this.trigger());
     if (this.#options.trackUserLocation) this._geolocateButton.ariaPressed = "false";
     // Browsers only tell pages with a safe connection.
     if (!this.#geolocation) this.#refuse();
@@ -220,7 +220,8 @@ export class GeolocateControl extends Evented {
   }
 
   #refuse() {
-    Object.assign(this._geolocateButton, { disabled: true, title: "The location is not available", ariaLabel: "The location is not available" });
+    const says = this.#map._getUIString("GeolocateControl.LocationNotAvailable");
+    Object.assign(this._geolocateButton, { disabled: true, title: says, ariaLabel: says });
   }
 
   /** The circle is as large on the map as on the earth. */

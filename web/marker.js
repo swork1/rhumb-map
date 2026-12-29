@@ -44,7 +44,6 @@ export class Marker extends Evented {
     if (!Object.hasOwn(ANCHORS, this.#options.anchor)) throw new Error(`a marker has no anchor "${this.#options.anchor}"`);
     this.#box = own ?? pin(color, scale);
     this.#box.classList.add("mapboxgl-marker", ...classes(this.#options.className));
-    if (!this.#box.hasAttribute("aria-label")) this.#box.ariaLabel = "Map marker";
     this.#box.addEventListener("pointerdown", (event) => this.#hold(event));
     this.#box.addEventListener("pointermove", (event) => this.#drag(event));
     for (const type of ["pointerup", "pointercancel"]) this.#box.addEventListener(type, () => this.#letGo());
@@ -54,6 +53,7 @@ export class Marker extends Evented {
   addTo(map) {
     this.remove();
     this.#map = map;
+    if (!this.#box.hasAttribute("aria-label")) this.#box.ariaLabel = map._getUIString("Marker.Title");
     for (const [type, listener] of Object.entries(this.#listeners)) map.on(type, listener);
     map.getCanvasContainer().append(this.#box);
     return this.#put();

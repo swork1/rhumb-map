@@ -18,16 +18,17 @@ export function supported() {
 
 export class Canvas {
   #gl;
+  #sizes; // hears when the size changes
   #drawing;
   #fixedRatio;
   #ratio = 1; // how many pixels of the canvas there are for one of the page
   element = document.createElement("canvas");
 
-  constructor(holder, { antialias, preserveDrawingBuffer, pixelRatio }) {
+  constructor(holder, { antialias, preserveDrawingBuffer, pixelRatio, title }) {
     this.#fixedRatio = pixelRatio;
     this.element.className = "mapboxgl-canvas";
     this.element.tabIndex = 0;
-    this.element.setAttribute("aria-label", "Map");
+    this.element.setAttribute("aria-label", title);
     this.element.setAttribute("role", "region");
     this.element.style.cssText = "position: absolute; left: 0; top: 0";
     holder.append(this.element);
@@ -64,7 +65,17 @@ export class Canvas {
   forgetShapes() { this.#drawing.forget(); }
   draw(calls, pictures) { if (!this.#gl.isContextLost()) this.#drawing.follow(calls, pictures); }
 
+  /** Calls `changed` when `container` gets another size than this has. */
+  follow(container, changed) {
+    this.#sizes = new ResizeObserver(() => {
+      const { width, height } = this.element.style;
+      if (width !== `${container.clientWidth}px` || height !== `${container.clientHeight}px`) changed();
+    });
+    this.#sizes.observe(container);
+  }
+
   remove() {
+    this.#sizes?.disconnect();
     this.#drawing.forget();
     this.element.remove();
     this.#gl.getExtension("WEBGL_lose_context")?.loseContext();

@@ -79,9 +79,9 @@ export class Engine {
     });
   }
 
-  /** `what` is "down", "move", "up", "lost" or "turn". */
+  /** `what` is "down", "move", "up", "lost", "turn", or "touch" for a finger that does not move the map alone. */
   finger(what, id, x, y, time, { width, height }) {
-    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn"].indexOf(what), id, x, y, time, width, height);
+    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn", "touch"].indexOf(what), id, x, y, time, width, height);
   }
 
   wheel(x, y, turn, unit, fine) {

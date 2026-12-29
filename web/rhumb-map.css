@@ -85,5 +85,8 @@
 .mapboxgl-compact .mapboxgl-ctrl-attrib-inner { padding-left: 10px; }
 .mapboxgl-compact:not(.mapboxgl-compact-show) .mapboxgl-ctrl-attrib-inner { display: none; }
 
+.mapboxgl-gesture-blocker { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: 0 10%; background: #0008; color: #fff;
+  font: 1.3em/1.4 system-ui, sans-serif; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.5s; }
+.mapboxgl-gesture-blocker.mapboxgl-show { opacity: 1; transition-duration: 0.1s; }
 .mapboxgl-boxzoom { position: absolute; top: 0; left: 0; box-sizing: border-box; border: 2px dashed #222; background: #fff8; pointer-events: none; }
 .mapboxgl-crosshair .mapboxgl-canvas-container { cursor: crosshair !important; }

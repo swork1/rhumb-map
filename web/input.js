@@ -9,8 +9,8 @@ export class Input {
   #stop = new AbortController();
 
   /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map, and `wheels` whether
-   *  the wheel may zoom it. A press that `takes` says yes to is for something else. */
-  constructor(holder, { finger, wheel, after, turns, wheels, takes }) {
+   *  the wheel may zoom it. A press that `takes` says yes to is for something else. While `isGentle` says so, it takes two fingers to move the map. */
+  constructor(holder, { finger, wheel, after, turns, wheels, takes, isGentle }) {
     this.#wheels = wheels;
     this.#turns = turns;
     this.#holder = holder;
@@ -27,6 +27,7 @@ export class Input {
     };
     const { signal } = this.#stop;
     const down = tell("down");
+    const touch = tell("touch");
     const turn = tell("turn");
     holder.addEventListener("pointerdown", (event) => {
       if (takes(event)) return;
@@ -36,7 +37,7 @@ export class Input {
       // Hear of it outside the map too. A pointer that is gone already cannot do that.
       try { holder.setPointerCapture(event.pointerId); } catch { return; }
       this.#held.add(event.pointerId);
-      (turning ? turn : down)(event);
+      (turning ? turn : event.pointerType === "touch" && isGentle() ? touch : down)(event);
     }, { signal });
     // Some computers open their menu when the button comes down, others when it goes up again.
     holder.addEventListener("contextmenu", (event) => { if (this.#turns()) event.preventDefault(); }, { signal });
@@ -47,7 +48,7 @@ export class Input {
       holder.addEventListener(type, (event) => { this.#held.delete(event.pointerId); ended(event); }, { signal });
     }
     holder.addEventListener("wheel", (event) => {
-      if (!this.#wheels()) return;
+      if (!this.#wheels(event)) return;
       event.preventDefault();
       // Browsers tell a pinch on a touchpad as a wheel with the control key.
       wheel(...place(event), event.deltaY, event.deltaMode, event.ctrlKey);
