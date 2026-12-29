@@ -3,7 +3,7 @@
 import { Atlas } from "./atlas.js";
 import { Ground, sharpen } from "./ground.js";
 import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  ATLAS, BUILDINGS, BUILDINGS_BY, BUILDINGS_BY_PAT, BUILDINGS_PAT, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
   PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 import { giveSky } from "./sky.js";
@@ -169,14 +169,18 @@ export class Drawing {
         const [shape, first, count, mark] = take(4);
         this.#stayInside(mark);
         this.#draw(step, this.#shapes.get(shape), gl.TRIANGLES, first, count, { looks: take(12), matrix: take(16) });
-      } else if (step === BUILDINGS) {
+      } else if (step === BUILDINGS || step === BUILDINGS_PAT) {
         const [number, count, layer] = take(3);
         const shape = this.#shapes.get(number);
         if (layer) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
-        const all = layer ? {} : { color: take(4), sizes: take(4) };
+        const pat = step === BUILDINGS_PAT;
+        const all = layer ? {} : { color: take(4), sizes: take(4), ...(pat ? { patRect: take(4), patPlace: take(4), patTint: take(4) } : {}) };
         gl.enable(gl.DEPTH_TEST);
+        gl.enable(gl.CULL_FACE);
         if (!once) gl.disable(gl.STENCIL_TEST);
-        this.#draw(layer ? BUILDINGS_BY : BUILDINGS, shape, gl.TRIANGLES, 0, count, { ...all, looks: take(12), matrix: take(16) });
+        const which = pat ? (layer ? BUILDINGS_BY_PAT : BUILDINGS_PAT) : (layer ? BUILDINGS_BY : BUILDINGS);
+        this.#draw(which, shape, gl.TRIANGLES, 0, count, { ...all, looks: take(12), matrix: take(16), patAtlas: pat });
+        gl.disable(gl.CULL_FACE);
         gl.disable(gl.DEPTH_TEST);
       } else if (step === SEEN_THROUGH) {
         const [pass] = take(1);
@@ -298,7 +302,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, patRect, patPlace, patTint }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -349,6 +353,7 @@ export class Drawing {
     }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
+    if (patRect) { gl.uniform4fv(places.patRect, patRect); gl.uniform4fv(places.patPlace, patPlace); gl.uniform4fv(places.patTint, patTint); }
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
     if (measure !== undefined && !pat) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);

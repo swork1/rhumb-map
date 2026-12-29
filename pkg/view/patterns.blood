@@ -107,6 +107,18 @@ priv fn fill_pattern_table(f: style.Fill, p: style.Setting, zoom: f64, spot: cam
     ]
 }
 
+priv fn building_pattern_table(b: style.Building, p: style.Setting, zoom: f64, spot: camera.Spot, feature: expression.Feature, mut stock: Stock) -> [f32; 12] {
+    let .Some((slot, image)) = pick_pattern(p, zoom, .Some(feature), mut stock) else { return [0.0; 12] }
+    let (_, ox, oy) = tile_origin_px(place_of(spot), spot.world, zoom)
+    let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
+    let tint = tint_of(image, b.color_at(zoom, .Some(feature)), 1.0)
+    [
+        slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
+        wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(), signed_ratio(image), std.f64.pow(2.0, zoom - 16.0).to_f32(),
+        tint[0], tint[1], tint[2], tint[3],
+    ]
+}
+
 priv fn add_line_pattern(
     mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock,
 ) {

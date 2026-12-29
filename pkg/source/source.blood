@@ -165,7 +165,7 @@ pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, 
 
 /// The buildings in the layers with this name, in a tile that was found. They need the same as [[Source.areas]].
 pub fn Source.buildings(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Buildings {
-    let buildings = fill.Buildings.new()
+    let buildings = fill.Buildings.new(choice.measured)
     s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => buildings.add(layer, chosen) }
     buildings
 }

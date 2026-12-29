@@ -1,13 +1,14 @@
 // What the graphics card runs for each drawing step.
 
 import { SQUARE, square_place } from "./atlas.js";
-import { BUILDING, building_place } from "./buildings.js";
+import { building_paint, building_place } from "./buildings.js";
 import { SKY_PAINT } from "./sky.js";
 
 /** The numbers of the steps, as `pkg/view/drawing.blood` has them. */
 export const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY, HEIGHTS, STAND, BUILDINGS, SEEN_THROUGH] = Array.from({ length: 36 }, (_, i) => i + 1);
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY, HEIGHTS, STAND, BUILDINGS, SEEN_THROUGH, BUILDINGS_PAT] = Array.from({ length: 37 }, (_, i) => i + 1);
 export const BUILDINGS_BY = -BUILDINGS; // no step of its own
+export const BUILDINGS_BY_PAT = -BUILDINGS_PAT; // no step of its own
 export const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
@@ -97,6 +98,7 @@ vec4 on_ground(vec4 from, vec2 place, vec2 by) {
   return split == 0.0 ? from : from + matrix[2] * (height_at(place + on_tile(by)) - height_at(place));
 }`;
 const BUILDING_PLACE = building_place(HEIGHT_AT);
+const BUILDING = building_paint(SAMPLE);
 const SQUARE_PLACE = square_place(ON_MAP + STANDS);
 const PLACE = `
 uniform mat4 matrix;
@@ -352,7 +354,7 @@ void main() {
 
 export const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
 export const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "turn", "tilt", "scale", "rect", "opacity",
-  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split"];
+  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split", "patRect", "patPlace", "patTint"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 export const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
@@ -363,4 +365,5 @@ export const PROGRAMS = {
   [RASTER]: [RASTER_PLACE, RASTER_PAINT],
   [SKY]: [PLACE, SKY_PAINT],
   [BUILDINGS]: [BUILDING_PLACE, BUILDING], [BUILDINGS_BY]: [BUILDING_PLACE, BUILDING, "BY 0"],
+  [BUILDINGS_PAT]: [BUILDING_PLACE, BUILDING, "PAT"], [BUILDINGS_BY_PAT]: [BUILDING_PLACE, BUILDING, "BY 0", "PAT"],
 };

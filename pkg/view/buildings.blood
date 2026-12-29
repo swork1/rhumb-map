@@ -2,13 +2,16 @@
 namespace view
 
 /// Buildings: the shape, how many corners, and the layer whose table has the looks. That is 0 when all look the same, and then the looks
-/// follow: the color, then where they start, how high they are, how much is seen of them, and nothing. Then the light: where it comes from
-/// as seen on the tile, how strong it is, its color, whether walls get darker at the bottom, and how many times as high as it is the ground
-/// is drawn, with three numbers for nothing. Last the matrix.
+/// follow: the color, then where they start, how high they are, how much is seen of them, and how many pixels a tile has. Then the light:
+/// where it comes from as seen on the tile, how strong it is, its color, whether walls get darker at the bottom, and how many times as
+/// high as it is the ground is drawn, with three numbers for nothing. Last the matrix.
 priv const BUILDINGS: f32 = 35.0
 /// How the next buildings are drawn: 0 as usual, 1 to find only what is in front, and 2 to draw only that, once for each pixel. So one that
 /// is seen through does not show what is behind it in the same layer.
 priv const SEEN_THROUGH: f32 = 36.0
+/// Buildings with a pattern: the same as [[BUILDINGS]], and when all look the same, the pattern's place in the atlas, where it starts,
+/// and its tint come after the looks.
+priv const BUILDINGS_PAT: f32 = 37.0
 
 /// So many meters are high enough for most, as long as nothing is known of those that are here.
 priv const TALL: f64 = 100.0
@@ -27,9 +30,9 @@ priv fn height_of_buildings(s: style.Style, source: u64, zoom: f64) -> f64 {
     tall
 }
 
-priv fn looks_of_buildings(b: style.Building, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 8] {
+priv fn looks_of_buildings(b: style.Building, zoom: f64, feature: Option<view expression.Feature>, tile_z: f32) -> [f32; 8] {
     let c = times_alpha(b.color_at(zoom, feature))
-    [c[0], c[1], c[2], c[3], b.base.number_at(zoom, feature).to_f32(), b.height.number_at(zoom, feature).to_f32(), b.opacity.number_at(zoom, feature).to_f32(), 0.0]
+    [c[0], c[1], c[2], c[3], b.base.number_at(zoom, feature).to_f32(), b.height.number_at(zoom, feature).to_f32(), b.opacity.number_at(zoom, feature).to_f32(), tile_z]
 }
 
 /// The direction to the light: to the east, to the south and up on the map, longer when it is further away. Then how strong it is, and its color.
@@ -44,11 +47,42 @@ priv fn light_on_map(light: style.Light, eye: camera.Camera) -> [f32; 7] {
     [east.to_f32(), south.to_f32(), (position[0] * down.cos()).to_f32(), light.intensity.number_at(zoom, .None).to_f32(), c.r, c.g, c.b]
 }
 
-priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, b: style.Building, layer: u64, light: style.Light, ground: Option<Ground>, eye: camera.Camera) {
+/// Brings the tables of a building layer up to date, and says how high its buildings are.
+priv fn fill_building_tables(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, b: style.Building, layer: style.Layer, zoom: f64) -> f64 {
+    let tall = 0.0
+    let .Some(needs) = b.by_feature else { return tall }
+    if b.pattern is .Some(p) {
+        let stock = std.mem.replace(mut view.stock, Stock.new())
+        let rest = stock.images.version * 32 + zoom.floor().to_u64()
+        view.files[b.source].fill_tables(mut steps, shown, wanted_buildings(b), layer, needs, zoom, rest) { mut list, spot, one =>
+            let (tile_z, _, _) = tile_origin_px(place_of(spot), spot.world, zoom)
+            let looks = looks_of_buildings(b, zoom, .Some(one), tile_z.to_f32())
+            tall = std.num.max(tall, looks[5].to_f64())
+            for n in looks { list.push(n) }
+            for n in building_pattern_table(b, p, zoom, spot, one, mut stock) { list.push(n) }
+        }
+        view.stock = stock
+        return tall
+    }
+    view.files[b.source].fill_tables(mut steps, shown, wanted_buildings(b), layer, needs, zoom, 0) { mut list, _, one =>
+        let looks = looks_of_buildings(b, zoom, .Some(one), 0.0)
+        tall = std.num.max(tall, looks[5].to_f64())
+        for n in looks { list.push(n) }
+    }
+    tall
+}
+
+priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, b: style.Building, layer: u64, light: style.Light, ground: Option<Ground>, eye: camera.Camera, mut stock: Stock) {
     let zoom = eye.zoom()
-    let looks = looks_of_buildings(b, zoom, .None)
     let differs = b.by_feature is .Some(_)
-    if !differs && looks[6] <= 0.0 { return }
+    if !differs && b.opacity.number_at(zoom, .None) <= 0.0 { return }
+    let patterned = b.pattern is .Some(_)
+    let pattern: Option<(images.Slot, images.Image)> = .None
+    if patterned && !differs {
+        let .Some(p) = b.pattern else { return }
+        let .Some(found) = pick_pattern(p, zoom, .None, mut stock) else { return }
+        pattern = .Some(found)
+    }
     let by = shift_of(b.translate, eye)
     let lit = light_on_map(light, eye)
     let clear = !b.opacity.is_always(1.0)
@@ -63,8 +97,22 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
             drawn.push(tile.from)
             let .Some(held) = file.held(place_of(tile.from), wanted_buildings(b)) else { continue }
             stand_on(mut steps, ground, tile.from)
-            for n in [BUILDINGS, held.number.to_f32(), held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }] { steps.push(n) }
-            if !differs { for n in looks { steps.push(n) } }
+            let (tile_z, ox, oy) = tile_origin_px(place_of(tile.from), tile.from.world, zoom)
+            if patterned {
+                for n in [BUILDINGS_PAT, held.number.to_f32(), held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }] { steps.push(n) }
+                if !differs {
+                    let .Some((slot, image)) = pattern else { continue }
+                    let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
+                    let tint = tint_of(image, b.color_at(zoom, .None), 1.0)
+                    for n in looks_of_buildings(b, zoom, .None, tile_z.to_f32()) { steps.push(n) }
+                    for n in [slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32()] { steps.push(n) }
+                    for n in [wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(), signed_ratio(image), std.f64.pow(2.0, zoom - 16.0).to_f32()] { steps.push(n) }
+                    for n in tint { steps.push(n) }
+                }
+            } else {
+                for n in [BUILDINGS, held.number.to_f32(), held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }] { steps.push(n) }
+                if !differs { for n in looks_of_buildings(b, zoom, .None, tile_z.to_f32()) { steps.push(n) } }
+            }
             for n in lit { steps.push(n) }
             for n in [if b.darker.flag_at(zoom) { 1.0f32 } else { 0.0 }, eye.times().to_f32(), 0.0, 0.0, 0.0] { steps.push(n) }
             for n in eye.with_buildings(eye.shifted(eye.matrix(tile.from), by.0, by.1)) { steps.push(n) }
