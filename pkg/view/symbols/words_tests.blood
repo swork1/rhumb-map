@@ -33,7 +33,7 @@ test "words come when their letters are here" {
     assert v.take_news().shapes.len() == 0
 }
 
-test "a file of letters that cannot be had is a problem, and then they are drawn" {
+test "a file of letters that cannot be had is a warning, and then they are drawn" {
     let v = View.new()
     let _ = v.set_style(with_words("").replace("\"version\": 8", "\"version\": 8, \"glyphs\": \"/{fontstack}/{range}\""))?
     let _ = v.draw(512.0, 512.0)
@@ -42,7 +42,7 @@ test "a file of letters that cannot be had is a problem, and then they are drawn
     v.refuse(first.orders[0].number, "404")
     assert !v.draw(512.0, 512.0).complete
     let second = v.take_news()
-    assert second.problems.len() == 1 && draw_letters(mut v, second).len() == 2
+    assert second.problems.len() == 0 && second.warnings.len() == 1 && draw_letters(mut v, second).len() == 2
     assert v.draw(512.0, 512.0).complete
 }
 

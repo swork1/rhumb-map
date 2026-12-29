@@ -39,6 +39,7 @@ priv struct News {
     /// What the map has that cannot be drawn right yet.
     unsupported: Vec<str>,
     problems: Vec<str>,
+    warnings: Vec<str>,
     tile_errors: Vec<TileProblem>,
 }
 
@@ -423,7 +424,7 @@ pub fn map_calls(map: u64, mut out: [f32]) {
 pub fn map_news(map: u64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let news = held.view.take_news()
-        if news.orders.len() == 0 && news.jobs.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.cancel.len() == 0 && news.missing_images.len() == 0 && news.unsupported.len() == 0 && news.problems.len() == 0 { return 0 }
+        if news.orders.len() == 0 && news.jobs.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.cancel.len() == 0 && news.missing_images.len() == 0 && news.unsupported.len() == 0 && news.problems.len() == 0 && news.warnings.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
             downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, heights: o.heights, tile: o.tile, z: o.z, x: o.x, y: o.y, letter: o.letter.clone(), font: o.font.clone(), kind: o.kind.clone(), source: o.source.clone() } for o in news.orders],
             jobs: [NewJob { number: j.number, length: j.bytes.len() } for j in news.jobs],
@@ -434,6 +435,7 @@ pub fn map_news(map: u64) -> u32 {
             missing_images: news.missing_images.clone(),
             unsupported: news.unsupported.clone(),
             problems: news.problems.clone(),
+            warnings: news.warnings.clone(),
             tile_errors: [TileProblem { at: t.at, source: t.source.clone(), z: t.z, x: t.x, y: t.y } for t in news.tile_errors],
         })
         held.shapes = news.shapes
