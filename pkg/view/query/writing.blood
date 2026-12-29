@@ -67,7 +67,7 @@ priv fn push_geometry(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, shape_a
         return
     }
     let name = if kind == rhumb_tile.POINT {
-        if count == 1 { "Point" } else { "MultiPoint" }
+        "MultiPoint"
     } else if kind == 2 {
         if count == 1 { "LineString" } else { "MultiLineString" }
     } else if polygons == 1 { "Polygon" } else { "MultiPolygon" }
@@ -125,10 +125,19 @@ priv fn push_point(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, part_at: u
     let p = shapes.points_of(shapes.parts[part_at])[0]
     let place = spot.place_at(p.x.to_f64() / extent, p.y.to_f64() / extent)
     b.push_byte('[')
-    expression.push_number(mut b, place.lon)
+    push_coordinate(mut b, place.lon)
     b.push_byte(',')
-    expression.push_number(mut b, place.lat)
+    push_coordinate(mut b, place.lat)
     b.push_byte(']')
+}
+
+/// Writes a coordinate as JSON into `b`, rounded to nine places after the point.
+priv fn push_coordinate(mut b: std.bytes.Bytes, n: f64) {
+    let rounded = if n.is_finite() && n.abs() < 9000000000.0 {
+        let scaled = (n.abs() * 1000000000.0 + 0.5).floor()
+        if n < 0.0 { -scaled / 1000000000.0 } else { scaled / 1000000000.0 }
+    } else { n }
+    expression.push_number(mut b, rounded)
 }
 
 priv fn push_ring(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, shape_at: u64, part_at: u64, spot: camera.Spot, extent: f64, area: bool) {
@@ -149,9 +158,9 @@ priv fn push_ring(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, shape_at: u
         let p = points[(if turn { count * 2 - i } else { i }) % count]
         let place = spot.place_at(p.x.to_f64() / extent, p.y.to_f64() / extent)
         b.push_byte('[')
-        expression.push_number(mut b, place.lon)
+        push_coordinate(mut b, place.lon)
         b.push_byte(',')
-        expression.push_number(mut b, place.lat)
+        push_coordinate(mut b, place.lat)
         b.push_byte(']')
     }
 }

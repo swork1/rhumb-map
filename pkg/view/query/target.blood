@@ -115,9 +115,9 @@ pub fn Target.of(box: hit.Box, by: (f64, f64), shown: Shown, eye: camera.Camera,
 
 /// The part of the tile that what is in the box has to stand in. No building is higher than `tall`, in meters. `.None` where that is not easy to say: on
 /// hills, and next to the sky.
-pub fn Target.near(t: Target, layer: style.Layer, tall: f64, eye: camera.Camera) -> Option<source.Part> {
+pub fn Target.near(t: Target, layer: style.Layer, tall: f64, eye: camera.Camera, most: f64) -> Option<source.Part> {
     if t.hills is .Some(_) || layer.look is .Symbol { .. } { return .None }
-    let more = farthest(layer, eye.zoom()) * t.scale
+    let more = most * t.scale
     if layer.look is .Line { line: l } {
         if l.offset.needs().feature { return .None }
         // Where it turns sharply, a moved line goes up to twice as far.
@@ -242,9 +242,4 @@ pub fn reach_is_fixed(layer: style.Layer, zoom: f64) -> bool {
         .Heatmap { heatmap: h } => !h.radius.needs().feature,
         _ => true,
     }
-}
-
-/// The same for any feature. Those that differ can reach very far.
-priv fn farthest(layer: style.Layer, zoom: f64) -> f64 {
-    if reach_is_fixed(layer, zoom) { reach_of(layer, zoom, .None) } else { REACH_MOST }
 }

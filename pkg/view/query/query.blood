@@ -15,15 +15,10 @@ priv struct Question {
 /// Answers a question in JSON with a list of GeoJSON features, also in JSON: what is on top comes first. A feature in several
 /// tiles can be there more than once. The first question also makes the map get what map files say beyond what is drawn, so
 /// for those the first answer can lack properties. Only tiles that were drawn are looked at.
-pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } { view.query_where(text, width, height, true, false)? }
-
-/// The same, with one feature on each line and no brackets, so the page can read each only when it needs it.
-pub fn View.query_lines(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } { view.query_where(text, width, height, true, true)? }
+pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } { view.query_by(text, width, height, true)? }
 
 /// The same. Without `quick` it measures every feature, also those that [[Target.near]] would leave out. Tests compare the two.
-pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: bool) -> str fails { style.BadStyle } { view.query_where(text, width, height, quick, false)? }
-
-priv fn View.query_where(mut view: View, text: str, width: f64, height: f64, quick: bool, lines: bool) -> str fails { style.BadStyle } {
+pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: bool) -> str fails { style.BadStyle } {
     view.asked = true
     let q = try { read_question(text, width, height)? } catch {
         style.BadStyle { at, why } => fail style.BadStyle { at, why },
@@ -78,7 +73,8 @@ priv fn View.query_where(mut view: View, text: str, width: f64, height: f64, qui
                 let (right, down) = moved_by(layer, eye)
                 let free = layer.look is .Circle { .. } || layer.look is .Building { .. } || layer.look is .Heatmap { .. }
                 let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, free, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2 || layer.look is .Heatmap { .. })
-                let near = if quick && target is .Some(at) { at.near(layer, view.files[file].tall, eye) } else { Option<source.Part>.None }
+                let most = farthest_in(view.files[file], place, layer, eye.zoom())
+                let near = if quick && target is .Some(at) { at.near(layer, view.files[file].tall, eye, most) } else { Option<source.Part>.None }
                 if labels.len() == 0 && (target is .None || near is .Some(part) && !is_in_tile(part)) { continue }
                 if number is .None { number = view.files[file].find_all(place, wanted) }
                 let .Some(found_tile) = number else { break }
@@ -140,7 +136,7 @@ priv fn View.query_where(mut view: View, text: str, width: f64, height: f64, qui
                         answers.insert(i, p)
                     }
                     let place_key = place.key()
-                    let far_limit = farthest(layer, eye.zoom()) * at.scale
+                    let far_limit = most * at.scale
                     let fixed_reach = if reach_is_fixed(layer, eye.zoom()) { Option<f64>.Some(reach_of(layer, eye.zoom(), .None) * at.scale) } else { Option<f64>.None }
                     view.files[file].source.hits_each(found_tile, place, layer.source_layer(), choice, view.files[file].states, near,
                         { tile, feature, _ => at.measure(view.ground, layer, tile, feature, eye.zoom(), far_limit) },
@@ -188,14 +184,14 @@ priv fn View.query_where(mut view: View, text: str, width: f64, height: f64, qui
     for (layer, depth, _, _) in entries { keys.push(-layer.to_f64()); keys.push(depth) }
     let order = sorting.order_of(keys, 2)
     let out = std.bytes.Bytes.with_capacity(body.len() + 2)
-    if !lines { out.push_byte('[') }
+    out.push_byte('[')
     let bytes = body.view_of()
     for k in 0..order.len() {
-        if k > 0 { out.push_byte(if lines { 10 } else { ',' }) }
+        if k > 0 { out.push_byte(',') }
         let (_, _, start, len) = entries[order[k]]
         out.push_bytes(bytes[start..start + len])
     }
-    if !lines { out.push_byte(']') }
+    out.push_byte(']')
     out.into_str() catch { std.Malformed { .. } => "[]" }
 }
 
@@ -334,6 +330,34 @@ priv fn same_building(a: source.Hit, a_tile: u64, b: source.Hit, b_tile: u64) ->
     if a_tile == b_tile { return false }
     if inside_tile(a) && inside_tile(b) { return false }
     expression.Feature.key(a.feature) == expression.Feature.key(b.feature)
+}
+
+/// The shape that a layer draws, to find its tile and its table of looks.
+priv fn wanted_of(layer: style.Layer) -> Option<Wanted> {
+    match layer.look {
+        .Fill { fill: f } => .Some(wanted_areas(f)),
+        .Line { line: l } => .Some(wanted_lines(l)),
+        .Circle { circle: c } => .Some(wanted_circles(c)),
+        .Building { building: b } => .Some(wanted_buildings(b)),
+        .Heatmap { heatmap: h } => .Some(wanted_heatmap(h)),
+        _ => .None,
+    }
+}
+
+/// The largest reach of any feature of `layer` in the tile at `place`, from its table of looks when that is current.
+priv fn farthest_in(file: MapFile, place: rhumb_tile.Place, layer: style.Layer, zoom: f64) -> f64 {
+    if reach_is_fixed(layer, zoom) { return reach_of(layer, zoom, .None) }
+    let .Some(wanted) = wanted_of(layer) else { return REACH_MOST }
+    let .Some(tile) = file.tiles.get_view(place.key()) else { return REACH_MOST }
+    for m in tile.made {
+        if m.of != wanted { continue }
+        let .Some(t) = m.tables.get_cloned(layer.number) else { return REACH_MOST }
+        if t.version != layer.version { return REACH_MOST }
+        if t.zoom is .Some(at) && at != zoom { return REACH_MOST }
+        if t.states is .Some(version) && version != file.states.version { return REACH_MOST }
+        return t.reach
+    }
+    REACH_MOST
 }
 
 /// Whether all of a feature is inside its tile, not cut off at the border.

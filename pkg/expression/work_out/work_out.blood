@@ -50,22 +50,13 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             if at.feature is .Some(f) && f.state is .Object { names, values } && find(names, values, name) is .Some(v) { v.to_owned() } else { .Null }
         }
         .Get | .Has => {
+            let name = text(work_out(args[0], at, mut known)?)?
             let found: Option<Value> = .None
-            if args[0].op is .Constant { value: .Text { text } } {
-                if args.len() == 2 {
-                    let .Object { names, values } = work_out(args[1], at, mut known)? else { fail NoValue { why: "needs an object to look in" } }
-                    if find(names, values, text) is .Some(v) { found = .Some(v.to_owned()) }
-                } else if at.feature is .Some(f) {
-                    if find(f.names, f.values, text) is .Some(v) { found = .Some(v.to_owned()) }
-                }
-            } else {
-                let name = text(work_out(args[0], at, mut known)?)?
-                if args.len() == 2 {
-                    let .Object { names, values } = work_out(args[1], at, mut known)? else { fail NoValue { why: "needs an object to look in" } }
-                    if find(names, values, name) is .Some(v) { found = .Some(v.to_owned()) }
-                } else if at.feature is .Some(f) {
-                    if find(f.names, f.values, name) is .Some(v) { found = .Some(v.to_owned()) }
-                }
+            if args.len() == 2 {
+                let .Object { names, values } = work_out(args[1], at, mut known)? else { fail NoValue { why: "needs an object to look in" } }
+                if find(names, values, name) is .Some(v) { found = .Some(v.to_owned()) }
+            } else if at.feature is .Some(f) {
+                if find(f.names, f.values, name) is .Some(v) { found = .Some(v.to_owned()) }
             }
             if node.op is .Has { .Flag { on: found is .Some(_) } } else { found ?? .Null }
         }

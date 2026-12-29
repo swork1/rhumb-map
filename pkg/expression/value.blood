@@ -212,51 +212,25 @@ priv fn push_formatted_style(mut b: std.bytes.Bytes, sections: Vec<Section>, ava
 /// Writes text as a JSON string into `b`.
 @inline(never)
 pub fn push_json_text(mut b: std.bytes.Bytes, text: str) {
-    b.push_byte('"')
     for c in std.bytes.of_str(text) {
-        if c == '"' { b.push_str("\\\"") }
-        else if c == '\\' { b.push_str("\\\\") }
-        else if c == 10 { b.push_str("\\n") }
-        else if c == 13 { b.push_str("\\r") }
-        else if c == 9 { b.push_str("\\t") }
-        else if c == 8 { b.push_str("\\b") }
-        else if c == 12 { b.push_str("\\f") }
-        else if c < 32 {
-            b.push_str("\\u00")
-            let high = c >> 4
-            let low = c & 15
-            b.push_byte(if high < 10 { 48 + high } else { 87 + high })
-            b.push_byte(if low < 10 { 48 + low } else { 87 + low })
-        } else { b.push_byte(c) }
+        if c < 32 || c == '"' || c == '\\' {
+            b.push_str(std.json.encode(text))
+            return
+        }
     }
+    b.push_byte('"')
+    b.push_str(text)
     b.push_byte('"')
 }
 
-/// Writes a number as JSON into `b`, without a point when it is whole.
+/// Writes a number as JSON into `b`, in the shortest text that reads back as the same number.
 @inline(never)
 pub fn push_number(mut b: std.bytes.Bytes, n: f64) {
     if n == 0.0 { b.push_byte('0'); return }
     if n.is_finite() && n.abs() <= 9007199254740992.0 && n == n.trunc() { b.push_i64(n.to_i64()); return }
-    if n.is_finite() && n.abs() < 9000000000.0 {
-        let scaled = (n.abs() * 1000000000.0 + 0.5).floor().to_u64()
-        if scaled == 0 { b.push_byte('0'); return }
-        if n < 0.0 { b.push_byte('-') }
-        b.push_u64(scaled / 1000000000)
-        let fraction = scaled % 1000000000
-        if fraction == 0 { return }
-        b.push_byte('.')
-        let digits = fraction
-        let places = 9u64
-        while digits % 10 == 0 { digits /= 10; places -= 1 }
-        let divisor = 1u64
-        for _ in 1..places { divisor *= 10 }
-        for _ in 0..places {
-            b.push_byte((48 + (digits / divisor) % 10).to_u8())
-            divisor /= 10
-        }
-        return
-    }
-    b.push_str("$n")
+    let text: str = ""
+    std.text.push_f64_shortest_compact(mut text, n)
+    b.push_str(text)
 }
 
 /// Whole numbers have no point.
