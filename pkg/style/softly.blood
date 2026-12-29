@@ -1,0 +1,164 @@
+/// Changes that a page makes to the look of a layer do not come at once: for a moment, numbers and colors are something between the old and
+/// the new value. The layer is read again with that for each picture, so nothing else has to know about it.
+namespace style
+
+/// How long that takes in milliseconds, when the style does not say so.
+priv const USUAL: f64 = 300.0
+/// More than a day.
+priv const LONGEST: f64 = 100000000.0
+
+/// A change of a setting that is not over yet.
+pub struct Softly {
+    layer: str,
+    key: str,
+    /// The JSON of the old value, and of the one that is drawn now.
+    old: str,
+    now: str,
+    /// When it starts to change, after the first picture with it, and how long that takes.
+    waits: f64,
+    lasts: f64,
+    since: Option<f64>,
+}
+
+/// Lets a layer go on from the look that it had when its JSON was `old`, with the values that the page gives in it.
+pub fn Style.go_softly(mut style: Style, id: str, old: str) fails { BadStyle, std.json.Bad } {
+    let new = style.fill_in(style.layer_text(id) ?? "{}")?
+    let (before, after) = (field_in(old, "paint")? ?? "{}", field_in(new, "paint")? ?? "{}")
+    for key in keys_of(before, after)? {
+        let (was, is_now) = (field_in(before, key)?, field_in(after, key)?)
+        if was == is_now || key.ends_with("-transition") { continue }
+        let from: Option<str> = if was is .Some(text) && text != "null" { was } else { usual_value(key) }
+        let shown = from
+        style.softly.retain({ s =>
+            let same = s.layer == id && s.key == key
+            // It turns around where it is.
+            if same { shown = .Some(s.now.clone()) }
+            !same
+        })
+        let (waits, lasts) = style.time_for(after, key)?
+        if waits + lasts <= 0.0 || !can_go_softly(key) { continue }
+        if shown is .Some(text) { style.softly.push(Softly { layer: id.clone(), key: key.clone(), old: text.clone(), now: text.clone(), waits, lasts, since: .None }) }
+    }
+}
+
+priv fn keys_of(a: str, b: str) -> Vec<str> fails { BadStyle, std.json.Bad } {
+    let all: Vec<str> = []
+    for object in [a.clone(), b.clone()] {
+        let fields = std.json.Cursor.new(std.bytes.of_str(object))
+        while fields.next_field()? is .Some(field) {
+            let key = field.key_str()?
+            if !all.contains(key) { all.push(key) }
+        }
+    }
+    all
+}
+
+/// How long to wait, and how long the change takes: what the layer says, or else the style.
+priv fn Style.time_for(style: Style, paint: str, key: str) -> (f64, f64) fails { BadStyle, std.json.Bad } {
+    let (waits, lasts) = (0.0f64, USUAL)
+    let own = field_in(paint, "$key-transition")?
+    for text in [style.text_of_rest("transition"), own] {
+        let .Some(json) = text else { continue }
+        if std.json.Cursor.new(std.bytes.of_str(json)).kind()? != .Object { continue }
+        if field_in(json, "delay")? is .Some(n) && n != "null" { waits = number(std.json.Cursor.new(std.bytes.of_str(n)), "the delay", 0.0, LONGEST)? }
+        if field_in(json, "duration")? is .Some(n) && n != "null" { lasts = number(std.json.Cursor.new(std.bytes.of_str(n)), "the duration", 0.0, LONGEST)? }
+    }
+    (waits, lasts)
+}
+
+priv fn Style.text_of_rest(style: Style, name: str) -> Option<str> {
+    for (key, text) in style.rest { if key == name { return .Some(text.clone()) } }
+    .None
+}
+
+/// These have nothing in between, or shapes would have to be made again for it.
+priv fn can_go_softly(key: str) -> bool {
+    !(["line-offset", "line-dasharray", "line-gradient", "heatmap-color", "heatmap-weight", "raster-fade-duration"].any({ k => k == key }) || key.ends_with("-pattern") || key.ends_with("-anchor"))
+}
+
+/// What a setting is when a layer does not say it.
+priv fn usual_value(key: str) -> Option<str> {
+    let text = match key {
+        "fill-outline-color" => { return .None } // It is that of the area.
+        "circle-radius" => "5",
+        "heatmap-radius" => "30",
+        "hillshade-exaggeration" => "0.5",
+        "hillshade-illumination-direction" => "335",
+        "hillshade-illumination-altitude" => "45",
+        "hillshade-highlight-color" => "\"white\"",
+        "line-width" | "heatmap-intensity" | "raster-brightness-max" => "1",
+        _ => if key.ends_with("-opacity") { "1" } else if key.ends_with("halo-color") { "\"rgba(0,0,0,0)\"" } else if key.ends_with("-color") { "\"black\"" }
+            else if key.ends_with("-translate") { "[0,0]" } else { "0" },
+    }
+    .Some(text)
+}
+
+/// Gives the layers that change the look of this moment. Returns whether there are any.
+pub fn Style.go_on(mut style: Style, now: f64, zoom: f64) -> bool fails { BadStyle } {
+    if style.softly.len() == 0 { return false }
+    let known = std.mem.take(mut style.known)
+    let told = std.mem.take(mut style.unsupported)
+    let done = try style.change_well(now, zoom, known)
+    style.known = known
+    style.unsupported = told
+    done?
+    true
+}
+
+priv fn Style.change_well(mut style: Style, now: f64, zoom: f64, known: Vec<KnownSource>) fails { BadStyle } {
+    try { style.change_softly(now, zoom, known)? } catch {
+        BadStyle { at, why } => fail BadStyle { at, why },
+        std.json.Bad { .. } => fail BadStyle { at: "a change", why: "is not JSON" },
+    }
+}
+
+priv fn Style.change_softly(mut style: Style, now: f64, zoom: f64, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let changing = std.mem.take(mut style.softly)
+    let layers: Vec<str> = []
+    let going: Vec<Softly> = []
+    for one in changing {
+        if style.layer_text(one.layer) is .None { continue }
+        if !layers.contains(one.layer) { layers.push(one.layer.clone()) }
+        let since = one.since ?? now
+        let part = if now < since + one.waits { 0.0 } else if now >= since + one.waits + one.lasts { 1.0 } else { (now - since - one.waits) / one.lasts }
+        let left = one.clone()
+        left.since = .Some(since)
+        left.now = style.between(one, part, zoom)?
+        if part < 1.0 && left.now != "" { going.push(left) }
+    }
+    style.softly = going
+    for id in layers { style.show_softly(id, known)? }
+}
+
+/// The JSON of what a setting is while it changes. Empty when there is nothing between the two values.
+priv fn Style.between(style: Style, one: Softly, part: f64, zoom: f64) -> str fails { BadStyle, std.json.Bad } {
+    let paint = field_in(style.fill_in(style.layer_text(one.layer) ?? "{}")?, "paint")? ?? "{}"
+    let new = field_in(paint, one.key)?
+    let goal: Option<str> = if new is .Some(text) && text != "null" { new } else { usual_value(one.key) }
+    let .Some(from) = value_of(one.old, one.key, zoom)? else { return "" }
+    let .Some(to) = value_of(goal ?? "null", one.key, zoom)? else { return "" }
+    // Slow at both ends.
+    let far = if part < 0.5 { 4.0 * part * part * part } else { 1.0 - 4.0 * (1.0 - part) * (1.0 - part) * (1.0 - part) }
+    if from.between(to, far) is .Some(value) { value.to_json() } else { "" }
+}
+
+/// What a setting is at a zoom. Nothing when it differs by feature.
+priv fn value_of(json: str, key: str, zoom: f64) -> Option<expression.Value> fails { std.json.Bad } {
+    let given = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(json))?)
+    if given is .List { items } && items.len() > 0 && items[0] is .Number { .. } { return .Some(given) }
+    let want = if key.ends_with("-color") { expression.Type.Color } else if key.ends_with("-translate") { expression.Type.list(.Number) } else { expression.Type.Number }
+    let read = expression.Expression.read(given, want) catch { expression.Wrong { .. } | expression.NotYet { .. } => { return .None } }
+    if read.needs.feature { return .None }
+    .Some(read.value(zoom, .None) catch { expression.NoValue { .. } => { return .None } })
+}
+
+/// Reads a layer again with what its settings are now, and leaves what the page gets to see.
+priv fn Style.show_softly(mut style: Style, id: str, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let .Some(text) = style.layer_text(id) else { return }
+    let paint = field_in(text, "paint")? ?? "{}"
+    for one in style.softly { if one.layer == id { paint = with_field(paint, one.key, .Some(one.now.clone()))? } }
+    let (_, read) = read_layer(with_field(text, "paint", .Some(paint))?, "layer \"$id\"", known, mut style)?
+    // One that is hidden has nothing to show.
+    let .Some(layer) = read else { return }
+    for i in 0..style.layers.len() { if style.layers[i].id == id { style.layers[i] = Layer { number: style.layers[i].number, ..layer.clone() } } }
+}

@@ -78,6 +78,21 @@ async function finish(map, test, ours, answer) {
   }
   await map.once("load");
   const operations = [...(test.operations ?? [])];
+  // The others wait until nothing fades any more.
+  const clock = operations.every(([name, time]) => name !== "idle" && (name !== "wait" || typeof time === "number")) && new Clock();
+  try { await follow(map, test, ours, answer, operations, clock, () => idle); } finally { if (clock) clock.stop(); }
+}
+
+/** Time for the pictures of a map, which only goes on when a test says so. So a slow computer draws the same. What the map asked for comes meanwhile. */
+class Clock {
+  #real = window.requestAnimationFrame;
+  #now = performance.now();
+  constructor() { window.requestAnimationFrame = (run) => this.#real.call(window, () => run(this.#now)); }
+  add(time) { this.#now += time; }
+  stop() { window.requestAnimationFrame = this.#real; }
+}
+
+async function follow(map, test, ours, answer, operations, clock, isIdle) {
   if (test.collisionDebug) {
     map.showCollisionBoxes = true;
     operations.push(["wait"]);
@@ -85,9 +100,9 @@ async function finish(map, test, ours, answer) {
   for (const [name, ...given] of operations) {
     if (name === "wait" && given.length === 0) while (!map.loaded()) await map.once("render");
     else if (name === "wait" && typeof given[0] === "string") await map.once(given[0]);
-    else if (name === "wait") { await sleep(given[0]); await render(map); }
+    else if (name === "wait") { await sleep(given[0]); if (clock) clock.add(given[0]); await render(map); }
     else if (name === "sleep") await sleep(given[0]);
-    else if (name === "idle") { map.repaint = false; if (!idle) await map.once("idle"); }
+    else if (name === "idle") { map.repaint = false; if (!isIdle()) await map.once("idle"); }
     else if (name === "setStyle") map.setStyle(await styleAt(given[0]), ours ? undefined : { localIdeographFontFamily: false });
     else if (name === "updateFakeCanvas") {
       // What the canvas has when it pauses is drawn, and what comes later is not.

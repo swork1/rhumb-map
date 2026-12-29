@@ -32,10 +32,14 @@ pub fn Style.set_state(mut style: Style, name: str, json: Option<str>, known: Ve
     let new: expression.Value = if json is .Some(text) { expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) } else { style.default_of(name)? }
     let .Object { names, values } = style.state.clone() else { return }
     if expression.find(names, values, name) is .Some(old) && old.to_owned() == new { return }
+    let named = std.json.encode(name.clone())
+    let users: Vec<(str, str)> = []
+    for l in style.written { if uses(l.text, named) { users.push((l.id.clone(), style.fill_in(l.text)?)) } }
     let all: Vec<(str, expression.Value)> = [(names[i].clone(), values[i].clone()) for i in 0..names.len() if names[i] != name]
     all.push((name.clone(), new))
     style.state = .Object { names: [n.clone() for (n, _) in all], values: [v.clone() for (_, v) in all] }
-    style.read_users_again(name, known)?
+    style.read_users_again(named, known)?
+    for (id, before) in users { style.go_softly(id, before)? }
 }
 
 priv fn Style.default_of(style: Style, name: str) -> expression.Value fails { std.json.Bad } {
@@ -48,8 +52,7 @@ priv fn Style.default_of(style: Style, name: str) -> expression.Value fails { st
 
 priv fn uses(text: str, named: str) -> bool { text.contains("\"global-state\"") && text.contains(named) }
 
-priv fn Style.read_users_again(mut style: Style, name: str, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
-    let named = std.json.encode(name.clone())
+priv fn Style.read_users_again(mut style: Style, named: str, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     let users = [l.clone() for l in style.written if uses(l.text, named)]
     for l in users { style.read_again(l.id, l.text, known)? }
     for (key, text) in style.rest.clone() {

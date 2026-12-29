@@ -75,7 +75,9 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
             let part = if what == "setPaintProperty" { "paint" } else { "layout" }
             let old = field_in(style.written[style.place_of(id)?].text, part)? ?? "{}"
             let new = with_field(old, words(given[2], "the property")?, json_at(given, 3)?)?
+            let before = style.fill_in(style.written[style.place_of(id)?].text)?
             style.edit(id, part, .Some(new), known)?
+            if part == "paint" { style.go_softly(id, before)? }
         }
         _ => fail BadStyle { at: what, why: "is not a change of a style" },
     }

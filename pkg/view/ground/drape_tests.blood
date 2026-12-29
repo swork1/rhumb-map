@@ -1,6 +1,6 @@
 namespace view
 
-priv const HILLS: str = r##"{"version": 8, "zoom": 1, "sources": {
+priv const HILLS: str = r##"{"version": 8, "transition": {"duration": 0}, "zoom": 1, "sources": {
     "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}
 }, "terrain": {"source": "t"}, "layers": [{"id": "b", "type": "background", "paint": {"background-color": "#f00"}}]}"##
 
