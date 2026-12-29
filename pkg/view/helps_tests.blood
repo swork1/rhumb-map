@@ -32,6 +32,22 @@ test "each tile has a border and its name" {
     assert found(steps, graphics.BORDER, 17).len() == 2 && names.len() == 2 && names[0] == names[1] && names[0][1] == 5.0 && names[0][2..].to_vec() == graphics.signs_of("0/0/0")
 }
 
+test "tile borders are drawn only for raster tiles that are here" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "zoom": 1, "sources": {"r": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"], "minzoom": 0, "maxzoom": 1}},
+        "layers": [{"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 0}}]}"#)?
+    v.show_helps(Helps { padding: false, boxes: false, tiles: true })
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 4
+    let none = v.draw(512.0, 512.0).steps
+    assert found(none, graphics.BORDER, 17).len() == 0 && found(none, graphics.NAME, 7).len() == 0
+    v.give_picture(orders[0].number, 512, 512)
+    v.refuse(orders[1].number, "404")
+    let steps = v.draw(512.0, 512.0).steps
+    assert found(steps, graphics.BORDER, 17).len() == 1 && found(steps, graphics.NAME, 7).len() == 1
+}
+
 test "words that find room have a blue frame, and others a red one" {
     let v = View.new()
     let _ = v.set_style(with_a_word("").replace("\"coordinates\": [20, 20]}", "\"coordinates\": [[20, 20], [21, 20]]}").replace("\"Point\"", "\"MultiPoint\""))?

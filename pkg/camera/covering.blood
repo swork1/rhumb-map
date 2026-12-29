@@ -8,6 +8,9 @@ priv const EVEN_MOST: f64 = 60.0
 priv const EVEN_MOST_HILLY: f64 = 30.0
 /// How many tiles a tilted map is made of, at most. The furthest are left out.
 pub const TILTED_MOST: u64 = 256
+/// Where MapLibre stops the ground of a tilted map, in degrees from straight down, and the zoom levels it keeps on the screen there.
+priv const HORIZON: f64 = 89.25
+priv const LEVELS: f64 = 9.314
 
 /// The tiles that can be seen, nearest to the middle first. Closer than zoom `max` these are the tiles of `max`, drawn
 /// larger. Further away than `min` there are none.
@@ -27,6 +30,23 @@ pub fn Camera.spots_around(c: Camera, zoom: f64, min: u64, max: u64, finer: f64)
     let order = sorting.order_of([far for (far, _) in found], 1)
     if c.pitch != 0.0 && order.len() > TILTED_MOST { order.truncate(TILTED_MOST) }
     [found[i].1 for i in order]
+}
+
+/// How much finer far tiles are when the view is wider than usual. MapLibre scales the distance ratio by the cosine of half
+/// the view's angle, down to half at 120 degrees or more. The usual angle gives 0, so nothing changes there.
+pub fn Camera.fov_zoom_shift(c: Camera) -> f64 {
+    let usual = AWAY / (AWAY * AWAY + 0.25).sqrt()
+    let now = c.away / (c.away * c.away + 0.25).sqrt()
+    (usual / std.num.max(0.5, now)).log2()
+}
+
+/// How much further tiles lose zoom with distance, which MapLibre makes depend on the view's angle. It is 1 at the usual angle.
+pub fn Camera.distance_loading(c: Camera) -> f64 {
+    if c.away == AWAY { return 1.0 }
+    let angle = c.angle()
+    let edge = (HORIZON * PI / 180.0).cos()
+    let wide = ((HORIZON - angle) * PI / 180.0).cos() / edge
+    2.0 * ((LEVELS - 1.0) / wide.log2() - 1.0)
 }
 
 /// All tiles of a zoom that can be seen, and how far they are from the middle.
@@ -80,10 +100,15 @@ priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64, finer
     let far = c.height * c.away
     let above = far * c.up
     let (east, south) = c.on_map(0.0, far * c.lean)
+    let loading = c.distance_loading()
+    let middle = std.num.max(zoom, 0.0).to_u64()
+    let zoom = zoom + c.fov_zoom_shift()
     // The same without logarithms, for the distance to the power of 6, and half the width of the tile to the power of 4.
     let limit = far.pow(4.0) * above * above * (std.f64.pow(2.0, zoom) / world).pow(4.0)
     let limit_far = limit * std.f64.pow(2.0, finer * 4.0)
-    let middle = std.num.max(zoom, 0.0).to_u64()
+    let tilt_limit = far * far * above.pow(loading) * (std.f64.pow(2.0, zoom) / world).pow(2.0)
+    // On hills, photos keep their finer far tiles at another angle too.
+    let tilt_limit_far = if c.relief.times > 0.0 { tilt_limit * std.f64.pow(2.0, finer * 2.0) } else { tilt_limit }
     let found: Vec<(f64, Spot)> = []
     let open = [Spot { z: 0, x: 0, y: 0, world: n } for n in area[0].floor().to_i64()..area[2].ceil().to_i64()]
     let next: u64 = 0
@@ -97,7 +122,9 @@ priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64, finer
         let is_small = if spot.z < min { false } else if spot.z >= max { true } else {
             let (across, along) = (std.num.max((dx - east).abs() - half, 0.0), std.num.max((dy - south).abs() - half, 0.0))
             let distance = across * across + along * along + above * above
-            distance * distance * distance > (if spot.z < middle { limit_far } else { limit }) * half * half * half * half
+            // The usual angle keeps our form. At another angle MapLibre's formula is used, with the same finer far tiles.
+            if loading == 1.0 { distance * distance * distance > (if spot.z < middle { limit_far } else { limit }) * half * half * half * half }
+            else { distance.pow(1.0 + loading / 2.0) > (if spot.z < middle { tilt_limit_far } else { tilt_limit }) * half * half }
         }
         if is_small { found.push((dx * dx + dy * dy, spot)); continue }
         for i in 0..4u64 { open.push(Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }) }

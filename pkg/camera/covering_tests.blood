@@ -14,6 +14,28 @@ test "photos over hills have one zoom until the map is tilted far, and then stay
     assert [s for s in sharp if s.z > 11].len() == [s for s in plain if s.z > 11].len()
 }
 
+test "a wide view keeps finer tiles near and lets far ones be coarser, while the usual view does not change" {
+    let usual = Camera.new(Center { lon: 35.37, lat: 31.55 }, 16.25, 512.0, 512.0).tilted(30.0)
+    assert usual.fov_zoom_shift() == 0.0 && usual.distance_loading() == 1.0
+    let wide = usual.seeing(150.0)
+    assert wide.fov_zoom_shift() > 0.9 && wide.fov_zoom_shift() < 0.95 && wide.distance_loading() > 1.1 && wide.distance_loading() < 1.3
+    let (narrow, broad) = (usual.spots_around(17.75, 0, 22, 2.0), wide.spots_around(17.75, 0, 22, 2.0))
+    assert narrow.len() > 0 && narrow.all({ s => s.z == 17 })
+    assert broad.any({ s => s.z == 18 }) && broad.any({ s => s.z < 18 })
+}
+
+test "on hills, tiles change smoothly as the field of view changes near the usual one" {
+    let hills = Relief { base: 1200.0, low: 1200.0, high: 3500.0, deepest: 1200.0, times: 1.5 }
+    let eye = Camera.new(Center { lon: -109.5, lat: 38.5 }, 10.4, 408.0, 845.0).on_ground(hills).tilted(60.0)
+    let (at_36_87, at_37, at_45) = (eye.seeing(36.87).spots_around(11.9, 0, 19, 2.0), eye.seeing(37.0).spots_around(11.9, 0, 19, 2.0), eye.seeing(45.0).spots_around(11.9, 0, 19, 2.0))
+    // A small change of angle shows the same tiles: finer near, and the middle zoom far away.
+    assert at_36_87.len() > 0 && at_36_87 == at_37
+    assert at_36_87.any({ s => s.z > 11 }) && at_36_87.all({ s => s.z >= 11 })
+    // A wider eye sees further: far tiles become coarser, while near ones stay finer.
+    assert at_45.len() >= at_36_87.len()
+    assert at_45.any({ s => s.z < 11 }) && at_45.any({ s => s.z > 11 })
+}
+
 test "tiles in front of the screen are taken for what stands high in them" {
     let eye = Camera.new(Center { lon: 0.0, lat: -0.001 }, 17.0, 256.0, 256.0).tilted(60.0)
     let (low, high) = (eye.spots(0, 17), eye.with_tall(200.0).spots(0, 17))

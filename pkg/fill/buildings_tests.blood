@@ -89,6 +89,23 @@ test "roofs and walls turn the same way seen from outside" {
     }
 }
 
+test "the pattern along a wall does not count the edges that were cut at the tile's side" {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [at(10, -10), at(30, -10), at(30, 20), at(10, 20)]
+    shapes.parts = [rhumb_tile.Part { points: run(0, 4), closed: true, role: .Outline }]
+    shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 1), triangles: run(0, 0), parent: .None }]
+    let b = Buildings.new(true)
+    b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+    // The top edge, outside the tile, is no wall and does not count in the length of the ring.
+    assert b.points.len() == 16 * (BUILDING_EACH + 1)
+    let along: Vec<f32> = []
+    for i in 0..16 {
+        let p = b.points[i * (BUILDING_EACH + 1)..(i + 1) * (BUILDING_EACH + 1)]
+        if p[2] != ROOF { along.push(p[BUILDING_EACH]) }
+    }
+    assert along == [0.3, 0.0, 0.3, 0.0, 0.5, 0.3, 0.5, 0.3, 0.8, 0.5, 0.8, 0.5]
+}
+
 test "a building beside the tile is left out with its roof" {
     let shapes = rhumb_tile.Shapes.new()
     shapes.points = [at(-10, 20), at(-1, 20), at(-1, 60)]

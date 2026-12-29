@@ -84,8 +84,7 @@ priv fn Buildings.add_walls(mut b: Buildings, ring: [rhumb_tile.Point], extent: 
     let (along, total) = along_of(ring, extent.to_f64())
     for i in 0..count {
         let (p, q) = (ring[i], ring[(i + 1) % count])
-        if p.x == q.x && p.y == q.y { continue }
-        if p.x < 0 && q.x < 0 || p.y < 0 && q.y < 0 || p.x > extent && q.x > extent || p.y > extent && q.y > extent { continue }
+        if cut_edge(p, q, extent.to_f64()) { continue }
         let way = facing((q.y - p.y) * outward, (p.x - q.x) * outward)
         let (along_p, along_q) = if i + 1 < count { (along[i + 1], along[i]) } else { (total, along[i]) }
         let first = b.next()
@@ -101,14 +100,21 @@ priv fn turn_of(a: rhumb_tile.Point, b: rhumb_tile.Point, c: rhumb_tile.Point) -
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// How far along the ring each point is, from the first point, with the tile from 0 to 1, and the whole length.
+/// Whether an edge lies along a side of the tile outside it, so it is not a wall and does not count in the pattern's length.
+priv fn cut_edge(p: rhumb_tile.Point, q: rhumb_tile.Point, extent: f64) -> bool {
+    let (px, py, qx, qy) = (p.x.to_f64(), p.y.to_f64(), q.x.to_f64(), q.y.to_f64())
+    p.x == q.x && p.y == q.y || px < 0.0 && qx < 0.0 || py < 0.0 && qy < 0.0 || px > extent && qx > extent || py > extent && qy > extent
+}
+
+/// How far along the ring each point is, from the first point, with the tile from 0 to 1, and the whole length. Edges that are
+/// not walls count for nothing.
 priv fn along_of(ring: [rhumb_tile.Point], extent: f64) -> (Vec<f64>, f64) {
     let count = ring.len()
     let along: Vec<f64> = Vec.filled(count, 0.0)
     let total = 0.0
     for i in 0..count {
         let (p, q) = (ring[i], ring[(i + 1) % count])
-        let far = (q.x - p.x).to_f64().hypot((q.y - p.y).to_f64()) / extent
+        let far = if cut_edge(p, q, extent) { 0.0 } else { (q.x - p.x).to_f64().hypot((q.y - p.y).to_f64()) / extent }
         if i + 1 < count { along[i + 1] = along[i] + far }
         total += far
     }
