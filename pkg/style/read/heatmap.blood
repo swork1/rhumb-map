@@ -1,0 +1,53 @@
+/// Layers of type `heatmap`: points that add up into a heatmap.
+namespace style
+
+/// Larger radii than this are a mistake.
+priv const HEAT_RADIUS_MOST: f64 = 10000.0
+
+/// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
+priv fn read_heatmap(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    check_source(from, known, at, mut missing)?
+    let radius = Setting.number(30.0, 1.0, HEAT_RADIUS_MOST)
+    let weight = Setting.number(1.0, 0.0, std.f64.INFINITY)
+    let intensity = Setting.number(1.0, 0.0, std.f64.INFINITY).for_all()
+    let shade = Setting.heatmap_color()
+    let opacity = Setting.number(1.0, 0.0, 1.0).for_all()
+    let place = "$at.paint"
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "heatmap-radius" => radius.read(value, place, key, mut missing)?,
+                "heatmap-weight" => weight.read(value, place, key, mut missing)?,
+                "heatmap-intensity" => intensity.read(value, place, key, mut missing)?,
+                "heatmap-color" => shade.read(value, place, key, mut missing)?,
+                "heatmap-opacity" => opacity.read(value, place, key, mut missing)?,
+                // How fast a later change shows. A new style shows at once.
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    if layout is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let key = field.key_str()?
+            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        }
+    }
+    if missing.len() > 0 { return .None }
+    let by_feature = needs_of([radius, weight])
+    .Some(.Heatmap { heatmap: Heatmap {
+        source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
+        radius, weight, intensity, color: shade, opacity, by_feature,
+    } })
+}

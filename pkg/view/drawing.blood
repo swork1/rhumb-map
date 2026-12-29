@@ -147,6 +147,15 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 if tall > view.files[b.source].tall { view.files[b.source].tall = tall; view.fading = true }
                 add_buildings(mut d.steps, mut marks, view.files[b.source], shown[b.source], b, number, s.light, view.ground, eye)
             }
+            .Heatmap { heatmap: h } => {
+                clear = false
+                if h.by_feature is .Some(needs) {
+                    view.files[h.source].fill_tables(mut d.steps, shown[h.source], wanted_heatmap(h), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
+                        for n in looks_of_heatmap(h, eye.zoom(), .Some(one)) { list.push(n) }
+                    }
+                }
+                add_heatmap(mut d.steps, view.files[h.source], shown[h.source], h, number, view.ground, eye)
+            }
             .Symbol { symbol } => {
                 clear = false
                 if !has_sky { has_sky = true; add_sky(mut d.steps, s, eye, true) }
@@ -279,6 +288,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),
                 .Building { building: b } => (b.source, wanted_buildings(b), b.by_feature.clone(), false, false),
+                .Heatmap { heatmap: h } => (h.source, wanted_heatmap(h), h.by_feature.clone(), false, false),
                 .Symbol { symbol } => {
                     if symbol.source != source { continue }
                     let layout = s.layouts[symbol.layout]

@@ -31,7 +31,7 @@ pub fn Source.hits(
     }
     if s.mvt is .Some(m) {
         if m.current is .Some(key) && m.tiles.get_view(key) is .Some(tile) {
-            let all = expression.Needs { zoom: false, feature: true, id: true, names: [], all: true }
+            let all = expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true }
             let before: u64 = 0
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
@@ -48,7 +48,7 @@ pub fn Source.hits(
         return found
     }
     let .Some(map) = s.map else { return found }
-    let all = expression.Needs { zoom: false, feature: true, id: true, names: [], all: true }
+    let all = expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true }
     let before: u64 = 0
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
