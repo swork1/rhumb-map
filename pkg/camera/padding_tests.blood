@@ -1,0 +1,72 @@
+namespace camera
+
+priv const AT: Center = Center { lon: 10.0, lat: 20.0 }
+/// The middle of what is left of 800 by 600 pixels is at 500, 200.
+priv const EDGES: Padding = Padding { top: 0.0, right: 50.0, bottom: 200.0, left: 250.0 }
+
+priv fn same(a: f64, b: f64) -> bool { (a - b).abs() < 0.000001 }
+
+test "with room left free at the edges, the map turns and tilts around the middle of the rest" {
+    let c = Camera.beside(AT, 5.0, 800.0, 600.0, EDGES)
+    for eye in [c, c.facing(35.0), c.tilted(60.0), c.facing(-120.0).tilted(50.0)] {
+        let (x, y) = eye.point_of(AT)
+        assert same(x, 500.0) && same(y, 200.0) && eye.middle() == (500.0, 200.0)
+        for (right, down) in [(20.0f64, 580.0f64), (790.0, 300.0)] {
+            let place = eye.place_at(right, down)
+            for other in [eye, eye.turned(80.0, right, down), eye.zoomed(6.5, right, down)] { let p = other.point_of(place); assert same(p.0, right) && same(p.1, down) }
+        }
+    }
+    // More than there is room for never pushes the middle off the screen.
+    assert Camera.beside(AT, 5.0, 800.0, 600.0, Padding { left: 5000.0, ..NO_PADDING }).middle() == (800.0, 300.0)
+}
+
+test "a map with room at its side is a part of a wider one" {
+    let (narrow, wide) = (Camera.beside(AT, 5.0, 300.0, 400.0, Padding { left: 100.0, ..NO_PADDING }).facing(30.0).tilted(60.0), Camera.new(AT, 5.0, 400.0, 400.0).facing(30.0).tilted(60.0))
+    for (x, y) in [(5.0f64, 390.0f64), (290.0, 150.0)] {
+        let (a, b) = (narrow.place_at(x, y), wide.place_at(x, y))
+        assert same(a.lon, b.lon) && same(a.lat, b.lat)
+    }
+    let all = wide.spots(0, 14)
+    for s in narrow.spots(0, 14) { assert all.contains(s) }
+}
+
+test "with room at the edges, WebGL draws flat and high ground where the page finds it" {
+    let flat = Camera.beside(AT, 9.0, 800.0, 600.0, EDGES).facing(35.0)
+    let relief = Relief { base: 500.0, low: 0.0, high: 3000.0, times: 2.0 }
+    for eye in [flat, flat.tilted(50.0), flat.tilted(50.0).on_ground(relief)] {
+        for spot in eye.spots(0, 14) {
+            let m = eye.shifted(eye.matrix(spot), 12.0, -30.0)
+            let high = eye.with_heights(m)
+            for (x, y, meters) in [(0.5f64, 0.5f64, 0.0f64), (0.2, 0.9, 1500.0)] {
+                let hilly = eye.rise() > 0.0
+                let frame = eye.tile_at(spot).moved((12.0, -30.0))
+                if hilly { frame = frame.on(meters, (0.0, 0.0)) }
+                if 1.0 / frame.scale_at(x, y) < 0.1 { continue }
+                let all = [0.0f64, 0.0, 0.0, 0.0]
+                for i in 0..4u64 { let n = if hilly { high } else { m }; all[i] = n[i].to_f64() * x + n[4 + i].to_f64() * y + n[8 + i].to_f64() * (if hilly { meters } else { 0.0 }) + n[12 + i].to_f64() }
+                let (right, down) = frame.at(x, y)
+                assert ((all[0] / all[3] + 1.0) * 400.0 - right).abs() < 0.05 && ((1.0 - all[1] / all[3]) * 300.0 - down).abs() < 0.05
+            }
+        }
+    }
+}
+
+test "the tiles of a map with room at the edges cover the screen" {
+    for (bearing, pitch) in [(0.0f64, 0.0f64), (30.0, 45.0), (-100.0, 80.0)] {
+        let eye = Camera.beside(AT, 6.3, 800.0, 600.0, EDGES).facing(bearing).tilted(pitch)
+        let frames = [eye.tile_at(s) for s in eye.spots(0, 14)]
+        for i in 0..9 {
+            for j in 0..7 {
+                let (x, y) = (i.to_f64() * 100.0, j.to_f64() * 100.0)
+                assert frames.any({ f => let (across, down) = f.back(x, y); across > -0.000001 && down > -0.000001 && across < 1.000001 && down < 1.000001 })
+            }
+        }
+    }
+}
+
+test "an area fits in what both paddings leave" {
+    let area = Bounds { west: 0.0, south: 0.0, east: 20.0, north: 20.0 }
+    let .Some(c) = Camera.fit(area, Padding { left: 30.0, right: 30.0, top: 30.0, bottom: 30.0 }, EDGES, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { assert false; return }
+    let ((left, top), (right, bottom)) = (c.point_of(Center { lon: 0.0, lat: 20.0 }), c.point_of(Center { lon: 20.0, lat: 0.0 }))
+    assert left > 279.0 && right < 721.0 && top > 29.0 && bottom < 371.0 && (same(top, 30.0) || same(left, 280.0))
+}

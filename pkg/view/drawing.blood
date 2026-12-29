@@ -30,7 +30,8 @@ priv const DASHED: f32 = 13.0
 /// The next lines are moved sideways: 1 when the offset is in the table of looks, else 0, then the offset in pixels of the page.
 priv const OFFSET: f32 = 23.0
 
-/// How the map is tilted, for all that follows: how much lower it gets, and how much nearer a pixel further down is.
+/// How the map is tilted, for all that follows: how much lower it gets, how much nearer a pixel further down is, and where the place that it looks
+/// at is on the screen, as WebGL counts.
 priv const TILT: f32 = 28.0
 
 /// WebGL keeps marks from 1 to 255.
@@ -76,7 +77,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     }
     let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
     view.drawings += 1
-    if eye.pitch() != 0.0 { let (up, lean) = eye.tilt(); for n in [TILT, up.to_f32(), lean.to_f32()] { d.steps.push(n) } }
+    if eye.pitch() != 0.0 { let ((up, lean), (right, higher)) = (eye.tilt(), eye.aside()); for n in [TILT, up.to_f32(), lean.to_f32(), right.to_f32(), higher.to_f32()] { d.steps.push(n) } }
     let shown: Vec<Vec<Shown>> = []
     let tiles: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {

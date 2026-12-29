@@ -72,7 +72,7 @@ pub fn View.keep_height(mut view: View, eye: camera.Camera) {
 pub fn View.settle(mut view: View, width: f64, height: f64) {
     if view.ground is .Some(g) && g.held is .Some(_) {} else { return }
     let eye = view.camera(width, height)
-    let found = view.touched(eye, width / 2.0, height / 2.0)
+    let found = view.touched(eye, eye.middle().0, eye.middle().1)
     if view.ground is .Some(_) { view.let_height_go() }
     let .Some(t) = found else { return }
     let zoom = view.motion.within_limits(eye.zoom_at(t.at, t.meters))

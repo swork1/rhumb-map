@@ -5,21 +5,27 @@ import { LngLatBounds } from "./lng_lat_bounds.js";
 import { pointOf } from "./point.js";
 
 const KNOWN = ["center", "zoom", "bearing", "pitch", "offset", "around", "duration", "maxDuration", "easing", "animate", "essential", "curve", "speed", "screenSpeed", "minZoom",
-  "linear", "maxZoom"];
+  "linear", "maxZoom", "padding"];
 const STEPS = 100; // of an own easing
 
-/** Each option that is not supported goes to `warn`. */
-export function readTrip(fly, options, warn) {
+/** Room at the edges as `[top, right, bottom, left]`. `padding` is one number for all, or has some of them. The others stay as in `now`. */
+export function readPadding(padding, now = [0, 0, 0, 0]) {
+  if (typeof padding === "number") return [padding, padding, padding, padding];
+  return ["top", "right", "bottom", "left"].map((side, i) => padding[side] ?? now[i]);
+}
+
+/** Each option that is not supported goes to `warn`. `edges` is the room that the map keeps free now. */
+export function readTrip(fly, options, edges, warn) {
   for (const [name, value] of Object.entries(options)) {
     if (!KNOWN.includes(name) && value !== undefined) warn(`${name} in ${fly ? "flyTo" : "easeTo"}`);
   }
-  const { center, zoom, bearing, pitch, offset = [0, 0], around, duration, maxDuration, easing, animate = true, essential = false, curve = 1.42, speed = 1.2, screenSpeed, minZoom } = options;
+  const { center, zoom, bearing, pitch, offset = [0, 0], around, duration, maxDuration, easing, animate = true, essential = false, curve = 1.42, speed = 1.2, screenSpeed, minZoom, padding } = options;
   const [right, down] = pointOf(offset);
   const place = center && LngLat.convert(center);
   const middle = around && LngLat.convert(around);
   const still = !animate || (!essential && matchMedia("(prefers-reduced-motion: reduce)").matches);
   return {
-    fly, lng: place?.lng, lat: place?.lat, zoom, bearing, pitch, right, down, around_lng: middle?.lng, around_lat: middle?.lat,
+    fly, lng: place?.lng, lat: place?.lat, zoom, bearing, pitch, padding: padding === undefined ? [] : readPadding(padding, edges), right, down, around_lng: middle?.lng, around_lat: middle?.lat,
     duration: still ? 0 : duration, duration_most: maxDuration, speed: screenSpeed ? screenSpeed / curve : speed, curve, peak: minZoom,
     easing: easing ? Array.from({ length: STEPS + 1 }, (_, i) => easing(i / STEPS)) : [],
   };
@@ -29,6 +35,5 @@ export function readTrip(fly, options, warn) {
 export function readFit(area, { padding = 0, offset = [0, 0], maxZoom = Infinity, bearing = 0 } = {}) {
   const [[west, south], [east, north]] = LngLatBounds.convert(area).toArray();
   if (![west, south, east, north].every(Number.isFinite)) throw new Error("this area is empty");
-  const { top = 0, right = 0, bottom = 0, left = 0 } = typeof padding === "number" ? { top: padding, right: padding, bottom: padding, left: padding } : padding;
-  return [west, south, east, north, top, right, bottom, left, ...pointOf(offset), maxZoom, bearing];
+  return [west, south, east, north, ...readPadding(padding), ...pointOf(offset), maxZoom, bearing];
 }

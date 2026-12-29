@@ -34,6 +34,9 @@ export class Engine {
     return events(wasm.map_jump(this.#map, lng, lat, zoom, bearing, pitch));
   }
 
+  /** Keeps `[top, right, bottom, left]` pixels free. The next `jump` tells the events. */
+  pad(edges) { wasm.map_pad(this.#map, ...edges); }
+
   limitZoom(least = NaN, most = NaN) {
     wasm.map_limit_zoom(this.#map, least, most);
   }
@@ -78,9 +81,9 @@ export class Engine {
     return events(wasm.map_go_on(this.#map, time, width, height));
   }
 
-  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch]` */
+  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
   where({ width, height }) {
-    return memory.doubles(10, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return memory.doubles(14, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */

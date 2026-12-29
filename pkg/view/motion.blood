@@ -103,6 +103,13 @@ pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64
     }
 }
 
+/// Keeps room free at the edges of the screen. What the map looks at goes to the middle of the rest.
+pub fn View.pad(mut view: View, padding: camera.Padding) {
+    view.stop()
+    view.padding = padding
+    view.motion.moved = true
+}
+
 pub fn View.finger_down(mut view: View, id: i64, x: f64, y: f64, time: f64) {
     view.motion.going = .None
     view.motion.gesture.down(id, x, y, time)
@@ -142,7 +149,7 @@ pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
 pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
     if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 && by.tilt == 0.0 { return }
     let eye = view.camera(width, height)
-    let middle = (width / 2.0, height / 2.0)
+    let middle = eye.middle()
     if by.right != 0.0 || by.down != 0.0 { let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }; eye = view.dragged(eye, by.right, by.down, x, y) }
     if by.closer != 0.0 {
         eye = view.zoomed(eye, view.motion.within_limits(eye.zoom() + by.closer), by.x, by.y)

@@ -53,7 +53,7 @@ void main() {
 export const SQUARE = `
 precision highp float;
 uniform sampler2D atlas;
-uniform vec2 tilt;
+uniform vec4 tilt;
 uniform int parts; // 0 for all, 1 for only the halo, 2 for only what is inside
 in vec2 place;
 flat in vec4 color;

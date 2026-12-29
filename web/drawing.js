@@ -17,7 +17,7 @@ export class Drawing {
   #dashes; // of the next lines
   #time; // of the next icons and words
   #ratio;
-  #tilt; // how much lower the map gets when it is tilted, and how much nearer a pixel further down is
+  #tilt; // how much lower the map gets when it is tilted, how much nearer a pixel further down is, and where its middle is
   #square;
   #stand; // the heights that the next shapes stand on, and into how many parts they split each side
   #atlases;
@@ -100,7 +100,7 @@ export class Drawing {
   follow(steps, ratio, pictures) {
     const gl = this.#gl;
     this.#ratio = ratio;
-    this.#tilt = [1, 0];
+    this.#tilt = [1, 0, 0, 0];
     this.#stand = [undefined, 0];
     let sky; // its numbers, if there is one
     const screen = this.#room = [gl.drawingBufferWidth, gl.drawingBufferHeight];
@@ -184,7 +184,7 @@ export class Drawing {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shape.turns);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(take(count)), gl.DYNAMIC_DRAW);
       } else if (step === TILT) {
-        this.#tilt = take(2);
+        this.#tilt = take(4);
       } else if (step === TIME) {
         this.#time = take(2);
       } else if (step === DASHES) {
@@ -206,7 +206,7 @@ export class Drawing {
         this.#room = [side, side];
         this.#ratio = ratio;
         tilt = this.#tilt;
-        this.#tilt = [1, 0];
+        this.#tilt = [1, 0, 0, 0];
       } else if (step === PICTURE_DONE) {
         this.#ground.end(picture);
         this.#room = screen;
@@ -282,7 +282,7 @@ export class Drawing {
     gl.uniformMatrix4fv(places.matrix, false, matrix);
     gl.uniform2fv(places.size, this.#room);
     gl.uniform1f(places.ratio, this.#ratio);
-    gl.uniform2fv(places.tilt, this.#tilt);
+    gl.uniform4fv(places.tilt, this.#tilt);
     if (places.split) {
       gl.uniform1f(places.split, this.#stand[1]);
       gl.uniform1i(places.heights, 3);
