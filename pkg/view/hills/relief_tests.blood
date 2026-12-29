@@ -1,0 +1,31 @@
+namespace view
+
+priv fn style_with(layers: str) -> str {
+    "{\"version\": 8, \"zoom\": 0, \"sources\": {\"dem\": {\"type\": \"raster-dem\", \"tiles\": [\"/{z}/{x}/{y}.png\"], \"maxzoom\": 0, \"tileSize\": 256}}, \"layers\": [$layers]}"
+}
+priv const COLORS: str = r#"{"id": "c", "type": "color-relief", "source": "dem", "paint": {"color-relief-color": ["interpolate", ["linear"], ["elevation"], 0, "red", 9, "blue"]}}"#
+priv const SHADE: str = r#"{"id": "h", "type": "hillshade", "source": "dem"}"#
+
+/// The first step that gives heights: the number of the slopes, and that of the heights.
+priv fn table_in(steps: Vec<f32>) -> (f32, f32) {
+    let at = 5u64
+    while at < steps.len() && steps[at] == graphics.TILT { at += 5 }
+    if at < steps.len() && steps[at] == graphics.SLOPES { (steps[at + 1], steps[at + 4]) } else { (0.0, 0.0) }
+}
+
+test "only what a layer needs of the heights goes to the graphics card, and more when another layer comes" {
+    let v = View.new()
+    assert v.set_style(style_with(COLORS))?.len() == 0
+    let _ = v.draw(256.0, 256.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 1
+    let pixels: Vec<u8> = Vec.filled(4 * 256 * 256, 1u8)
+    v.give_heights(orders[0].number, 256, 256, pixels)
+    let first = table_in(v.draw(256.0, 256.0).steps)
+    assert first.0 == 0.0 && first.1 > 0.0
+    assert table_in(v.draw(256.0, 256.0).steps) == (0.0, 0.0)
+    let _ = v.change("[\"addLayer\", $SHADE]")?
+    let second = table_in(v.draw(256.0, 256.0).steps)
+    assert second.0 > 0.0 && second.1 > 0.0
+    assert v.take_news().gone_pictures.contains(first.1.to_u64())
+}

@@ -110,12 +110,14 @@ How `pkg/graphics/heatmap.blood` and `pkg/view/heatmap.blood` draw heatmaps foll
 
 How a whole layer goes to a picture first, and which ways to blend the graphics card does by itself, follows MapLibre GL JS. The formulas in `pkg/graphics/layers.blood` are those of [Compositing and Blending Level 1](https://www.w3.org/TR/compositing-1/). No code was copied.
 
+How `pkg/graphics/relief.blood` finds the height of a pixel and its color between two stops follows MapLibre GL JS. No code was copied.
+
 How `pkg/geojson/clusters.blood` joins points zoom by zoom, and which points a cluster takes in, follows [Supercluster](https://github.com/mapbox/supercluster), so that the clusters match. No code was copied.
 
 When `pkg/view/placed.blood` bends a picture between four places like rubber instead of tilting it, and by how much, follows MapLibre GL JS. How a picture is tilted is in Paul S. Heckbert, [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf). No code was copied.
 
 How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes from [TinySDF](https://github.com/mapbox/tiny-sdf), and how it finds distances from Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/). No code was copied.
 
-How `web/hillshade.js` and `pkg/view/hillshade.blood` shade hills, scale slopes at low zooms and treat tile borders follows MapLibre GL JS's hillshade and hillshade-prepare shaders and its hillshade drawing, for the formulas, constants and drawing order. No code was copied.
+How `pkg/graphics/hillshade.blood` and `pkg/view/hills/` shade hills, scale slopes at low zooms and treat tile borders follows MapLibre GL JS's hillshade and hillshade-prepare shaders and its hillshade drawing, for the formulas, constants and drawing order. No code was copied.
 
 The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors). The numbers in `pkg/color/spaces.blood` come from there too, and from Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/).

@@ -35,6 +35,14 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         t.give(RECT, steps[at + 62..at + 66])
         return at + 82
     }
+    if step == RELIEF {
+        t.draw(WITH_RELIEF, 0.0, whole, STRIP, steps[at + 9..at + 25])
+        t.show(GROUND_HEIGHTS, steps[at + 1], 0.0, NEAREST)
+        t.show(STOPS, steps[at + 2], 0.0, NEAREST)
+        t.give(LOOKS, [steps[at + 3], steps[at + 4], 0.0, 0.0])
+        t.give(RECT, steps[at + 5..at + 9])
+        return at + 25
+    }
     if step == SKY {
         for i in 0..19 { t.sky[i] = steps[at + 2 + i] }
         t.changes += 1
@@ -104,11 +112,13 @@ pub fn Teller.paint(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     }
     if step == SLOPES {
         let side = steps[at + 2]
-        let next = at + 4 + (side * side).to_u64()
-        t.fill(HEIGHTS_READ, 0.0, NUMBERS, (side, side), steps[at + 4..next])
+        let next = at + 5 + (side * side).to_u64()
+        let heights = if steps[at + 4] != 0.0 { steps[at + 4] } else { HEIGHTS_READ }
+        t.fill(heights, 0.0, NUMBERS, (side, side), steps[at + 5..next])
+        if steps[at + 1] == 0.0 { return next }
         t.say([MAKE, steps[at + 1], 0.0, PAIRS, side - 2.0, side - 2.0, -1.0, TARGET, steps[at + 1], 0.0, side - 2.0, side - 2.0, 0.0])
         t.draw_over(WITH_SLOPES)
-        t.show(GROUND_HEIGHTS, HEIGHTS_READ, 0.0, NEAREST)
+        t.show(GROUND_HEIGHTS, heights, 0.0, NEAREST)
         t.give(LOOKS, [steps[at + 3], 0.0, 0.0, 0.0])
         t.target()
         return next

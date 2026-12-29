@@ -45,7 +45,7 @@ function partsOf({ type, coordinates } = {}) {
 function trouble({ expression, globalState = {}, propertySpec, inputs = [], expected }) {
   const type = typeOf(propertySpec);
   if (type === undefined) return { notYet: `settings of type ${propertySpec.type}` };
-  const moments = inputs.map(([{ zoom, availableImages: images, heatmapDensity, canonicalID: tile }, { properties, id, geometry, featureState }]) => ({ zoom, images, density: heatmapDensity, tile: tile && [tile.z, tile.x, tile.y], feature: { properties, id, shape: geometry?.type?.replace("Multi", ""), parts: partsOf(geometry), state: featureState } }));
+  const moments = inputs.map(([{ zoom, availableImages: images, heatmapDensity, elevation, canonicalID: tile }, { properties, id, geometry, featureState }]) => ({ zoom, images, own: heatmapDensity ?? elevation, tile: tile && [tile.z, tile.x, tile.y], feature: { properties, id, shape: geometry?.type?.replace("Multi", ""), parts: partsOf(geometry), state: featureState } }));
   const answer = ask({ expression, state: globalState, type, filter: propertySpec?.type === "filter", tokens: propertySpec?.tokens, otherwise: ordinary(propertySpec?.default ?? null), moments });
   if (answer.result === "not yet") return { notYet: answer.why };
   const { result, isFeatureConstant, isZoomConstant } = expected.compiled;

@@ -10,7 +10,7 @@ pub struct Expression {
 @derive(Eq, std.Json)
 pub struct Needs {
     pub zoom: bool,
-    /// What only one setting knows and this uses: `heatmap-density`, `line-progress` or `accumulated`.
+    /// What only one setting knows and this uses: `heatmap-density`, `line-progress`, `elevation` or `accumulated`.
     pub own: Vec<str>,
     /// Whether features can differ. If not, one value counts for all.
     pub feature: bool,

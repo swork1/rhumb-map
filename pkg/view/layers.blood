@@ -1,7 +1,7 @@
 /// Draws one layer that lies flat on the map: a background, areas, lines or pictures.
 namespace view
 
-/// The colors along the lines of a layer, as a picture with this number. `version` is that of the layer.
+/// The colors along the lines of a layer, or for the heights of one, as a picture with this number. `version` is that of the layer.
 @derive(Copy)
 priv struct Gradient {
     layer: u64,
@@ -41,6 +41,7 @@ pub fn View.fill_tables_of(mut view: View, mut steps: Vec<f32>, layer: style.Lay
                 for n in looks_of_lines(l, zoom, one) { list.push(n) }
             }
         }
+        .Relief { relief: r } => { view.fill_gradient(mut steps, layer, r.stops) }
         .Heatmap { heatmap: h } => {
             let .Some(needs) = h.by_feature else { return }
             view.files[h.source].fill_tables(mut steps, shown, wanted_heatmap(h), layer, needs, zoom, 0) { mut list, _, one =>
@@ -97,9 +98,8 @@ priv fn View.draw_alone(mut view: View, mut steps: Vec<f32>, mut marks: Marks, l
             }
             if view.files[r.source].placed is .Some(p) { p.draw(mut steps, r, eye, clock, mut view.fading) }
         }
-        .Hillshade { hillshade: h } => {
-            view.draw_hillshade(mut steps, h, [s.area for s in shown], eye)
-        }
+        .Hillshade { hillshade: h } => { view.draw_hillshade(mut steps, h, [s.area for s in shown], eye) }
+        .Relief { relief: r } => { view.draw_relief(mut steps, r, layer.number, [s.area for s in shown], eye) }
         _ => {}
     }
 }

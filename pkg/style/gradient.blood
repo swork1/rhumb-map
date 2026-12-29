@@ -1,7 +1,7 @@
-/// The colors along a line, as `line-gradient` says.
+/// The colors along a line, as `line-gradient` says, or those of heights.
 namespace style
 
-/// The color at a place, from 0 at the start of a line to 1 at its end. Between two of them it changes evenly. Two at the same place are a sharp border.
+/// The color at a place, from 0 at the start of a line to 1 at its end, or in meters. Between two of them it changes evenly. Two at the same place are a sharp border.
 @derive(Copy, Eq, Show)
 pub struct Stop {
     pub place: f64,
@@ -13,13 +13,13 @@ priv const HALVED_MOST: u64 = 7
 /// Colors that differ by less than this look the same.
 priv const SAME: f32 = 0.002
 
-/// The stops of a setting that uses `line-progress`.
-priv fn stops_of(s: Setting) -> Vec<Stop> {
-    let ends = [place for place in s.expression.places() if place > 0.0 && place < 1.0]
-    ends.push(1.0)
+/// The stops of a setting that uses `line-progress` or `elevation`, from the lowest place to the highest.
+priv fn stops_of(s: Setting, low: f64, high: f64) -> Vec<Stop> {
+    let ends = [place for place in s.expression.places() if place > low && place < high]
+    ends.push(high)
     ends.sort()
     let all: Vec<Stop> = []
-    let from = 0.0f64
+    let from = low
     for to in ends {
         if to <= from { continue }
         let first = stop_at(s, from)
@@ -30,7 +30,7 @@ priv fn stops_of(s: Setting) -> Vec<Stop> {
         add_stop(mut all, last)
         from = to
     }
-    add_stop(mut all, stop_at(s, 1.0))
+    add_stop(mut all, stop_at(s, high))
     all
 }
 

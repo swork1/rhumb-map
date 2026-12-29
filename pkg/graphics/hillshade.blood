@@ -14,7 +14,7 @@ void main() {
 }
 "#
 
-/// The light on them. `pkg/view/hillshade.blood` says what the numbers of a tile are.
+/// The light on them. `pkg/view/hills/hillshade.blood` says what the numbers of a tile are.
 pub const HILLSHADE_PAINT: str = r#"
 precision highp float;
 uniform highp sampler2D slopeTable;
