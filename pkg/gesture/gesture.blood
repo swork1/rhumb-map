@@ -79,14 +79,6 @@ priv struct Trace {
     time: f64,
 }
 
-/// How a throw glides on after a drag: velocity scale, top speed in px/s, deceleration in px/s², and sampled easing.
-pub struct Glide {
-    pub linearity: f64,
-    pub max_speed: f64,
-    pub deceleration: f64,
-    pub easing: Vec<f64>,
-}
-
 pub struct Gesture {
     fingers: Vec<Finger>,
     /// Where the first finger came down, while this can still be a tap.
@@ -406,20 +398,6 @@ priv fn Gesture.count_tap(mut g: Gesture, tap: Trace) {
     g.tapped = .Some(tap)
 }
 
-priv fn Gesture.start_throw(mut g: Gesture, time: f64) {
-    let .Some(gl) = g.glide else { g.speed = throw(g.traces, time); return }
-    let (vx, vy) = throw_raw(g.traces, time)
-    let mag = (vx * vx + vy * vy).sqrt()
-    if mag < SPEED_LEAST || !(gl.linearity > 0.0 && gl.deceleration > 0.0 && gl.max_speed > 0.0) { return }
-    let speed = std.num.min(mag * 1000.0 * gl.linearity, gl.max_speed)
-    let dur = speed / (gl.deceleration * gl.linearity)
-    let dist = speed * dur / 2.0
-    g.throw_by = (vx / mag * dist, vy / mag * dist)
-    g.throw_ms = dur * 1000.0
-    g.throw_at = .None
-    g.throw_done = 0.0
-}
-
 priv fn throw_raw(traces: Vec<Trace>, time: f64) -> (f64, f64) {
     if traces.len() < 2 { return (0.0, 0.0) }
     let first = traces[0]
@@ -465,22 +443,6 @@ pub fn Gesture.step(mut g: Gesture, time: f64) -> Move {
     g.closer -= closer
     g.left -= turn
     Move { right, down, closer, x: g.around.0, y: g.around.1, turn, tilt: 0.0, in_middle: true, zooms_middle: false }
-}
-
-priv fn Gesture.step_throw(mut g: Gesture, time: f64) -> (f64, f64) {
-    let start = if g.throw_at is .Some(t) { t } else { g.throw_at = .Some(time); time }
-    let part = std.num.min(std.num.max((time - start) / g.throw_ms, 0.0), 1.0)
-    let now = if g.glide is .Some(gl) && gl.easing.len() >= 2 { sample(part, gl.easing) } else { 1.0 - (1.0 - part) * (1.0 - part) * (1.0 - part) }
-    let by = (g.throw_by.0 * (now - g.throw_done), g.throw_by.1 * (now - g.throw_done))
-    g.throw_done = now
-    if part >= 1.0 { g.throw_ms = 0.0; g.throw_by = (0.0, 0.0); g.throw_at = .None; g.throw_done = 0.0 }
-    by
-}
-
-priv fn sample(part: f64, own: Vec<f64>) -> f64 {
-    let at = part * (own.len() - 1).to_f64()
-    let i = std.num.min(at.floor().to_u64(), own.len() - 2)
-    own[i] + (own[i + 1] - own[i]) * (at - i.to_f64())
 }
 
 /// How much of what is left to do comes now. The last little bit comes at once.
