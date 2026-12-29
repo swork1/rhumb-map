@@ -96,6 +96,54 @@ pub fn Value.to_json(value: Value) -> str {
     }
 }
 
+/// The value as MapLibre puts it in a queried feature's layer: colors, images and formatted texts are objects there.
+pub fn Value.to_style_json(value: Value, available: Vec<str>) -> str {
+    match value {
+        .Color { color: c } => color_json(c),
+        .Image { names } => image_json(names, available),
+        .Formatted { sections } => formatted_json(sections, available),
+        .List { items } => "[${std.text.join([item.to_style_json(available) for item in items], ",")}]",
+        .Object { names, values } => {
+            let parts = ["${std.json.encode(names[i])}:${values[i].to_style_json(available)}" for i in 0..names.len()]
+            "{${std.text.join(parts, ",")}}"
+        }
+        _ => value.to_json(),
+    }
+}
+
+priv fn color_json(c: color.Color) -> str {
+    let shown = c.shown()
+    let a = shown.a.to_f64()
+    "{\"r\":${number_text(shown.r.to_f64() * a)},\"g\":${number_text(shown.g.to_f64() * a)},\"b\":${number_text(shown.b.to_f64() * a)},\"a\":${number_text(a)}}"
+}
+
+/// The first name that is there, or else the first name; and whether it is there.
+priv fn image_json(names: Vec<str>, available: Vec<str>) -> str {
+    let name = ""
+    let there = false
+    for candidate in names {
+        if !there && available.contains(candidate) { name = candidate.clone(); there = true }
+    }
+    if !there && names.len() > 0 { name = names[0].clone() }
+    if name == "" { return "null" }
+    "{\"name\":${std.json.encode(name)},\"available\":$there}"
+}
+
+priv fn formatted_json(sections: Vec<Section>, available: Vec<str>) -> str {
+    let parts: Vec<str> = []
+    for s in sections {
+        let is_image = s.images.len() > 0
+        let text = if is_image { "" } else { s.text.clone() }
+        let image = if is_image { image_json(s.images, available) } else { "null" }
+        let scale = if s.scale is .Some(n) { number_text(n) } else { "null" }
+        let fontStack = if s.fonts is .Some(f) { std.json.encode(f) } else { "null" }
+        let textColor = if s.color is .Some(c) { color_json(c) } else { "null" }
+        let verticalAlign = if s.align is .Some(a) { std.json.encode(a) } else { "null" }
+        parts.push("{\"text\":${std.json.encode(text)},\"image\":$image,\"scale\":$scale,\"fontStack\":$fontStack,\"textColor\":$textColor,\"verticalAlign\":$verticalAlign}")
+    }
+    "{\"sections\":[${std.text.join(parts, ",")}]}"
+}
+
 /// Whole numbers have no point.
 priv fn number_text(n: f64) -> str {
     if n == 0.0 { return "0" }
