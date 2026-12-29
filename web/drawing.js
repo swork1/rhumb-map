@@ -3,10 +3,11 @@
 import { Atlas } from "./atlas.js";
 import { Ground, sharpen } from "./ground.js";
 import { Heatmap } from "./heatmap.js";
+import { INPUTS, makeProgram, ROW } from "./programs.js";
 import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, HILLSHADE, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN, SLOPES,
-  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
-} from "./shaders.js";
+  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, HILLSHADE, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN, SLOPES,
+  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY,
+} from "./steps.js";
 import { giveSky } from "./sky.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -438,26 +439,7 @@ export class Drawing {
   #program(step, dashed, shifted, pat) {
     const name = `${step} ${dashed} ${shifted} ${pat}`;
     if (this.#programs[name]) return this.#programs[name];
-    const gl = this.#gl;
-    const [place, paint, ...defined] = PROGRAMS[step];
-    if (dashed) defined.push("DASH");
-    if (shifted) defined.push("SHIFT");
-    if (pat) defined.push("PAT");
-    const start = ["#version 300 es", `#define ROW ${ROW}`, ...defined.map((what) => `#define ${what}`), ""].join("\n");
-    const program = gl.createProgram();
-    for (const [kind, text] of [[gl.VERTEX_SHADER, place], [gl.FRAGMENT_SHADER, paint]]) {
-      const shader = gl.createShader(kind);
-      gl.shaderSource(shader, start + text);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    }
-    INPUTS.forEach((name, i) => gl.bindAttribLocation(program, i, name));
-    gl.linkProgram(program);
-    // A lost context also fails here. It is set up again when the browser gives it back.
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-      throw new Error(`the graphics card refused a program: ${gl.getProgramInfoLog(program)}`);
-    }
-    const places = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]));
-    return this.#programs[name] = { program, places };
+    const defined = [dashed && "DASH", shifted && "SHIFT", pat && "PAT"].filter(Boolean);
+    return this.#programs[name] = makeProgram(this.#gl, ...PROGRAMS[step], ...defined);
   }
 }

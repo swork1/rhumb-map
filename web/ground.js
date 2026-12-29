@@ -1,32 +1,7 @@
 // Pictures of the ground, and drawing them over hills. `pkg/view/ground/drape.blood` says how.
 
-import { FOG, giveSky } from "./sky.js";
-
-const PLACE = `#version 300 es
-uniform mat4 matrix;
-uniform int points; // on each side of the net, with the ones that hang down
-in float height;
-out highp vec2 at;
-void main() {
-  at = vec2(clamp(ivec2(gl_VertexID % points, gl_VertexID / points) - 1, 0, points - 3)) / float(points - 3);
-  gl_Position = matrix * vec4(at, height, 1);
-}`;
-const PAINT = `#version 300 es
-precision highp float;
-uniform sampler2D picture;
-uniform highp vec3 part; // what of it to show: left, top, and how wide
-in highp vec2 at;
-out vec4 result;
-${FOG}
-void main() {
-  result = texture(picture, vec2(0, 1) + vec2(1, -1) * (part.xy + at * part.z));
-  if (marks.w > 0.0) {
-    // The middle of the screen is 1 away.
-    vec4 fog = fog_at((1.0 - gl_FragCoord.w) / from.z);
-    result.rgb = mix(result.rgb, fog.rgb * result.a, fog.a);
-  }
-}`;
-const HEIGHT = 3; // Where `drawing.js` puts a single number of a point.
+import { makeProgram } from "./programs.js";
+import { giveSky } from "./sky.js";
 
 const most = new WeakMap(); // by graphics card
 
@@ -47,7 +22,6 @@ export class Ground {
   #marks; // which tile each pixel of a picture belongs to
   #side = 0;
   #program;
-  #places;
 
   constructor(gl) { this.#gl = gl; }
 
@@ -115,35 +89,19 @@ export class Ground {
   /** `net` has the heights, and `order` says which points to draw. */
   drape(texture, net, order, count, points, part, matrix, sky) {
     const gl = this.#gl;
-    this.#program ??= this.#build();
-    gl.useProgram(this.#program);
+    const { program, places } = this.#program ??= makeProgram(gl, "ground");
+    gl.useProgram(program);
     gl.disable(gl.STENCIL_TEST);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.bindVertexArray(net.list);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order.turns);
-    gl.uniformMatrix4fv(this.#places.matrix, false, matrix);
-    gl.uniform1i(this.#places.points, points);
-    gl.uniform3fv(this.#places.part, part);
-    giveSky(gl, this.#places, sky);
+    gl.uniformMatrix4fv(places.matrix, false, matrix);
+    gl.uniform1i(places.points, points);
+    gl.uniform3fv(places.part, part);
+    giveSky(gl, places, sky);
     gl.drawElements(gl.TRIANGLES, count, order.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
     gl.disable(gl.DEPTH_TEST);
-  }
-
-  #build() {
-    const gl = this.#gl;
-    const program = gl.createProgram();
-    for (const [kind, text] of [[gl.VERTEX_SHADER, PLACE], [gl.FRAGMENT_SHADER, PAINT]]) {
-      const shader = gl.createShader(kind);
-      gl.shaderSource(shader, text);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    }
-    gl.bindAttribLocation(program, HEIGHT, "height");
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`the graphics card refused the ground: ${gl.getProgramInfoLog(program)}`);
-    this.#places = Object.fromEntries(["matrix", "points", "part", "colors", "marks", "from"].map((name) => [name, gl.getUniformLocation(program, name)]));
-    return program;
   }
 }

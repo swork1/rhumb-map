@@ -1,7 +1,7 @@
-// What the graphics card runs for hillshade. `pkg/view/hillshade.blood` says what the numbers of a tile are.
+namespace graphics
 
-// Finds the slopes of a tile from its heights, of which there are two more on each side.
-export const SLOPES_PAINT = `
+/// Finds the slopes of a tile from its heights, of which there are two more on each side.
+pub const SLOPES_PAINT: str = r#"
 precision highp float;
 uniform highp sampler2D heights;
 uniform vec4 looks; // how much a meter counts
@@ -11,9 +11,11 @@ void main() {
   float left = at(0, 0) + 2.0 * at(0, 1) + at(0, 2), right = at(2, 0) + 2.0 * at(2, 1) + at(2, 2);
   float top = at(0, 0) + 2.0 * at(1, 0) + at(2, 0), bottom = at(0, 2) + 2.0 * at(1, 2) + at(2, 2);
   result = vec4(vec2(right - left, bottom - top) / 64.0 * looks.x + 128.0 / 255.0, 0, 1);
-}`;
+}
+"#
 
-export const HILLSHADE_PAINT = `
+/// The light on them. `pkg/view/hillshade.blood` says what the numbers of a tile are.
+pub const HILLSHADE_PAINT: str = r#"
 precision highp float;
 uniform highp sampler2D slopeTable;
 uniform vec4 shade[15];
@@ -87,4 +89,5 @@ void main() {
   vec4 acColor = (1.0 - cos(scaled)) * shade[2] * gain;
   vec4 shColor = mix(shadow0, highlight0, sideShade(aspect, light0)) * sin(scaled) * gain;
   result = acColor * (1.0 - shColor.a) + shColor;
-}`;
+}
+"#

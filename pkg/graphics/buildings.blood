@@ -1,10 +1,9 @@
-// What the graphics card runs for buildings. `pkg/fill/buildings.blood` says what the numbers of a point are, and
-// `pkg/view/buildings.blood` those of a layer.
+namespace graphics
 
-/** `height_at` tells how high the ground is. */
-export const building_place = (height_at) => `
+/// The corners of buildings. `pkg/fill/buildings.blood` says what the numbers of a point are, and `pkg/view/buildings.blood` those of a layer.
+pub const BUILDING_PLACE: str = r#"
 uniform mat4 matrix;
-${height_at}
+#include height_at
 uniform vec4 looks[3]; // where the light is and how strong, its color and whether walls get darker, and how high the ground is drawn
 in vec2 point;
 in vec2 beside; // which way it looks, and the middle of the building
@@ -41,9 +40,13 @@ void main() {
   // One that is clear does not hide others.
   if (sizes.z <= 0.0) gl_Position = vec4(0, 0, -2, 1);
   lit = vec4(clamp((shade.rgb + 0.03) * bright * looks[1].rgb, 0.3 * (1.0 - looks[1].rgb), vec3(1)), 1) * sizes.z;
-}`;
-export const BUILDING = `
+}
+"#
+
+/// Their color.
+pub const BUILDING_PAINT: str = r#"
 precision mediump float;
 in highp vec4 lit;
 out vec4 result;
-void main() { result = lit; }`;
+void main() { result = lit; }
+"#

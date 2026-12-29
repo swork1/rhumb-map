@@ -519,3 +519,13 @@ pub fn map_refuse(map: u64, download: u64, why: [u8]) {
     let words = std.text.from_utf8_slice(why) catch { std.Malformed { .. } => "the download failed" }
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.refuse(download, words) }
 }
+
+/// Writes the two texts of a program of the graphics card, with a 0 between them, and returns how long both are.
+@export("program_text")
+pub fn program_text(name: [u8], mut out: [u8]) -> u32 {
+    let text = std.text.from_utf8_slice(name) catch { std.Malformed { .. } => { return 0 } }
+    let .Some((place, paint)) = graphics.program(text) else { return 0 }
+    let both = "$place\u{0}$paint"
+    if out.len() >= both.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(both)) }
+    both.len().to_u32()
+}

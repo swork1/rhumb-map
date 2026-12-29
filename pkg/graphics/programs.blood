@@ -1,0 +1,50 @@
+/// The programs of the graphics card. Each has two texts: one says where the corners are, and one what color a pixel gets. A line
+/// `#include name` stands for a part that several of them share.
+namespace graphics
+
+/// The two texts of a program. Nothing when there is none with this name.
+pub fn program(name: str) -> Option<(str, str)> {
+    let (place, paint) = match name {
+        "area" => (PLACE, PLAIN),
+        "outline" => (PLACE, SOFT),
+        "line" => (LINE_PLACE, LINE_PAINT),
+        "circle" => (CIRCLE_PLACE, CIRCLE_PAINT),
+        "square" => (SQUARE_PLACE, SQUARE_PAINT),
+        "pattern" => (PATTERN_PLACE, PATTERN_PAINT),
+        "picture" => (PICTURE_PLACE, PICTURE_PAINT),
+        "building" => (BUILDING_PLACE, BUILDING_PAINT),
+        "sky" => (PLACE, SKY_PAINT),
+        "ground" => (GROUND_PLACE, GROUND_PAINT),
+        "slopes" => (PICTURE_PLACE, SLOPES_PAINT),
+        "hillshade" => (PICTURE_PLACE, HILLSHADE_PAINT),
+        "heatmap points" => (HEATMAP_PLACE, HEATMAP_ADD),
+        "heatmap" => (PICTURE_PLACE, HEATMAP_PAINT),
+        _ => { return .None }
+    }
+    .Some((with_parts(place), with_parts(paint)))
+}
+
+priv fn with_parts(text: str) -> str {
+    let lines: Vec<str> = []
+    for line in text.split("\n") {
+        let words = line.trim().split(" ")
+        if words[0] == "#include" { lines.push(with_parts(part(words[1].clone()))) } else { lines.push(line.clone()) }
+    }
+    std.text.join(lines, "\n")
+}
+
+priv fn part(name: str) -> str {
+    match name {
+        "given" => GIVEN,
+        "taken" => TAKEN,
+        "look" => LOOK,
+        "sample" => SAMPLE,
+        "tilted" => TILTED,
+        "on_map" => ON_MAP,
+        "height_at" => HEIGHT_AT,
+        "stands" => STANDS,
+        "fog" => FOG,
+        // The graphics card refuses it, and says why.
+        _ => "#error there is no part $name",
+    }
+}

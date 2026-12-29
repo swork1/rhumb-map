@@ -1,0 +1,56 @@
+namespace graphics
+
+/// `looks` is the color, the color of the edge, then the radius, the blur, and how wide the edge is. Lengths are in parts of the
+/// whole circle with its edge, which reaches from the middle to 1.
+pub const CIRCLE_PLACE: str = r#"
+uniform mat4 matrix;
+#include on_map
+#include stands
+in vec2 point;
+in vec2 beside;
+#ifdef BY
+  uniform highp sampler2D table;
+  in vec2 group;
+  vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
+#else
+  uniform vec4 looks[3];
+  vec4 look(int i) { return looks[i]; }
+#endif
+out highp vec2 away;
+flat out highp vec4 color;
+flat out highp vec4 edge;
+flat out highp vec2 soft; // how much fades out, and where the edge starts
+void main() {
+  color = look(0);
+  edge = look(1);
+  vec4 sizes = look(2);
+  float reach = max(sizes.x + sizes.z, 1e-6);
+  gl_Position = matrix * vec4(point, height_at(point), 1);
+  // All of it is hidden where its middle is, but not by the ground in front of its lower half.
+  float far = gl_Position.w, less = min(2.0 * reach * far * far * tilt.y / tilt.x + 0.03 * far, far / 2.0);
+  float deep = (gl_Position.z - less) / (far - less);
+  // The last of the sizes says how it lies on a tilted map: 1 for flat on it, and 2 more for as large everywhere.
+  bool lies = mod(sizes.w, 2.0) == 1.0;
+  float larger = sizes.w >= 2.0 ? gl_Position.w : 1.0;
+  soft = vec2(max(sizes.y, gl_Position.w / larger / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
+  if (lies) gl_Position = on_ground(gl_Position, point, beside * reach * larger);
+  else gl_Position.xy += beside * vec2(1, -1) * reach * larger * 2.0 * ratio / size;
+  if (split != 0.0) gl_Position.z = deep * gl_Position.w;
+  away = beside;
+}
+"#
+
+/// The circle with its edge.
+pub const CIRCLE_PAINT: str = r#"
+precision highp float;
+in vec2 away;
+flat in vec4 color;
+flat in vec4 edge;
+flat in vec2 soft;
+out vec4 result;
+void main() {
+  float from = length(away);
+  float inside = 1.0 - smoothstep(1.0 - soft.x, 1.0, from);
+  result = inside * mix(color, edge, soft.y > 1.0 ? 0.0 : smoothstep(soft.y - soft.x, soft.y, from));
+}
+"#

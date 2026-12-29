@@ -102,7 +102,7 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 
 ## Followed, not copied
 
-How `web/drawing.js` softens edges and circles, how `web/atlas.js` draws letters and icons that can have any color, how `pkg/symbol/lines.blood` breaks text into lines, where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
+How `pkg/graphics/` softens edges and circles, how it draws letters and icons that can have any color, how `pkg/symbol/lines.blood` breaks text into lines, where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
 How `web/heatmap.js` and `pkg/view/heatmap.blood` draw heatmaps follows MapLibre GL JS's heatmap shaders and drawing: the Gaussian kernel, the size of its square, the quarter-size picture, and the color ramp. No code was copied.
 
