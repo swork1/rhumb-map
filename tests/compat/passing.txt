@@ -407,13 +407,17 @@ geojson/clustered
 geojson/clustered-filter
 geojson/clustered-properties
 geojson/external-feature
+geojson/external-invalid
 geojson/external-linestring
+geojson/external-malformed
 geojson/inconsistent-winding-order
 geojson/inline-feature
+geojson/inline-invalid
 geojson/inline-linestring-circle
 geojson/inline-linestring-fill
 geojson/inline-linestring-line
 geojson/inline-linestring-symbol
+geojson/inline-malformed
 geojson/inline-point-circle
 geojson/inline-point-fill
 geojson/inline-point-line
@@ -617,6 +621,7 @@ light/color/function
 light/color/global-state
 light/intensity/default
 light/intensity/function
+light/intensity/global-state
 light/position/default
 light/position/function
 light/position/global-state
@@ -667,6 +672,8 @@ line-gradient/color-interpolation-oklch
 line-gradient/color-interpolation-rgb-hcl-lab
 line-gradient/color-interpolation-transparent
 line-gradient/gradient
+line-gradient/gradient-shared-source
+line-gradient/gradient-step
 line-gradient/gradient-step-zoomed
 line-gradient/gradient-step-zoomed-cross-continental
 line-gradient/gradient-tile-boundaries
@@ -706,6 +713,7 @@ line-layer-opacity/global-state
 line-layer-opacity/line-color
 line-layer-opacity/line-dasharray
 line-layer-opacity/line-gradient
+line-layer-opacity/line-offset
 line-layer-opacity/line-opacity
 line-layer-opacity/line-pattern
 line-layer-opacity/line-triangulation/default
@@ -726,6 +734,7 @@ line-offset/loop
 line-offset/matches-offset-geometry
 line-offset/property-function
 line-offset/sharp-corners-bevel
+line-offset/sharp-corners-large-offset
 line-offset/sharp-corners-miter-limit
 line-offset/sharp-corners-round
 line-opacity/default
@@ -736,6 +745,7 @@ line-opacity/property-function
 line-opacity/step-curve
 line-opacity/terrain
 line-pattern/3x-on-2x-add-image
+line-pattern/@2x
 line-pattern/data-driven-width
 line-pattern/global-state
 line-pattern/literal
@@ -978,6 +988,7 @@ regressions/mapbox-gl-js#4124
 regressions/mapbox-gl-js#4144
 regressions/mapbox-gl-js#4146
 regressions/mapbox-gl-js#4150
+regressions/mapbox-gl-js#4172
 regressions/mapbox-gl-js#4235
 regressions/mapbox-gl-js#4550
 regressions/mapbox-gl-js#4551
@@ -1004,6 +1015,7 @@ regressions/mapbox-gl-js#5740
 regressions/mapbox-gl-js#5776
 regressions/mapbox-gl-js#5947
 regressions/mapbox-gl-js#5953
+regressions/mapbox-gl-js#5978
 regressions/mapbox-gl-js#5982
 regressions/mapbox-gl-js#6160
 regressions/mapbox-gl-js#6238
@@ -1020,6 +1032,7 @@ regressions/mapbox-gl-js#7172
 regressions/mapbox-gl-js#7271
 regressions/mapbox-gl-js#7302
 regressions/mapbox-gl-js#8026
+regressions/mapbox-gl-js#8273
 regressions/mapbox-gl-js#9009
 regressions/mapbox-gl-js#9518
 regressions/mapbox-gl-native#10849
@@ -1608,6 +1621,7 @@ zoom-history/in
 zoom-history/out
 zoom-visibility/at-maxzoom
 zoomed-fill/default
+zoomed-fill/negative-zoom
 zoomed-raster/fractional
 zoomed-raster/overzoom
 zoomed-raster/underzoom
