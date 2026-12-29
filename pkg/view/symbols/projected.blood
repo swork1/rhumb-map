@@ -10,6 +10,12 @@ priv fn size_on(frame: camera.Frame, spot: Spot, lying: bool) -> f64 {
     std.num.min(0.5 + 0.5 * (if lying { 1.0 / scale } else { scale }), SIZE_MOST)
 }
 
+/// The size of letters along a line in pixels of the plane that the line lies in: the pitched map when it lies on it, or the screen.
+priv fn line_scale(frame: camera.Frame, spot: Spot, zoom_scale: f64, lying: bool) -> f64 {
+    let perspective = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y)
+    if lying { zoom_scale / perspective } else { zoom_scale * perspective }
+}
+
 priv fn place_on_line(spot: Spot, frame: camera.Frame, lying: bool) -> symbol.Spot {
     let (east, south) = (frame.turn(1.0, 0.0), frame.turn(0.0, 1.0))
     let (right, down) = if lying { ((east.0, south.0), (east.1, south.1)) } else { frame.slopes_at(spot.x, spot.y) }
@@ -24,6 +30,15 @@ priv fn projected_at(frame: camera.Frame, slopes: Option<view Slopes>, x: f64, y
 priv fn projected_point(frame: camera.Frame, slopes: Option<view Slopes>, origin: (f64, f64), at: (f64, f64)) -> (f64, f64) {
     let p = projected_at(frame, slopes, at.0, at.1)
     (p.0 - origin.0, p.1 - origin.1)
+}
+
+/// The point of the screen relative to the anchor for a point so far right and down in pixels of the map, at its ground height.
+priv fn on_map_screen(frame: camera.Frame, slopes: Option<view Slopes>, spot: Spot, right: f64, down: f64) -> (f64, f64) {
+    let (east, south) = (frame.turn(1.0, 0.0), frame.turn(0.0, 1.0))
+    let (dx, dy) = ((right * east.0 + down * east.1) / frame.side, (right * south.0 + down * south.1) / frame.side)
+    let anchor = frame.at(spot.x, spot.y)
+    let p = projected_at(frame, slopes, spot.x + dx, spot.y + dy)
+    (p.0 - anchor.0, p.1 - anchor.1)
 }
 
 /// A line in screen pixels relative to `anchor`, following perspective and the ground heights of the points

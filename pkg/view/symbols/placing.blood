@@ -368,7 +368,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
         let bent_forms = made.bent[spot.group].view_of()
         for form in 0..bent_forms.len() {
             let bent = bent_forms[form]
-            let scale = if shows[i].since > 0.0 && form == shows[i].choice / 2 { scale_of(made, spot, layout, eye.zoom()) * size_on(frame, spot, lying) } else { 0.0 }
+            let scale = if shows[i].since > 0.0 && form == shows[i].choice / 2 { line_scale(frame, spot, scale_of(made, spot, layout, eye.zoom()), lying) } else { 0.0 }
             let lies = if scale == 0.0 { [] } else if !lying && !eye.is_even() {
                 let reach = (std.num.max(bent.start.abs(), bent.end.abs()) + bent.offset.0.abs()) * scale + 2.0
                 let (line, after) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
@@ -409,11 +409,13 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     let near = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y) >= PERSPECTIVE_LEAST
     if !near { return (none.0, false) }
     let lying = layout.words_lie(eye.zoom())
-    let scale = scale_of(made, spot, layout, eye.zoom()) * size_on(frame, spot, lying)
+    let zoom_scale = scale_of(made, spot, layout, eye.zoom())
+    let perspective = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y)
+    let scale = line_scale(frame, spot, zoom_scale, lying)
     let own = forms[0]
     // How much larger it is on the screen.
     let larger = if lying { frame.scale_at(spot.x, spot.y) } else { 1.0 }
-    let radius = own.high * scale * larger / 2.0 + words.padding.number_at(eye.zoom(), .None)
+    let radius = own.high * zoom_scale * perspective / 2.0 + words.padding.number_at(eye.zoom(), .None)
     let (x, y) = frame.at(spot.x, spot.y)
     // No letter is further from the place than this.
     let reach = (forms[forms.len() - 1].end - forms[forms.len() - 1].start + own.end - own.start + own.offset.0.abs() + own.offset.1.abs()) * scale * larger * 1.5 + radius + symbol.AROUND
@@ -429,7 +431,7 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
         let on = symbol.Spot { at: (0.0, 0.0), after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }
         let .Some(course) = own.way(standing, line, on, scale, upright) else { return none }
         let form: u64 = if course.down { 1 } else { 0 }
-        for (right, down) in forms[form].circles(line, on, scale, course.back, radius / larger) {
+        for (right, down) in forms[form].circles(line, on, scale, false, radius / larger) {
             boxes.push(symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius })
         }
         return (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
@@ -437,7 +439,13 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     let on = place_on_line(spot, frame, lying)
     let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, upright) else { return none }
     let form: u64 = if course.down { 1 } else { 0 }
-    for (right, down) in forms[form].circles(made.lines[spot.line], on, scale, course.back, radius / larger) {
+    if lying && !eye.is_even() {
+        for (right, down) in forms[form].circles_in(made.lines[spot.line], on, scale, false, radius, { right, down => on_map_screen(frame, slopes, spot, right, down) }) {
+            boxes.push(symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius })
+        }
+        return (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
+    }
+    for (right, down) in forms[form].circles(made.lines[spot.line], on, scale, false, radius / larger) {
         let (a, b) = if lying { frame.beside(spot.x, spot.y, right, down) } else { (x + right, y + down) }
         boxes.push(symbol.Box { left: a - radius, top: b - radius, right: a + radius, bottom: b + radius })
     }

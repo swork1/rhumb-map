@@ -53,9 +53,7 @@ pub struct Lie {
     pub turn: f64,
 }
 
-/// The place that is so far along a line that runs so far `beside` this one. It is before the start when `far` is less than 0.
-/// `.None` when the line is not that long.
-pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
+priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64) -> Option<(Lie, Vec<(f64, f64)>)> {
     let forward = far >= 0.0
     let left = far.abs()
     let i = s.after
@@ -64,6 +62,7 @@ pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
     if forward && i + 2 < line.points.len() && is_here(line.point(s, i + 1)) { i += 1 }
     let side = line.side_of(s, i)
     let now = (side.0 * beside, side.1 * beside)
+    let path: Vec<(f64, f64)> = [now]
     while true {
         let end = line.point(s, if forward { i + 1 } else { i })
         let is_last = if forward { i + 2 >= line.points.len() } else { i == 0 }
@@ -75,15 +74,31 @@ pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
         let length = (x * x + y * y).sqrt()
         if left <= length {
             let part = if length > 0.0 { left / length } else { 0.0 }
-            return .Some(Lie { x: now.0 + x * part, y: now.1 + y * part, turn: (-side.0).atan2(side.1) * 180.0 / std.f64.PI })
+            let lie = Lie { x: now.0 + x * part, y: now.1 + y * part, turn: (-side.0).atan2(side.1) * 180.0 / std.f64.PI }
+            if part > 0.0 && (path[path.len() - 1].0 - lie.x).abs() + (path[path.len() - 1].1 - lie.y).abs() > 0.000001 { path.push((lie.x, lie.y)) }
+            return .Some((lie, path))
         }
         if is_last { return .None }
+        path.push(corner)
         left -= length
         now = corner
         side = next
         i = if forward { i + 1 } else { i - 1 }
     }
     .None
+}
+
+/// The place that is so far along a line that runs so far `beside` this one. It is before the start when `far` is less than 0.
+/// `.None` when the line is not that long.
+pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
+    let .Some((lie, _)) = line.walk(s, far, beside) else { return .None }
+    .Some(lie)
+}
+
+/// The points of the line from its place to the place that is so far along it, with the place first. `.None` when the line is not that long.
+pub fn Line.path(line: Line, s: Spot, far: f64, beside: f64) -> Option<Vec<(f64, f64)>> {
+    let .Some((_, path)) = line.walk(s, far, beside) else { return .None }
+    .Some(path)
 }
 
 priv fn is_here(p: (f64, f64)) -> bool { p.0.abs() < 0.001 && p.1.abs() < 0.001 }
@@ -132,6 +147,36 @@ pub fn Bent.lies(f: Bent, line: Line, on: Spot, scale: f64, back: bool) -> Vec<L
     if f.lie(line, on, f.start, scale, back) is .None || f.lie(line, on, f.end, scale, back) is .None { return [] }
     let all = [lie for letter in f.letters if f.lie(line, on, letter, scale, back) is .Some(lie)]
     if all.len() == f.stand.len() { for i in 0..all.len() { if f.stand[i] { all[i].turn -= 90.0 } } }
+    all
+}
+
+/// Circles along the text, with their middles in another space that `place` maps points of the line's plane to. There may be a small gap between two, so that a long text needs few.
+pub fn Bent.circles_in(f: Bent, line: Line, on: Spot, scale: f64, back: bool, radius: f64, place: (f64, f64) -> (f64, f64)) -> Vec<(f64, f64)> {
+    let first_far = if back { (f.offset.0 - f.start) * scale } else { (f.start + f.offset.0) * scale }
+    let last_far = if back { (f.offset.0 - f.end) * scale } else { (f.end + f.offset.0) * scale }
+    let beside = f.offset.1 * scale
+    let .Some(first_path) = line.path(on, first_far, beside) else { return [] }
+    let .Some(last_path) = line.path(on, last_far, beside) else { return [] }
+    let path: Vec<(f64, f64)> = []
+    for k in 0..first_path.len() { let q = first_path[first_path.len() - 1 - k]; path.push(place(q.0, q.1)) }
+    for k in 1..last_path.len() { let q = last_path[k]; path.push(place(q.0, q.1)) }
+    if path.len() < 2 || radius <= 0.0 { return [path[0]] }
+    let far: Vec<f64> = [0.0]
+    for k in 1..path.len() { far.push(far[k - 1] + (path[k].0 - path[k - 1].0).hypot(path[k].1 - path[k - 1].1)) }
+    let length = far[far.len() - 1]
+    let room = std.num.min(radius * 0.25, length * 0.5)
+    let gaps = if length <= radius * 0.5 { 0 } else { std.num.min(((length - 2.0 * room) / (2.5 * radius)).ceil(), 1000.0).to_u64() }
+    let all: Vec<(f64, f64)> = []
+    for i in 0..gaps + 1 {
+        let part = if gaps == 0 { 0.0 } else { i.to_f64() / gaps.to_f64() }
+        let want = room + (length - 2.0 * room) * part
+        let seg = 0u64
+        while seg + 2 < far.len() && far[seg + 1] < want { seg += 1 }
+        let span = far[seg + 1] - far[seg]
+        let t = if span > 0.0 { (want - far[seg]) / span } else { 0.0 }
+        let (a, b) = (path[seg], path[seg + 1])
+        all.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+    }
     all
 }
 
