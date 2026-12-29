@@ -85,7 +85,7 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
     }
     let by = shift_of(b.translate, eye)
     let lit = light_on_map(light, eye)
-    let clear = !b.opacity.is_always(1.0)
+    let clear = !b.opacity.is_always(1.0) || patterned
     // The marks of the tiles are in the way of counting how often a pixel was drawn.
     if clear { steps.push(NO_TILES); marks = Marks.new() }
     for pass in if clear { 1..3u64 } else { 0..1u64 } {

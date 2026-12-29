@@ -78,8 +78,8 @@ void main() {
     alpha = smoothstep(-0.84 / max(-ratio, 1e-6), 0.84 / max(-ratio, 1e-6), (found.a - 0.75) * 8.0) * outTint.a;
     color = outTint.rgb / max(outTint.a, 1e-6);
   }
-  float bright = mix(1.0 - outStrong, max(1.0 + outStrong - dot(color, vec3(0.2126, 0.7152, 0.0722)), 1.0), outFaces) * outDark;
-  result = vec4(clamp(color * bright * outLight, outFloor, vec3(1)), 1.0) * alpha * outOpacity;
+  float bright = mix(1.0 - outStrong, max(0.5 + outStrong, 1.0), outFaces) * outDark;
+  result = vec4(color * clamp(bright * outLight, outFloor, vec3(1)), 1.0) * alpha * outOpacity;
 #else
   result = lit;
 #endif
