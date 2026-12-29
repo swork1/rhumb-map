@@ -1,4 +1,15 @@
 {
+  "name": "rhumb-map",
+  "version": "0.1.0",
   "private": true,
-  "type": "module"
+  "description": "Draws vector maps on a web page",
+  "license": "MIT",
+  "repository": "github:swork1/rhumb-map",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./rhumb-map.css": "./rhumb-map.css",
+    "./dist/mapbox-gl.css": "./rhumb-map.css",
+    "./package.json": "./package.json"
+  }
 }

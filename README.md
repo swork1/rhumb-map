@@ -14,6 +14,23 @@ Draw vector maps on your website, with a map server you can run yourself.
   </tr>
 </table>
 
+## Putting it on a page
+
+It is not on npm yet. This makes a file that npm can install, `.cache/package/rhumb-map-0.1.0.tgz`:
+
+```sh
+scripts/setup-blood.sh && scripts/build-wasm.sh && scripts/package.sh
+```
+
+Then, on a page made with a tool such as webpack:
+
+```js
+import { Map } from "rhumb-map";
+import "rhumb-map/rhumb-map.css";
+
+const map = new Map({ container: "map", style: "https://example.com/style.json", center: [0, 0], zoom: 2 });
+```
+
 ## Working on it
 
 This runs every check. The first time, it downloads the compiler:
