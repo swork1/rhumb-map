@@ -3,6 +3,7 @@ import { element } from "./element.js";
 
 /** A button that makes the map as large as the screen, and small again. Browsers that cannot do that show no button. */
 export class FullscreenControl {
+  #map;
   #container;
   #box;
   #button;
@@ -14,6 +15,7 @@ export class FullscreenControl {
   }
 
   onAdd(map) {
+    this.#map = map;
     this.#container ??= map.getContainer();
     this.#box = element("div", "mapboxgl-ctrl mapboxgl-ctrl-group");
     this.#button = controlButton(this.#box, "", "", () => {
@@ -33,7 +35,7 @@ export class FullscreenControl {
 
   #show() {
     const large = document.fullscreenElement === this.#container;
-    const says = large ? "Leave full screen" : "Full screen";
+    const says = this.#map._getUIString(large ? "FullscreenControl.Exit" : "FullscreenControl.Enter");
     Object.assign(this.#button, { className: large ? "mapboxgl-ctrl-shrink" : "mapboxgl-ctrl-fullscreen", ariaLabel: says, title: says });
   }
 }

@@ -1,10 +1,10 @@
 import { element } from "./element.js";
 
-// Each unit by its length in meters, the longest first.
+// Each unit by its name in `words.js` and its length in meters, the longest first.
 const UNITS = {
-  metric: [["km", 1000], ["m", 1]],
-  imperial: [["mi", 1609.344], ["ft", 0.3048]],
-  nautical: [["nm", 1852]],
+  metric: [["Kilometers", 1000], ["Meters", 1]],
+  imperial: [["Miles", 1609.344], ["Feet", 0.3048]],
+  nautical: [["NauticalMiles", 1852]],
 };
 
 /** A bar that says how long it is on the earth, in the middle of the map. */
@@ -53,7 +53,7 @@ export class ScaleControl {
     const most = meters / length;
     const nice = round(most);
     this.#bar.style.width = `${Math.round(maxWidth * nice / most)}px`;
-    this.#bar.textContent = `${nice} ${name}`;
+    this.#bar.textContent = `${nice} ${this.#map._getUIString(`ScaleControl.${name}`)}`;
   }
 }
 

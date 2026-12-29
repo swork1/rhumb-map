@@ -33,6 +33,7 @@ export class Popup extends Evented {
   addTo(map) {
     this.remove();
     this.#map = map;
+    this.#name(this.#content.querySelector(".mapboxgl-popup-close-button"));
     this.#listen("remove", () => this.remove());
     this.#listen("move", () => this.#put());
     this.#listen("resize", () => this.#put());
@@ -109,12 +110,15 @@ export class Popup extends Evented {
     return this.#put();
   }
 
+  /** Only a map has words for its button. */
+  #name(button) { if (this.#map && button) button.ariaLabel = this.#map._getUIString("Popup.Close"); }
+
   #fill(content) {
     this.#content.replaceChildren(content);
     if (this.#options.closeButton) {
       const button = element("button", "mapboxgl-popup-close-button", this.#content);
       button.type = "button";
-      button.ariaLabel = "Close popup";
+      this.#name(button);
       button.textContent = "×";
       button.addEventListener("click", () => this.remove());
     }

@@ -23,7 +23,7 @@ export class AttributionControl {
     this.#map = map;
     this.#box = element("div", "mapboxgl-ctrl mapboxgl-ctrl-attrib mapboxgl-compact-show");
     this.#button = element("button", "mapboxgl-ctrl-attrib-button", this.#box);
-    Object.assign(this.#button, { type: "button", ariaLabel: "Show or hide the credits", ariaExpanded: "true", textContent: "i" });
+    Object.assign(this.#button, { type: "button", ariaLabel: map._getUIString("AttributionControl.ToggleAttribution"), ariaExpanded: "true", textContent: "i" });
     this.#button.addEventListener("click", () => this.#open(!this.#box.classList.contains("mapboxgl-compact-show")));
     this.#text = element("div", "mapboxgl-ctrl-attrib-inner", this.#box);
     for (const [type, listener] of Object.entries(this.#listeners)) map.on(type, listener);

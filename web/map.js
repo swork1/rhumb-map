@@ -4,6 +4,7 @@ import { AttributionControl } from "./attribution_control.js";
 import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
+import { CooperativeGestures } from "./cooperative_gestures.js";
 import { DataEvents } from "./data_events.js";
 import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
@@ -21,12 +22,13 @@ import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
 import { makeSwitches } from "./switches.js";
 import { Uploads } from "./uploads.js";
+import { WORDS } from "./words.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "minPitch", "maxPitch", "maxBounds", "renderWorldCopies", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
-  "globalState", "accessToken"]; // Nothing here needs one, but pages may give it.
+  "cooperativeGestures", "locale", "globalState", "accessToken"]; // Nothing here needs one, but pages may give it.
 
 export class Map extends Moves {
   #engine;
@@ -35,7 +37,6 @@ export class Map extends Moves {
   #container;
   #holder;
   #room; // the size of the map, in pixels of the page
-  #sizes;
   #turn; // the last call of setStyle
   #downloads;
   #pictures = new Pictures();
@@ -47,6 +48,7 @@ export class Map extends Moves {
   #complete = false; // the last drawing had everything
   #loaded = false;
   #moving = false; #zooming = false; #rotating = false;
+  #words;
   #globalState; // what the page gives to each style
   #added; // what the page adds to the events of this movement
   #input;
@@ -68,8 +70,9 @@ export class Map extends Moves {
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
-      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState } = options;
+      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, cooperativeGestures = false, locale } = options;
     this.#globalState = globalState;
+    this.#words = { ...WORDS, ...locale };
     this.#downloads = new Downloads(transformRequest);
     this.#loads = new Downloads(transformRequest);
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
@@ -86,12 +89,12 @@ export class Map extends Moves {
     this.#holder = document.createElement("div");
     this.#holder.className = "mapboxgl-canvas-container";
     this.#container.append(this.#holder);
-    this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer });
+    this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, title: this.#words["Map.Title"] });
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {
       originalEvent.preventDefault();
-      this.fire("webglcontextlost", { originalEvent });
+      if (!this.#removed) this.fire("webglcontextlost", { originalEvent });
     });
     this.#canvas.element.addEventListener("webglcontextrestored", () => {
       this.#canvas.restore();
@@ -102,14 +105,7 @@ export class Map extends Moves {
     });
     this.#fit();
     if (bounds) this.jumpTo(this.cameraForBounds(bounds, { bearing, ...fitBoundsOptions }) ?? {});
-    if (trackResize) {
-      this.#sizes = new ResizeObserver(() => {
-        const { clientWidth, clientHeight } = this.#container;
-        const now = this.#canvas.element.style;
-        if (now.width !== `${clientWidth}px` || now.height !== `${clientHeight}px`) this.resize();
-      });
-      this.#sizes.observe(this.#container);
-    }
+    if (trackResize) this.#canvas.follow(this.#container, () => this.resize());
     listenToPointing(this, this.#holder, { tolerance: clickTolerance, signal: this.#pointing.signal, prevented: (event) => {
       if (this.#removed) return;
       // The wheel did nothing yet: its listener in `input.js` comes after this.
@@ -125,9 +121,11 @@ export class Map extends Moves {
         wheel: (...given) => this.#engine.wheel(...given),
         after: () => this.triggerRepaint(),
         turns: () => this.dragRotate.isEnabled(),
-        wheels: () => this.scrollZoom.isEnabled(),
+        wheels: (event) => this.scrollZoom.isEnabled() && this.cooperativeGestures.letsWheel(event),
+        isGentle: () => this.cooperativeGestures.isNeeded(),
         takes: (event) => this.boxZoom.begin(event),
       });
+      this.cooperativeGestures = new CooperativeGestures(cooperativeGestures, this, this.#holder, this.#pointing.signal);
       this.on("dragstart", () => this.#input.showDrag(true));
       this.on("dragend", () => this.#input.showDrag(false));
     }
@@ -160,6 +158,8 @@ export class Map extends Moves {
   getCanvas() { return this.#canvas.element; }
   getCanvasContainer() { return this.#holder; }
   getContainer() { return this.#container; }
+  /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */
+  _getUIString(name) { return this.#words[name] ?? name; }
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
   isRotating() { return this.#rotating; }
@@ -385,7 +385,6 @@ export class Map extends Moves {
     this.#downloads.stop();
     this.#loads.stop();
     this.#turn = undefined;
-    this.#sizes?.disconnect();
     this.#pointing.abort();
     this.#layerListeners.stop();
     this.#controls.stop();

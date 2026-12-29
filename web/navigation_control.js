@@ -18,8 +18,8 @@ export class NavigationControl {
     this.#map = map;
     this.#box = element("div", "mapboxgl-ctrl mapboxgl-ctrl-group");
     if (this.#options.showZoom) {
-      const closer = controlButton(this.#box, "mapboxgl-ctrl-zoom-in", "Zoom in", () => map.zoomIn());
-      const wider = controlButton(this.#box, "mapboxgl-ctrl-zoom-out", "Zoom out", () => map.zoomOut());
+      const closer = controlButton(this.#box, "mapboxgl-ctrl-zoom-in", map._getUIString("NavigationControl.ZoomIn"), () => map.zoomIn());
+      const wider = controlButton(this.#box, "mapboxgl-ctrl-zoom-out", map._getUIString("NavigationControl.ZoomOut"), () => map.zoomOut());
       this.#listen("zoom", () => {
         const zoom = map.getZoom();
         closer.disabled = zoom > map.getMaxZoom() - NEAR;
@@ -28,7 +28,7 @@ export class NavigationControl {
     }
     if (this.#options.showCompass) {
       const tilts = this.#options.visualizePitch;
-      const compass = controlButton(this.#box, "mapboxgl-ctrl-compass", "Put north on top", () => { if (tilts) map.resetNorthPitch(); else map.resetNorth(); });
+      const compass = controlButton(this.#box, "mapboxgl-ctrl-compass", map._getUIString("NavigationControl.ResetBearing"), () => { if (tilts) map.resetNorthPitch(); else map.resetNorth(); });
       const show = () => { compass.firstChild.style.transform = `${tilts ? `rotateX(${map.getPitch()}deg) ` : ""}rotate(${-map.getBearing()}deg)`; };
       this.#listen("rotate", show);
       if (tilts) this.#listen("pitch", show);

@@ -125,6 +125,12 @@ pub fn View.finger_down(mut view: View, id: i64, x: f64, y: f64, time: f64) {
     view.motion.gesture.down(id, x, y, time)
 }
 
+/// Like [[View.finger_down]], but one finger alone does not move the map.
+pub fn View.touch_down(mut view: View, id: i64, x: f64, y: f64, time: f64) {
+    view.motion.going = .None
+    view.motion.gesture.touch_down(id, x, y, time)
+}
+
 /// The mouse came down to turn the map.
 pub fn View.turn_down(mut view: View, id: i64, x: f64, y: f64) {
     view.motion.going = .None

@@ -85,6 +85,8 @@ pub struct Gesture {
     /// Whether one finger or the mouse may drag the map, and whether two quick taps zoom in.
     drags: bool,
     taps: bool,
+    /// Whether it takes two fingers to move the map, and three to tilt it.
+    gentle: bool,
     /// Whether two fingers may turn the map, how far they went around each other since they came down, and whether that was enough.
     twists: bool,
     /// Whether they may zoom it.
@@ -115,7 +117,7 @@ pub struct Gesture {
 
 pub fn Gesture.new() -> Gesture {
     Gesture {
-        fingers: [], tap: .None, tapped: .None, dragging: false, drags: true, taps: true, twists: true, pinches: true, twist: 0.0, twisting: false, leans: true, leaning: .No, tilts: true, tilted: false, turner: .None, turning: false, left: 0.0, traces: [], speed: (0.0, 0.0), closer: 0.0, around: (0.0, 0.0),
+        fingers: [], tap: .None, tapped: .None, dragging: false, drags: true, taps: true, gentle: false, twists: true, pinches: true, twist: 0.0, twisting: false, leans: true, leaning: .No, tilts: true, tilted: false, turner: .None, turning: false, left: 0.0, traces: [], speed: (0.0, 0.0), closer: 0.0, around: (0.0, 0.0),
         stepped: .None,
     }
 }
@@ -162,7 +164,13 @@ pub fn Gesture.let_twist(mut g: Gesture, on: bool, pinches: bool) {
 /// Stops everything. Fingers that are still there do nothing until they come down again.
 pub fn Gesture.stop(mut g: Gesture) { g = Gesture { drags: g.drags, taps: g.taps, twists: g.twists, pinches: g.pinches, leans: g.leans, tilts: g.tilts, ..Gesture.new() } }
 
-pub fn Gesture.down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) {
+pub fn Gesture.down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) { g.come_down(id, x, y, time, false) }
+
+/// A finger came down that does not move the map alone. That is for the page around the map.
+pub fn Gesture.touch_down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) { g.come_down(id, x, y, time, true) }
+
+priv fn Gesture.come_down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64, gentle: bool) {
+    g.gentle = gentle
     g.fingers.retain({ f => f.id != id })
     g.fingers.push(Finger { id, x, y })
     g.hold_still()
@@ -171,7 +179,7 @@ pub fn Gesture.down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) {
         g.tap = .None
         g.dragging = true
     }
-    g.leaning = if g.leans && g.fingers.len() == 2 { .Maybe { from: [(g.fingers[0].x, g.fingers[0].y), (g.fingers[1].x, g.fingers[1].y)] } } else { .No }
+    g.leaning = if g.leans && g.fingers.len() == if gentle { 3u64 } else { 2u64 } { .Maybe { from: [(g.fingers[0].x, g.fingers[0].y), (g.fingers[1].x, g.fingers[1].y)] } } else { .No }
 }
 
 /// Touching a map that goes on by itself holds it.
@@ -220,7 +228,8 @@ pub fn Gesture.moved(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) -> Move
         found = true
     }
     if !found { return Move.none() }
-    if !g.drags && (g.fingers.len() == 1 || !g.pinches && !g.twists && !g.leans) {
+    let alone = g.fingers.len() == 1
+    if alone && g.gentle || !g.drags && (alone || !g.pinches && !g.twists && !g.leans) {
         g.tap = .None
         g.tapped = .None
         g.dragging = false
