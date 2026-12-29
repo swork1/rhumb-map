@@ -89,12 +89,15 @@ pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f6
 }
 
 /// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.
-priv fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
+pub fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
     let (right, down) = (x - c.middle().0, y - c.middle().1)
     let nearer = higher * c.up / (c.height * AWAY)
     let at = (down * (1.0 - nearer) + higher * c.lean) / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
     (right * std.num.max(1.0 - at * c.lean_of() - nearer, 0.0), at)
 }
+
+/// Whether the ground is seen at this height of the screen, and not only sky.
+pub fn Camera.is_below_sky(c: Camera, y: f64) -> bool { c.pitch == 0.0 || c.up + (y - c.middle().1) * c.lean_of() > c.up / FAR }
 
 /// How the ground under a point of the screen is searched: in so many steps, and then halfway between two of them so many times.
 priv const LOOK_STEPS: u64 = 400

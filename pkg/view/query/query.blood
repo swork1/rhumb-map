@@ -15,7 +15,10 @@ priv struct Question {
 /// Answers a question in JSON with a list of GeoJSON features, also in JSON: what is on top comes first. A feature in several
 /// tiles can be there more than once. The first question also makes the map get what map files say beyond what is drawn, so
 /// for those the first answer can lack properties. Only tiles that were drawn are looked at.
-pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } {
+pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } { view.query_by(text, width, height, true)? }
+
+/// The same. Without `quick` it measures every feature, also those that [[Target.near]] would leave out. Tests compare the two.
+pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: bool) -> str fails { style.BadStyle } {
     view.asked = true
     let q = try { read_question(text, width, height)? } catch {
         style.BadStyle { at, why } => fail style.BadStyle { at, why },
@@ -64,7 +67,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                 let (right, down) = moved_by(layer, eye)
                 let free = layer.look is .Circle { .. } || layer.look is .Building { .. } || layer.look is .Heatmap { .. }
                 let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, free, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2 || layer.look is .Heatmap { .. })
-                let near = if target is .Some(at) { at.near(layer, eye) } else { Option<source.Part>.None }
+                let near = if quick && target is .Some(at) { at.near(layer, view.files[file].tall, eye) } else { Option<source.Part>.None }
                 if labels.len() == 0 && (target is .None || near is .Some(part) && !is_in_tile(part)) { continue }
                 if number is .None { number = view.files[file].find_all(place, wanted) }
                 let .Some(found_tile) = number else { break }

@@ -113,9 +113,10 @@ pub fn Target.of(box: hit.Box, by: (f64, f64), shown: Shown, eye: camera.Camera,
     .Some(Target { box: inside, frame, scale: if same_size || eye.pitch() == 0.0 { 1.0 } else { frame.scale_at(x, y) }, hills: .None, around: .None })
 }
 
-/// The part of the tile that what is in the box has to be in. `.None` where that is not easy to say.
-pub fn Target.near(t: Target, layer: style.Layer, eye: camera.Camera) -> Option<source.Part> {
-    if t.hills is .Some(_) || eye.pitch() != 0.0 || layer.look is .Building { .. } || layer.look is .Symbol { .. } { return .None }
+/// The part of the tile that what is in the box has to stand in. No building is higher than `tall`, in meters. `.None` where that is not easy to say: on
+/// hills, and next to the sky.
+pub fn Target.near(t: Target, layer: style.Layer, tall: f64, eye: camera.Camera) -> Option<source.Part> {
+    if t.hills is .Some(_) || layer.look is .Symbol { .. } { return .None }
     let more = farthest(layer, eye.zoom()) * t.scale
     if layer.look is .Line { line: l } {
         if l.offset.needs().feature { return .None }
@@ -123,9 +124,21 @@ pub fn Target.near(t: Target, layer: style.Layer, eye: camera.Camera) -> Option<
         more += 2.0 * l.offset.number_at(eye.zoom(), .None).abs()
     }
     let (left, top, right, bottom) = (t.box.left - more, t.box.top - more, t.box.right + more, t.box.bottom + more)
+    if !eye.is_below_sky(top) { return .None }
+    // Between the lowest and the highest, what is seen at a point of the screen is on a straight line over the map.
+    let heights: Vec<f64> = if layer.look is .Building { .. } && eye.pitch() != 0.0 {
+        let ground = -eye.base() * eye.rise()
+        let roofs = ground + tall * eye.pixels_of_meter()
+        // Roofs may be above the eye.
+        if eye.distance(0.0, roofs) < 0.1 { return .None }
+        [ground, roofs]
+    } else { [0.0] }
     let part = source.Part { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
-    for (x, y) in [t.frame.back(left, top), t.frame.back(right, top), t.frame.back(left, bottom), t.frame.back(right, bottom)] {
-        part = source.Part { left: std.num.min(part.left, x), top: std.num.min(part.top, y), right: std.num.max(part.right, x), bottom: std.num.max(part.bottom, y) }
+    for higher in heights {
+        for (across, along) in [(left, top), (right, top), (left, bottom), (right, bottom)] {
+            let (x, y) = t.frame.back_at(across, along, higher)
+            part = source.Part { left: std.num.min(part.left, x), top: std.num.min(part.top, y), right: std.num.max(part.right, x), bottom: std.num.max(part.bottom, y) }
+        }
     }
     .Some(part)
 }
