@@ -21,6 +21,19 @@ export function programText(number) {
   return memory.text(read(0, 0), read).split("\0");
 }
 
+/** Runs a stateless numeric helper in `wasm/page.blood`. */
+export function pageMath(op, input, count) {
+  return callDoubles(input, count, (at, len, out, outLen) => wasm.page_math(op, at, len, out, outLen));
+}
+
+function callDoubles(input, count, use) {
+  return memory.lend(8 * (input.length + count), (at) => {
+    new Float64Array(wasm.memory.buffer, at, input.length).set(input);
+    const out = at + 8 * input.length;
+    return use(at, input.length, out, count) === 1 ? [...new Float64Array(wasm.memory.buffer, out, count)] : undefined;
+  });
+}
+
 /** The part of one map that is in the WebAssembly. */
 export class Engine {
   #map;
@@ -87,12 +100,7 @@ export class Engine {
 
   /** `[longitude, latitude, zoom]` to see an area: what `readFit` gives. `undefined` when there is no room for it. */
   fit(given, { width, height }) {
-    return memory.lend(8 * (given.length + 3), (at) => {
-      new Float64Array(wasm.memory.buffer, at, given.length).set(given);
-      const out = at + 8 * given.length;
-      if (wasm.map_fit(this.#map, at, given.length, width, height, out, 3) === 0) return undefined;
-      return [...new Float64Array(wasm.memory.buffer, out, 3)];
-    });
+    return callDoubles(given, 3, (at, len, out, outLen) => wasm.map_fit(this.#map, at, len, width, height, out, outLen));
   }
 
   /** `what` is "down" for the mouse, "finger", "move", "up", "lost", "turn", or "touch" for a finger that does not move the map alone. */

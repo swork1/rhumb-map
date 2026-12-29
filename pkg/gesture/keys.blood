@@ -1,0 +1,33 @@
+/// Maps keyboard navigation keys to pan, zoom, rotate, and tilt actions.
+namespace gesture
+
+priv const KEY_PAN: f64 = 100.0
+priv const KEY_TURN: f64 = 15.0
+priv const KEY_TILT: f64 = 10.0
+
+/// Returns `(kind, first, second)` for a key press.
+/// `code`: 0 Left, 1 Right, 2 Up, 3 Down, 4 `=`, 5 `+`, 6 `-`, 7 `_`.
+/// `flags`: bit 0 pan, bit 1 zoom, bit 2 bearing, bit 3 pitch.
+/// `kind`: 0 ignore, 1 zoom to `first`, 2 bearing `first` and pitch `second`, 3 pan offset `(first, second)`.
+pub fn key_move(code: u32, shift: bool, flags: u32, zoom: f64, bearing: f64, pitch: f64) -> (u32, f64, f64) {
+    if code >= 4 && code <= 7 {
+        if (flags & 2) == 0 { return (0, 0.0, 0.0) }
+        let closer = if code <= 5 { 1.0 } else { -1.0 }
+        let step = if shift { 2.0 } else { 1.0 }
+        return (1, zoom.round() + closer * step, 0.0)
+    }
+    if code > 3 { return (0, 0.0, 0.0) }
+    let (right, down): (f64, f64) = match code {
+        0 => (-1.0, 0.0),
+        1 => (1.0, 0.0),
+        2 => (0.0, -1.0),
+        _ => (0.0, 1.0),
+    }
+    if shift {
+        let on = if right != 0.0 { (flags & 4) != 0 } else { (flags & 8) != 0 }
+        if !on { return (0, 0.0, 0.0) }
+        return (2, bearing + KEY_TURN * right, pitch - KEY_TILT * down)
+    }
+    if (flags & 1) == 0 { return (0, 0.0, 0.0) }
+    (3, -KEY_PAN * right, -KEY_PAN * down)
+}

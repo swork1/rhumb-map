@@ -1,10 +1,7 @@
 // The camera as a place above the ground and a direction, for pages that move it themselves.
 
+import { pageMath } from "./engine.js";
 import { LngLat } from "./lng_lat.js";
-
-const AROUND = 40030228.884; // the length of the equator in meters, as in `pkg/camera/relief.blood`
-const degrees = (angle) => (angle * 180) / Math.PI;
-const radians = (angle) => (angle * Math.PI) / 180;
 
 /** A place on the square map of the world: from 0 to 1 to the east and to the south, and as far up, in the same measure. */
 export class MercatorCoordinate {
@@ -12,14 +9,12 @@ export class MercatorCoordinate {
 
   static fromLngLat(place, altitude = 0) {
     const { lng, lat } = LngLat.convert(place);
-    const at = new MercatorCoordinate(lng / 360 + 0.5, 0.5 - Math.atanh(Math.sin(radians(lat))) / (2 * Math.PI));
-    at.z = altitude * at.meterInMercatorCoordinateUnits();
-    return at;
+    return new MercatorCoordinate(...pageMath(1, [lng, lat, altitude], 3));
   }
 
-  toLngLat() { return new LngLat((this.x - 0.5) * 360, degrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * this.y))))); }
+  toLngLat() { return new LngLat(...pageMath(2, [this.x, this.y], 2)); }
   toAltitude() { return this.z / this.meterInMercatorCoordinateUnits(); }
-  meterInMercatorCoordinateUnits() { return Math.cosh(Math.PI * (1 - 2 * this.y)) / AROUND; }
+  meterInMercatorCoordinateUnits() { return pageMath(3, [this.y], 1)[0]; }
 }
 
 /** `position` is a `MercatorCoordinate`, and `orientation` a quaternion `[x, y, z, w]`. Without a turn, the camera looks straight down with north
@@ -38,17 +33,11 @@ export class FreeCameraOptions {
   lookAtPoint(place, up = [0, -1, 0]) {
     if (!this.position) return;
     const { lng, lat } = LngLat.convert(place);
-    const to = MercatorCoordinate.fromLngLat([lng, lat], this.#height([lng, lat]) ?? 0);
-    const [east, south, down] = [to.x - this.position.x, to.y - this.position.y, this.position.z - to.z];
-    const [x, y] = east || south ? [east, south] : up;
-    this.setPitchBearing(degrees(Math.atan2(Math.hypot(east, south), down)), degrees(Math.atan2(x, -y)));
+    this.orientation = pageMath(6, [this.position.x, this.position.y, this.position.z, lng, lat, this.#height([lng, lat]) ?? 0, up[0], up[1]], 4);
   }
 
-  setPitchBearing(pitch, bearing) {
-    const [tilt, turn] = [radians(pitch) / 2, radians(bearing) / 2];
-    this.orientation = [-Math.sin(tilt) * Math.cos(turn), -Math.sin(tilt) * Math.sin(turn), Math.cos(tilt) * Math.sin(turn), Math.cos(tilt) * Math.cos(turn)];
-  }
+  setPitchBearing(pitch, bearing) { this.orientation = pageMath(4, [pitch, bearing], 4); }
 }
 
 /** The pitch and the bearing of a quaternion, in degrees. */
-export function anglesOf([x, y, z, w]) { return [degrees(2 * Math.atan2(Math.hypot(x, y), Math.hypot(z, w))), degrees(2 * Math.atan2(z, w))]; }
+export const anglesOf = (orientation) => pageMath(5, orientation, 2);

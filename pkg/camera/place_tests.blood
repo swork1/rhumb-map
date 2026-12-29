@@ -1,0 +1,14 @@
+namespace camera
+
+test "chooses popup anchor and scales corner offset" {
+    assert choose_anchor(200.0, 150.0, 400.0, 300.0, 100.0, 60.0, -10.0, 10.0) == 2
+    assert choose_anchor(200.0, 20.0, 400.0, 300.0, 100.0, 60.0, -10.0, 10.0) == 1
+    assert choose_anchor(10.0, 150.0, 400.0, 300.0, 100.0, 60.0, -10.0, 10.0) == 7
+    assert choose_anchor(390.0, 150.0, 400.0, 300.0, 100.0, 60.0, -10.0, 10.0) == 8
+    assert choose_anchor(10.0, 10.0, 400.0, 300.0, 100.0, 60.0, -10.0, 10.0) == 5
+    assert choose_anchor(390.0, 10.0, 400.0, 300.0, 100.0, 60.0, -10.0, 10.0) == 6
+    let (dx, dy) = anchor_offset(2, 10.0)
+    assert dx == 0.0 && dy == -10.0
+    let (cx, cy) = anchor_offset(7, 10.0)
+    assert (cx.hypot(cy) - 10.0).abs() < 1e-9 && cx > 0.0 && cy < 0.0
+}

@@ -30,3 +30,19 @@ test "camera options from one place to another match eye and reject the same poi
     assert down.abs() < 1e-9
     assert c.from_to(Center { lon: 1.0, lat: 2.0 }, 5.0, Center { lon: 1.0, lat: 2.0 }, 5.0) is .None
 }
+
+test "converts mercator coordinates and orientation quaternions" {
+    let at = mercator_from(Center { lon: 10.0, lat: 40.0 }, 100.0)
+    let back = place_in_world(at.x, at.y)
+    let alt = at.z / part_of_world(1.0, at.y)
+    assert (back.lon - 10.0).abs() < 1e-9 && (back.lat - 40.0).abs() < 1e-9 && (alt - 100.0).abs() < 1e-6
+    let q = quat_of(50.0, 30.0)
+    let (pitch, bearing) = angles_of(q[0], q[1], q[2], q[3])
+    assert (pitch - 50.0).abs() < 1e-9 && (bearing - 30.0).abs() < 1e-9
+    let look = look_at_quat(mercator_from(Center { lon: 10.0, lat: 40.0 }, 5000.0), Center { lon: 10.05, lat: 40.0 }, 0.0, (0.0, -1.0))
+    let (_, lb) = angles_of(look[0], look[1], look[2], look[3])
+    assert (lb - 90.0).abs() < 1e-6
+    let straight = look_at_quat(mercator_from(Center { lon: 10.0, lat: 40.0 }, 5000.0), Center { lon: 10.0, lat: 40.0 }, 0.0, (1.0, 0.0))
+    let (sp, sb) = angles_of(straight[0], straight[1], straight[2], straight[3])
+    assert sp.abs() < 1e-6 && (sb - 90.0).abs() < 1e-6
+}
