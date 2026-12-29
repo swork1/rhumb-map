@@ -28,7 +28,7 @@ export async function deliver({ number, url, start, end, picture, raster, height
       const pixels = await readPicture(part.bytes);
       if (isRemoved()) return false;
       pictures.add(number, pixels);
-      engine.givePicture(number, pixels);
+      engine.call("map_give_picture", BigInt(number), pixels.width, pixels.height);
     }
   } catch (error) {
     if (!isRemoved()) engine.withText("map_refuse", error.message, BigInt(number));
