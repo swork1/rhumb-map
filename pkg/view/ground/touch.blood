@@ -30,6 +30,14 @@ pub fn View.place_at(view: View, x: f64, y: f64, width: f64, height: f64) -> cam
     if view.touched(eye, x, y) is .Some(t) { camera.place_in_world(t.at.0, t.at.1) } else { eye.place_at(x, y) }
 }
 
+/// Whether there is ground at a point of a screen of this size, and not sky.
+pub fn View.is_on_surface(view: View, x: f64, y: f64, width: f64, height: f64) -> bool {
+    let eye = view.camera(width, height)
+    if eye.rise() > 0.0 { return view.touched(eye, x, y) is .Some(_) }
+    if eye.horizon() is .Some((_, end, _)) { return y >= eye.middle().1 - end }
+    true
+}
+
 /// Where a place is on a screen of this size, or beside it.
 pub fn View.point_of(view: View, place: camera.Center, width: f64, height: f64) -> (f64, f64) {
     let eye = view.camera(width, height)

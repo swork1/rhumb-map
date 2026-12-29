@@ -79,6 +79,17 @@ pub struct News {
     pub unsupported: Vec<str>,
     /// What went wrong, in words for people.
     pub problems: Vec<str>,
+    /// Which tile and source a problem belongs to, by its place in `problems`.
+    pub tile_errors: Vec<TileError>,
+}
+
+/// Which tile and source a problem in [[News.problems]] is about.
+pub struct TileError {
+    pub at: u64,
+    pub source: str,
+    pub z: u64,
+    pub x: u64,
+    pub y: u64,
 }
 
 /// A part of a file to download, or all of it when `end` is 0. The answer goes to [[View.give]] or [[View.refuse]] with the same number.
@@ -95,6 +106,9 @@ pub struct Order {
     pub heights: bool,
     /// It is a tile request where 404 means empty instead of an error.
     pub tile: bool,
+    pub z: u64,
+    pub x: u64,
+    pub y: u64,
     /// Nothing to download, but a letter to draw in this font, for [[View.give_letter]].
     pub letter: str,
     pub font: str,
@@ -118,7 +132,12 @@ pub fn View.new() -> View {
     View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [] }
 }
 
-pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
+pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], tile_errors: [] } }
+
+pub fn note_tile_problem(mut news: News, source: str, spot: camera.Spot, why: str) {
+    news.tile_errors.push(TileError { at: news.problems.len(), source: source.clone(), z: spot.z, x: spot.x, y: spot.y })
+    news.problems.push("tile ${spot.z}/${spot.x}/${spot.y}: $why")
+}
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all
 /// shapes and orders from before are of no use any more.
@@ -194,10 +213,10 @@ priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {
 }
 
 /// An order for a whole file, or for a part of it.
-pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, letter: "", font: "", kind: if picture { "SpriteImage" } else { "Source" }, source: "" } }
+pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, z: 0, x: 0, y: 0, letter: "", font: "", kind: if picture { "SpriteImage" } else { "Source" }, source: "" } }
 /// An order for a picture that lies between four places. Of one without an address, the page has the pixels, and `url` is the id of its source.
 pub fn Order.placed(number: u64, url: str, id: str) -> Order { Order { tile: false, kind: if url == "" { "Page" } else { "Image" }, ..Order.raster(number, if url == "" { id } else { url }) } }
 /// An order for a raster tile picture.
-pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, letter: "", font: "", kind: "Tile", source: "" } }
+pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, z: 0, x: 0, y: 0, letter: "", font: "", kind: "Tile", source: "" } }
 /// An order for a vector tile.
-pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, heights: false, tile: true, letter: "", font: "", kind: "Tile", source: "" } }
+pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, heights: false, tile: true, z: 0, x: 0, y: 0, letter: "", font: "", kind: "Tile", source: "" } }

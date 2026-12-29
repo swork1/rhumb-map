@@ -39,6 +39,16 @@ priv struct News {
     /// What the map has that cannot be drawn right yet.
     unsupported: Vec<str>,
     problems: Vec<str>,
+    tile_errors: Vec<TileProblem>,
+}
+
+@derive(std.Json)
+priv struct TileProblem {
+    at: u64,
+    source: str,
+    z: u64,
+    x: u64,
+    y: u64,
 }
 
 /// Bytes `start` up to but not including `end`, or the whole file when that is 0.
@@ -56,6 +66,9 @@ priv struct Download {
     heights: bool,
     /// True for tile downloads where 404 means empty instead of an error.
     tile: bool,
+    z: u64,
+    x: u64,
+    y: u64,
     /// If this is not empty, there is nothing to download. The page draws it in this font, and calls `map_give_letter`.
     letter: str,
     font: str,
@@ -102,6 +115,16 @@ pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f6
 @export("map_put_eye")
 pub fn map_put_eye(map: u64, x: f64, y: f64, z: f64, bearing: f64, pitch: f64, width: f64, height: f64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held => held.view.put_eye(camera.Eye { x, y, z }, bearing, pitch, width, height); held.view.tell() }
+}
+
+/// Writes center lon/lat, zoom, bearing and pitch of a camera at one place looking at another. Returns 0 when both are the same point.
+@export("map_camera_from_to")
+pub fn map_camera_from_to(map: u64, flon: f64, flat: f64, fh: f64, tlon: f64, tlat: f64, th: f64, width: f64, height: f64, mut out: [f64]) -> u32 {
+    if out.len() < 5 { return 0 }
+    let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
+    let .Some((to, zoom, bearing, pitch)) = eye.from_to(camera.Center { lon: flon, lat: flat }, fh, camera.Center { lon: tlon, lat: tlat }, th) else { return 0 }
+    out[0] = to.lon; out[1] = to.lat; out[2] = zoom; out[3] = bearing; out[4] = pitch
+    1
 }
 
 /// Keeps so many pixels free at the edges of the screen. The page hears of it after the next `map_jump`.
@@ -202,6 +225,13 @@ pub fn map_set_dragging(map: u64, drags: u32, taps: u32) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_dragging(drags != 0, taps != 0) }
 }
 
+/// Sets how a throw glides on after a drag: velocity scale, top speed in px/s, deceleration in px/s², and sampled easing.
+@export("map_set_glide")
+pub fn map_set_glide(map: u64, linearity: f64, max_speed: f64, deceleration: f64, easing: [f64]) {
+    let curve: Vec<f64> = [n for n in easing]
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_glide(.Some(gesture.Glide { linearity, max_speed, deceleration, easing: curve.clone() })) }
+}
+
 /// A finger, or the mouse with its button down: `what` is 0 when a mouse or a pen comes down and 6 when a finger does, 1 when it moves, 2 when it goes up, 3 when
 /// the browser takes it away, 4 when it comes down to turn the map, and 5 when it comes down but does not move the map alone. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
 @export("map_finger")
@@ -246,8 +276,8 @@ pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
     let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z]
-    for i in 0..std.num.min(out.len(), 18) { out[i] = parts[i] }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z, eye.base() * eye.times()]
+    for i in 0..std.num.min(out.len(), 19) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. `state` is a JSON object with the page's values for the whole style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.
@@ -310,6 +340,13 @@ pub fn map_query_source(map: u64, question: [u8], width: f64, height: f64) -> u3
 pub fn map_place(map: u64, x: f64, y: f64, width: f64, height: f64, mut out: [f64]) {
     let place = std.hot.with_box<Held, camera.Center>(map) { held => held.view.place_at(x, y, width, height) }
     if out.len() >= 2 { out[0] = place.lon; out[1] = place.lat }
+}
+
+/// 1 when a point of the screen shows ground and not sky.
+@export("map_on_surface")
+pub fn map_on_surface(map: u64, x: f64, y: f64, width: f64, height: f64) -> u32 {
+    let on = std.hot.with_box<Held, bool>(map) { held => held.view.is_on_surface(x, y, width, height) }
+    if on { 1 } else { 0 }
 }
 
 /// Writes where a place is on the screen: pixels to the right, then down.
@@ -388,7 +425,7 @@ pub fn map_news(map: u64) -> u32 {
         let news = held.view.take_news()
         if news.orders.len() == 0 && news.jobs.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.cancel.len() == 0 && news.missing_images.len() == 0 && news.unsupported.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
-            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, heights: o.heights, tile: o.tile, letter: o.letter.clone(), font: o.font.clone(), kind: o.kind.clone(), source: o.source.clone() } for o in news.orders],
+            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, heights: o.heights, tile: o.tile, z: o.z, x: o.x, y: o.y, letter: o.letter.clone(), font: o.font.clone(), kind: o.kind.clone(), source: o.source.clone() } for o in news.orders],
             jobs: [NewJob { number: j.number, length: j.bytes.len() } for j in news.jobs],
             shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len(), order: s.order.len() } for s in news.shapes],
             gone: news.gone.clone(),
@@ -397,6 +434,7 @@ pub fn map_news(map: u64) -> u32 {
             missing_images: news.missing_images.clone(),
             unsupported: news.unsupported.clone(),
             problems: news.problems.clone(),
+            tile_errors: [TileProblem { at: t.at, source: t.source.clone(), z: t.z, x: t.x, y: t.y } for t in news.tile_errors],
         })
         held.shapes = news.shapes
         held.jobs = news.jobs

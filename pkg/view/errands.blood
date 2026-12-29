@@ -40,7 +40,8 @@ pub fn View.give_job(mut view: View, number: u64, answer: str) -> bool {
             let (news, problem) = workshop.read_answer(answer) catch { std.json.Bad { .. } => (Vec<workshop.News>.new(), "") }
             if problem != "" {
                 let at = view.files[i].errands[j].place
-                view.news.problems.push("tile ${at.z}/${at.x}/${at.y}: $problem")
+                let source = if view.style is .Some(s) { s.sources[i].id.clone() } else { "" }
+                note_tile_problem(mut view.news, source, camera.Spot { z: at.z, x: at.x, y: at.y, world: 0 }, problem)
             }
             view.files[i].errands[j].done = .Some(news)
             return true
