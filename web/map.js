@@ -8,6 +8,7 @@ import { CooperativeGestures } from "./cooperative_gestures.js";
 import { DataEvents } from "./data_events.js";
 import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
+import { element } from "./element.js";
 import { Engine } from "./engine.js";
 import { geojsonSource } from "./geojson_source.js";
 import { Hash } from "./hash.js";
@@ -97,9 +98,7 @@ export class Map extends ImageCalls {
     this.#engine.events("map_jump", start?.lng ?? NaN, start?.lat ?? NaN, zoom ?? NaN, bearing ?? NaN, pitch ?? NaN);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
-    this.#holder = document.createElement("div");
-    this.#holder.className = "mapboxgl-canvas-container";
-    this.#container.append(this.#holder);
+    this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (number, answer) => this.#engine.withText("map_give_job", answer, BigInt(number)) === 1);
@@ -161,16 +160,10 @@ export class Map extends ImageCalls {
   removeInteraction(id) { this.#layerListeners.removeInteraction(id); return this; }
 
   /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
-  on(type, ...rest) {
-    if (rest.length < 2) return super.on(type, ...rest);
-    this.#layerListeners.on(type, ...rest);
-    this.#ask();
-    return this;
-  }
-
-  once(type, ...rest) {
-    if (rest.length < 2) return super.once(type, ...rest);
-    this.#layerListeners.on(type, ...rest, true);
+  on(type, ...rest) { return rest.length < 2 ? super.on(type, ...rest) : this.#layerOn(type, rest); }
+  once(type, ...rest) { return rest.length < 2 ? super.once(type, ...rest) : this.#layerOn(type, rest, true); }
+  #layerOn(type, [layers, listener], once) {
+    this.#layerListeners.on(type, layers, listener, once);
     this.#ask();
     return this;
   }
@@ -188,10 +181,7 @@ export class Map extends ImageCalls {
   setPixelRatio(ratio) {
     if (this.#removed) return this;
     this.#canvas.setRatio(ratio);
-    this.#fit();
-    // Changing the canvas size clears it, so draw before the browser shows it.
-    this.#draw();
-    return this;
+    return this.#refit();
   }
   redraw() { if (!this.#removed) this.#draw(); return this; }
   setTransformRequest(fn) { this.#downloads.setTransform(fn); this._loads.setTransform(fn); return this; }
@@ -345,12 +335,12 @@ export class Map extends ImageCalls {
     this.triggerRepaint();
   }
 
-  resize() {
-    if (this.#removed) return this;
+  resize() { return this.#removed ? this : this.#refit().fire("resize"); }
+  #refit() {
     this.#fit();
-    // Changing the size clears the canvas, so draw before the browser shows it.
+    // Changing the canvas size clears it, so draw before the browser shows it.
     this.#draw();
-    return this.fire("resize");
+    return this;
   }
 
   triggerRepaint() {

@@ -14,6 +14,9 @@ export function readPadding(padding, now = [0, 0, 0, 0]) {
   return ["top", "right", "bottom", "left"].map((side, i) => padding[side] ?? now[i]);
 }
 
+/** Samples an easing callback into 101 values from 0 to 1, or returns an empty array. */
+export const sampleEasing = (easing) => easing ? Array.from({ length: STEPS + 1 }, (_, i) => easing(i / STEPS)) : [];
+
 /** Each option that is not supported goes to `warn`. `edges` is the room that the map keeps free now. */
 export function readTrip(fly, options, edges, warn) {
   for (const [name, value] of Object.entries(options)) {
@@ -27,7 +30,7 @@ export function readTrip(fly, options, edges, warn) {
   return {
     fly, lng: place?.lng, lat: place?.lat, zoom, bearing, pitch, padding: padding === undefined ? [] : readPadding(padding, edges), right, down, around_lng: middle?.lng, around_lat: middle?.lat,
     duration: still ? 0 : duration, duration_most: maxDuration, speed: screenSpeed ? screenSpeed / curve : speed, curve, peak: minZoom,
-    easing: easing ? Array.from({ length: STEPS + 1 }, (_, i) => easing(i / STEPS)) : [],
+    easing: sampleEasing(easing),
   };
 }
 

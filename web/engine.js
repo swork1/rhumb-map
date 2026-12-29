@@ -3,6 +3,7 @@
 
 import { Memory } from "./memory.js";
 import { withoutElements } from "./placed.js";
+import { sampleEasing } from "./trip.js";
 import { doJob, openWorkshop } from "./workshop.js";
 
 const file = new URL("./rhumb-map.wasm", import.meta.url);
@@ -60,8 +61,7 @@ export class Engine {
   ask(name, value, ...args) { return this.#answer(memory.withText(JSON.stringify(value, withoutElements), (at, size) => wasm[name](this.#map, at, size, ...args)) >>> 0); }
 
   setGlide({ linearity = 0.3, maxSpeed = 1400, deceleration = 2500, easing } = {}) {
-    const curve = easing ? Array.from({ length: 101 }, (_, i) => easing(i / 100)) : [];
-    callDoubles(curve, 0, (at, len) => wasm.map_set_glide(this.#map, linearity, maxSpeed, deceleration, at, len));
+    callDoubles(sampleEasing(easing), 0, (at, len) => wasm.map_set_glide(this.#map, linearity, maxSpeed, deceleration, at, len));
   }
 
   cameraFromTo(from, fh, to, th, { width, height }) {
