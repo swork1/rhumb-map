@@ -102,32 +102,35 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 
 ## Followed, not copied
 
-How `pkg/graphics/` softens edges and circles, how it draws letters and icons that can have any color, how `pkg/symbol/lines.blood` breaks text into lines, where `pkg/line/line.blood` changes from one kind of turn to another, how both draw dashes, how `pkg/symbol/bend.blood` spaces the circles along words, and the lines of `pkg/view/helps.blood` and `pkg/view/symbols/boxes.blood`, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
+These parts do what the named work does, so that the result matches. The code is our own.
 
-How `pkg/view/symbols/placing.blood` and `pkg/view/symbols/projected.blood` project line-label vertices over 3D ground and move icons along lines follows MapLibre GL JS's `src/symbol/projection.ts` (`projectTileCoordinatesToLabelPlane`, `placeGlyphAlongLine`). No code was copied.
+From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 
-How `pkg/view/symbols/placing.blood` finds room for line labels and variable anchors on tilted maps, and how `pkg/graphics/squares.blood` places icons and words on them, follow MapLibre GL JS's `src/symbol/collision_index.ts`, `src/symbol/placement.ts`, `src/style/style_layer/variable_text_anchor.ts` and `src/shaders/glsl/symbol_*.vertex.glsl`. No code was copied.
+| Ours | What it follows |
+| --- | --- |
+| `pkg/graphics/` | Soft edges, letters and icons that can have any color, placing them on a tilted map (`symbol_*.vertex.glsl`), dashes, blending whole layers |
+| `pkg/graphics/relief.blood` | The height of a pixel, and its color between two stops |
+| `pkg/graphics/hillshade.blood`, `pkg/view/hills/` | Shading hills, slopes at low zooms, tile borders |
+| `pkg/graphics/heatmap.blood`, `pkg/view/heatmap.blood` | The curve of a point, the size of its square, the smaller picture, the colors |
+| `pkg/line/line.blood` | When one kind of turn becomes another |
+| `pkg/symbol/lines.blood` | Breaking text into lines |
+| `pkg/symbol/bend.blood` | Circles along words |
+| `pkg/symbol/along.blood` | Cutting tiles that are shown larger (`vector_tile_overzoomed.ts`) |
+| `pkg/symbol/routes.blood` | Which line goes on at a fork (`merge_lines.ts`) |
+| `pkg/symbol/stretch.blood` | Rounding `icon-text-fit` (`shaping.ts`) |
+| `pkg/view/symbols/placing.blood`, `projected.blood` | Room and order of labels, and words along lines on tilted maps and hills (`collision_index.ts`, `placement.ts`, `pauseable_placement.ts`, `projection.ts`, `variable_text_anchor.ts`) |
+| `pkg/view/symbols/boxes.blood`, `pkg/view/helps.blood` | The lines that help to find mistakes |
+| `pkg/view/buildings.blood`, `pkg/view/query/building_hit.blood` | Buildings with a pattern, and finding buildings |
+| `pkg/view/placed.blood` | When a picture bends instead of tilts |
+| `pkg/geojson/update.blood` | The order of changes (`geojson_source_diff.ts`) |
+| `pkg/camera/eye.blood`, `pkg/gesture/glide.blood`, `web/moves.js` | A camera from two places, and how a drag glides on (`mercator_camera_solver.ts`, `map.ts`, `drag_pan.ts`, `handler_inertia.ts`) |
 
-How `pkg/symbol/along.blood` cuts tiles that are shown larger into parts before it finds places along lines (`src/source/vector_tile_overzoomed.ts`), how `pkg/symbol/routes.blood` picks the line that goes on at a fork (`src/symbol/merge_lines.ts`), how `pkg/symbol/stretch.blood` rounds proportional `icon-text-fit` sizes up (`src/symbol/shaping.ts`) and how `pkg/style/read/symbol.blood` and `pkg/view/symbols/placing.blood` keep `symbol-z-order: "auto"` placing in source order (`src/symbol/placement.ts`, `src/style/pauseable_placement.ts`) follow what MapLibre GL JS does. No code was copied.
+From others:
 
-How `pkg/view/query/building_hit.blood` finds buildings under a point or box, how `pkg/view/buildings.blood` draws patterned buildings in two passes, and how `web/buildings.js` lights patterns follow what MapLibre GL JS does, so that the pictures and answers match. No code was copied.
-
-How `pkg/graphics/heatmap.blood` and `pkg/view/heatmap.blood` draw heatmaps follows MapLibre GL JS's heatmap shaders and drawing: the Gaussian kernel, the size of its square, the quarter-size picture, and the color ramp. No code was copied.
-
-How a whole layer goes to a picture first, and which ways to blend the graphics card does by itself, follows MapLibre GL JS. The formulas in `pkg/graphics/layers.blood` are those of [Compositing and Blending Level 1](https://www.w3.org/TR/compositing-1/). No code was copied.
-
-How `pkg/graphics/relief.blood` finds the height of a pixel and its color between two stops follows MapLibre GL JS. No code was copied.
-
-How `pkg/geojson/clusters.blood` joins points zoom by zoom, and which points a cluster takes in, follows [Supercluster](https://github.com/mapbox/supercluster), so that the clusters match. No code was copied.
-
-When `pkg/view/placed.blood` bends a picture between four places like rubber instead of tilting it, and by how much, follows MapLibre GL JS. How a picture is tilted is in Paul S. Heckbert, [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf). No code was copied.
-
-How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes from [TinySDF](https://github.com/mapbox/tiny-sdf), and how it finds distances from Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/). No code was copied.
-
-How `pkg/graphics/hillshade.blood` and `pkg/view/hills/` shade hills, scale slopes at low zooms and treat tile borders follows MapLibre GL JS's hillshade and hillshade-prepare shaders and its hillshade drawing, for the formulas, constants and drawing order. No code was copied.
-
-How `Data.update` in `pkg/geojson/update.blood` removes, adds and changes features follows the order of MapLibre GL JS's `src/source/geojson_source_diff.ts`. No code was copied.
-
-How `Camera.from_to` in `pkg/camera/eye.blood`, `getCameraTargetElevation` in `web/moves.js`, and the `dragPan` glide options in `pkg/gesture/glide.blood` follow MapLibre GL JS's `src/camera/mercator_camera_solver.ts`, `src/ui/map.ts`, `src/ui/handler/shim/drag_pan.ts`, and `src/ui/handler_inertia.ts` for their formulas and defaults. No code was copied.
-
-The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors). The numbers in `pkg/color/spaces.blood` come from there too, and from Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/).
+| Ours | What it follows |
+| --- | --- |
+| `pkg/geojson/clusters.blood` | [Supercluster](https://github.com/mapbox/supercluster) |
+| `pkg/letters/drawn.blood` | [TinySDF](https://github.com/mapbox/tiny-sdf), and Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/) |
+| `pkg/view/placed.blood` | Paul S. Heckbert, [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf) |
+| `pkg/graphics/layers.blood` | [Compositing and Blending Level 1](https://www.w3.org/TR/compositing-1/) |
+| `pkg/color/names.blood`, `pkg/color/spaces.blood` | [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors), and Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/) |
