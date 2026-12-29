@@ -37,32 +37,7 @@ pub fn Camera.from_eye(c: Camera, eye: Eye, ground: |Center| -> f64) -> Option<C
 priv const HEIGHT_TURNS: u64 = 5
 
 /// How long so many meters are at a place, as a part of the width of the world.
-pub fn part_of_world(meters: f64, y: f64) -> f64 { meters / AROUND * (PI * (1.0 - 2.0 * y)).cosh() }
-
-/// Mercator coordinates `(x, y, z)` for a place and altitude in meters.
-pub fn mercator_from(place: Center, altitude: f64) -> Eye {
-    let y = 0.5 - (PI / 4.0 + place.lat * PI / 360.0).tan().ln() / (2.0 * PI)
-    Eye { x: place.lon / 360.0 + 0.5, y, z: part_of_world(altitude, y) }
-}
-
-/// Orientation quaternion `[x, y, z, w]` for `pitch` and `bearing` in degrees.
-pub fn quat_of(pitch: f64, bearing: f64) -> [f64; 4] {
-    let (tilt, turn) = (pitch * PI / 360.0, bearing * PI / 360.0)
-    [-tilt.sin() * turn.cos(), -tilt.sin() * turn.sin(), tilt.cos() * turn.sin(), tilt.cos() * turn.cos()]
-}
-
-/// `(pitch, bearing)` in degrees for an orientation quaternion.
-pub fn angles_of(x: f64, y: f64, z: f64, w: f64) -> (f64, f64) {
-    (2.0 * x.hypot(y).atan2(z.hypot(w)) * 180.0 / PI, 2.0 * z.atan2(w) * 180.0 / PI)
-}
-
-/// Orientation quaternion for a camera at `eye` looking at `place` at `height` meters, using `up` when directly above it.
-pub fn look_at_quat(eye: Eye, place: Center, height: f64, up: (f64, f64)) -> [f64; 4] {
-    let to = mercator_from(place, height)
-    let (east, south, down) = (to.x - eye.x, to.y - eye.y, eye.z - to.z)
-    let (ux, uy) = if east != 0.0 || south != 0.0 { (east, south) } else { up }
-    quat_of(east.hypot(south).atan2(down) * 180.0 / PI, ux.atan2(-uy) * 180.0 / PI)
-}
+priv fn part_of_world(meters: f64, y: f64) -> f64 { meters / AROUND * (PI * (1.0 - 2.0 * y)).cosh() }
 
 /// The place, zoom, bearing and pitch of a camera at one place and height looking at another. `.None` when both are the same point.
 pub fn Camera.from_to(c: Camera, from: Center, from_height: f64, to: Center, to_height: f64) -> Option<(Center, f64, f64, f64)> {

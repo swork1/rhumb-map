@@ -1,8 +1,11 @@
 import { element } from "./element.js";
-import { pageMath } from "./engine.js";
 
-const UNITS = ["metric", "imperial", "nautical"];
-const NAMES = ["Kilometers", "Meters", "Miles", "Feet", "NauticalMiles"];
+// Each unit by its name in `words.js` and its length in meters, the longest first.
+const UNITS = {
+  metric: [["Kilometers", 1000], ["Meters", 1]],
+  imperial: [["Miles", 1609.344], ["Feet", 0.3048]],
+  nautical: [["NauticalMiles", 1852]],
+};
 
 /** A bar that says how long it is on the earth, in the middle of the map. */
 export class ScaleControl {
@@ -33,7 +36,7 @@ export class ScaleControl {
   }
 
   setUnit(unit) {
-    if (!UNITS.includes(unit)) throw new Error(`a scale has no unit "${unit}"`);
+    if (!Object.hasOwn(UNITS, unit)) throw new Error(`a scale has no unit "${unit}"`);
     this.#options.unit = unit;
     if (this.#map) this.#show();
   }
@@ -42,9 +45,21 @@ export class ScaleControl {
     const { maxWidth, unit } = this.#options;
     const { clientWidth, clientHeight } = this.#map.getContainer();
     const [x, y] = [clientWidth / 2, clientHeight / 2];
-    const [a, b] = [this.#map.unproject([x, y]), this.#map.unproject([x + maxWidth / 100, y])];
-    const [width, nice, name] = pageMath(0, [a.lng, a.lat, b.lng, b.lat, maxWidth, UNITS.indexOf(unit)], 3);
-    this.#bar.style.width = `${width}px`;
-    this.#bar.textContent = `${Number(nice.toPrecision(1))} ${this.#map._getUIString(`ScaleControl.${NAMES[name]}`)}`;
+    // The scale changes from north to south, but not from west to east. A short piece is nearly straight.
+    const part = maxWidth / 100;
+    const meters = 100 * this.#map.unproject([x, y]).distanceTo(this.#map.unproject([x + part, y]));
+    const units = UNITS[unit];
+    const [name, length] = units.find(([, length]) => meters >= length) ?? units.at(-1);
+    const most = meters / length;
+    const nice = round(most);
+    this.#bar.style.width = `${Math.round(maxWidth * nice / most)}px`;
+    this.#bar.textContent = `${nice} ${this.#map._getUIString(`ScaleControl.${name}`)}`;
   }
+}
+
+/** The largest of 1, 2, 3 and 5 that fits, with any number of zeros. */
+function round(most) {
+  const zeros = 10 ** Math.floor(Math.log10(most));
+  // 0.1 * 3 is a little more than 0.3.
+  return Number(((most / zeros >= 5 ? 5 : most / zeros >= 3 ? 3 : most / zeros >= 2 ? 2 : 1) * zeros).toPrecision(1));
 }

@@ -1,13 +1,11 @@
 // A box with text of the page, that points at a place on the map. `rhumb-map.css` has its looks.
 
 import { element } from "./element.js";
-import { pageMath } from "./engine.js";
 import { Evented, listen } from "./events.js";
 import { LngLat } from "./lng_lat.js";
 import { ANCHORS, classes, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
 
-const ANCHOR_NAMES = Object.keys(ANCHORS);
 const OPTIONS = { closeButton: true, closeOnClick: true, closeOnMove: false, focusAfterOpen: true, anchor: undefined, offset: undefined, className: "",
   maxWidth: "240px" };
 const CAN_FOCUS = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
@@ -138,13 +136,21 @@ export class Popup extends Evented {
 
   /** Above the place, unless there is no room. */
   #choose({ x, y }, width, height) {
-    const [index] = pageMath(7, [x, y, width, height, this.#box.offsetWidth, this.#box.offsetHeight, this.#offset("bottom")[1], this.#offset("top")[1]], 1);
-    return ANCHOR_NAMES[index];
+    const { offsetWidth, offsetHeight } = this.#box;
+    const beside = x < offsetWidth / 2 ? "left" : x > width - offsetWidth / 2 ? "right" : "";
+    if (y - offsetHeight + this.#offset("bottom")[1] >= 0) return ["bottom", beside].filter(Boolean).join("-");
+    if (y + offsetHeight + this.#offset("top")[1] <= height) return ["top", beside].filter(Boolean).join("-");
+    return beside || "bottom";
   }
 
   #offset(anchor) {
     const { offset } = this.#options;
-    if (typeof offset === "number") return pageMath(8, [ANCHOR_NAMES.indexOf(anchor), offset], 2);
+    if (typeof offset === "number") {
+      // Away from the place. Corners go as far as sides do.
+      const [across, along] = ANCHORS[anchor].map((part) => (part + 50) / 50);
+      const far = offset / (Math.hypot(across, along) || 1);
+      return [across * far, along * far];
+    }
     const own = Array.isArray(offset) || offset?.x !== undefined ? offset : offset?.[anchor] ?? [0, 0];
     return pointOf(own);
   }
