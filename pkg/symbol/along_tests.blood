@@ -45,6 +45,9 @@ test "pieces with the same text become one line" {
     // Two halves of a ring.
     let ring = join_routes([route([(0.1, 0.1), (0.2, 0.1)], 0), route([(0.2, 0.1), (0.2, 0.2), (0.1, 0.1)], 0)], ["Ring"])
     assert ring.len() == 1 && ring[0].points.len() == 4
+    // At a fork, the line that came last goes on, also when the other one became longer since.
+    let fork = join_routes([route([(0.2, 0.2), (0.3, 0.2)], 0), route([(0.2, 0.2), (0.2, 0.3)], 0), route([(0.3, 0.2), (0.4, 0.2)], 0), route([(0.1, 0.2), (0.2, 0.2)], 0)], ["Fork"])
+    assert fork.len() == 2 && fork[0].points == [(0.2, 0.2), (0.3, 0.2), (0.4, 0.2)] && fork[1].points == [(0.1, 0.2), (0.2, 0.2), (0.2, 0.3)]
 }
 
 test "the same words are not close to each other" {

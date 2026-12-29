@@ -136,6 +136,8 @@ priv struct Made {
     showing: std.Map<u64, Vec<Shows>>,
     /// The order in which its places are drawn on a map with this direction on top. Without any, they are in the right one.
     order: Vec<u64>,
+    /// The order in which its places are placed when draw order follows height but placement order follows the source.
+    place_order: Vec<u64>,
     bearing: f64,
 }
 

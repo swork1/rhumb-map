@@ -569,10 +569,12 @@ icon-text-fit/stretch-nine-part-just-width
 icon-text-fit/stretch-three-part
 icon-text-fit/stretch-two-part
 icon-text-fit/stretch-underscale
+icon-text-fit/text-variable-anchor-overlap
 icon-text-fit/textFit-anchors-long
 icon-text-fit/textFit-anchors-short
 icon-text-fit/textFit-collision
 icon-text-fit/textFit-grid-long-vertical
+icon-text-fit/textFit-grid-short
 icon-text-fit/textFit-grid-short-vertical
 icon-text-fit/width
 icon-text-fit/width-padding
@@ -1314,6 +1316,7 @@ text-field/formatted-images-mixed
 text-field/formatted-images-multiline
 text-field/formatted-images-variable-anchors-justification
 text-field/formatted-images-zoom-dependent-size
+text-field/formatted-line
 text-field/formatted-text-color
 text-field/formatted-text-color-overrides
 text-field/formatted-text-color-overrides-nested-expression
@@ -1345,7 +1348,10 @@ text-justify/auto
 text-justify/left
 text-justify/property-function
 text-justify/right
+text-keep-upright/line-placement-false
+text-keep-upright/line-placement-true
 text-keep-upright/line-placement-true-offset
+text-keep-upright/line-placement-true-rotated
 text-keep-upright/line-placement-true-text-anchor
 text-keep-upright/point-placement-align-map-false
 text-keep-upright/point-placement-align-map-true
@@ -1359,6 +1365,7 @@ text-letter-spacing/zoom-and-property-function
 text-line-height/literal
 text-local-glyphs/no-glyphs
 text-max-angle/line-center
+text-max-angle/literal
 text-max-width/force-double-newline
 text-max-width/force-newline
 text-max-width/force-newline-line

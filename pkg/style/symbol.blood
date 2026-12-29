@@ -55,6 +55,8 @@ pub struct Layout {
     pub sort: Option<Setting>,
     /// Those further down are drawn later.
     pub by_height: bool,
+    /// Those further down are placed first.
+    pub place_by_height: bool,
     pub manners: symbol.Manners,
     /// How much more room an icon needs around it.
     pub padding: Setting,

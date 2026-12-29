@@ -60,3 +60,35 @@ test "lower icons lie over higher ones, or the style sorts them" {
     assert down.len() == 2 && down[0].1 < down[1].1
     assert up.len() == 2 && up[0].1 > up[1].1
 }
+
+priv fn choice_of(v: View, name: str) -> Option<u64> {
+    for key in v.files[0].tiles.keys() {
+        let .Some(tile) = v.files[0].tiles.get_view(key) else { continue }
+        for m in tile.made {
+            if !(m.of.kind is .Words { .. }) { continue }
+            for t in m.showing.keys() {
+                let .Some(all) = m.showing.get_view(t) else { continue }
+                for i in 0..all.len() {
+                    if m.names[m.spots[i].group] == name { return .Some(all[i].choice) }
+                }
+            }
+        }
+    }
+    .None
+}
+
+test "auto z-order places in source order while viewport-y places from the bottom" {
+    let data = r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"name": "HIGH"}, "geometry": {"type": "Point", "coordinates": [1, 4]}},
+        {"type": "Feature", "properties": {"name": "LOW"}, "geometry": {"type": "Point", "coordinates": [1, 1]}}]}"#
+    let auto_v = View.new()
+    let by_y = View.new()
+    let layout = r#""text-field": ["get", "name"], "text-allow-overlap": true, "text-padding": 0, "text-variable-anchor": ["center", "top", "bottom"]"#
+    let _ = auto_v.set_style("{\"version\": 8, \"center\": [0, 0], \"zoom\": 2, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [{\"id\": \"w\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": {$layout}}]}")?
+    let _ = by_y.set_style("{\"version\": 8, \"center\": [0, 0], \"zoom\": 2, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [{\"id\": \"w\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": {$layout, \"symbol-z-order\": \"viewport-y\"}}]}")?
+    draw_at(mut auto_v, 1000.0)
+    draw_at(mut by_y, 1000.0)
+    // In auto mode the first (higher) feature wins center (0); in viewport-y the lower feature wins center (0).
+    assert choice_of(auto_v, "HIGH") == .Some(0) && choice_of(auto_v, "LOW") == .Some(1)
+    assert choice_of(by_y, "LOW") == .Some(0) && choice_of(by_y, "HIGH") == .Some(2)
+}

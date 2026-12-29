@@ -31,8 +31,9 @@ priv struct Half {
     /// The key of the tile, and which of its shapes this is. They are not copied, because there can be very many places.
     at: Option<(u64, u64)>,
     count: u64,
-    /// What they had in the last drawing.
+    /// What they had in the last drawing, and whether this shape was already placed then.
     before: Vec<Shows>,
+    known: bool,
 }
 
 /// So many copies of the world have tables of their own.
@@ -69,6 +70,9 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
     view.rooms = []
     let layers: Vec<u64> = []
     let .Some(s) = view.style else { return }
+    let (cx, cy) = eye.spot_at_middle()
+    let place = [cx, cy, eye.zoom(), eye.bearing(), eye.pitch(), eye.width, eye.height]
+    let moved = view.last_place != .Some(place)
     let crowds: Vec<symbol.Crowd> = []
     for _ in 0..(if view.apart { view.files.len() } else { 1 }) { crowds.push(symbol.Crowd.new(eye.width, eye.height)) }
     let decided: Vec<Decided> = []
@@ -88,7 +92,7 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         for j in 0..decided.len() { if decided[j].source == symbol.source && decided[j].icons == icons { same = .Some(j) } }
         if same is .None {
             let rooms = Rooms { shown: view.helps.boxes, ratio: view.ratio, words: [], icons: [] }
-            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, seen_filter(s, symbol), eye, view.clock, layer.number, view.ground, mut rooms)
+            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, seen_filter(s, symbol), eye, view.clock, layer.number, view.ground, moved, mut rooms)
             for (one, two) in results { for all in [one.view_of(), two.view_of()] { if all.any({ s => view.clock.is_fading(s) }) { view.fading = true } } }
             decided.push(Decided { source: symbol.source, icons: icons.clone(), results, rooms })
         }
@@ -103,6 +107,7 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         }
     }
     view.last_layers = layers
+    view.last_place = .Some(place)
     for i in 0..view.files.len() {
         view.files[i].last = [t.from for t in tiles[i]]
         view.files[i].lost = []
@@ -174,13 +179,18 @@ priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, s
 
 /// With `known`, the last drawing had it.
 priv fn MapFile.half_of(file: MapFile, from: camera.Spot, wanted: Wanted, layer: u64, known: bool) -> Half {
-    let half = Half { at: .None, count: 0, before: [] }
+    let half = Half { at: .None, count: 0, before: [], known: false }
     let key = place_of(from).key()
     let .Some(tile) = file.tiles.get_view(key) else { return half }
     let .Some(at) = place_in(tile.made, wanted) else { return half }
     half.at = .Some((key, at))
     half.count = tile.made[at].spots.len()
-    if known { half.before = tile.made[at].showing.get_cloned((-table_of(layer, from.world)).to_u64()) ?? [] }
+    if known {
+        if tile.made[at].showing.get_cloned((-table_of(layer, from.world)).to_u64()) is .Some(prev) && prev.len() == half.count {
+            half.before = prev
+            half.known = true
+        }
+    }
     if half.before.len() != half.count { half.before = std.Vec.filled(half.count, HIDDEN) }
     half
 }
@@ -201,7 +211,7 @@ priv fn part_of(s: Shown) -> (f64, f64, f64, f64) {
 }
 
 /// For each group, which icons show, and which words.
-priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, filter: Option<view expression.Expression>, eye: camera.Camera, clock: Clock, layer: u64, ground: Option<Ground>, mut rooms: Rooms) -> Vec<(Vec<Shows>, Vec<Shows>)> {
+priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, filter: Option<view expression.Expression>, eye: camera.Camera, clock: Clock, layer: u64, ground: Option<Ground>, moved: bool, mut rooms: Rooms) -> Vec<(Vec<Shows>, Vec<Shows>)> {
     let results: Vec<(Vec<Shows>, Vec<Shows>)> = []
     let before: Vec<(Vec<Shows>, Vec<Shows>)> = [(g.icons.before.clone(), g.words.before.clone()) for g in groups]
     let lost: Vec<Lost> = []
@@ -213,8 +223,8 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         results.push((std.Vec.filled(icons, HIDDEN), std.Vec.filled(words, HIDDEN)))
         let .Some(made) = made_of(file, if icons > 0 { groups[g].icons } else { groups[g].words }) else { continue }
         for i in 0..count {
-            // Of what is sorted by its height, the last one is on top.
-            let at = if layout.by_height { drawn_at(made, count - 1 - i) } else { i }
+            // Of what is placed by height, the last one is on top; auto places in source order.
+            let at = if layout.place_by_height { drawn_at(made, count - 1 - i) } else if i < made.place_order.len() { made.place_order[i] } else { i }
             let spot = made.spots[at]
             if groups[g].parts.any({ p => spot.x >= p.0 && spot.y >= p.1 && spot.x < p.2 && spot.y < p.3 }) { order.push((spot.sort, g, at)); continue }
             for words_too in [false, true] {
@@ -226,7 +236,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             }
         }
     }
-    if layout.sort is .Some(_) && !layout.by_height {
+    if layout.sort is .Some(_) && !layout.place_by_height {
         order = [order[i] for i in sorting.order_of([sort for (sort, _, _) in order], 1)]
     }
     for words in [false, true] { go_on_as(mut before, mut lost, words, file, groups, order, clock, NEAR / eye.tile_at(camera.Spot { z: 0, x: 0, y: 0, world: 0 }).side) }
@@ -238,6 +248,8 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     let bends = if layout.lying(eye.zoom()) == .Bent { (eye.zoom(), eye.bearing()) } else { (0.0f64, 0.0f64) }
     let flips = if layout.follows(eye.zoom()) && layout.upright.flag_at(eye.zoom()) { (0.0f64, eye.bearing()) } else { (0.0f64, 0.0f64) }
     let leans = (leans(layout, false, eye), leans(layout, true, eye))
+    // When a new tile or shape arrives without the camera moving, forget old anchor sides so arrival order does not stick.
+    let keep_side = moved || !groups.any({ g => !g.old && (g.icons.count > 0 && !g.icons.known || g.words.count > 0 && !g.words.known) })
     let frames = [(eye.tile_at(g.tile.from).moved(icon_by), eye.tile_at(g.tile.from).moved(words_by)) for g in groups]
     for (_, g, i) in order {
         let group = groups[g]
@@ -257,7 +269,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         let icon = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), if layout.icons_turn(eye.zoom()) { -eye.bearing() } else { 0.0 })
         let bent = file.bent_area(group.words, i, layout, eye, frame.1)
         let words = if bent is .Some((area, _)) { [area.clone()].to_vec() } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), if layout.words_turn(eye.zoom()) { -eye.bearing() } else { 0.0 }) }
-        let now = if i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
+        let now = if keep_side && i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
         // Its icon can keep words along a line from showing that have room.
         let free = rooms.shown && bent is .Some(_) && crowd.has_room(words[0], words_manners.touch)
         let found = crowd.place(icon, layout.manners, words, words_manners, now) { is_behind_hills(ground, frame.0, x, y, eye) }

@@ -33,6 +33,8 @@ pub struct Squares {
     runs: Vec<(f64, u64)>,
     /// All places in the order in which they are drawn.
     spots: Vec<Spot>,
+    /// Source-order indices into `spots` when draw order follows height but placement order follows the source.
+    place_order: Vec<u64>,
     /// For each group of features, where its icon or words can be.
     choices: Vec<Vec<Choice>>,
     /// The words of each group, or the name of its image.
@@ -44,7 +46,7 @@ pub struct Squares {
     numbers: u64,
 }
 
-pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], choices: [], names: [], bent: [], lines: [], numbers: 0 } }
+pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], place_order: [], choices: [], names: [], bent: [], lines: [], numbers: 0 } }
 
 priv fn sort_of(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> f64 { if layout.sort is .Some(s) { s.number_at(zoom, feature) } else { 0.0 } }
 
@@ -58,6 +60,10 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
     }
     let order = sorting.order_of(keys, 2)
     let made = Squares.empty()
+    if layout.by_height && !layout.place_by_height {
+        made.place_order = std.Vec.filled(order.len(), 0u64)
+        for draw_i in 0..order.len() { made.place_order[order[draw_i]] = draw_i }
+    }
     for one in all {
         made.choices.push(one.choices.clone())
         made.names.push(one.name.clone())
