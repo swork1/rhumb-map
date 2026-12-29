@@ -71,3 +71,16 @@ test "scripts that need more than single letters are told once" {
     let _ = all.find("A", 0x633, mut count)
     assert all.take_joined() && !all.take_joined()
 }
+
+test "letters are ordered again when they come from another address" {
+    let all = with_files()
+    let count: u64 = 0
+    let _ = all.find("Open Sans", 65, mut count)
+    all.give(1, FILE)?
+    let start = all.atlas.start
+    all.take_from(.Some(URL))
+    assert all.atlas.start == start && all.find("Open Sans", 65, mut count) == .Here
+    all.take_from(.Some("/other/{fontstack}/{range}.pbf"))
+    let _ = all.take_orders()
+    assert all.atlas.start != start && all.find("Open Sans", 65, mut count) == .NotYet && all.take_orders()[0].url == "/other/Open Sans/0-255.pbf"
+}

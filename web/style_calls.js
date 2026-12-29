@@ -41,6 +41,15 @@ export class StyleCalls extends Moves {
   /** Forgets what is under this name, or all about the feature, or without an `id` about all of the layer. */
   removeFeatureState(feature, name) { return this.#change("removeFeatureState", feature, name); }
 
+  /** Forgets all about the features of a source, or of one layer of it: `{ source, sourceLayer }`. */
+  resetFeatureStates({ source, sourceLayer }) { return this.removeFeatureState({ source, sourceLayer }); }
+
+  /** Where the letters of words come from: an address with `{fontstack}` and `{range}`, or nothing for the fonts of the device. */
+  setGlyphsUrl(url) { return this.#change("setGlyphs", url); }
+  getGlyphsUrl() { return this.getStyle()?.glyphs ?? null; }
+  setGlyphs(url) { return this.setGlyphsUrl(url); }
+  getGlyphs() { return this.getGlyphsUrl(); }
+
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
   addLayer(layer, before) { return this.#change("addLayer", layer, before); }
   moveLayer(id, before) { return this.#change("moveLayer", id, before); }

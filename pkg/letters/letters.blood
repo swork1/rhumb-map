@@ -66,6 +66,16 @@ pub fn From.nothing() -> From { From { url: .None, everything: .None, ideographs
 
 pub fn Letters.new(from: From) -> Letters { Letters { from: from.clone(), stacks: [], orders: [], version: 0, atlas: Atlas.new(), joined: false, told: false } }
 
+/// Lets go of all letters when they come from another address now.
+pub fn Letters.take_from(mut all: Letters, url: Option<str>) {
+    if all.from.url == url { return }
+    all.from.url = url.clone()
+    all.stacks = []
+    all.orders = []
+    all.version += 1
+    all.start_over()
+}
+
 /// Whether a letter is here. The first time, it is ordered if not. `counter` gives the orders their numbers.
 pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -> Found {
     if all.number_of(stack) is .None { all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new() }) }

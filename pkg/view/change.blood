@@ -25,6 +25,7 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
     if std.mem.take(mut view.ground) is .Some(g) { g.restyled = true; view.ground = .Some(g) }
     if s.terrain_is_new { view.renew_ground(s); s.terrain_is_new = false }
     view.let_go_of_gradients({ g => !s.layers.any({ layer => layer.number == g.layer }) })
+    view.stock.letters.take_from(s.glyphs)
     view.style = .Some(s)
     for i in 0..view.files.len() {
         if view.files[i].has_pictures() { continue }

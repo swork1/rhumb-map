@@ -128,6 +128,18 @@ export class Moves extends Evented {
   setBearing(bearing, data) { return this.jumpTo({ bearing }, data); }
   setPitch(pitch, data) { return this.jumpTo({ pitch }, data); }
 
+  /** How many degrees the map shows from top to bottom, between 0.1 and 150. It only matters when the map is tilted. */
+  getVerticalFieldOfView() { return this.#engine.where(this.#size())[14]; }
+  setVerticalFieldOfView(angle, data) {
+    if (this.#isRemoved()) return this;
+    const before = this.getVerticalFieldOfView();
+    this.#engine.setSight(angle ?? NaN);
+    if (Math.abs(this.getVerticalFieldOfView() - before) < 1e-9) return this;
+    this.triggerRepaint();
+    this.#changed(["movestart", "move", "moveend"], data);
+    return this;
+  }
+
   /** Room that stays free at the edges, for what the page puts there: one number, or `{ top, right, bottom, left }`. The place that the map looks at
    *  is in the middle of the rest, and it turns around that. */
   setPadding(padding, data) { return this.jumpTo({ padding }, data); }
@@ -136,7 +148,7 @@ export class Moves extends Evented {
     return { top, right, bottom, left };
   }
 
-  #edges() { return this.#engine.where(this.#size()).slice(10); }
+  #edges() { return this.#engine.where(this.#size()).slice(10, 14); }
 
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
