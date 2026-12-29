@@ -28,7 +28,7 @@ test "a background is black unless the style says so" {
 
 test "what cannot be drawn yet is left out, and named" {
     let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}, "t": {"type": "raster-dem", "url": "/t.json"}}, "zoom": 3,
-        "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {}, "layers": [
+        "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {"star-intensity": 0.5}, "layers": [
         {"id": "b", "type": "background", "paint": {"background-opacity": ["distance", {}], "background-pattern": "p"}},
         {"id": "c", "type": "model", "source": "s"},
         {"id": "d", "type": "line", "source": "s", "source-layer": "x", "layout": {"visibility": "none"}},
@@ -38,7 +38,7 @@ test "what cannot be drawn yet is left out, and named" {
     assert s.zoom == .Some(3.0)
     let said = std.text.join(s.unsupported, "\n")
     std.test.assert_eq("said", said, std.text.join([
-        "projection", "fog",
+        "projection", "star-intensity of fog",
         "layer \"b\": the expression \"distance\" for background-opacity",
         "layer \"c\": type \"model\"",
         "layer \"e\", which has no type",

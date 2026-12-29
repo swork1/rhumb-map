@@ -4,7 +4,7 @@ import type { AttributionControlOptions, ControlPosition, IControl } from "./con
 import { Evented } from "./events.js";
 import type { FreeCameraOptions, LngLat, LngLatBounds, LngLatBoundsLike, LngLatLike, Point, PointLike } from "./places.js";
 import type {
-  ExpressionSpecification, FeatureIdentifier, FilterSpecification, GeoJSONFeature, LayerSpecification, LightSpecification, SkySpecification, Source, SourceLayerSpecification, SourceSpecification,
+  ExpressionSpecification, FeatureIdentifier, FilterSpecification, FogSpecification, GeoJSONFeature, LayerSpecification, LightSpecification, SkySpecification, Source, SourceLayerSpecification, SourceSpecification,
   StyleSpecification, TerrainSpecification,
 } from "./style.js";
 
@@ -281,6 +281,8 @@ export class Map extends Evented<MapEvents> {
   queryTerrainElevation(place: LngLatLike, options?: { exaggerated?: boolean }): number | null;
   setSky(sky?: SkySpecification | null): this;
   getSky(): SkySpecification | undefined;
+  setFog(fog?: FogSpecification | null): this;
+  getFog(): FogSpecification | null;
   setLight(light?: LightSpecification | null): this;
   getLight(): LightSpecification | undefined;
   setTransition(transition?: { duration?: number; delay?: number } | null): this;

@@ -65,13 +65,14 @@ export type LayerSpecification = BackgroundLayerSpecification | SourceLayerSpeci
 
 export interface TerrainSpecification { source: string; exaggeration?: number }
 export interface SkySpecification { [name: string]: any }
+export interface FogSpecification { [name: string]: any }
 export interface LightSpecification { anchor?: "map" | "viewport"; color?: any; intensity?: any; position?: any }
 
 export interface StyleSpecification {
   version: 8; name?: string; metadata?: unknown; center?: [number, number]; zoom?: number; bearing?: number; pitch?: number;
   sources: { [id: string]: SourceSpecification }; layers: LayerSpecification[];
   sprite?: string | { id: string; url: string }[]; glyphs?: string;
-  terrain?: TerrainSpecification; sky?: SkySpecification; light?: LightSpecification; transition?: { duration?: number; delay?: number };
+  terrain?: TerrainSpecification; sky?: SkySpecification; fog?: FogSpecification; light?: LightSpecification; transition?: { duration?: number; delay?: number };
   state?: { [name: string]: { default: any } };
   /** What a style has besides may be left out. The map names it in a warning. */
   [other: string]: unknown;

@@ -29,6 +29,10 @@ export class StyleCalls extends Moves {
   setSky(sky) { return this.#change("setSky", sky); }
   getSky() { return this.getStyle()?.sky; }
 
+  /** Fog above the horizon and over far ground, drawn as `sky`: `fog` of a style, or nothing. */
+  setFog(fog) { return this.#change("setFog", fog); }
+  getFog() { return this.getStyle()?.fog ?? null; }
+
   /** The light that falls on buildings: `light` of a style, or nothing for the usual one. */
   setLight(light) { return this.#change("setLight", light); }
   getLight() { return this.getStyle()?.light; }
