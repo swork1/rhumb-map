@@ -51,12 +51,13 @@ priv fn read_line(
     // Lines with other ends are in other groups.
     let by_feature = needs_of([shade, own.get("line-opacity"), own.get("line-width"), own.get("line-gap-width"), own.get("line-blur"), own.get("line-offset"),
         own.get("line-pattern"), own.get("line-dasharray"), shape.cap, shape.join, shape.miter_limit, shape.round_limit])
+    let stepped = kind.graded && gradient.is_step()
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort: shape.sort,
         kind, ends: style.use_ends(shape.varied), cap: shape.cap, color: shade, opacity: own.get("line-opacity"),
         width: own.get("line-width"), gap: own.get("line-gap-width"), blur: own.get("line-blur"), offset: own.get("line-offset"),
         by_feature, translate: own.shift("line"), blend: own.blend("line"),
-        gradient: if kind.graded { stops_of(gradient, 0.0, 1.0) } else { [] }, dashes: if pattern is .None { dashes } else { .None }, pattern,
+        gradient: if kind.graded { stops_of(gradient, 0.0, 1.0) } else { [] }, stepped, dashes: if pattern is .None { dashes } else { .None }, pattern,
     } })
 }
 

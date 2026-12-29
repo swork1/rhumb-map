@@ -50,15 +50,21 @@ pub struct Lines {
     group: u64,
     /// For each part, where the whole line has its start and its end, from 0 to 1. Or empty.
     ways: Vec<(f64, f64)>,
+    /// How long the longest part of a line is, in tile units, for lines that know where they are along the whole line.
+    longest: f64,
     /// Where the line is, with the tile from 0 to 1, then how far beside that it goes,
     /// then how far it is from the line: along it, past an end, and across it. Both are 1 at the edge.
-    /// Then comes what [[More]] says. The last two are for [[Kind.graded]]: from 0 to 1 how far along the whole line it is, and nothing.
+    /// Then comes what [[More]] says. The last four are for [[Kind.graded]]: where the part starts and ends on the whole line,
+    /// then from 0 to 1 how far along the whole line the corner is, and nothing.
     pub corners: Vec<f32>,
     /// Three corners for each triangle: which of those above they are. Triangles that touch share them.
     pub order: Vec<u32>,
 }
 
-pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, kinds: [], more, larger: 1.0, group: 0, ways: [], corners: [], order: [] } }
+pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, kinds: [], more, larger: 1.0, group: 0, ways: [], longest: 0.0, corners: [], order: [] } }
+
+/// How long the longest part of a line is, in tile units.
+pub fn Lines.longest(lines: Lines) -> f64 { lines.longest }
 
 /// Says that the tile is drawn so many times as large as usual.
 pub fn Lines.enlarge(mut lines: Lines, larger: f64) { lines.larger = std.num.max(larger, 1.0) }
@@ -71,7 +77,7 @@ pub fn Lines.know(mut lines: Lines, ways: Vec<(f64, f64)>) { lines.ways = ways.c
 
 /// How many numbers there are for each corner.
 pub fn Lines.each(lines: Lines) -> u64 {
-    NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2, .Offset => 6 } + if lines.kind.graded { 2 } else { 0 }
+    NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2, .Offset => 6 } + if lines.kind.graded { 4 } else { 0 }
 }
 
 /// Adds the lines of a layer, and the outlines of its areas. `groups` says for each feature which group it
@@ -155,6 +161,7 @@ priv fn Lines.draw(mut lines: Lines, given: Vec<Way>, closed: bool, hole: bool, 
         let sum = 0.0
         for i in 1..base.len() { sum += distance(base[i - 1], base[i]) }
         if closed { sum += distance(base[base.len() - 1], base[0]) }
+        if !area { lines.longest = std.num.max(lines.longest, sum) }
         sum
     } else { 0.0 }
     let nodes = if (lines.more == .GroupAndDistance || lines.more == .Offset) && lines.larger <= 16.0 {
@@ -163,7 +170,7 @@ priv fn Lines.draw(mut lines: Lines, given: Vec<Way>, closed: bool, hole: bool, 
     let count = nodes.len()
     // MapLibre starts a ring with its last edge already behind it, because the ring repeats its first point at the end.
     let far = if area && closed { distance(base[base.len() - 1], base[0]) } else { 0.0 }
-    let pen = Pen { extent, at: nodes[0].at, far, offset_far: 0.0, last_at: .None, last_shift: .None, edge: .None, start: part.0, rise: 0.0 }
+    let pen = Pen { extent, at: nodes[0].at, far, offset_far: 0.0, last_at: .None, last_shift: .None, edge: .None, start: part.0, stop: part.1, rise: 0.0 }
     if lines.kind.graded { pen.rise = (part.1 - part.0) / length }
     let first = heading(nodes[0].at, nodes[1].at)
     if closed { lines.turn(mut pen, heading(nodes[count - 1].at, nodes[0].at), first, false, nodes[0].shift) }
@@ -196,8 +203,9 @@ priv struct Pen {
     last_shift: Option<Way>,
     /// The piece of line that comes next goes on from here.
     edge: Option<Edge>,
-    /// Where this part starts on the whole line, and how much of that comes with each unit.
+    /// Where this part starts and ends on the whole line, and how much of that comes with each unit.
     start: f64,
+    stop: f64,
     rise: f64,
 }
 
@@ -243,8 +251,6 @@ priv fn Lines.end(mut lines: Lines, mut pen: Pen, way: Way, past: f64, cap: Cap)
 
 /// A turn with a longer point than this folds back so far that its two pieces lie over each other. MapLibre has the same limit.
 priv const FOLDS: f64 = 2.0
-/// How far a round turn goes with one triangle, in radians.
-priv const STEP: f64 = 0.3
 
 /// A vector no longer than twice the width of the line, as much as a moved line can follow into a turn.
 priv fn capped(v: Way) -> Way {
@@ -287,19 +293,30 @@ priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: b
     let .Some(edge) = pen.edge else { return }
     if closes { return }
     let (first, inner) = if outside > 0.0 { (edge.left, edge.right) } else { (edge.right, edge.left) }
-    let middle = lines.put(pen, Corner { beside: Way { x: 0.0, y: 0.0 }, along: 0.0, across: 0.0 }, shift)
-    let end = lines.put(pen, new, shift)
-    for n in [inner, first, middle, inner, middle, end] { lines.order.push(n) }
-    let angle = std.num.max(-1.0, std.num.min(1.0, cos)).acos()
-    let steps = if lines.kind.join == .Round { (angle / STEP).ceil().to_u64() } else { 1 }
     let last = first
-    for i in 1..=steps {
-        let part = -outside * angle * i.to_f64() / steps.to_f64()
-        let turned = old.beside.times(part.cos()).plus(old.beside.side().times(part.sin()))
-        let next = if i == steps { end } else { lines.put(pen, Corner { beside: turned, ..old }, shift) }
-        for n in [middle, last, next] { lines.order.push(n) }
-        last = next
+    if lines.kind.join == .Round {
+        let cos_half = ((1.0 + cos) / 2.0).sqrt()
+        let approx = 2.0 * (2.0 - 2.0 * cos_half).sqrt()
+        let steps = std.num.max((approx * 9.0 / std.f64.PI).round().to_u64(), 1)
+        let prev = from.side()
+        let diff = to.side().plus(prev.times(-1.0))
+        let A = 1.0904 + cos * (-3.2452 + cos * (3.55645 - cos * 1.43519))
+        let B = 0.848013 + cos * (-1.06021 + cos * 0.215638)
+        for m in 1..steps {
+            let t = m.to_f64() / steps.to_f64()
+            if t != 0.5 {
+                let t2 = t - 0.5
+                t = t + t * t2 * (t - 1.0) * (A * t2 * t2 + B)
+            }
+            let turned = prev.plus(diff.times(t))
+            let long = (turned.x * turned.x + turned.y * turned.y).sqrt()
+            let next = lines.put(pen, Corner { beside: turned.times(outside / long), ..old }, shift)
+            for n in [inner, last, next] { lines.order.push(n) }
+            last = next
+        }
     }
+    let end = lines.put(pen, new, shift)
+    for n in [inner, last, end] { lines.order.push(n) }
     pen.edge = .Some(if outside > 0.0 { Edge { left: end, right: inner } } else { Edge { left: inner, right: end } })
 }
 
@@ -337,7 +354,9 @@ priv fn Lines.put(mut lines: Lines, pen: Pen, corner: Corner, shift: Way) -> u32
     if lines.more == .Offset {
         for n in [shift.x, shift.y, pen.offset_far, 0.0] { lines.corners.push(n.to_f32()) }
     }
-    if lines.kind.graded { lines.corners.push((pen.start + pen.far * pen.rise).to_f32()); lines.corners.push(0.0) }
+    if lines.kind.graded {
+        for n in [pen.start, pen.stop, pen.start + pen.far * pen.rise, 0.0] { lines.corners.push(n.to_f32()) }
+    }
     number.to_u32()
 }
 
@@ -412,14 +431,42 @@ priv fn near_point(at: Way, other: Way, near: f64, unit: f64) -> Option<Way> {
 priv fn near_turns(way: [Way], closed: bool, near: f64, offset: bool, unit: f64) -> Vec<Node> {
     let all: Vec<Node> = []
     let count = way.len()
+    if !closed {
+        let last = way[0]
+        all.push(Node { at: way[0], shift: .None })
+        for i in 1..count - 1 {
+            let at = way[i]
+            let before = way[i - 1]
+            let after = way[i + 1]
+            let from = heading(before, at)
+            let to = heading(at, after)
+            let sharp = from.dot(to) < SHARP
+            let join: Option<Way> = if sharp && offset { Option.Some(join_shift(from, to)) } else { .None }
+            if sharp && distance(last, at) > 2.0 * near {
+                if near_point(at, last, near, unit) is .Some(point) {
+                    all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(from.side(), j)) } else { .None } })
+                }
+            }
+            all.push(Node { at, shift: .None })
+            let next = at
+            if sharp && i + 1 < count {
+                if near_point(at, after, near, unit) is .Some(point) {
+                    all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(to.side(), j)) } else { .None } })
+                    next = point
+                }
+            }
+            last = next
+        }
+        if count > 1 { all.push(Node { at: way[count - 1], shift: .None }) }
+        return all
+    }
     for i in 0..count {
         let at = way[i]
-        let turns = closed || i > 0 && i + 1 < count
         let before = way[(i + count - 1) % count]
         let after = way[(i + 1) % count]
         let from = heading(before, at)
         let to = heading(at, after)
-        let sharp = turns && from.dot(to) < SHARP
+        let sharp = from.dot(to) < SHARP
         let join: Option<Way> = if sharp && offset { Option.Some(join_shift(from, to)) } else { .None }
         if sharp && i > 0 {
             if near_point(at, before, near, unit) is .Some(point) {
@@ -427,13 +474,13 @@ priv fn near_turns(way: [Way], closed: bool, near: f64, offset: bool, unit: f64)
             }
         }
         all.push(Node { at, shift: .None })
-        if sharp && (closed || i + 1 < count) {
+        if sharp {
             if near_point(at, after, near, unit) is .Some(point) {
                 all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(to.side(), j)) } else { .None } })
             }
         }
     }
-    if closed && count > 2 {
+    if count > 2 {
         let at = way[0]
         let before = way[count - 1]
         let after = way[1]

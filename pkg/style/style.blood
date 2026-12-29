@@ -277,6 +277,8 @@ pub struct Line {
     pub dashes: Option<Setting>,
     /// Its colors from the start to the end. Then `color` is only how clear it is.
     pub gradient: Vec<Stop>,
+    /// Its colors change in steps, which are kept in a picture of stops that does not change between them.
+    pub stepped: bool,
     /// What its color and sizes need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,

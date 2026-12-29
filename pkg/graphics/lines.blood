@@ -29,10 +29,13 @@ out highp float fine; // how many pixels of the screen go across one of the page
 #endif
 #ifdef GRADIENT
   #ifdef SHIFT
-    layout(location = 6) in vec2 progress;
+    layout(location = 6) in vec2 clip;
+    layout(location = 7) in vec2 progress;
   #else
-    layout(location = 4) in vec2 progress;
+    layout(location = 4) in vec2 clip;
+    layout(location = 5) in vec2 progress;
   #endif
+  flat out highp vec2 clip_range;
   out highp float part;
 #endif
 #ifdef SHIFT
@@ -75,6 +78,7 @@ void main() {
   }
   away = around * reach;
 #ifdef GRADIENT
+  clip_range = clip;
   part = progress.x;
 #endif
 #if defined(DASH) || defined(PAT)
@@ -106,6 +110,8 @@ out vec4 result;
 #endif
 #ifdef GRADIENT
   in float part; // how far along the whole line, from 0 to 1
+  flat in highp vec2 clip_range; // where this part starts and ends on the whole line
+  uniform float resolution; // how many places a stepwise color is kept at, or 0 to keep every place
   #include stops
 #endif
 #ifdef DASH
@@ -147,7 +153,14 @@ void main() {
   vec2 q = clamp(vec2(u * (rect.z + 2.0) - 1.0, v * (rect.w + 2.0) - 1.0), vec2(-0.5), rect.zw + 0.5);
   result = samplePat(rect, q) * color.a * alpha;
 #elif defined(GRADIENT)
-  result = color_along(part) * color.a * alpha;
+  float at = part;
+  if (resolution > 0.0) {
+    float span = clip_range.y - clip_range.x;
+    float local = span > 0.0 ? (part - clip_range.x) / span : 0.0;
+    float texel = clamp(floor(clamp(local, 0.0, 1.0) * resolution), 0.0, resolution - 1.0);
+    at = clip_range.x + span * (texel / (resolution - 1.0));
+  }
+  result = color_along(at) * color.a * alpha;
 #else
   result = color * alpha;
 #endif

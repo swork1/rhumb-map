@@ -413,9 +413,10 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let dashed = own || dashes is .Some(_)
     let shifted = l.has_offset()
     let picture = [g.picture.to_f32() for g in gradients if g.layer == layer]
+    let source_max = if file.source.zooms() is .Some((_, high)) { high } else { 18 }
     if l.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
-            if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
+            if l.kind.graded { add_gradient(mut list, l, picture[0], r, source_max) }
             if dashed { add_dashed(mut list, r, own, zoom) }
             if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
             add_points_by(mut list, graphics.LINES_BY, r, 0, r.held.triangles, layer)
@@ -427,11 +428,27 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let sizes = sizes_of(l, zoom, .None)
     let offset = l.offset.number_at(zoom, .None).to_f32()
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
-        if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
+        if l.kind.graded { add_gradient(mut list, l, picture[0], r, source_max) }
         if dashed { add_dashed(mut list, r, own, zoom) }
         if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }
         add_points(mut list, graphics.LINES, r, 0, r.held.triangles, shade, sizes)
     }
+}
+
+/// Says that the next lines take their color from these stops, and how finely a stepwise color may be sampled.
+priv fn add_gradient(mut list: Vec<f32>, l: style.Line, picture: f32, r: Ready, source_max: u64) {
+    list.push(graphics.GRADIENT)
+    list.push(picture)
+    list.push(if l.stepped { stepped_resolution(r.held.longest, r.z, source_max) } else { 0.0 })
+}
+
+/// How many places along the line a stepwise color is kept at, as MapLibre keeps them.
+priv fn stepped_resolution(longest: f64, z: u64, source_max: u64) -> f32 {
+    let over = if z == source_max { std.num.max(std.f64.pow(2.0, camera.ZOOM_MOST - z.to_f64()).ceil(), 1.0) } else { 1.0 }
+    let coverage = longest / 8192.0 * 1024.0 * over
+    let res = 256.0
+    while res < coverage && res < 8192.0 { res *= 2.0 }
+    res.to_f32()
 }
 
 /// Dashes are measured at the whole zoom. Up to the next one they grow with the map, so that they do not move along the line.

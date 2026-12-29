@@ -74,6 +74,21 @@ test "turns to either side cover the outside once" {
     }
 }
 
+test "a round turn has MapLibre's slices and arc" {
+    let way: Vec<(i64, i64)> = [(0, 0), (50, 0), (50, 50)]
+    let corners = drawn(plain(.Butt, .Round), way, false)
+    // Two triangles for each straight piece, and four slices for the right-angle turn.
+    assert corners.len() == (2 + 4 + 2) * 3 * NUMBERS
+    // The first corner of the fan is a little under a quarter of the way around the outside.
+    let found = false
+    let at = 0
+    while at < corners.len() {
+        if near(corners[at + 2].to_f64(), 0.382683) && near(corners[at + 3].to_f64(), -0.92388) { found = true }
+        at += NUMBERS
+    }
+    assert found
+}
+
 test "a repeated point adds no corners or triangles" {
     let once = drawn(plain(.Round, .Round), [(0, 0), (50, 0), (50, 50)], false)
     let twice = drawn(plain(.Round, .Round), [(0, 0), (0, 0), (50, 0), (50, 0), (50, 50)], false)

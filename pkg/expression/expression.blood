@@ -141,6 +141,9 @@ priv fn leads_with_zoom(node: Node) -> bool {
     }
 }
 
+/// Whether its value changes in steps rather than changing evenly between stops.
+pub fn Expression.stepped(e: Expression) -> bool { e.node.op is .Step { .. } }
+
 /// Where its value can change at once or in another way, by what only one setting knows.
 pub fn Expression.places(e: Expression) -> Vec<f64> {
     let all: Vec<f64> = []

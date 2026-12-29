@@ -66,6 +66,8 @@ pub struct Held {
     number: u64,
     triangles: u64,
     edges: u64,
+    /// How long the longest part of a line is, in tile units. 0 when there is none.
+    longest: f64,
 }
 
 /// What the shapes of a layer are made into.

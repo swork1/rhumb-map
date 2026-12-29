@@ -63,6 +63,8 @@ priv struct Told {
     /// Its [[Points.runs]].
     keys: Vec<f64>,
     ends: Vec<u64>,
+    /// Its [[Points.longest]].
+    longest: f64,
 }
 
 @derive(std.Json)
@@ -82,6 +84,8 @@ pub struct News {
     pub size: u64,
     pub groups: Vec<expression.Feature>,
     pub runs: Vec<(f64, u64)>,
+    /// As in [[Points.longest]].
+    pub longest: f64,
 }
 
 pub fn Job.to_bytes(job: Job, tile: Vec<u8>) -> Vec<u8> {
@@ -158,7 +162,7 @@ pub fn Done.to_json(done: Done) -> str {
     std.json.encode(Answer {
         shapes: [Told {
             number: m.number, each: m.points.each, triangles: m.points.triangles, drawn: m.points.drawn(), size: m.points.size(), length: m.points.numbers.len(), order: m.points.order.len(), groups: [f.to_json() for f in m.groups],
-            keys: [key for (key, _) in m.points.runs], ends: [end for (_, end) in m.points.runs],
+            keys: [key for (key, _) in m.points.runs], ends: [end for (_, end) in m.points.runs], longest: m.points.longest,
         } for m in done.shapes],
         problem: done.problem.clone(),
     })
@@ -173,7 +177,7 @@ pub fn read_answer(text: str) -> (Vec<News>, str) fails { std.json.Bad } {
         for g in t.groups { groups.push(expression.Feature.from_json(g)?) }
         let runs: Vec<(f64, u64)> = []
         for i in 0..std.num.min(t.keys.len(), t.ends.len()) { runs.push((t.keys[i], t.ends[i])) }
-        shapes.push(News { number: t.number, each: t.each, triangles: t.triangles, drawn: t.drawn, size: t.size, groups, runs })
+        shapes.push(News { number: t.number, each: t.each, triangles: t.triangles, drawn: t.drawn, size: t.size, groups, runs, longest: t.longest })
     }
     (shapes, answer.problem)
 }

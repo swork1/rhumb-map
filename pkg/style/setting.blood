@@ -125,6 +125,7 @@ pub fn Setting.is_always(s: Setting, n: f64) -> bool { s.expression.always() is 
 /// The word that it always is.
 pub fn Setting.only_word(s: Setting) -> Option<str> { if s.expression.always() is .Some(value) { .Some(value.to_text()) } else { .None } }
 pub fn Setting.is_given(s: Setting) -> bool { s.given }
+pub fn Setting.is_step(s: Setting) -> bool { s.expression.stepped() }
 pub fn Setting.needs(s: Setting) -> expression.Needs { s.expression.needs.clone() }
 
 /// What all of these together need, if any of them differs by feature.
