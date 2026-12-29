@@ -55,12 +55,13 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         return at + 22
     }
     if step == DRAPE {
-        t.draw_how(WITH_GROUND, DEEP, ALL, 0.0, (steps[at + 2], 0.0, steps[at + 4]), CORNERS, steps[at + 10..at + 26])
+        let pass = if t.pass == 1.0 { UNSEEN } else if t.pass == 2.0 { EXACT } else { 0.0 }
+        t.draw_how(WITH_GROUND, DEEP + pass, ALL, 0.0, (steps[at + 2], 0.0, steps[at + 4]), CORNERS, steps[at + 10..at + 26])
         t.calls[t.start + 6] = steps[at + 3]
         t.show(GROUND_PICTURE, steps[at + 1], 0.0, SMALLER)
         t.give(NET_POINTS, [steps[at + 5]])
         t.give(NET_PART, steps[at + 6..at + 10])
-        if t.depth_picture != 0.0 {
+        if t.depth_picture != 0.0 && t.pass != 2.0 {
             for n in [steps[at + 2], steps[at + 5], steps[at + 9]] { t.depths.push(n) }
             for i in 10..26 { t.depths.push(steps[at + i]) }
         }
