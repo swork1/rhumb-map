@@ -133,6 +133,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                     view.draw_words(mut d.steps, from, symbol, layout, s.layers[i], old, eye)
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
+                for (layer, frames) in view.rooms { if layer == number { for n in frames { d.steps.push(n) } } }
             }
             .Fill { .. } | .Line { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => {
                 clear = false
@@ -145,6 +146,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         }
     }
     if !has_sky { add_sky(mut d.steps, s, eye, true) }
+    view.add_helps(mut d.steps, shown, eye)
     // Only now is it known which pictures are needed.
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) { r.evict(view.drawings, mut view.news); view.files[i].raster = .Some(r) }
@@ -275,7 +277,7 @@ pub fn View.waiting(view: View) -> str {
 }
 
 /// Whether any layer of a source shows at this zoom.
-priv fn View.shows(view: View, source: u64, zoom: f64) -> bool {
+pub fn View.shows(view: View, source: u64, zoom: f64) -> bool {
     let .Some(s) = view.style else { return false }
     s.layers.any({ layer => layer.shows(zoom) && layer.source() == .Some(source) })
 }

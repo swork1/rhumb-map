@@ -65,6 +65,7 @@ circle-radius/global-state-with-get
 circle-radius/literal
 circle-radius/property-function
 circle-radius/zoom-and-property-function
+circle-sort-key/data-driven
 circle-stroke-color/default
 circle-stroke-color/function
 circle-stroke-color/literal
@@ -217,6 +218,25 @@ combinations/symbol-translucent--hillshade-translucent
 combinations/symbol-translucent--line-translucent
 combinations/symbol-translucent--raster-translucent
 combinations/symbol-translucent--symbol-translucent
+debug/collision-icon-text-line-translate
+debug/collision-icon-text-point-translate
+debug/collision-lines-large-font
+debug/collision-lines-notocjk
+debug/collision-lines-simple-words
+debug/collision-lines-simple-words-pitched
+debug/collision-overscaled
+debug/collision-pitched
+debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-map
+debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-viewport
+debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-map
+debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-viewport
+debug/collision-variable-anchor/base
+debug/padding/ease-to-btm-distort
+debug/padding/ease-to-left-distort
+debug/padding/ease-to-no-distort
+debug/padding/ease-to-right-distort
+debug/padding/ease-to-top-distort
+debug/padding/set-padding
 empty/empty
 extent/1024-circle
 extent/1024-fill
@@ -483,6 +503,8 @@ icon-overlap/always
 icon-overlap/cooperative
 icon-overlap/default
 icon-overlap/never
+icon-padding/databind
+icon-padding/default
 icon-pitch-alignment/auto-rotation-alignment-map
 icon-pitch-alignment/auto-rotation-alignment-viewport
 icon-pitch-alignment/map-rotation-alignment-viewport
@@ -492,6 +514,7 @@ icon-pitch-scaling/rotation-alignment-viewport
 icon-pixelratio-mismatch/default
 icon-rotate/literal
 icon-rotate/property-function
+icon-rotate/with-offset
 icon-rotation-alignment/auto-symbol-placement-line
 icon-rotation-alignment/auto-symbol-placement-point
 icon-rotation-alignment/map-symbol-placement-line
@@ -832,6 +855,7 @@ query/symbol-features-in/hidden
 query/symbol-features-in/inside
 query/symbol-features-in/outside
 query/symbol-features-in/pitched-screen
+query/symbol-features-in/tilted-outside
 query/symbol-ignore-placement/inside
 query/symbol/filtered-rotated-after-insert
 query/symbol/fractional-outside
@@ -929,6 +953,7 @@ regressions/mapbox-gl-js#4573
 regressions/mapbox-gl-js#4579
 regressions/mapbox-gl-js#4605
 regressions/mapbox-gl-js#4617
+regressions/mapbox-gl-js#4647
 regressions/mapbox-gl-js#4651
 regressions/mapbox-gl-js#4860
 regressions/mapbox-gl-js#4928
@@ -955,6 +980,7 @@ regressions/mapbox-gl-js#6655
 regressions/mapbox-gl-js#6660
 regressions/mapbox-gl-js#6706
 regressions/mapbox-gl-js#6806
+regressions/mapbox-gl-js#6919
 regressions/mapbox-gl-js#7032
 regressions/mapbox-gl-js#7066
 regressions/mapbox-gl-js#7172
@@ -1369,6 +1395,7 @@ text-overlap/always
 text-overlap/cooperative
 text-overlap/default
 text-overlap/never
+text-pitch-alignment/viewport-overzoomed
 text-radial-offset/basic
 text-rotate/anchor-bottom
 text-rotate/anchor-left
@@ -1377,6 +1404,7 @@ text-rotate/anchor-top
 text-rotate/function
 text-rotate/literal
 text-rotate/property-function
+text-rotate/with-offset
 text-rotation-alignment/auto-symbol-placement-line
 text-rotation-alignment/auto-symbol-placement-point
 text-rotation-alignment/map-symbol-placement-line
@@ -1418,6 +1446,7 @@ text-variable-anchor-offset/databind-coalesce
 text-variable-anchor-offset/icon-image
 text-variable-anchor-offset/icon-image-all-anchors
 text-variable-anchor-offset/icon-image-offset
+text-variable-anchor-offset/icon-text-fit-collision-box
 text-variable-anchor-offset/no-animate-zoom
 text-variable-anchor-offset/pitched
 text-variable-anchor-offset/rotated

@@ -1,0 +1,67 @@
+/// Lines that a page can ask for while it is made: where its padding is, where the tiles are, and how much room icons and words take.
+namespace view
+
+@derive(Copy)
+pub struct Helps {
+    pub padding: bool,
+    pub boxes: bool,
+    pub tiles: bool,
+}
+
+/// So high the names of tiles are, in pixels of the page.
+priv const NAME_HIGH: f64 = 14.0
+
+pub fn View.show_helps(mut view: View, helps: Helps) { view.helps = helps }
+
+/// `tiles` are those of each source that show. All of this lies over the map.
+pub fn View.add_helps(view: View, mut steps: Vec<f32>, tiles: Vec<Vec<Shown>>, eye: camera.Camera) {
+    if view.helps.tiles && view.most_detailed(eye.zoom()) is .Some(source) {
+        let done: Vec<camera.Spot> = []
+        for tile in tiles[source] {
+            let spot = tile.from
+            if done.contains(spot) { continue }
+            done.push(spot)
+            let matrix = eye.matrix(spot)
+            steps.push(graphics.BORDER)
+            for n in matrix { steps.push(n) }
+            let signs = graphics.signs_of("${spot.z}/${spot.x}/${spot.y}")
+            for n in [graphics.NAME, signs.len().to_f32()] { steps.push(n) }
+            for i in 0..graphics.SIGNS_MOST { steps.push(if i < signs.len() { signs[i] } else { 0.0 }) }
+            // Each sign is 4 squares wide and 7 high, and there is one more square on the left.
+            let high = NAME_HIGH / 512.0 * std.f64.pow(2.0, spot.z.to_f64() - eye.zoom())
+            let wide = high / 7.0 * (4.0 * signs.len().to_f64() + 1.0)
+            for i in 0..16u64 { steps.push(matrix[i] * if i < 4 { wide.to_f32() } else if i < 8 { high.to_f32() } else { 1.0 }) }
+        }
+    }
+    if view.helps.padding { view.add_padding(mut steps, eye) }
+}
+
+/// The source of which the tiles are shown: tiles with shapes before pictures and GeoJSON, and then the one with the most detail.
+priv fn View.most_detailed(view: View, zoom: f64) -> Option<u64> {
+    let best: Option<((bool, u64), u64)> = .None
+    for i in 0..view.files.len() {
+        if !view.shows(i, zoom) || view.files[i].placed is .Some(_) { continue }
+        let most = if view.files[i].raster is .Some(r) { (false, r.most_zoom()) } else { (!view.files[i].source.is_geojson(), (view.files[i].source.zooms() ?? (0, 0)).1) }
+        if best is .Some((before, _)) && before >= most { continue }
+        best = .Some((most, i))
+    }
+    if best is .Some((_, i)) { .Some(i) } else { .None }
+}
+
+/// Where the padding of each side ends, and the place that the map looks at.
+priv fn View.add_padding(view: View, mut steps: Vec<f32>, eye: camera.Camera) {
+    let (wide, high, p) = (eye.width, eye.height, view.padding)
+    let (right, up) = eye.aside()
+    let (x, y) = (wide * (1.0 + right) / 2.0, high * (1.0 + up) / 2.0)
+    // From the left and from the bottom, how wide and high, and the color.
+    let lines: Vec<[f64; 7]> = [
+        [0.0, high - p.top + 1.5, wide, 3.0, 1.0, 0.0, 0.0], [0.0, p.bottom + 1.5, wide, 3.0, 0.0, 1.0, 0.0],
+        [p.left - 1.5, 0.0, 3.0, high, 0.0, 0.0, 1.0], [wide - p.right - 1.5, 0.0, 3.0, high, 1.0, 0.0, 1.0],
+        [x - 1.0, y - 10.0, 2.0, 20.0, 0.0, 1.0, 1.0], [x - 10.0, y - 1.0, 20.0, 2.0, 0.0, 1.0, 1.0],
+    ]
+    for l in lines {
+        let (left, bottom, w, h) = ((l[0] * view.ratio).trunc(), (l[1] * view.ratio).trunc(), (l[2] * view.ratio).trunc(), (l[3] * view.ratio).trunc())
+        // The edge is as wide as all of it.
+        for n in [graphics.FRAME.to_f64(), l[4], l[5], l[6], 1.0, left, (high * view.ratio).round() - bottom - h, w, h, std.num.max(w, h)] { steps.push(n.to_f32()) }
+    }
+}

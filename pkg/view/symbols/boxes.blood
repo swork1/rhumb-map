@@ -1,0 +1,39 @@
+/// Shows how much room icons and words take: blue for those that have it, and red for those that do not.
+namespace view
+
+/// The frames of a layer: those of its words, which come first, and those of its icons.
+priv struct Rooms {
+    /// Whether the page wants to see them. If not, there are none.
+    shown: bool,
+    ratio: f64,
+    words: Vec<f32>,
+    icons: Vec<f32>,
+}
+
+/// Adds what an area takes. `taken` says that it got its room.
+priv fn add_room(mut steps: Vec<f32>, area: symbol.Area, taken: bool, faint: bool, ratio: f64) {
+    let shade: [f32; 4] = if taken { [0.0, 0.0, 0.5, 0.25] } else { [0.5, 0.0, 0.0, 0.5] }
+    for box in area.boxes {
+        steps.push(graphics.FRAME)
+        for n in shade { steps.push(if faint { n * 0.1 } else { n }) }
+        if area.round {
+            let more = (box.right - box.left) / 2.0 * (graphics.RING_ROOM.to_f64() - 1.0)
+            for n in [box.left - more, box.top - more, box.right - box.left + 2.0 * more, box.bottom - box.top + 2.0 * more] { steps.push((n * ratio).to_f32()) }
+            steps.push(0.0)
+            continue
+        }
+        let (left, top) = (pixel_of(box.left, ratio), pixel_of(box.top, ratio))
+        for n in [left, top, pixel_of(box.right, ratio) - left + 1.0, pixel_of(box.bottom, ratio) - top + 1.0, 1.0] { steps.push(n.to_f32()) }
+    }
+}
+
+/// The pixel of the screen that a line through the middle of this pixel of the page goes through.
+priv fn pixel_of(at: f64, ratio: f64) -> f64 { ((at.trunc() + 0.5) * ratio).floor() }
+
+/// Around all sides that words can be on, when they are on none: as large as they are, with their place in the middle.
+priv fn in_the_middle(area: symbol.Area, at: (f64, f64)) -> symbol.Area {
+    if area.boxes.len() == 0 { return area.clone() }
+    let box = area.boxes[0]
+    let (across, down) = ((box.right - box.left) / 2.0, (box.bottom - box.top) / 2.0)
+    symbol.Area.of(symbol.Box { left: at.0 - across, top: at.1 - down, right: at.0 + across, bottom: at.1 + down })
+}
