@@ -138,14 +138,34 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
             }
         }
     }
-    let nearest: Vec<f64> = []
-    for (i, _, h, _) in buildings { nearest.push(-i.to_f64()); nearest.push(h.far) }
-    for n in sorting.order_of(nearest, 2) {
-        let (i, _, h, spot) = buildings[n]
+    // Flat features keep their order within each layer; buildings go in by depth, where their layer is reached.
+    let flat_order = sorting.order_of([-i.to_f64() for (i, _) in found], 1)
+    let built: Vec<(u64, f64, str)> = []
+    for (i, _, h, spot) in buildings {
         let layer = s.layers[i]
-        found.push((i, describe(h, s.layer_answer(layer, eye.zoom(), h.feature)?, s.source_id(layer), layer.source_layer(), spot)))
+        built.push((i, h.far, describe(h, s.layer_answer(layer, eye.zoom(), h.feature)?, s.source_id(layer), layer.source_layer(), spot)))
     }
-    let texts = [found[n].1.clone() for n in sorting.order_of([-i.to_f64() for (i, _) in found], 1)]
+    let depth_order = sorting.order_of([far for (_, far, _) in built], 1)
+    let texts: Vec<str> = []
+    let flat_at: u64 = 0
+    let depth_at: u64 = 0
+    let count = s.layers.len()
+    for step in 0..count {
+        let l = count - 1 - step
+        if s.layers[l].look is .Building { .. } {
+            while depth_at < depth_order.len() && built[depth_order[depth_at]].0 >= l {
+                texts.push(built[depth_order[depth_at]].2.clone())
+                depth_at += 1
+            }
+        } else {
+            while flat_at < flat_order.len() && found[flat_order[flat_at]].0 == l {
+                texts.push(found[flat_order[flat_at]].1.clone())
+                flat_at += 1
+            }
+        }
+    }
+    while depth_at < depth_order.len() { texts.push(built[depth_order[depth_at]].2.clone()); depth_at += 1 }
+    while flat_at < flat_order.len() { texts.push(found[flat_order[flat_at]].1.clone()); flat_at += 1 }
     "[${std.text.join(texts, ",")}]"
 }
 
