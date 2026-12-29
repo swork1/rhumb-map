@@ -51,35 +51,29 @@ export class Engine {
     this.#map = undefined;
   }
 
-  /** Calls a `wasm` function on this map handle directly, or decodes event bits / passes text or bytes / reads doubles. */
+  /** Calls a `wasm` function on this map handle directly, or decodes event bits / passes text or bytes / reads doubles / sends JSON for a JSON answer. */
   call(name, ...args) { return wasm[name](this.#map, ...args); }
   events(name, ...args) { return events(wasm[name](this.#map, ...args)); }
   doubles(name, count, ...args) { return memory.doubles(count, (at, size) => wasm[name](this.#map, ...args, at, size)); }
   withBytes(name, bytes, ...args) { return memory.withBytes(bytes, (at, size) => wasm[name](this.#map, ...args, at, size)); }
   withText(name, text, ...args) { return memory.withText(text, (at, size) => wasm[name](this.#map, ...args, at, size)); }
+  ask(name, value, ...args) { return this.#answer(memory.withText(JSON.stringify(value, withoutElements), (at, size) => wasm[name](this.#map, at, size, ...args)) >>> 0); }
+
+  setGlide({ linearity = 0.3, maxSpeed = 1400, deceleration = 2500, easing } = {}) {
+    const curve = easing ? Array.from({ length: 101 }, (_, i) => easing(i / 100)) : [];
+    callDoubles(curve, 0, (at, len) => wasm.map_set_glide(this.#map, linearity, maxSpeed, deceleration, at, len));
+  }
 
   cameraFromTo(from, fh, to, th, { width, height }) {
     return callDoubles([], 5, (_at, _len, out, outLen) => wasm.map_camera_from_to(this.#map, from.lng, from.lat, fh, to.lng, to.lat, th, width, height, out, outLen));
   }
 
-  setGlide({ linearity = 0.3, maxSpeed = 1400, deceleration = 2500, easing } = {}) {
-    const curve = easing ? Array.from({ length: 101 }, (_, i) => easing(i / 100)) : [];
-    memory.lend(curve.length * 8, (at) => { new Float64Array(wasm.memory.buffer, at, curve.length).set(curve); wasm.map_set_glide(this.#map, linearity, maxSpeed, deceleration, at, curve.length); });
-  }
-
   /** Starts a movement: what `readTrip` gives. Returns the events. */
-  go(trip, { width, height }) {
-    return events(memory.withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));
-  }
+  go(trip, { width, height }) { return events(memory.withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height))); }
 
   /** `[longitude, latitude, zoom]` to see an area: what `readFit` gives. `undefined` when there is no room for it. */
   fit(given, { width, height }) {
     return callDoubles(given, 3, (at, len, out, outLen) => wasm.map_fit(this.#map, at, len, width, height, out, outLen));
-  }
-
-  /** `what` is "down" for the mouse, "finger", "move", "up", "lost", "turn", or "touch" for a finger that does not move the map alone. */
-  finger(what, id, x, y, time, { width, height }) {
-    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn", "touch", "finger"].indexOf(what), id, x, y, time, width, height);
   }
 
   /** Moves the map on by itself if it does that. Returns the events since the last time. */
@@ -89,8 +83,7 @@ export class Engine {
 
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
   where({ width, height }) {
-    if (this.#map === undefined) return this.#last;
-    return memory.doubles(19, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return this.#map === undefined ? this.#last : this.doubles("map_where", 19, width, height);
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
@@ -98,9 +91,6 @@ export class Engine {
     const length = memory.withText(json, (at, size) => memory.withText(base, (b, bSize) => memory.withText(JSON.stringify(state), (s, sSize) => wasm.map_set_style(this.#map, at, size, b, bSize, s, sSize) >>> 0)));
     return this.#answer(length);
   }
-
-  /** Changes the style: `call` is the name of one of the page's calls, then what it was given. The answer is like that above. */
-  change(...call) { return this.#ask(call, wasm.map_change, withoutElements); }
 
   /** The "style", a "layer" or "source" of it with this id, the "credits" of its sources, the "state" that the page gave it, or that of a "feature". `undefined` when it is not there. */
   written(what, id = "") {
@@ -111,16 +101,10 @@ export class Engine {
 
   /** Does something with an image, as `View.image` in `pkg/view/sheets.blood` says. Returns the answer. */
   image(what, name = "", about = {}) {
-    const { error, value } = this.#ask([what, name, JSON.stringify(about)], wasm.map_image);
+    const { error, value } = this.ask("map_image", [what, name, JSON.stringify(about)]);
     if (error) throw new Error(`the image "${name}" ${error}`);
     return value;
   }
-
-  /** What is drawn in a place, as `pkg/view/query/query.blood` says: a list, or a text that says what is wrong with the question. */
-  query(question, { width, height }) { return this.#ask(question, (m, at, size) => wasm.map_query(m, at, size, width, height)); }
-
-  /** The same for all that is in a source: `{ source, sourceLayer, filter }`. */
-  querySource(question, { width, height }) { return this.#ask(question, (m, at, size) => wasm.map_query_source(m, at, size, width, height)); }
 
   /** Makes shapes for at most about so many milliseconds. Returns whether there may be more to make. */
   prepare({ width, height }, time) {
@@ -170,6 +154,5 @@ export class Engine {
     this.withBytes("map_give_letter", filled, BigInt(number), width, height, left, top, advance);
   }
 
-  #ask(value, use, replacer) { return this.#answer(memory.withText(JSON.stringify(value, replacer), (at, size) => use(this.#map, at, size)) >>> 0); }
   #answer(length) { return JSON.parse(memory.text(length, (at, size) => wasm.map_answer(this.#map, at, size))); }
 }

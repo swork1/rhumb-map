@@ -132,7 +132,7 @@ export class Map extends ImageCalls {
     this.boxZoom = new BoxZoom(interactive && boxZoom, this, this.#holder, clickTolerance, this.#pointing.signal);
     if (interactive) {
       this.#input = new Input(this.#holder, {
-        finger: (...given) => this.#engine.finger(...given, this.#size()),
+        finger: (what, id, x, y, time) => this.#engine.call("map_finger", ["down", "move", "up", "lost", "turn", "touch", "finger"].indexOf(what), id, x, y, time, this.#size().width, this.#size().height),
         wheel: (x, y, turn, unit, fine) => {
           const { rates: [fingers, wheel], isInMiddle } = this.scrollZoom;
           const middle = this.project(this.getCenter());
@@ -278,7 +278,7 @@ export class Map extends ImageCalls {
     const source = this.#engine.written("source", id);
     if (["image", "canvas", "video"].includes(source?.type)) return this.#placed.source(id, source);
     if (source?.type !== "geojson") return source && { id, ...source };
-    const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
+    const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.ask("map_query_source", question, this.#size().width, this.#size().height));
     return geojsonSource(id, source, (...call) => this.#change(...call), ask, () => this.#engine.written("source", id)?.data);
   }
 
@@ -300,7 +300,7 @@ export class Map extends ImageCalls {
   #change(...call) {
     if (this.#removed) return this;
     if (!this.#styled) throw new Error(`${call[0]}: the style is not loaded yet`);
-    const { error, unsupported } = this.#engine.change(...call);
+    const { error, unsupported } = this.#engine.ask("map_change", call);
     unsupported.forEach(warn);
     this.triggerRepaint();
     if (error) this.fire("error", { error: new Error(`${call[0]}: ${error}`) });
@@ -318,7 +318,7 @@ export class Map extends ImageCalls {
     if (this.#removed || !this.#styled) return [];
     const points = !place ? undefined : Array.isArray(place) && typeof place[0] !== "number" ? place : [place, place];
     const { layers, filter } = options ?? {};
-    return this.#found("queryRenderedFeatures", this.#engine.query({ box: points?.flatMap(pointOf), layers, filter }, this.#size()));
+    return this.#found("queryRenderedFeatures", this.#engine.ask("map_query", { box: points?.flatMap(pointOf), layers, filter }, this.#size().width, this.#size().height));
   }
 
   /**
@@ -327,7 +327,7 @@ export class Map extends ImageCalls {
    */
   querySourceFeatures(source, { sourceLayer, filter } = {}) {
     if (this.#removed || !this.#styled) return [];
-    return this.#found("querySourceFeatures", this.#engine.querySource({ source, sourceLayer, filter }, this.#size()));
+    return this.#found("querySourceFeatures", this.#engine.ask("map_query_source", { source, sourceLayer, filter }, this.#size().width, this.#size().height));
   }
 
   #found(call, found) {
@@ -341,7 +341,7 @@ export class Map extends ImageCalls {
   #ask() {
     if (this.#asked || this.#removed) return;
     this.#asked = true;
-    this.#engine.query({ layers: [] }, this.#size());
+    this.#engine.ask("map_query", { layers: [] }, this.#size().width, this.#size().height);
     this.triggerRepaint();
   }
 
