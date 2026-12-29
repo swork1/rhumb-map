@@ -55,6 +55,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             tiles.push([])
             continue
         }
+        if view.files[i].placed is .Some(_) { shown.push([]); tiles.push([]); continue }
         let now = view.files[i].shown(eye)
         view.files[i].let_go_of_old(view.clock, mut view.news)
         let with_symbols = from_the_top(view.files[i].tiles_with_symbols(now, view.clock, view.stock), eye)
@@ -79,7 +80,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
         if s.terrain is .Some(_) && !s.layers[i].stands() { continue }
-        if s.layers[i].source() is .Some(from) && view.files[from].raster is .None && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
+        if s.layers[i].source() is .Some(from) && !view.files[from].has_pictures() && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
             .Background { background: b } => {
                 if b.pattern is .Some(p) {
@@ -197,6 +198,11 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
             view.files[i].raster = .Some(r)
             view.files[i].settled = settled
             if !settled { complete = false }
+            continue
+        }
+        if std.mem.take(mut view.files[i].placed) is .Some(p) {
+            if !p.load(mut by.news, mut by.counter) { complete = false }
+            view.files[i].placed = .Some(p)
             continue
         }
         let wanted = std.mem.take(mut view.files[i].wanted)

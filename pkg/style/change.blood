@@ -45,6 +45,10 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
             for name in ["cluster", "clusterMaxZoom", "clusterRadius"] { if given[2].get_field(name)? is .Some(value) { fields.push((name.clone(), .Some(text_of(value)?))) } }
             style.set_data(id, fields, .All, mut known)?
         }
+        "setImage" => {
+            if given.len() < 3 { fail BadStyle { at: "source \"$id\"", why: "is given nothing" } }
+            style.set_image(id, given[2], mut known)?
+        }
         "removeLayer" => {
             let i = style.place_of(id)?
             let _ = style.written.try_remove(i)
@@ -103,7 +107,7 @@ pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource
     if style.terrain is .Some(t) && t.source == id { fail BadStyle { at: "source \"$id\"", why: "is used by the terrain" } }
     known.retain({ k => k.source.id != id })
     for i in 0..style.sources.len() {
-        if style.sources[i].id == id { style.sources[i] = Source { id: "", change: .All, url: "", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None, id_from: [] } }
+        if style.sources[i].id == id { style.sources[i] = Source.empty() }
     }
 }
 

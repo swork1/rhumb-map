@@ -70,6 +70,13 @@ pub fn View.give_picture(mut view: View, number: u64, width: u64, height: u64) {
             view.files[i].raster = .Some(r)
             if hit { return }
         }
+        if std.mem.take(mut view.files[i].placed) is .Some(p) {
+            let has_new_pixels = p.picture == .Some(number)
+            let hit = p.give(number, view.clock.now, mut view.news)
+            view.files[i].placed = .Some(p)
+            if has_new_pixels && std.mem.take(mut view.ground) is .Some(g) { g.looks += 1; view.ground = .Some(g) }
+            if hit { return }
+        }
     }
     // It was for something that is not needed any more.
     view.news.gone_pictures.push(number)

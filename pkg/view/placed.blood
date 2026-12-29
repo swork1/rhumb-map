@@ -1,0 +1,138 @@
+/// Pictures that lie between four places, such as an old map or an image of the weather.
+namespace view
+
+/// How many times as large the image may be at one corner as at another, before `Auto` begins to bend it like rubber, and where it does only
+/// that. A corner on the line between the two beside it would be infinitely large.
+priv const LEAN_MOST: f64 = 4.0
+priv const RUBBER: f64 = 512.0
+/// Into how many parts each side of a bent picture is cut. Within a part it is not bent.
+priv const CUTS: u64 = 16
+
+pub struct Placed {
+    /// What is drawn.
+    corners: [(f64, f64); 4],
+    warp: style.Warp,
+    /// What the style wants. New corners wait for a new picture.
+    next: style.Place,
+    id: str,
+    /// The order for the next picture. Without `asked`, there has to be one.
+    order: Option<u64>,
+    asked: bool,
+    picture: Option<u64>,
+    loaded_at: f64,
+}
+
+pub fn Placed.new(id: str, place: style.Place) -> Placed {
+    Placed { corners: in_world(place.corners), warp: place.warp, next: place.clone(), id: id.clone(), order: .None, asked: false, picture: .None, loaded_at: 0.0 }
+}
+
+/// Asks for the picture. Returns whether nothing is on its way.
+pub fn Placed.load(mut p: Placed, mut news: News, mut counter: u64) -> bool {
+    if !p.asked {
+        counter += 1
+        p.asked = true
+        p.order = .Some(counter)
+        news.orders.push(Order.placed(counter, p.next.url, p.id))
+    }
+    p.order is .None
+}
+
+/// Follows a change of the style.
+pub fn Placed.change(mut p: Placed, place: style.Place, mut news: News) {
+    if place.turn != p.next.turn {
+        if std.mem.take(mut p.order) is .Some(number) { news.cancel.push(number) }
+        p.asked = false
+    }
+    p.next = place.clone()
+    if p.asked || p.picture is .None { p.move_there() }
+}
+
+priv fn Placed.move_there(mut p: Placed) {
+    p.corners = in_world(p.next.corners)
+    p.warp = p.next.warp
+}
+
+/// The page has the picture for this order, or new pixels for the one that is here.
+pub fn Placed.give(mut p: Placed, number: u64, now: f64, mut news: News) -> bool {
+    if p.picture == .Some(number) { return true }
+    if p.order != .Some(number) { return false }
+    p.order = .None
+    if p.picture is .Some(old) { news.gone_pictures.push(old) } else { p.loaded_at = now }
+    p.picture = .Some(number)
+    p.move_there()
+    true
+}
+
+pub fn Placed.refuse(mut p: Placed, number: u64, why: str, mut news: News) -> bool {
+    if p.order != .Some(number) { return false }
+    p.order = .None
+    if why != "" { news.problems.push("${if p.next.url != "" { p.next.url.clone() } else { "source \"${p.id}\"" }}: $why") }
+    true
+}
+
+pub fn Placed.drop_into(mut p: Placed, mut gone: Vec<u64>, mut cancel: Vec<u64>) {
+    if std.mem.take(mut p.order) is .Some(number) { cancel.push(number) }
+    if std.mem.take(mut p.picture) is .Some(number) { gone.push(number) }
+    p.asked = false
+}
+
+/// Draws it in each world where it can be seen.
+pub fn Placed.draw(p: Placed, mut steps: Vec<f32>, layer: style.Raster, eye: camera.Camera, clock: Clock, mut fading: bool) {
+    let .Some(picture) = p.picture else { return }
+    let zoom = eye.zoom()
+    let fade_ms = layer.fade_duration.number_at(zoom, .None)
+    let fade = if fade_ms <= 0.0 { 1.0 } else { std.num.min(std.num.max((clock.now - p.loaded_at) / fade_ms, 0.0), 1.0) }
+    if fade < 1.0 { fading = true }
+    let opacity = (layer.opacity.number_at(zoom, .None) * fade).to_f32()
+    if opacity <= 0.0 { return }
+    let look = look_of_raster(layer, zoom)
+    let area = eye.area()
+    let (left, right) = ends([x for (x, _) in p.corners])
+    let (top, bottom) = ends([y for (_, y) in p.corners])
+    if bottom < area[1] || top > area[3] { return }
+    let parts = parts_of_picture(p.corners, p.warp)
+    for world in (area[0] - right).ceil().to_i64()..=(area[2] - left).floor().to_i64() {
+        for (rect, spread) in parts { emit_raster(mut steps, picture, opacity, look, rect, eye.matrix_of_spread(spread.moved(world.to_f64()))) }
+    }
+}
+
+priv fn ends(all: Vec<f64>) -> (f64, f64) { (all.fold(all[0]) { least, n => std.num.min(least, n) }, all.fold(all[0]) { most, n => std.num.max(most, n) }) }
+
+priv fn in_world(corners: [(f64, f64); 4]) -> [(f64, f64); 4] {
+    let all = corners
+    for i in 0..4u64 { let (lon, lat) = corners[i]; let box = camera.box_of([lon, lat, lon, lat]); all[i] = (box[0], box[1]) }
+    all
+}
+
+/// The parts that a picture is drawn in: which part of it, and where on the map. It is one, unless it is bent. The corners go clockwise from
+/// the top left one of the picture.
+priv fn parts_of_picture(corners: [(f64, f64); 4], warp: style.Warp) -> Vec<([f32; 4], camera.Spread)> {
+    let whole = camera.Spread.between(corners)
+    let rubber = if warp == .Flat { 1.0 } else {
+        // How much larger it is at one corner than at another. Nothing when the four corners are no view of a flat picture.
+        match whole.lean() {
+            .Some(lean) => if lean > RUBBER { 1.0 } else if warp == .Perspective { 0.0 } else { std.num.max((1.0 - LEAN_MOST / lean) / (1.0 - LEAN_MOST / RUBBER), 0.0) },
+            .None => 1.0,
+        }
+    }
+    if rubber == 0.0 || whole.lean() == .Some(1.0) { return [([0.0f32, 0.0, 1.0, 1.0], whole)] }
+    // Where the corners of the parts come.
+    let spots: Vec<(f64, f64)> = []
+    for i in 0..(CUTS + 1) * (CUTS + 1) {
+        let (u, v) = ((i % (CUTS + 1)).to_f64() / CUTS.to_f64(), (i / (CUTS + 1)).to_f64() / CUTS.to_f64())
+        let (x, y) = if rubber < 1.0 { whole.at(u, v) } else { (0.0f64, 0.0f64) }
+        let shares = [(1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v]
+        let bent = (0.0f64, 0.0f64)
+        for j in 0..4u64 { bent = (bent.0 + corners[j].0 * shares[j], bent.1 + corners[j].1 * shares[j]) }
+        spots.push((x + (bent.0 - x) * rubber, y + (bent.1 - y) * rubber))
+    }
+    let all: Vec<([f32; 4], camera.Spread)> = []
+    let size = 1.0 / CUTS.to_f64()
+    for i in 0..CUTS * CUTS {
+        let (u, v) = ((i % CUTS).to_f64() * size, (i / CUTS).to_f64() * size)
+        let first = i / CUTS * (CUTS + 1) + i % CUTS
+        let part = camera.Spread.between([spots[first], spots[first + 1], spots[first + CUTS + 2], spots[first + CUTS + 1]])
+        all.push(([u.to_f32(), v.to_f32(), (u + size).to_f32(), (v + size).to_f32()], part))
+    }
+    all
+}

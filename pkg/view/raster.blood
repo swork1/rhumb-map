@@ -228,6 +228,10 @@ pub fn MapFile.drop_raster(mut file: MapFile, mut gone: Vec<u64>, mut cancel: Ve
         r.drop_into(mut gone, mut cancel)
         file.raster = .Some(r)
     }
+    if std.mem.take(mut file.placed) is .Some(p) {
+        p.drop_into(mut gone, mut cancel)
+        file.placed = .Some(p)
+    }
 }
 
 pub fn RasterSource.give_meta(mut r: RasterSource, number: u64, bytes: [u8], mut news: News) -> bool {
@@ -319,13 +323,7 @@ pub fn RasterSource.draw_layer(
     let zoom = eye.zoom()
     let opacity = layer.opacity.number_at(zoom, .None)
     let fade_ms = layer.fade_duration.number_at(zoom, .None)
-    let hue = (layer.hue_rotate.number_at(zoom, .None) * RASTER_PI / 180.0).to_f32()
-    let bmin = layer.brightness_min.number_at(zoom, .None).to_f32()
-    let bmax = layer.brightness_max.number_at(zoom, .None).to_f32()
-    let sat = layer.saturation.number_at(zoom, .None).to_f32()
-    let con = layer.contrast.number_at(zoom, .None).to_f32()
-    let nearest = if layer.resampling.word_at(zoom, .None) == "nearest" { 1.0f32 } else { 0.0 }
-    let look = [hue, bmin, bmax, sat, con, nearest]
+    let look = look_of_raster(layer, zoom)
     for spot in spots {
         let key = tiles.tile_key(spot.z, spot.x, spot.y)
         if r.tiles.get_view(key) is .Some(tile) {
@@ -343,6 +341,17 @@ pub fn RasterSource.draw_layer(
             r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
         }
     }
+}
+
+/// What a layer does to the colors of its pictures, and whether their pixels stay squares.
+pub fn look_of_raster(layer: style.Raster, zoom: f64) -> [f32; 6] {
+    let hue = (layer.hue_rotate.number_at(zoom, .None) * RASTER_PI / 180.0).to_f32()
+    let bmin = layer.brightness_min.number_at(zoom, .None).to_f32()
+    let bmax = layer.brightness_max.number_at(zoom, .None).to_f32()
+    let sat = layer.saturation.number_at(zoom, .None).to_f32()
+    let con = layer.contrast.number_at(zoom, .None).to_f32()
+    let nearest = if layer.resampling.word_at(zoom, .None) == "nearest" { 1.0f32 } else { 0.0 }
+    [hue, bmin, bmax, sat, con, nearest]
 }
 
 /// Draws what is here instead of a tile.
@@ -407,7 +416,7 @@ pub fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
     [u0.to_f32(), v0.to_f32(), (u0 + scale).to_f32(), (v0 + scale).to_f32()]
 }
 
-priv fn emit_raster(mut steps: Vec<f32>, texture: u64, opacity: f32, look: [f32; 6], uv: [f32; 4], matrix: [f32; 16]) {
+pub fn emit_raster(mut steps: Vec<f32>, texture: u64, opacity: f32, look: [f32; 6], uv: [f32; 4], matrix: [f32; 16]) {
     steps.push(graphics.RASTER)
     steps.push(texture.to_f32())
     steps.push(opacity)

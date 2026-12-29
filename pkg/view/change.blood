@@ -27,7 +27,7 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
     view.let_go_of_gradients({ g => !s.layers.any({ layer => layer.number == g.layer }) })
     view.style = .Some(s)
     for i in 0..view.files.len() {
-        if view.files[i].raster is .Some(_) { continue }
+        if view.files[i].has_pictures() { continue }
         let wanted = view.wanted(i)
         view.files[i].keep_only(wanted, mut view.news)
         view.files[i].wish(wanted)
@@ -37,6 +37,11 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
 
 /// The old data stays on the map until the new is here.
 pub fn MapFile.change_data(mut file: MapFile, from: style.Source, mut news: News) {
+    if std.mem.take(mut file.placed) is .Some(p) {
+        if from.placed is .Some(place) { p.change(place, mut news) }
+        file.placed = .Some(p)
+        return
+    }
     file.url = from.url.clone()
     file.orders = []
     let .Some(g) = from.geojson else { return }

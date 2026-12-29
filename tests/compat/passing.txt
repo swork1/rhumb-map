@@ -21,6 +21,9 @@ background-pattern/zoomed
 basic-v9/z0
 basic-v9/z0-narrow-y
 basic-v9/z0-wide-x
+canvas/default
+canvas/power-of-two
+canvas/update
 circle-blur/blending
 circle-blur/default
 circle-blur/function
@@ -503,6 +506,18 @@ icon-text-fit/width-text-anchor
 icon-text-fit/width-text-anchor-padding
 icon-translate-anchor/map
 icon-translate-anchor/viewport
+image/default
+image/dragged-corner
+image/pitched
+image/projective
+image/projective-trapezoid
+image/raster-brightness
+image/raster-contrast
+image/raster-hue-rotate
+image/raster-opacity
+image/raster-saturation
+image/raster-visibility
+image/world-wrap
 light/anchor/default
 light/anchor/function
 light/anchor/global-state
@@ -776,6 +791,7 @@ regressions/mapbox-gl-js#2534
 regressions/mapbox-gl-js#2787
 regressions/mapbox-gl-js#2846
 regressions/mapbox-gl-js#2929
+regressions/mapbox-gl-js#3010
 regressions/mapbox-gl-js#3107
 regressions/mapbox-gl-js#3320
 regressions/mapbox-gl-js#3365
@@ -798,7 +814,10 @@ regressions/mapbox-gl-js#4144
 regressions/mapbox-gl-js#4146
 regressions/mapbox-gl-js#4150
 regressions/mapbox-gl-js#4235
+regressions/mapbox-gl-js#4550
+regressions/mapbox-gl-js#4551
 regressions/mapbox-gl-js#4564
+regressions/mapbox-gl-js#4573
 regressions/mapbox-gl-js#4579
 regressions/mapbox-gl-js#4605
 regressions/mapbox-gl-js#4617
@@ -830,6 +849,8 @@ regressions/mapbox-gl-js#6806
 regressions/mapbox-gl-js#7032
 regressions/mapbox-gl-js#7066
 regressions/mapbox-gl-js#7172
+regressions/mapbox-gl-js#7271
+regressions/mapbox-gl-js#7302
 regressions/mapbox-gl-js#8026
 regressions/mapbox-gl-js#9009
 regressions/mapbox-gl-js#9518
@@ -1110,6 +1131,10 @@ terrain/fill-extrusion-multiple
 terrain/fill-extrusion-vertical-gradient
 terrain/fill-outline
 terrain/fog-sky-blend
+terrain/image
+terrain/image-wrap-eq-zl
+terrain/image-wrap-higher-zl
+terrain/image-wrap-lower-zl
 terrain/tile-transparency-overlap-fill
 terrain/tile-transparency-overlap-line
 text-anchor/bottom
@@ -1327,6 +1352,7 @@ text-writing-mode/point_label/mixed-multiline-vertical-horizontal-mode-icon-text
 tilejson-bounds/default
 tilejson-bounds/overwrite-bounds
 tms/tms
+video/default
 visibility/background/none
 visibility/background/visible
 visibility/circle/none

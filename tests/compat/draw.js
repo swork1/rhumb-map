@@ -29,6 +29,7 @@ export async function draw({ style: text, expected, answer, ours, entry }) {
   let trouble = "";
   try {
     const drawing = (async () => {
+      if (test.addFakeCanvas) await paint(document.body.appendChild(Object.assign(document.createElement("canvas"), { id: test.addFakeCanvas.id })), test.addFakeCanvas.image);
       map = start(library, style, test, ours);
       const failure = new Promise((_, reject) => map.on("error", ({ error }) => reject(error)));
       failure.catch((error) => { trouble = error?.message ?? String(error); });
@@ -50,11 +51,11 @@ export async function draw({ style: text, expected, answer, ours, entry }) {
   } finally {
     console.warn = warn;
     map?.remove();
+    document.getElementById(test.addFakeCanvas?.id)?.remove();
   }
 }
 
 function start(library, style, test, ours) {
-  if (test.addFakeCanvas) throw new Missing("a canvas as a source");
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = `width: ${test.width}px; height: ${test.height}px`;
   const options = { container, style, interactive: false, attributionControl: false, pixelRatio: test.pixelRatio };
@@ -88,7 +89,15 @@ async function finish(map, test, ours, answer) {
     else if (name === "sleep") await sleep(given[0]);
     else if (name === "idle") { map.repaint = false; if (!idle) await map.once("idle"); }
     else if (name === "setStyle") map.setStyle(await styleAt(given[0]), ours ? undefined : { localIdeographFontFamily: false });
-    else if (name === "addImage") await addImage(map, ...given);
+    else if (name === "updateFakeCanvas") {
+      // What the canvas has when it pauses is drawn, and what comes later is not.
+      const [canvas, source] = [document.getElementById(test.addFakeCanvas.id), map.getSource(given[0])];
+      source.play();
+      await paint(canvas, given[1]);
+      source.pause();
+      await paint(canvas, given[2]);
+      await render(map);
+    } else if (name === "addImage") await addImage(map, ...given);
     else if (typeof map[name] === "function") map[name](...given);
     else throw new Missing(`${name}()`);
   }
@@ -115,10 +124,20 @@ async function render(map) {
 
 async function addImage(map, name, address, options = {}) {
   if (!map.addImage) throw new Missing("addImage()");
+  map.addImage(name, await loadImage(address), options);
+}
+
+async function loadImage(address) {
   const image = new Image();
   image.src = `/assets/${address.replace(/^\.?\//, "")}`;
   await image.decode();
-  map.addImage(name, image, options);
+  return image;
+}
+
+async function paint(canvas, address) {
+  const image = await loadImage(address);
+  Object.assign(canvas, { width: image.width, height: image.height });
+  canvas.getContext("2d").drawImage(image, 0, 0);
 }
 
 /** Close enough to one of the pictures is enough: some have several, for different computers. */

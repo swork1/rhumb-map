@@ -63,14 +63,15 @@ priv fn rewrite_source_urls(raw_text: str, source: Source, base: str) -> str fai
             }
         }
     }
-    if source.vector is .Some(s) { out = rewrite_tiles_field(out, s.tiles)? }
-    else if source.raster is .Some(s) { out = rewrite_tiles_field(out, s.tiles)? }
+    if source.vector is .Some(s) { out = rewrite_list(out, "tiles", s.tiles)? }
+    else if source.raster is .Some(s) { out = rewrite_list(out, "tiles", s.tiles)? }
+    else if source.placed is .Some(p) { out = rewrite_list(out, "urls", p.videos)? }
     out
 }
 
-priv fn rewrite_tiles_field(raw_text: str, resolved: [str]) -> str fails { BadStyle, std.json.Bad } {
+priv fn rewrite_list(raw_text: str, name: str, resolved: [str]) -> str fails { BadStyle, std.json.Bad } {
     if resolved.len() == 0 { return raw_text.clone() }
-    let .Some(raw_val) = field_in(raw_text, "tiles")? else { return raw_text.clone() }
+    let .Some(raw_val) = field_in(raw_text, name)? else { return raw_text.clone() }
     let cur = std.json.Cursor.new(std.bytes.of_str(raw_val))
     if cur.kind()? != .Array { return raw_text.clone() }
     let changed = false
@@ -79,7 +80,7 @@ priv fn rewrite_tiles_field(raw_text: str, resolved: [str]) -> str fails { BadSt
         if one.kind()? == .Str && i < resolved.len() && one.as_str()? != resolved[i] { changed = true }
         i += 1
     }
-    if changed { with_field(raw_text, "tiles", .Some(std.json.encode(resolved.to_vec())))? } else { raw_text.clone() }
+    if changed { with_field(raw_text, name, .Some(std.json.encode(resolved.to_vec())))? } else { raw_text.clone() }
 }
 
 priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
@@ -93,6 +94,9 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster-dem" { return read_heights_source(source, at, base)? }
+    for name in ["image", "canvas", "video"] {
+        if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == name { return read_placed_source(source, name, at, base)? }
+    }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "vector" {
         let is_file = source.get_field("url")? is .Some(u) && u.kind()? == .Str && is_map_file(u.as_str()?)
         if !is_file { return read_vector_source(source, at, base)? }
@@ -121,7 +125,7 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None, heights: .None, id_from }, text: "", missing, ignored }
+    KnownSource { source: Source { url: address, credit, id_from, ..Source.empty() }, text: "", missing, ignored }
 }
 
 /// The name of a property for all layers, or an object with one for each layer.
@@ -140,7 +144,7 @@ priv fn read_vector_source(source: std.json.Cursor, at: str, base: str) -> Known
     let id_from: Vec<(str, str)> = if source.get_field("promoteId")? is .Some(value) { read_id_from(value, "$at.promoteId")? } else { [] }
     let url = spec.url.clone()
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .None, vector: .Some(spec), heights: .None, id_from },
+        source: Source { url, credit, vector: .Some(spec), id_from, ..Source.empty() },
         text: "",
         missing,
         ignored,
@@ -166,7 +170,7 @@ priv fn check_source(from: From, known: Vec<KnownSource>, at: str, mut missing: 
     for one in known {
         if one.source.id != id { continue }
         if one.missing != "" { missing.push(one.missing.clone()); return }
-        if one.source.raster is .Some(_) { fail BadStyle { at: "$at.source", why: "is a raster source" } }
+        if one.source.raster is .Some(_) || one.source.placed is .Some(_) { fail BadStyle { at: "$at.source", why: "is a raster source" } }
         if from.layer is .None && one.source.geojson is .None { fail BadStyle { at: at.clone(), why: "has no source-layer" } }
         return
     }
