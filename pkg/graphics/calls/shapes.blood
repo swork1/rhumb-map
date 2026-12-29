@@ -9,10 +9,10 @@ pub fn Teller.draw_shape(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if step == CIRCLES || step == CIRCLES_BY {
         let by = step == CIRCLES_BY
         let next = at + if by { 6 } else { 17u64 }
-        // What is behind a mountain is hidden.
-        let how = if t.stand.1 > 0.0 { DEEP + HIDES_NOTHING } else { 0.0 }
-        t.draw_how(WITH_CIRCLE + if by { BY } else { 0.0 }, how, if steps[at + 4] == 0.0 { ALL } else { MARKED }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
+        t.draw_how(WITH_CIRCLE + if by { BY } else { 0.0 }, 0.0, if steps[at + 4] == 0.0 { ALL } else { MARKED }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
         if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 5], NEAREST) } else { t.give(LOOKS, steps[at + 5..next]) }
+        // On hills, all of a circle fades by how much of its middle is seen.
+        if t.stand.1 > 0.0 { t.show(BEHIND, GROUND_DEPTH, 0.0, NEAREST) }
         t.give_ground()
         return next + 16
     }

@@ -22,6 +22,13 @@ text-variable-anchor/translate-variants/pitched-and-rotated The same.
 terrain/field-of-view Over hills, MapLibre mixes tiles of several zooms from a small tilt on, which shows as other colors and less detail in photos. We keep one zoom until the map is tilted by 60 degrees.
 terrain/low-zoom The same.
 terrain/symbol The same.
+terrain/default The same, which shows as other tile colors and shapes far away.
+terrain/field-of-view-number The same, which shows as other tile colors and larger numbers far away.
+terrain/fill-extrusion The same, which changes the ground under buildings and the color behind them.
+terrain/image-projective The same, which changes the photo's tiles and the ground under it.
+terrain/occlusion-debug The same, which colors the ground by the zoom of its tile.
+terrain/tile-stiching The same, which shows in the tile pattern far away.
+terrain/symbol-line The same, which shows in the tile pattern behind the line.
 combinations/heatmap-translucent--background-opaque MapLibre shows a heat map through a solid layer that is above it. Here that layer covers it, as the style asks for.
 combinations/heatmap-translucent--fill-opaque The same.
 icon-offset/literal The middle of an icon lies between two pixels here. MapLibre then draws some pixels twice, or moves the icon by one. Ours stays as it is in its file.

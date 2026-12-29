@@ -30,3 +30,14 @@ void main() {
   }
 }
 "#
+
+/// The depth of the ground, packed into red, green and blue, for circles that stand behind hills. Alpha is 1 so blending changes nothing.
+pub const DEPTH_PAINT: str = r#"
+precision highp float;
+out vec4 result;
+void main() {
+  float deep = clamp(gl_FragCoord.z * 2.0 - 1.0, 0.0, 1.0);
+  float at = deep * 16777215.0;
+  result = vec4(floor(at / 65536.0), floor(mod(at, 65536.0) / 256.0), floor(mod(at, 256.0)), 255.0) / 255.0;
+}
+"#

@@ -63,6 +63,7 @@ const MAPS = {
   "names along lines": () => ({ zoom: 12, source: { type: "geojson", data: trails() }, layer: { type: "symbol", layout: { "symbol-placement": "line", "symbol-spacing": 80, "text-field": ["get", "kind"], "text-font": ["Arial"], "text-size": 12 } } }),
   "names along lines, tilted": () => ({ ...MAPS["names along lines"](), pitch: 60 }),
   "5000 sorted circles": () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "circle", paint: { "circle-radius": 8, "circle-color": ["interpolate", ["linear"], ["get", "weight"], 0, "#00f", 1, "#f00"] }, layout: { "circle-sort-key": ["get", "weight"] } } }),
+  "5000 circles on 3D ground": () => ({ zoom: 12, pitch: 60, sources: { s: dem(), p: { type: "geojson", data: points() } }, terrain: { source: "s", exaggeration: 1 }, layer: { type: "circle", source: "p", paint: { "circle-radius": 8, "circle-color": "#c00" } } }),
   buildings: () => ({ zoom: 14, pitch: 60, source: { type: "geojson", data: buildings() }, layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" } } }),
   "buildings with a pattern": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-pattern": "bricks" } } }),
   "one of 5000 areas after the other in another color": () => ({ zoom: 13, still: true, source: { type: "geojson", data: buildings() }, layer: { type: "fill", paint: { "fill-color": ["case", ["boolean", ["feature-state", "on"], false], "#f00", "#c96"] } } }),
@@ -83,10 +84,10 @@ Object.assign(MAPS, {
 export const names = () => Object.keys(MAPS);
 
 export async function turn({ name, ours }) {
-  const { zoom, pitch = 0, still, moves, softly, source, layer, terrain, sky } = MAPS[name]();
+  const { zoom, pitch = 0, still, moves, softly, source, sources, layer, terrain, sky } = MAPS[name]();
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 800px; height: 600px";
-  const style = { version: 8, sources: { s: source }, terrain, ...(sky && { sky }), layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
+  const style = { version: 8, sources: sources ?? { s: source }, terrain, ...(sky && { sky }), layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
   const start = performance.now();
   const map = new (ours ? rhumb : maplibre).Map({ container, style, zoom, pitch, maxPitch: 85, center: [0, 0], fadeDuration: 0, interactive: false, attributionControl: false });
   const errors = [];

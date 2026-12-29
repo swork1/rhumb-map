@@ -164,7 +164,8 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     if steps.len() > before { g.looks += 1 }
     g.moving = view.motion.moving
     for order in 0..3u64 {
-        if g.orders[order] != 0 || g.moving != (order > 0) { continue }
+        // Circles need all points at any time, to know what is behind hills.
+        if g.orders[order] != 0 || order > 0 && !g.moving { continue }
         view.counter += 1
         g.orders[order] = view.counter
         view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: [0.0], order: order_of_net(order) })

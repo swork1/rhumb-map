@@ -130,6 +130,113 @@ test("icons and circles stand on the hills, and hide behind them", async () => {
   assert.ok(Math.abs(hilly[0] - hilly[1]) < 1, said);
 });
 
+test("a circle behind a ridge is whole, or faint as a whole when its middle is hidden", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 128px; height: 128px";
+    // A wall of about 3100 meters from west to east, from 5.6 to 11 degrees north.
+    const picture = document.createElement("canvas");
+    picture.width = picture.height = 64;
+    const drawing = picture.getContext("2d");
+    for (const [color, from, high] of [["rgb(1, 134, 160)", 0, 64], ["rgb(2, 0, 0)", 30, 2]]) {
+      drawing.fillStyle = color;
+      drawing.fillRect(0, from, 64, high);
+    }
+    // The flat ground north of the wall is yellow, so the top of the wall can be found.
+    const far = { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[-20, 11.5], [20, 11.5], [20, 85], [-20, 85], [-20, 11.5]]] } };
+    const map = new Map({ container, attributionControl: false, interactive: false, preserveDrawingBuffer: true, fadeDuration: 0, zoom: 3, center: [0, 0], maxPitch: 85, pitch: 60,
+      style: { version: 8, sources: { heights: { type: "raster-dem", tiles: [picture.toDataURL()], maxzoom: 0 }, far: { type: "geojson", data: far }, circle: { type: "geojson", data: { type: "Point", coordinates: [4, 20] } } },
+        layers: [{ id: "b", type: "background", paint: { "background-color": "#00f" } },
+          { id: "f", type: "fill", source: "far", paint: { "fill-color": "#ff0", "fill-opacity": 1 } },
+          { id: "c", type: "circle", source: "circle", paint: { "circle-color": "#0f0", "circle-radius": 12 } }] } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    const look = async (exaggeration) => {
+      map.setTerrain({ source: "heights", exaggeration });
+      await map.once("idle");
+      const gl = map.getCanvas().getContext("webgl2");
+      const all = new Uint8Array(128 * 128 * 4);
+      gl.readPixels(0, 0, 128, 128, gl.RGBA, gl.UNSIGNED_BYTE, all);
+      // Rows are from the top. The top of the wall is where the yellow ground above it ends.
+      let ridge = null;
+      for (let y = 0; y < 128 && ridge === null; y++) {
+        const [r, g, b] = all.subarray(4 * ((127 - y) * 128 + 10), 4 * ((127 - y) * 128 + 10) + 4);
+        if (r < 50 && g < 50 && b > 200) ridge = y;
+      }
+      let top = null, bottom = null, bright = 0, faint = 0, most = 0;
+      for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+        const [r, g, b] = all.subarray(4 * ((127 - y) * 128 + x), 4 * ((127 - y) * 128 + x) + 4);
+        if (g > 8 && r < 50 && b < 50) {
+          top = top === null ? y : Math.min(top, y);
+          bottom = bottom === null ? y : Math.max(bottom, y);
+          most = Math.max(most, g);
+          if (g > 180) bright++; else faint++;
+        }
+      }
+      return { ridge, top, bottom, bright, faint, most };
+    };
+    const half = await look(116);
+    const hidden = await look(128);
+    map.remove();
+    return { half, hidden, errors };
+  });
+  assert.deepEqual(seen.errors, []);
+  const { half, hidden } = seen;
+  // Its middle is seen, but the ridge hides its lower half: it is drawn whole and bright.
+  assert.ok(half.ridge !== null && half.top < half.ridge - 1 && half.bottom > half.ridge, JSON.stringify(half));
+  assert.ok(half.bright > 40 && half.faint === 0, JSON.stringify(half));
+  // Its middle is hidden behind the ridge: it is gone as a whole, not cut off with a bright top.
+  assert.ok(hidden.ridge !== null && hidden.bright === 0, JSON.stringify(hidden));
+  assert.ok(hidden.faint === 0 || hidden.most < 180 && hidden.top < hidden.ridge && hidden.bottom > hidden.ridge, JSON.stringify(hidden));
+});
+
+test("a circle on a slope keeps its brightness while the map moves and after it stops", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 160px; height: 160px";
+    // Columns of 600 and 1400 meters: the full net sees them, the coarse net is flat at 1000 meters.
+    const picture = document.createElement("canvas");
+    picture.width = picture.height = 64;
+    const drawing = picture.getContext("2d");
+    const pixels = drawing.createImageData(64, 64);
+    for (let i = 0; i < 64 * 64; i++) {
+      const value = Math.round((1000 + 400 * Math.cos(Math.PI * (i % 64)) + 10000) / 0.1);
+      pixels.data.set([Math.floor(value / 65536), Math.floor(value / 256) % 256, value % 256, 255], 4 * i);
+    }
+    drawing.putImageData(pixels, 0, 0);
+    const map = new Map({ container, attributionControl: false, interactive: false, preserveDrawingBuffer: true, fadeDuration: 0, zoom: 0, center: [-2.8125, 0], maxPitch: 85, pitch: 60,
+      style: { version: 8, sources: { heights: { type: "raster-dem", tiles: [picture.toDataURL()], tileSize: 256, maxzoom: 0, encoding: "mapbox" },
+        circle: { type: "geojson", data: { type: "Point", coordinates: [-2.8125, 0] } } },
+        layers: [{ id: "b", type: "background", paint: { "background-color": "#00f" } },
+          { id: "c", type: "circle", source: "circle", paint: { "circle-radius": 12, "circle-color": "#0f0" } }] } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    map.setTerrain({ source: "heights", exaggeration: 600 });
+    await map.once("idle");
+    const green = () => {
+      const gl = map.getCanvas().getContext("webgl2");
+      const all = new Uint8Array(160 * 160 * 4);
+      gl.readPixels(0, 0, 160, 160, gl.RGBA, gl.UNSIGNED_BYTE, all);
+      let most = 0;
+      for (let i = 0; i < 160 * 160; i++) if (all[4 * i + 1] > all[4 * i]) most = Math.max(most, all[4 * i + 1]);
+      return most;
+    };
+    const before = green();
+    map.easeTo({ bearing: 0.01, duration: 1000 });
+    await new Promise((done) => setTimeout(done, 500));
+    const moving = green();
+    map.jumpTo({ center: [-2.8125, 0], zoom: 0, pitch: 60, bearing: 0 });
+    await new Promise((done) => setTimeout(done, 400));
+    const after = green();
+    map.remove();
+    return { before, moving, after, errors };
+  });
+  assert.deepEqual(seen.errors, []);
+  assert.ok(seen.before > 240 && seen.moving > 240 && seen.after > 240, JSON.stringify(seen));
+});
+
 test("a fill moved on the viewport stays on the screen when the map is turned on 3D ground", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));

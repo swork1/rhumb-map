@@ -136,3 +136,9 @@ pub const RING_ROOM: f32 = 1.2
 pub const BORDER: f32 = 54.0
 /// The name of a tile: how many signs, those of [[signs_of]] with 0 for the rest of [[SIGNS_MOST]], and the matrix.
 pub const NAME: f32 = 55.0
+/// Starts the picture of the ground's depths for circles: its number, how wide and how high it is. The nets of the ground that follow
+/// go into it as well as onto the screen.
+pub const DEPTH_BEGIN: f32 = 56.0
+/// Draws those nets into the picture of depths, and draws on the screen again. The shape with the order of all their points, then how
+/// many of those there are.
+pub const DEPTH_END: f32 = 57.0
