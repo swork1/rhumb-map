@@ -3,14 +3,15 @@ namespace view
 
 /// The step that draws one hillshade tile.
 priv const HILLSHADE: f32 = 39.0
+/// The step that gives the slopes of one tile.
+priv const SLOPES: f32 = 40.0
 priv const PI: f64 = 3.141592653589793
 
-/// The height table of a tile on the graphics card: its number, which of the tiles around it were here, and the last drawing that used it.
+/// The slope table of a tile on the graphics card: its number and which of the tiles around it were here.
 @derive(Copy)
 pub struct HeightTable {
     number: u64,
     pub around: u64,
-    used: u64,
 }
 
 /// The looks of a hillshade layer, worked out for one zoom.
@@ -50,7 +51,13 @@ pub fn RasterSource.pixel_of(r: RasterSource, grid: heights.Grid, z: u64, x: u64
     other.at((px + width) % width, (py + height) % height)
 }
 
-/// Makes sure that the graphics card has the heights of a tile, with one pixel around it from the tiles beside it. Returns the number of the table.
+/// The height of a pixel of a tile, reading the tile directly inside it and the tiles beside it at the border.
+priv fn RasterSource.height_at(r: RasterSource, grid: heights.Grid, spot: camera.Spot, x: i64, y: i64) -> f64 {
+    if x >= 0 && x < grid.width.to_i64() && y >= 0 && y < grid.height.to_i64() { grid.at(x, y) }
+    else { r.pixel_of(grid, spot.z, spot.x, spot.y, x, y) }
+}
+
+/// Makes sure that the graphics card has the slopes of a tile, with one pixel around it from the tiles beside it. Returns the number of the table.
 pub fn RasterSource.table_for(mut r: RasterSource, key: u64, mut view: View, mut steps: Vec<f32>) -> Option<u64> {
     let .Some(grid) = r.grids.get_view(key) else { return .None }
     if grid.width != grid.height { return .None }
@@ -65,17 +72,30 @@ pub fn RasterSource.table_for(mut r: RasterSource, key: u64, mut view: View, mut
     let number = if old is .Some(t) { t.number } else { view.counter += 1; view.counter }
     let needs = old is .None || old is .Some(t) && t.around != around
     if needs {
-        let side = grid.width + 4
+        let side = grid.width + 2
+        let scale = tile_slope_scale(spot, grid.width).to_f64()
         let table: Vec<f32> = Vec.with_capacity(side * side)
-        for j in -2i64..grid.height.to_i64() + 2 {
-            for i in -2i64..grid.width.to_i64() + 2 {
-                table.push(r.pixel_of(grid, spot.z, spot.x, spot.y, i, j).to_f32())
+        for j in 0..side.to_i64() {
+            for i in 0..side.to_i64() {
+                let a = r.height_at(grid, spot, i - 2, j - 2)
+                let b = r.height_at(grid, spot, i - 1, j - 2)
+                let c = r.height_at(grid, spot, i, j - 2)
+                let d = r.height_at(grid, spot, i - 2, j - 1)
+                let f = r.height_at(grid, spot, i, j - 1)
+                let g = r.height_at(grid, spot, i - 2, j)
+                let h = r.height_at(grid, spot, i - 1, j)
+                let k = r.height_at(grid, spot, i, j)
+                let dx = ((c + 2.0 * f + k) - (a + 2.0 * d + g)) / 8.0 * scale
+                let dy = ((g + 2.0 * h + k) - (a + 2.0 * b + c)) / 8.0 * scale
+                let red = (std.num.min(std.num.max(dx / 8.0 + 128.0 / 255.0, 0.0), 1.0) * 255.0).round()
+                let green = (std.num.min(std.num.max(dy / 8.0 + 128.0 / 255.0, 0.0), 1.0) * 255.0).round()
+                table.push((red + green * 256.0).to_f32())
             }
         }
-        for n in [HEIGHTS, number.to_f32(), side.to_f32()] { steps.push(n) }
+        for n in [SLOPES, number.to_f32(), side.to_f32()] { steps.push(n) }
         for v in table { steps.push(v) }
     }
-    r.tables.insert(key, HeightTable { number, around, used: view.drawings })
+    r.tables.insert(key, HeightTable { number, around })
     .Some(number)
 }
 

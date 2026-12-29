@@ -12,11 +12,10 @@ void main() {
 
 export const HILLSHADE_PAINT = `
 precision highp float;
-uniform highp sampler2D heightTable;
-uniform float slopeScale;
+uniform highp sampler2D slopeTable;
 uniform float latTop, latBottom;
 uniform float exag;
-uniform float method, count, nearest;
+uniform float method, count;
 uniform float azimuths[4];
 uniform float altitudes[4];
 uniform vec4 shadows[4];
@@ -24,19 +23,6 @@ uniform vec4 highlights[4];
 uniform vec4 accent;
 in highp vec2 place;
 out vec4 result;
-
-vec2 derivAt(ivec2 c) {
-  float a = texelFetch(heightTable, c + ivec2(1, 1), 0).r;
-  float b = texelFetch(heightTable, c + ivec2(2, 1), 0).r;
-  float cc = texelFetch(heightTable, c + ivec2(3, 1), 0).r;
-  float d = texelFetch(heightTable, c + ivec2(1, 2), 0).r;
-  float f = texelFetch(heightTable, c + ivec2(3, 2), 0).r;
-  float g = texelFetch(heightTable, c + ivec2(1, 3), 0).r;
-  float h = texelFetch(heightTable, c + ivec2(2, 3), 0).r;
-  float i = texelFetch(heightTable, c + ivec2(3, 3), 0).r;
-  return vec2(((cc + 2.0 * f + i) - (a + 2.0 * d + g)) / 8.0,
-              ((g + 2.0 * h + i) - (a + 2.0 * b + cc)) / 8.0);
-}
 
 float aspectOf(vec2 d) {
   if (d.x != 0.0) return atan(d.y, -d.x);
@@ -55,17 +41,11 @@ float lightShade(vec2 d, float az, float alt) {
 }
 
 void main() {
-  float side = float(textureSize(heightTable, 0).x);
-  float n = side - 4.0;
-  vec2 t = place * n + 0.5;
-  ivec2 j = ivec2(floor(t));
-  vec2 f = t - vec2(j);
-  vec2 dTop = mix(derivAt(ivec2(j.x - 1, j.y - 1)), derivAt(ivec2(j.x, j.y - 1)), f.x);
-  vec2 dBottom = mix(derivAt(ivec2(j.x - 1, j.y)), derivAt(ivec2(j.x, j.y)), f.x);
-  vec2 d = mix(dTop, dBottom, f.y);
-  if (nearest > 0.5) d = derivAt(ivec2(floor(place * n + 1.0)) - ivec2(1));
+  float side = float(textureSize(slopeTable, 0).x);
+  vec2 uv = (place * (side - 2.0) + 1.0) / side;
+  vec2 stored = texture(slopeTable, uv).rg;
   float lat = mix(latTop, latBottom, place.y);
-  d = d * slopeScale / cos(lat);
+  vec2 d = (stored - 128.0 / 255.0) * 8.0 / cos(lat);
   float slope = length(d);
   float aspect = aspectOf(d);
   if (method > 0.5 && method < 1.5) {

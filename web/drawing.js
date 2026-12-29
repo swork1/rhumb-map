@@ -3,7 +3,7 @@
 import { Atlas } from "./atlas.js";
 import { Ground, sharpen } from "./ground.js";
 import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, HILLSHADE, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, HILLSHADE, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN, SLOPES,
   PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 import { giveSky } from "./sky.js";
@@ -35,7 +35,6 @@ export class Drawing {
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
-    gl.getExtension("OES_texture_float_linear");
   }
 
   /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
@@ -242,6 +241,9 @@ export class Drawing {
       } else if (step === HEIGHTS) {
         const [number, side] = take(2);
         this.#rasters.set(number, { texture: this.#ground.heights(side, take(side * side), this.#rasters.get(number)?.texture) });
+      } else if (step === SLOPES) {
+        const [number, side] = take(2);
+        this.#rasters.set(number, { texture: this.#ground.slopes(side, take(side * side), this.#rasters.get(number)?.texture) });
       } else if (step === STAND) {
         const [number, split] = take(2);
         this.#stand = number ? [this.#rasters.get(number).texture, split] : [undefined, 0];
@@ -288,7 +290,7 @@ export class Drawing {
         const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, slopeScale, latTop, latBottom, exag, method, count, nearest, azimuths, altitudes, shadows, highlights, accent, heightTable: 0 });
+        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, latTop, latBottom, exag, method, count, azimuths, altitudes, shadows, highlights, accent, slopeTable: 0 });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -319,7 +321,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, slopeScale, latTop, latBottom, exag, method, count: lights, nearest, azimuths, altitudes, shadows, highlights, accent, heightTable }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, latTop, latBottom, exag, method, count: lights, azimuths, altitudes, shadows, highlights, accent, slopeTable }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -370,13 +372,11 @@ export class Drawing {
     }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
-    if (heightTable !== undefined) gl.uniform1i(places.heightTable, heightTable);
-    if (slopeScale !== undefined) gl.uniform1f(places.slopeScale, slopeScale);
+    if (slopeTable !== undefined) gl.uniform1i(places.slopeTable, slopeTable);
     if (latTop !== undefined) { gl.uniform1f(places.latTop, latTop); gl.uniform1f(places.latBottom, latBottom); }
     if (exag !== undefined) gl.uniform1f(places.exag, exag);
     if (method !== undefined) gl.uniform1f(places.method, method);
     if (lights !== undefined) gl.uniform1f(places.count, lights);
-    if (nearest !== undefined) gl.uniform1f(places.nearest, nearest);
     if (azimuths) {
       gl.uniform1fv(places.azimuths, azimuths);
       gl.uniform1fv(places.altitudes, altitudes);

@@ -97,6 +97,23 @@ export class Ground {
     return texture;
   }
 
+  /** Puts the slopes of a tile, so many on a side, in a two-byte table, or in `old`. */
+  slopes(side, all, old) {
+    const gl = this.#gl;
+    const texture = old ?? gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    const bytes = new Uint8Array(side * side * 2);
+    for (let i = 0; i < side * side; i++) {
+      const v = all[i];
+      bytes[2 * i] = v % 256;
+      bytes[2 * i + 1] = Math.floor(v / 256);
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, side, side, 0, gl.RG, gl.UNSIGNED_BYTE, bytes);
+    for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
+    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
   /** `net` has the heights, and `order` says which points to draw. */
   drape(texture, net, order, count, points, part, matrix, sky) {
     const gl = this.#gl;
