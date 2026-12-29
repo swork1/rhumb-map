@@ -43,3 +43,12 @@ test "hillshade heights use the tiles beside them" {
     assert steps2[3 + 0 * 6 + 2] == 1.0
     assert steps2[3 + 1 * 6 + 2] == 3.0
 }
+
+test "hillshade scales slopes by zoom and latitude" {
+    let spot = camera.Spot { z: 12, x: 759, y: 1608, world: 0 }
+    let scale = tile_slope_scale(spot, 256)
+    let want = (4096.0 * 256.0 / (40075016.6855785 * std.f64.pow(2.0, -0.9))).to_f32()
+    assert (scale - want).abs() < 1e-6
+    let (top, bottom) = tile_latitudes(spot)
+    assert top > bottom && top > 0.62 && top < 0.64
+}

@@ -207,6 +207,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
         }
         if few > 0 && items.len() != few { fail BadStyle { at, why: if few == 2 { "must be two numbers" } else { "must be three numbers" } } }
         if s.otherwise is .List { items: sides } && sides.len() == 4 && items.len() != 4 { fail BadStyle { at, why: "must be four numbers" } }
+        s.given = true
         s.expression = expression.Expression.constant(given)
         return
     }

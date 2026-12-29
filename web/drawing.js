@@ -270,9 +270,14 @@ export class Drawing {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
       } else if (step === HILLSHADE) {
-        const [id, slopeScale, alphaScale, lx, ly] = take(5);
-        const shadow = take(3), highlight = take(3), accent = take(3);
-        const [method, altitude, zoomScale, nearest] = take(4);
+        const [id, slopeScale, latTop, latBottom, exag, method, count, nearest] = take(8);
+        const azimuths = [], altitudes = [], shadows = [], highlights = [];
+        for (let i = 0; i < 4; i++) {
+          const [az, alt] = take(2);
+          azimuths.push(az); altitudes.push(alt);
+          shadows.push(...take(4)); highlights.push(...take(4));
+        }
+        const accent = take(4);
         const rect = take(4);
         const matrix = take(16);
         const raster = this.#rasters.get(id);
@@ -283,7 +288,7 @@ export class Drawing {
         const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, slopeScale, alphaScale, light: [lx, ly], shadow, highlight, accent, method, altitude, zoomScale, heightTable: 0 });
+        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, slopeScale, latTop, latBottom, exag, method, count, nearest, azimuths, altitudes, shadows, highlights, accent, heightTable: 0 });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -314,7 +319,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, slopeScale, alphaScale, light, shadow, highlight, accent, method, altitude, zoomScale, heightTable }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, slopeScale, latTop, latBottom, exag, method, count: lights, nearest, azimuths, altitudes, shadows, highlights, accent, heightTable }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -367,14 +372,18 @@ export class Drawing {
     if (looks) gl.uniform4fv(places.looks, looks);
     if (heightTable !== undefined) gl.uniform1i(places.heightTable, heightTable);
     if (slopeScale !== undefined) gl.uniform1f(places.slopeScale, slopeScale);
-    if (alphaScale !== undefined) gl.uniform1f(places.alphaScale, alphaScale);
-    if (light) gl.uniform2fv(places.light, light);
-    if (shadow) gl.uniform3fv(places.shadow, shadow);
-    if (highlight) gl.uniform3fv(places.highlight, highlight);
-    if (accent) gl.uniform3fv(places.accent, accent);
+    if (latTop !== undefined) { gl.uniform1f(places.latTop, latTop); gl.uniform1f(places.latBottom, latBottom); }
+    if (exag !== undefined) gl.uniform1f(places.exag, exag);
     if (method !== undefined) gl.uniform1f(places.method, method);
-    if (altitude !== undefined) gl.uniform1f(places.altitude, altitude);
-    if (zoomScale !== undefined) gl.uniform1f(places.zoomScale, zoomScale);
+    if (lights !== undefined) gl.uniform1f(places.count, lights);
+    if (nearest !== undefined) gl.uniform1f(places.nearest, nearest);
+    if (azimuths) {
+      gl.uniform1fv(places.azimuths, azimuths);
+      gl.uniform1fv(places.altitudes, altitudes);
+      gl.uniform4fv(places.shadows, shadows);
+      gl.uniform4fv(places.highlights, highlights);
+    }
+    if (accent) gl.uniform4fv(places.accent, accent);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
     if (measure !== undefined && !pat) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);

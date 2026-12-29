@@ -14,35 +14,98 @@ export const HILLSHADE_PAINT = `
 precision highp float;
 uniform highp sampler2D heightTable;
 uniform float slopeScale;
-uniform float alphaScale;
-uniform vec2 light;
-uniform vec3 shadow, highlight, accent;
-uniform float method, altitude, zoomScale;
+uniform float latTop, latBottom;
+uniform float exag;
+uniform float method, count, nearest;
+uniform float azimuths[4];
+uniform float altitudes[4];
+uniform vec4 shadows[4];
+uniform vec4 highlights[4];
+uniform vec4 accent;
 in highp vec2 place;
 out vec4 result;
-float h(vec2 p, float n, float side) {
-  return texture(heightTable, (p + 2.0) / side).r;
+
+vec2 derivAt(ivec2 c) {
+  float a = texelFetch(heightTable, c + ivec2(1, 1), 0).r;
+  float b = texelFetch(heightTable, c + ivec2(2, 1), 0).r;
+  float cc = texelFetch(heightTable, c + ivec2(3, 1), 0).r;
+  float d = texelFetch(heightTable, c + ivec2(1, 2), 0).r;
+  float f = texelFetch(heightTable, c + ivec2(3, 2), 0).r;
+  float g = texelFetch(heightTable, c + ivec2(1, 3), 0).r;
+  float h = texelFetch(heightTable, c + ivec2(2, 3), 0).r;
+  float i = texelFetch(heightTable, c + ivec2(3, 3), 0).r;
+  return vec2(((cc + 2.0 * f + i) - (a + 2.0 * d + g)) / 8.0,
+              ((g + 2.0 * h + i) - (a + 2.0 * b + cc)) / 8.0);
 }
+
+float aspectOf(vec2 d) {
+  if (d.x != 0.0) return atan(d.y, -d.x);
+  return d.y > 0.0 ? 1.5707963267948966 : -1.5707963267948966;
+}
+
+float sideShade(float aspect, float az) {
+  float a = az + 3.141592653589793;
+  return abs(mod((aspect + a) / 3.141592653589793 + 0.5, 2.0) - 1.0);
+}
+
+float lightShade(vec2 d, float az, float alt) {
+  float ca = cos(alt), sa = sin(alt);
+  float caz = -cos(az), saz = -sin(az);
+  return (sa - (d.y * caz * ca - d.x * saz * ca)) / sqrt(1.0 + dot(d, d));
+}
+
 void main() {
   float side = float(textureSize(heightTable, 0).x);
   float n = side - 4.0;
-  vec2 p = place * n;
-  float dx = ((h(p + vec2(1, -1), n, side) + 2.0 * h(p + vec2(1, 0), n, side) + h(p + vec2(1, 1), n, side))
-    - (h(p + vec2(-1, -1), n, side) + 2.0 * h(p + vec2(-1, 0), n, side) + h(p + vec2(-1, 1), n, side))) / 8.0;
-  float dy = ((h(p + vec2(-1, 1), n, side) + 2.0 * h(p + vec2(0, 1), n, side) + h(p + vec2(1, 1), n, side))
-    - (h(p + vec2(-1, -1), n, side) + 2.0 * h(p + vec2(0, -1), n, side) + h(p + vec2(1, -1), n, side))) / 8.0;
-  float g = length(vec2(dx, dy));
-  vec2 u = g > 0.0 ? vec2(dx, dy) / g : vec2(0.0);
+  vec2 t = place * n + 0.5;
+  ivec2 j = ivec2(floor(t));
+  vec2 f = t - vec2(j);
+  vec2 dTop = mix(derivAt(ivec2(j.x - 1, j.y - 1)), derivAt(ivec2(j.x, j.y - 1)), f.x);
+  vec2 dBottom = mix(derivAt(ivec2(j.x - 1, j.y)), derivAt(ivec2(j.x, j.y)), f.x);
+  vec2 d = mix(dTop, dBottom, f.y);
+  if (nearest > 0.5) d = derivAt(ivec2(floor(place * n + 1.0)) - ivec2(1));
+  float lat = mix(latTop, latBottom, place.y);
+  d = d * slopeScale / cos(lat);
+  float slope = length(d);
+  float aspect = aspectOf(d);
   if (method > 0.5 && method < 1.5) {
-    float slope = atan(slopeScale * g);
-    float shade = sin(altitude) * cos(slope) + cos(altitude) * sin(slope) * dot(light, u);
-    vec3 color = mix(shadow, highlight, clamp(shade, 0.0, 1.0));
-    result = vec4(color, 1.0);
+    vec2 e = d * exag * 2.0;
+    float shade = clamp(lightShade(e, azimuths[0], altitudes[0]), 0.0, 1.0);
+    result = shade > 0.5 ? highlights[0] * (2.0 * shade - 1.0) : shadows[0] * (1.0 - 2.0 * shade);
     return;
   }
-  float s = 0.5 + 0.5 * 0.7943 * dot(light, u);
-  float w = 0.1206 * sin(2.0 * atan(slopeScale * g));
-  float a = 0.9603 * tanh(alphaScale * g);
-  vec3 color = mix(mix(shadow, highlight, s), accent, w);
-  result = vec4(color * a, a);
+  if (method > 1.5 && method < 2.5) {
+    vec2 e = d * exag * 2.0;
+    float angle = clamp(acos(lightShade(e, azimuths[0], altitudes[0])), 0.0, 1.5707963267948966);
+    float k = atan(length(e)) * 4.0 / (3.141592653589793 * 3.141592653589793);
+    result = shadows[0] * (angle * k) + highlights[0] * ((1.5707963267948966 - angle) * k);
+    return;
+  }
+  if (method > 2.5 && method < 3.5) {
+    vec2 e = d * exag * 2.0;
+    float s = atan(length(e)) * 2.0 / 3.141592653589793;
+    float a = 1.0 - sideShade(aspectOf(e), azimuths[0]);
+    result = shadows[0] * (s * a) + highlights[0] * (s * (1.0 - a));
+    return;
+  }
+  if (method > 3.5) {
+    vec2 e = d * exag * 2.0;
+    float inv = 1.0 / count;
+    result = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+      if (float(i) >= count) break;
+      float shade = clamp(lightShade(e, azimuths[i], altitudes[i]), 0.0, 1.0);
+      result += shade > 0.5 ? highlights[i] * (2.0 * shade - 1.0) * inv : shadows[i] * (1.0 - 2.0 * shade) * inv;
+    }
+    return;
+  }
+  float intensity = exag;
+  float sl = atan(0.625 * slope);
+  float base = 1.875 - intensity * 1.75;
+  float maxValue = 1.5707963267948966;
+  float scaled = intensity != 0.5 ? ((pow(base, sl) - 1.0) / (pow(base, maxValue) - 1.0)) * maxValue : sl;
+  float gain = clamp(intensity * 2.0, 0.0, 1.0);
+  vec4 acColor = (1.0 - cos(scaled)) * accent * gain;
+  vec4 shColor = mix(shadows[0], highlights[0], sideShade(aspect, azimuths[0])) * sin(scaled) * gain;
+  result = acColor * (1.0 - shColor.a) + shColor;
 }`;
