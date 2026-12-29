@@ -6,6 +6,7 @@ pub const CIRCLE_PLACE: str = r#"
 uniform mat4 matrix;
 #include on_map
 #include stands
+uniform highp sampler2D behind;
 layout(location = 0) in vec2 point;
 layout(location = 1) in vec2 beside;
 #ifdef BY
@@ -20,22 +21,35 @@ out highp vec2 away;
 flat out highp vec4 color;
 flat out highp vec4 edge;
 flat out highp vec2 soft; // how much fades out, and where the edge starts
+flat out highp float seen; // how much of the middle the hills leave seen
+// The ground's depth is in the color of a picture, as `DEPTH_PAINT` packs it.
+float ground_at(vec2 at) {
+  vec3 bytes = texture(behind, at * 0.5 + 0.5).rgb * 255.0;
+  return dot(bytes, vec3(65536.0, 256.0, 1.0)) / 16777215.0;
+}
+float see_at(vec3 at) {
+  float gap = ground_at(at.xy) + 0.0001 - at.z;
+  return 1.0 - clamp(-gap * 500.0, 0.0, 1.0);
+}
+float visibility(vec3 at) {
+  float d = see_at(at);
+  if (d > 0.95) return 1.0;
+  return (d + see_at(at + vec3(0.0, 0.01, 0.0))) * 0.5;
+}
 void main() {
   color = look(0);
   edge = look(1);
   vec4 sizes = look(2);
   float reach = max(sizes.x + sizes.z, 1e-6);
   gl_Position = matrix * vec4(point, height_at(point), 1);
-  // All of it is hidden where its middle is, but not by the ground in front of its lower half.
-  float far = gl_Position.w, less = min(2.0 * reach * far * far * tilt.y / tilt.x + 0.03 * far, far / 2.0);
-  float deep = (gl_Position.z - less) / (far - less);
+  seen = 1.0;
+  if (split != 0.0) seen = visibility(gl_Position.xyz / gl_Position.w);
   // The last of the sizes says how it lies on a tilted map: 1 for flat on it, and 2 more for as large everywhere.
   bool lies = mod(sizes.w, 2.0) == 1.0;
   float larger = sizes.w >= 2.0 ? gl_Position.w : 1.0;
   soft = vec2(max(sizes.y, gl_Position.w / larger / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
   if (lies) gl_Position = on_ground(gl_Position, point, beside * reach * larger);
   else gl_Position.xy += beside * vec2(1, -1) * reach * larger * 2.0 * ratio / size;
-  if (split != 0.0) gl_Position.z = deep * gl_Position.w;
   away = beside;
 }
 "#
@@ -47,10 +61,11 @@ in vec2 away;
 flat in vec4 color;
 flat in vec4 edge;
 flat in vec2 soft;
+flat in highp float seen;
 out vec4 result;
 void main() {
   float from = length(away);
   float inside = 1.0 - smoothstep(1.0 - soft.x, 1.0, from);
-  result = inside * mix(color, edge, soft.y > 1.0 ? 0.0 : smoothstep(soft.y - soft.x, soft.y, from));
+  result = seen * inside * mix(color, edge, soft.y > 1.0 ? 0.0 : smoothstep(soft.y - soft.x, soft.y, from));
 }
 "#

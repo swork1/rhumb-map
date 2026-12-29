@@ -1308,6 +1308,7 @@ terrain/fill-extrusion-multiple
 terrain/fill-extrusion-vertical-gradient
 terrain/fill-outline
 terrain/fog
+terrain/fog-layer-above-symbol-colored
 terrain/fog-no-sky-blend
 terrain/fog-sky-blend
 terrain/image

@@ -27,6 +27,8 @@ pub const WITH_LAYER: f32 = 240.0
 pub const WITH_RELIEF: f32 = 256.0
 pub const WITH_FRAME: f32 = 272.0
 pub const WITH_SIGNS: f32 = 288.0
+/// The depth of the ground, in a picture.
+pub const WITH_DEPTH: f32 = 304.0
 /// The looks are in a table.
 pub const BY: f32 = 1.0
 /// Lines with dashes, lines that are moved sideways, and lines and buildings with a pattern. With dashes and a pattern, each line has dashes of its own.
@@ -34,7 +36,7 @@ pub const DASH: f32 = 2.0
 pub const SHIFT: f32 = 4.0
 pub const PAT: f32 = 8.0
 /// All of those are below this.
-pub const PROGRAMS: u64 = 304
+pub const PROGRAMS: u64 = 320
 
 /// The two texts of a program. Nothing when there is none with this number.
 pub fn program(number: u64) -> Option<(str, str)> {
@@ -58,6 +60,7 @@ pub fn program(number: u64) -> Option<(str, str)> {
         16 => (PICTURE_PLACE, RELIEF_PAINT),
         17 => (PICTURE_PLACE, FRAME_PAINT),
         18 => (PICTURE_PLACE, SIGNS_PAINT),
+        19 => (GROUND_PLACE, DEPTH_PAINT),
         _ => { return .None }
     }
     let start = "#version 300 es\n#define ROW $ROW\n"
