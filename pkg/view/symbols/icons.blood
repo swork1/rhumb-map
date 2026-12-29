@@ -97,7 +97,7 @@ priv fn room_of(
     if written.is_empty() { return if words.has_sides() { .Around { texts: [] } } else { .Free } }
     // The words can grow until the next whole zoom, and must not get larger than what is around them.
     let scale = largest(words.size, zoom, feature) / letters.SIZE
-    let sides = layout.fit_room.numbers_at(zoom)
+    let sides = layout.fit_room.numbers_at(zoom, .None)
     let more = if sides.len() == 4 { [sides[0], sides[1], sides[2], sides[3]] } else { [0.0f64, 0.0, 0.0, 0.0] }
     let fit = layout.fit.word_at(zoom, .None)
     let (across, down) = (if fit == "height" { 0.0f64 } else { 1.0 }, if fit == "width" { 0.0f64 } else { 1.0 })

@@ -29,7 +29,6 @@ test "a line has all that the style says" {
 
 test "lines that cannot be drawn yet are left out" {
     for (settings, want) in [
-        (r#", "paint": {"line-dasharray": ["get", "d"]}"#, "a value that differs by feature for line-dasharray"),
         (r#", "paint": {"line-width": ["pitch"]}"#, "the expression \"pitch\" for line-width"),
         (r#", "filter": ["==", ["pitch"], 0]"#, "the expression \"pitch\" for filter"),
     ] {
@@ -78,8 +77,17 @@ test "dashes can change with the zoom" {
     ] {
         let l = first_line(Style.from_json(with_lines(", \"paint\": {\"line-dasharray\": $setting}"))?)?
         let .Some(dashes) = l.dashes else { fail std.Malformed { at: 0 } }
-        assert dashes.numbers_at(4.0) == far && dashes.numbers_at(5.0) == close
+        assert dashes.numbers_at(4.0, .None) == far && dashes.numbers_at(5.0, .None) == close
     }
+}
+
+test "dashes can differ from line to line" {
+    let l = first_line(Style.from_json(with_lines(r#", "paint": {"line-dasharray": ["get", "dash"]}"#))?)?
+    let .Some(dashes) = l.dashes else { fail std.Malformed { at: 0 } }
+    let one = expression.Feature { shape: .Line, id: .Null, names: ["dash"], values: [.List { items: [.Number { n: 2.0 }, .Number { n: 1.0 }] }], state: .Null, inside: [] }
+    let bare = expression.Feature { shape: .Line, id: .Null, names: [], values: [], state: .Null, inside: [] }
+    assert l.has_own_dashes() && l.by_feature is .Some(_)
+    assert dashes.numbers_at(4.0, .Some(one)) == [2.0, 1.0] && dashes.numbers_at(4.0, .Some(bare)).len() == 0
 }
 
 test "wrong settings of a line say where" {

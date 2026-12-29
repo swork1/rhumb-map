@@ -30,6 +30,7 @@ pub struct Teller {
     dashes: (u64, u64), // where they are in the steps
     // For the next lines:
     measure: Option<f32>,
+    own: bool, // whether each has dashes of its own
     offset: Option<u64>,
     pattern: Option<u64>,
     gradient: Option<f32>,
@@ -40,7 +41,7 @@ pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64) -> Vec<f32
     let screen = Paper { picture: 0.0, width: width.to_f32(), height: height.to_f32(), ratio: ratio.to_f32(), tilt: [1.0, 0.0, 0.0, 0.0] }
     let t = Teller {
         calls: Vec.with_capacity(2 * steps.len()), start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
-        sky: [0.0; 19], pass: 0.0, dashes: (0, 0), measure: .None, offset: .None, pattern: .None, gradient: .None,
+        sky: [0.0; 19], pass: 0.0, dashes: (0, 0), measure: .None, own: false, offset: .None, pattern: .None, gradient: .None,
     }
     t.target()
     let at = 0u64
@@ -70,7 +71,7 @@ priv fn Teller.note(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if step == STAND { t.stand = if steps[at + 1] == 0.0 { (0.0, 0.0) } else { (steps[at + 1], steps[at + 2]) }; return at + 3 }
     if step == SEEN_THROUGH { t.pass = steps[at + 1]; return at + 2 }
     if step == DASHES { let end = at + 4 + 2 * steps[at + 3].to_u64(); t.dashes = (at + 1, end); return end }
-    if step == DASHED { t.measure = .Some(steps[at + 1]); return at + 2 }
+    if step == DASHED { t.own = steps[at + 1] == 1.0; t.measure = .Some(steps[at + 2]); return at + 3 }
     if step == OFFSET { t.offset = .Some(at + 1); return at + 3 }
     if step == GRADIENT { t.gradient = .Some(steps[at + 1]); return at + 2 }
     if step == LINE_PAT { t.measure = .Some(steps[at + 2]); t.pattern = .Some(at + 1); return if steps[at + 1] == 0.0 { at + 9 } else { at + 3 } }

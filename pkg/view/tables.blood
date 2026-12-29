@@ -59,7 +59,18 @@ priv fn looks_of_areas(f: style.Fill, zoom: f64, feature: expression.Feature) ->
 priv fn looks_of_lines(l: style.Line, zoom: f64, feature: expression.Feature) -> Vec<f32> {
     let c = times_alpha(color_of_line(l, zoom, .Some(feature)))
     let sizes = sizes_of(l, zoom, .Some(feature))
-    let all = [c[0], c[1], c[2], c[3], sizes[0], sizes[1], sizes[2], sizes[3]]
-    if l.has_offset() { for n in [l.offset.number_at(zoom, .Some(feature)).to_f32(), 0.0, 0.0, 0.0] { all.push(n) } }
+    let all: Vec<f32> = [c[0], c[1], c[2], c[3], sizes[0], sizes[1], sizes[2], sizes[3]]
+    let offset = l.offset.number_at(zoom, .Some(feature)).to_f32()
+    if !l.has_own_dashes() {
+        if l.has_offset() { for n in [offset, 0.0, 0.0, 0.0] { all.push(n) } }
+        return all
+    }
+    // The table has room for as many dashes as a line can have. One without any gets a pattern without a length.
+    let room = all.len() + 4 + 2 * line.OWN_DASHES_MOST
+    if dashes_at(l, zoom, .Some(feature)) is .Some(d) && d.each.len() <= line.OWN_DASHES_MOST {
+        for n in [offset, d.length.to_f32(), if l.has_round_dashes(zoom) { 1.0f32 } else { 0.0 }, d.each.len().to_f32()] { all.push(n) }
+        for (middle, half) in d.each { all.push(middle.to_f32()); all.push(half.to_f32()) }
+    } else { all.push(offset) }
+    while all.len() < room { all.push(0.0) }
     all
 }

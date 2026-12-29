@@ -123,8 +123,8 @@ pub fn Setting.color_along(s: Setting, own: f64) -> color.Color {
     if value is .Color { color: c } { c.shown() } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
 }
 
-pub fn Setting.numbers_at(s: Setting, zoom: f64) -> Vec<f64> {
-    let .List { items } = s.value(zoom, .None) else { return [] }
+pub fn Setting.numbers_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> Vec<f64> {
+    let .List { items } = s.value(zoom, feature) else { return [] }
     [if n > s.low { n } else { s.low } for item in items if item is .Number { n }]
 }
 

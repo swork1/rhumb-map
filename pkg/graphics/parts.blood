@@ -1,13 +1,15 @@
 namespace graphics
 
-/// With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
+/// With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`, seven with `OWN`). `BY` says which has the color.
 pub const GIVEN: str = r#"
 #ifdef BY
   uniform highp sampler2D table;
   layout(location = 3) in vec2 group;
   flat out highp vec4 color;
   flat out highp vec4 sizes;
-  #ifdef PAT
+  #ifdef OWN
+    const int STEP = 7;
+  #elif defined(PAT)
     const int STEP = 4;
   #elif defined(SHIFT)
     const int STEP = 3;

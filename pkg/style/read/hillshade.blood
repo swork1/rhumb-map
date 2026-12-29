@@ -107,7 +107,7 @@ priv fn read_hillshade(
             if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
         }
     }
-    if shadows.len() > 4 || highlights.len() > 4 || directions.numbers_at(0.0).len() > 4 || altitudes.numbers_at(0.0).len() > 4 {
+    if shadows.len() > 4 || highlights.len() > 4 || directions.numbers_at(0.0, .None).len() > 4 || altitudes.numbers_at(0.0, .None).len() > 4 {
         missing.push("more than 4 lights for hillshade")
     }
     if missing.len() > 0 { return .None }

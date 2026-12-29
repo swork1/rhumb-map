@@ -27,10 +27,10 @@ pub const TABLE_PART: f32 = 47.0
 pub const TRIANGLES_BY: f32 = 9.0
 pub const EDGES_BY: f32 = 10.0
 pub const LINES_BY: f32 = 11.0
-/// The dashes of the next lines: how long their pattern is, 1 for round ends or 0, how many dashes, and for each where it starts
-/// and ends, in widths of the line.
+/// The dashes of the next lines: how long their pattern is, 1 for round ends or 0, how many dashes, and for each where its
+/// middle is and how far it goes from there, in widths of the line.
 pub const DASHES: f32 = 12.0
-/// The next step has these dashes: how many pixels of the page a tile has where they are measured.
+/// The next step has these dashes, or with 1 those in its table: 0 or 1, and how many pixels of the page a tile has where they are measured.
 pub const DASHED: f32 = 13.0
 /// Circles, as squares with a circle in each: the shape, the first corner, how many corners, the mark, the looks, and the matrix.
 /// The mark is 0 when nothing is cut off. The looks are the color, the color of the edge, then the radius, the blur, how wide

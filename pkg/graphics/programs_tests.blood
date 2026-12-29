@@ -14,3 +14,8 @@ test "a program says how it differs" {
     let .Some((outline, _)) = program((WITH_OUTLINE + BY).to_u64()) else { fail std.Malformed { at: 0 } }
     assert outline.contains("#define BY 1\n")
 }
+
+test "with dashes and a pattern, each line has dashes of its own" {
+    let .Some((_, paint)) = program((WITH_LINE + BY + DASH + PAT).to_u64()) else { fail std.Malformed { at: 0 } }
+    assert paint.contains("#define DASH\n") && paint.contains("#define OWN\n") && !paint.contains("#define PAT\n")
+}
