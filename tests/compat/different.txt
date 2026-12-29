@@ -54,3 +54,4 @@ line-gradient-dasharray/color-interpolation-hcl-lab The same.
 line-gradient-dasharray/property-function The same.
 line-gradient-dasharray/step-gradient The same.
 line-gradient-dasharray/translucent The same.
+line-offset/sharp-corners-dasharray-gradient MapLibre draws the dashes of a line that changes color shorter than the style asks for. We draw them as long as it says.

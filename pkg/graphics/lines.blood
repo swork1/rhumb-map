@@ -28,11 +28,16 @@ out highp float fine; // how many pixels of the screen go across one of the page
   flat out highp vec4 dashes[4];
 #endif
 #ifdef GRADIENT
-  layout(location = 5) in vec2 progress;
+  #ifdef SHIFT
+    layout(location = 6) in vec2 progress;
+  #else
+    layout(location = 4) in vec2 progress;
+  #endif
   out highp float part;
 #endif
 #ifdef SHIFT
   layout(location = 4) in vec2 shift;
+  layout(location = 5) in vec2 offsetDist;
   #ifndef BY
     uniform float offset;
   #endif
@@ -53,13 +58,13 @@ void main() {
   gl_Position = matrix * vec4(point, 0, 1);
   float reach = sizes.x + 0.5 / ratio;
 #ifdef SHIFT
-  gl_Position += aside(shift) * (
+  float sideways =
   #ifdef BY
-    look(2).x
+    look(2).x;
   #else
-    offset
+    offset;
   #endif
-  );
+  gl_Position += aside(shift) * sideways;
 #endif
   gl_Position += aside(beside) * reach;
   fine = ratio;
@@ -74,6 +79,10 @@ void main() {
 #endif
 #if defined(DASH) || defined(PAT)
   along = group.y * measure;
+  #if defined(DASH) && defined(SHIFT)
+    // Dashes are measured along the moved line, which is longer or shorter near its turns.
+    along += sideways * offsetDist.x;
+  #endif
 #endif
 }
 "#
