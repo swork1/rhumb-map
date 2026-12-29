@@ -133,7 +133,6 @@ test("setSprite, getSprite, addSprite and removeSprite keep page-added images", 
     removed: { sprite: [{ id: "more", url: "/icons?v=2" }], images: ["more:end", "more:red", "own"] },
     cleared: { sprite: [], images: ["own"] },
     errors: [
-      'removeSprite: sprite "nope" is not in the style',
       "setSprite: sprite must be an address or a list",
     ],
   });

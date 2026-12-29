@@ -76,8 +76,8 @@ export class StyleCalls extends Moves {
   setSprite(url) { return this.#change("setSprite", url); }
   getSprite() { const s = this.getStyle()?.sprite; return !s ? [] : typeof s === "string" ? [{ id: "default", url: s }] : s; }
   /** Adds a named sprite sheet to the style. Its icons get the prefix `id:` unless `id` is `"default"`. */
-  addSprite(id, url) { return this.#change("addSprite", id, url); }
-  removeSprite(id) { return this.#change("removeSprite", id); }
+  addSprite(id, url) { return this.#change("setSprite", [...this.getSprite(), { id, url }]); }
+  removeSprite(id) { return this.#change("setSprite", this.getSprite().filter((one) => one.id !== id)); }
 
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
   addLayer(layer, before) { return this.#change("addLayer", layer, before); }

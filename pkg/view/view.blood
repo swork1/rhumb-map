@@ -163,19 +163,10 @@ pub fn View.set_style_from(mut view: View, text: str, base: str, state: str) -> 
 }
 
 /// A part of the style as JSON: "layer" or "source" with this id, or else all of it. Empty when it is not there.
-pub fn View.text_of(view: View, what: str, id: str) -> str {
+pub fn View.text_of(mut view: View, what: str, id: str) -> str {
+    if what == "source" || what == "style" { view.write_data() }
     let .Some(s) = view.style else { return "" }
-    match what {
-        "layer" => s.layer_text(id) ?? "",
-        "source" => {
-            let text = s.source_text(id) ?? ""
-            if text != "" && view.file_of(id) is .Some(i) && view.files[i].source.geojson() is .Some(d) && d.edited {
-                return style.with_field(text, "data", .Some(d.to_geojson())) catch { style.BadStyle { .. } | std.json.Bad { .. } => text }
-            }
-            text
-        }
-        "credits" => view.credits(), "state" => s.state_text(), "waiting" => view.waiting(), "sources" => std.json.encode(s.source_ids()), "feature" => view.state_of(id), _ => s.to_json()
-    }
+    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), "state" => s.state_text(), "waiting" => view.waiting(), "sources" => std.json.encode(s.source_ids()), "feature" => view.state_of(id), _ => s.to_json() }
 }
 
 pub fn View.take_news(mut view: View) -> News {

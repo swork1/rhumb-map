@@ -37,25 +37,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
         let json = json_at(given, 1)?
         let (sprites, _) = read_sprites(std.json.Cursor.new(std.bytes.of_str(json ?? "null")), "")?
         style.sprites = sprites
-        style.save_sprites(json)
-        return
-    }
-    if what == "addSprite" {
-        let id = words(given[1], "the sprite id")?
-        if given.len() < 3 { fail BadStyle { at: "sprite \"$id\"", why: "has no url" } }
-        let url = words(given[2], "sprite \"$id\".url")?
-        let prefix = if id == "default" { "" } else { "$id:" }
-        if style.sprites.any({ s => s.prefix == prefix }) { fail BadStyle { at: "sprite \"$id\"", why: "is in the style already" } }
-        style.sprites.push(Sprite { prefix, url })
-        style.save_sprites(.None)
-        return
-    }
-    if what == "removeSprite" {
-        let id = words(given[1], "the sprite id")?
-        let prefix = if id == "default" { "" } else { "$id:" }
-        if !style.sprites.any({ s => s.prefix == prefix }) { fail BadStyle { at: "sprite \"$id\"", why: "is not in the style" } }
-        style.sprites.retain({ s => s.prefix != prefix })
-        style.save_sprites(.None)
+        style.put_rest("sprite", json)
         return
     }
     if what == "setGlyphs" {
@@ -116,8 +98,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
                 "maxzoom" => style.set_zoom_range(id, field_in(old, "minzoom")?, value, known)?,
                 "filter" | "source" | "source-layer" => style.edit(id, name, value, known)?,
                 _ => {
-                    let kind = if field_in(old, "type")? is .Some(t) { words(std.json.Cursor.new(std.bytes.of_str(t)), "the type")? } else { "" }
-                    let .Some(part) = property_part(kind, name) else { fail BadStyle { at: "layer \"$id\"", why: "has no property \"$name\"" } }
+                    let part = if is_layout(name) { "layout" } else { "paint" }
                     style.set_property(id, part, name, value, known)?
                 }
             }
@@ -294,9 +275,23 @@ pub fn Style.source_ids(style: Style) -> Vec<str> { [k.source.id.clone() for k i
 
 pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => k.source.id == id && k.source.geojson is .Some(_) }) }
 
-pub fn Style.geojson_options(style: Style, id: str) -> Option<geojson.Options> {
-    for k in style.known { if k.source.id == id && k.source.geojson is .Some(g) { return .Some(g.options.clone()) } }
-    .None
+/// The data of a source that no layer uses yet.
+pub fn Style.read_data(style: Style, id: str) -> geojson.Data fails { geojson.BadData } {
+    for k in style.known {
+        if k.source.id != id { continue }
+        let source = k.with_data() catch { BadStyle { why, .. } => fail geojson.BadData { why }, e => fail geojson.BadData { why: e.format() } }
+        let .Some(g) = source.geojson else { fail geojson.BadData { why: "is not GeoJSON" } }
+        if g.text == "" { fail geojson.BadData { why: "is not loaded yet" } }
+        return geojson.Data.read(std.bytes.of_str(g.text), g.options)?
+    }
+    fail geojson.BadData { why: "is not in the style" }
+}
+
+/// Puts other data in the text of a source, and changes nothing else.
+pub fn Style.keep_data(mut style: Style, id: str, data: str) {
+    for i in 0..style.known.len() {
+        if style.known[i].source.id == id { style.known[i].text = with_field(style.known[i].text, "data", .Some(data.clone())) catch { BadStyle { .. } | std.json.Bad { .. } => { return } } }
+    }
 }
 
 /// Replaces or removes a top-level field in `style.rest`.

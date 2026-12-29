@@ -90,32 +90,9 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
     (name.clone(), .Some(Layer { id: name, number: style.layer_count, version: style.layer_count, min_zoom, max_zoom, look: l }))
 }
 
-/// Says whether `name` is in `"paint"` or `"layout"` of a layer of type `kind`, using the tables above.
-priv fn property_part(kind: str, name: str) -> Option<str> {
-    let base = if name.ends_with("-transition") { name[0..name.len() - 11].clone() } else { name.clone() }
-    let paint = match kind {
-        "background" => has_rule(BACKGROUND, base),
-        "fill" => has_rule(FILL, base),
-        "line" => has_rule(LINE, base),
-        "circle" => has_rule(CIRCLE, base),
-        "symbol" => has_rule(ICON_LOOKS, base) || has_rule(TEXT_LOOKS, base),
-        "raster" => has_rule(RASTER, base),
-        "fill-extrusion" => has_rule(BUILDING, base),
-        "hillshade" => has_rule(HILLSHADE, base),
-        "color-relief" => has_rule(RELIEF, base),
-        "heatmap" => has_rule(HEATMAP, base),
-        _ => false,
-    }
-    if paint { return .Some("paint") }
-    if name == "visibility" { return .Some("layout") }
-    let layout = match kind {
-        "fill" => name == "fill-sort-key",
-        "line" => has_rule(ENDS, name) || name == "line-sort-key",
-        "circle" => name == "circle-sort-key",
-        "symbol" => has_rule(LAYOUT, name),
-        _ => false,
-    }
-    if layout { .Some("layout") } else { .None }
+/// Whether a setting of a layer is in its `"layout"`. All others are in `"paint"`.
+priv fn is_layout(name: str) -> bool {
+    name == "visibility" || name.ends_with("-sort-key") || has_rule(ENDS, name) || has_rule(LAYOUT, name)
 }
 
 priv fn has_rule(rules: [(str, Usual, bool)], key: str) -> bool {

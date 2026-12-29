@@ -46,7 +46,7 @@ test("getLayerProperty and setLayerProperty read and change every kind of layer 
     unknown: true,
     atZero: "0,0,0",
     atTwo: "0,255,0",
-    errors: ['setLayerProperty: layer "dot" has no property "nope"'],
+    errors: [],
   });
 });
 
@@ -159,22 +159,24 @@ test("updateData merges GeoJSON diffs, updates _data and serialize, and errors w
     const src = map.getSource("dots");
     src.updateData({ remove: [2], update: [{ id: 1, addOrUpdateProperties: [{ key: "color", value: "#00ff00" }] }], add: [pt(3, 80, "#ffffff")] });
     const after = await look();
+    const styled = map.getStyle().sources.dots.data.features.map((f) => f.id);
     const data = src._data;
     const fresh = map.getSource("dots").serialize().data;
     map.getSource("named").updateData({ update: [{ id: "a", addOrUpdateProperties: [{ key: "color", value: "#0000ff" }] }] });
     const promotedColor = map.getSource("named")._data.features[0].properties.color;
     map.getSource("plain").updateData({ remove: [1] });
     map.remove();
-    return { before, after, ids: data.features.map((f) => f.id), freshIds: fresh.features.map((f) => f.id), color: data.features[0].properties.color, promotedColor, errors };
+    return { before, after, styled, ids: data.features.map((f) => f.id), freshIds: fresh.features.map((f) => f.id), color: data.features[0].properties.color, promotedColor, errors };
   });
   assert.deepEqual(seen, {
     before: "255,0,0",
     after: "0,255,0",
+    styled: [1, 3],
     ids: [1, 3],
     freshIds: [1, 3],
     color: "#00ff00",
     promotedColor: "#0000ff",
-    errors: ['updateData: source "plain" has no feature ids (set id on features or promoteId)'],
+    errors: ['updateData: source "plain" has no ids to find features by'],
   });
 });
 
@@ -218,6 +220,6 @@ test("updateData stays lazy across repeated updates, refuses filtered sources, a
     beforeRead: 0,
     n: 10,
     afterRead: 1,
-    errors: ['updateData: source "f" cannot use updateData on a source with a filter'],
+    errors: ['updateData: source "f" cannot be updated with a filter'],
   });
 });

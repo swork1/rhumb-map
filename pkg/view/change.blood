@@ -5,6 +5,7 @@ namespace view
 pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle } {
     if call.starts_with("[\"setFeatureState\"") || call.starts_with("[\"removeFeatureState\"") { view.change_state(call)?; return [] }
     if call.starts_with("[\"updateData\"") { view.update_data(call)?; return [] }
+    if call.starts_with("[\"setClusterOptions\"") { view.write_data() }
     let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
     let old_sprites = s.sprites.clone()
     let done = try s.change(call)
@@ -152,43 +153,42 @@ priv fn View.with_states(mut view: View, id: str, change: |mut source.States|) {
 
 priv fn View.use_early(mut view: View, id: str, i: u64) { if view.early.remove(id) is .Some(states) { view.files[i].states = states } }
 
-/// Follows `["updateData", id, diff]` directly on the source's GeoJSON data.
+/// Follows `["updateData", id, diff]`. The text of the style gets the change later, in `write_data`, because that takes long.
 priv fn View.update_data(mut view: View, call: str) fails { style.BadStyle } {
-    let (id, diff_bytes) = try {
+    let (id, diff) = try {
         let list = std.json.Cursor.new(std.bytes.of_str(call))
         let _ = tiles.next_item(mut list)?
-        let .Some(name) = tiles.next_item(mut list)? else { fail style.BadStyle { at: "the source", why: "is missing" } }
-        let .Some(diff) = tiles.next_item(mut list)? else { fail style.BadStyle { at: "the diff", why: "is missing" } }
-        if tiles.kind_of(name)? != .Str { fail style.BadStyle { at: "the id", why: "must be text" } }
+        let (.Some(name), .Some(diff)) = (tiles.next_item(mut list)?, tiles.next_item(mut list)?) else { fail style.BadStyle { at: "what was given", why: "is not complete" } }
         (tiles.str_of(name)?, std.slice.to_vec(diff.raw()?))
     } catch {
         style.BadStyle { at, why } => fail style.BadStyle { at, why },
         e => fail style.BadStyle { at: "what was given", why: "is not JSON: ${e.format()}" },
     }
-    if view.file_of(id) is .Some(i) {
-        if !view.files[i].source.is_geojson() { fail style.BadStyle { at: "source \"$id\"", why: "is not GeoJSON" } }
-        view.files[i].source.update_geojson(diff_bytes) catch { rhumb_tile.Bad { why } => fail style.BadStyle { at: "source \"$id\"", why } }
-        view.files[i].drop_tiles(mut view.news)
-        return
+    try {
+        if view.file_of(id) is .Some(i) {
+            view.files[i].source.update_geojson(diff)?
+            view.files[i].drop_tiles(mut view.news)
+        } else {
+            // No layer uses it yet, so it is only in the text.
+            let .Some(s) = view.style else { fail geojson.BadData { why: "is not in the style" } }
+            let data = s.read_data(id)?
+            data.update(diff)?
+            view.keep_data(id, data.to_geojson())
+        }
+    } catch { geojson.BadData { why } => fail style.BadStyle { at: "source \"$id\"", why } }
+}
+
+/// Writes the data that `updateData` changed into the style.
+pub fn View.write_data(mut view: View) {
+    for i in 0..view.files.len() {
+        let .Some(data) = view.files[i].source.take_edited() else { continue }
+        let id = if view.style is .Some(s) { s.sources[i].id.clone() } else { "" }
+        view.keep_data(id, data)
     }
-    let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
-    if !s.is_geojson(id) {
-        let why = if s.source_text(id) is .Some(_) { "is not GeoJSON" } else { "is not in the style" }
-        view.style = .Some(s)
-        fail style.BadStyle { at: "source \"$id\"", why }
-    }
-    let merged = try {
-        let raw_data = style.field_in(s.source_text(id) ?? "{}", "data")? ?? ""
-        if raw_data == "" || raw_data.starts_with("\"") { fail style.BadStyle { at: "source \"$id\"", why: "is not loaded yet" } }
-        let data = geojson.Data.read(std.bytes.of_str(raw_data), s.geojson_options(id) ?? geojson.Options.usual())?
-        data.update(diff_bytes)?
-        data.to_geojson()
-    } catch {
-        style.BadStyle { at, why } => { view.style = .Some(s); fail style.BadStyle { at, why } }
-        geojson.BadData { why } => { view.style = .Some(s); fail style.BadStyle { at: "source \"$id\"", why } }
-        e => { view.style = .Some(s); fail style.BadStyle { at: "source \"$id\"", why: "is not JSON: ${e.format()}" } }
-    }
-    let done = try s.change("[\"setData\",${std.json.encode(id)},$merged]")
+}
+
+priv fn View.keep_data(mut view: View, id: str, data: str) {
+    let .Some(s) = std.mem.take(mut view.style) else { return }
+    s.keep_data(id, data)
     view.style = .Some(s)
-    let _ = done?
 }

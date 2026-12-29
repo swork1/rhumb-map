@@ -180,7 +180,7 @@ test "update merges adds, removes and updates by id or promoteId" {
     // A source without ids rejects remove and update.
     let no_id = read(r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#)?
     let why = try { no_id.update(std.bytes.of_str(r#"{"remove": [1]}"#))?; "" } catch { BadData { why } => why }
-    assert why.contains("no feature ids")
+    assert why.contains("no ids")
     // generateId is rejected.
     let gen = Data.read(std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#), Options { numbered: true, ..Options.usual() })?
     let gen_why = try { gen.update(std.bytes.of_str(r#"{"remove": [0]}"#))?; "" } catch { BadData { why } => why }
@@ -227,4 +227,20 @@ test "update is all or nothing, replaces on add, handles GeometryCollection and 
     let .Some(.List { items: coords }) = expression.find(gn, gv, "coordinates") else { fail std.Malformed { at: 0 } }
     let (.Number { n: lon }, .Number { n: lat }) = (coords[0].clone(), coords[1].clone()) else { fail std.Malformed { at: 0 } }
     assert (lon - 12.3456789).abs() < 1e-9 && (lat - -45.6789012).abs() < 1e-9
+}
+
+test "an update follows removing, adding and changing in this order" {
+    let data = read(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": 1, "properties": {"k": "a"}, "geometry": {"type": "Point", "coordinates": [1, 1]}},
+        {"type": "Feature", "id": 2, "properties": {"k": "b"}, "geometry": {"type": "Point", "coordinates": [2, 2]}},
+        {"type": "Feature", "id": 3, "properties": {"k": "c"}, "geometry": {"type": "Point", "coordinates": [3, 3]}}]}"#)?
+    // 1 goes and comes back at the end, 2 is replaced where it is by the last one with its id, and two edits of 3 both count.
+    data.update(std.bytes.of_str(r#"{"remove": [1], "add": [
+        {"type": "Feature", "id": 2, "properties": {"k": "no"}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "id": 1, "properties": {"k": "again"}, "geometry": {"type": "Point", "coordinates": [5, 5]}},
+        {"type": "Feature", "id": 2, "properties": {"k": "new"}, "geometry": {"type": "Point", "coordinates": [6, 6]}}],
+        "update": [{"id": 3, "addOrUpdateProperties": [{"key": "k", "value": "d"}]}, {"id": "3", "addOrUpdateProperties": [{"key": "more", "value": 1}]},
+            {"id": 1, "addOrUpdateProperties": [{"key": "k", "value": "changed"}]}, {"id": 7, "removeAllProperties": true}]}"#))?
+    assert [f.values[0].to_text() for f in data.features] == ["new", "d", "changed"]
+    assert data.features[1].names == ["k", "more"]
 }

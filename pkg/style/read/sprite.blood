@@ -15,14 +15,6 @@ pub fn Sprite.id(s: Sprite) -> str {
     if s.prefix == "" { "default" } else { s.prefix[0..s.prefix.len() - 1].clone() }
 }
 
-/// Writes the sprites into `style.rest`. A single `"default"` sheet stays as a list for consistency after edits.
-pub fn Style.save_sprites(mut style: Style, raw: Option<str>) {
-    if raw is .Some(_) { style.put_rest("sprite", raw); return }
-    if style.sprites.len() == 0 { style.put_rest("sprite", .None); return }
-    let items = ["{\"id\":${std.json.encode(s.id())},\"url\":${std.json.encode(s.url.clone())}}" for s in style.sprites]
-    style.put_rest("sprite", .Some("[${std.text.join(items, ",")}]"))
-}
-
 /// One address, or a list of sheets that each have an id. The names of the icons in the one called "default" stay as they are.
 /// Returns the resolved sprites and, when resolution changed any URL, the rewritten JSON text for `getStyle()`.
 priv fn read_sprites(value: std.json.Cursor, base: str) -> (Vec<Sprite>, Option<str>) fails { BadStyle, std.json.Bad } {

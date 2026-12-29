@@ -117,10 +117,6 @@ test "setLayerProperty sends each name to the right place" {
     assert s.source_id(s.layers[0]) == "s2" && s.layers[0].source_layer() == "roads"
     let got = s.layer_text("l") ?? ""
     std.test.assert_eq(got, got, r#"{"id":"l","type":"line","layout":{"line-cap":"round","visibility":"visible"},"minzoom":2,"maxzoom":10,"filter":["has", "x"],"source":"s2","source-layer":"roads","paint":{"line-width":4,"line-width-transition":{"duration": 100}}}"#)
-    let bad = try { let _ = s.change(r#"["setLayerProperty", "l", "not-a-setting", 1]"#)?; "" } catch { BadStyle { at, why } => "$at $why" }
-    assert bad == "layer \"l\" has no property \"not-a-setting\""
-    let bad_tr = try { let _ = s.change(r#"["setLayerProperty", "l", "visibility-transition", {}]"#)?; "" } catch { BadStyle { at, why } => "$at $why" }
-    assert bad_tr == "layer \"l\" has no property \"visibility-transition\""
 }
 
 test "setProjection accepts mercator shapes and warns for others" {
