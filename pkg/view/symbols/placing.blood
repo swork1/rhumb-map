@@ -268,9 +268,10 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             if i < group.words.count { results[g].1[i] = clock.next(before[g].1[i], false, 0, bends, at_once) }
             continue
         }
-        let (icon_boxes, icon_near) = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), layout.icons_turn(eye.zoom()), eye)
+        let varies = layout.words is .Some(w) && w.has_sides()
+        let (icon_boxes, icon_near) = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), layout.icons_turn(eye.zoom()), eye, varies)
         let (bent, words_near) = file.bent_area(group.words, i, layout, eye, frame.1, slopes)
-        let (word_boxes, box_near) = if bent is .Some((area, _)) { ([area.clone()].to_vec(), words_near) } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), layout.words_turn(eye.zoom()), eye) }
+        let (word_boxes, box_near) = if bent is .Some((area, _)) { ([area.clone()].to_vec(), words_near) } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), layout.words_turn(eye.zoom()), eye, varies) }
         let icon = if icon_near { icon_boxes } else { [] }
         let words = if box_near { word_boxes } else { [] }
         let now = if keep_side && i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
@@ -305,14 +306,14 @@ priv fn MapFile.lies_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, 
 
 /// The boxes on the screen that an icon or words can have, turned around their place.
 /// The second value is false when the place is too far away to show.
-priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turns: bool, eye: camera.Camera) -> (Vec<symbol.Area>, bool) {
+priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turns: bool, eye: camera.Camera, varies: bool) -> (Vec<symbol.Area>, bool) {
     if i >= half.count { return ([], true) }
     let .Some(made) = made_of(file, half) else { return ([], true) }
     let spot = made.spots[i]
     let at = frame.at(spot.x, spot.y)
     let near = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y) >= PERSPECTIVE_LEAST
     let turn = if turns { -eye.bearing() + if !lying && !eye.is_even() { leaning(spot, frame, eye) } else { 0.0 } } else { 0.0 }
-    let size = size_on(frame, spot, lying)
+    let size = if lying && varies { 1.0 } else { size_on(frame, spot, lying) }
     let areas = [symbol.Area.of(if lying { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { c.box.turned(spot.turn + turn).shrunk(1.0 / size).moved(at) }) for c in made.choices[spot.group]]
     (areas, near)
 }
@@ -376,8 +377,9 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
             } else { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) }
             if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
+            let squish = if lying { let p = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y); 1.0 / (p * p) } else { 1.0 }
             for lie in lies {
-                for n in [shows[i].mark(), lie.x / scale, lie.y / scale, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
+                for n in [shows[i].mark(), lie.x / scale * squish, lie.y / scale * squish, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
             }
         }
         if bent_forms.len() > 0 { continue }
@@ -477,7 +479,7 @@ pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: styl
             let slopes = slopes_of(ground, from)
             let frame = standing_at(flat, slopes, made.spots[i].x, made.spots[i].y)
             let found = if words && file.bent_area(half, i, layout, eye, frame, slopes).0 is .Some((area, _)) { area.is_in(inside) } else {
-                let (areas, _) = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()), eye)
+                let (areas, _) = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()), eye, layout.words is .Some(w) && w.has_sides())
                 half.before[i].choice < areas.len() && areas[half.before[i].choice].is_in(inside)
             }
             if found { ranks.push((i, made.spots[i].feature)) }

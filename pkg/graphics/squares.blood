@@ -33,17 +33,20 @@ void main() {
   int number = int(group.y);
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
   float over = radians(own.w);
-  vec2 away = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over)) + own.yz;
+  vec2 quad = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over));
   // Further away they get only half as much smaller as the map. The bits of turn.z say: 1 lying on it, 2 size changes with distance.
   float far = max(gl_Position.w, 0.01);
   bool lying = mod(turn.z, 2.0) > 0.5;
   bool perspective = turn.z >= 2.0;
-  float larger = perspective ? clamp(0.5 + 0.5 * (lying ? far : 1.0 / far), 0.0, 4.0) : 1.0;
+  float near = 0.5 + 0.5 / far;
+  float larger = perspective ? clamp(lying ? 0.5 + 0.5 * far : near, 0.0, 4.0) : 1.0;
   // What lies on the map has less room for its soft edge from top to bottom.
   fine = ratio * (lying ? larger / far * tilt.x : larger);
-  vec2 by = vec2(away.x * turn.x + away.y * turn.y, away.y * turn.x - away.x * turn.y) * sizes.x * (lying ? larger : larger * far);
-  if (lying) gl_Position = on_ground(gl_Position, point, by);
-  else gl_Position.xy += by * vec2(1, -1) * 2.0 * ratio / size;
+  vec2 by = (vec2(quad.x * turn.x + quad.y * turn.y, quad.y * turn.x - quad.x * turn.y) * larger + vec2(own.y * turn.x + own.z * turn.y, own.z * turn.x - own.y * turn.y) * near) * sizes.x;
+  if (lying) {
+    vec2 at = point + on_tile(by);
+    gl_Position = matrix * vec4(at, height_at(at), 1);
+  } else gl_Position.xy += by * far * vec2(1, -1) * 2.0 * ratio / size;
   place = around;
   strength = time.y > 0.0 ? clamp((time.x - abs(own.x)) / time.y, 0.0, 1.0) : 1.0;
   if (own.x < 0.0) strength = 1.0 - strength;
