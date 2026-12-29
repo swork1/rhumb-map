@@ -18,7 +18,9 @@ test "GeoJSON can be in the style or somewhere else" {
 
 test "a source of GeoJSON has data, and settings that are right" {
     assert error(with_line(r#"{"type": "geojson"}"#)) == "sources.s has no data"
-    assert error(with_line(r#"{"type": "geojson", "data": 42}"#)) == "sources.s.data must be GeoJSON, or the address of it"
+    let broken = Style.from_json(with_line(r#"{"type": "geojson", "data": 42}"#))?
+    let .Some(data) = broken.sources[0].geojson else { fail std.NotFound {} }
+    assert data.text == "42"
     assert error(with_line(r#"{"type": "geojson", "data": "/a", "cluster": 1}"#)) == "sources.s.cluster must be true or false"
 }
 

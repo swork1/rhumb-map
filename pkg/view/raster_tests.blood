@@ -30,7 +30,7 @@ test "raster tiles load, cancel when moved away, and handle 404 without retrying
     assert v.draw(512.0, 512.0).complete
     let after = v.take_news()
     assert after.orders.len() == 0 && after.problems.len() == 1
-    assert after.tile_errors.len() == 1 && after.tile_errors[0].source == "r" && after.tile_errors[0].z == 0 && after.tile_errors[0].x == 0 && after.tile_errors[0].y == 0
+    assert after.tile_errors.len() == 1 && after.tile_errors[0].source == "r" && after.tile_errors[0].tile && after.tile_errors[0].z == 0 && after.tile_errors[0].x == 0 && after.tile_errors[0].y == 0
     // After looking elsewhere, it is asked for again.
     v.jump(.None, .Some(1.0), .None, .None)
     let _ = v.draw(512.0, 512.0)

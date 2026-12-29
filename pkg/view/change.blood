@@ -52,7 +52,7 @@ pub fn MapFile.change_data(mut file: MapFile, from: style.Source, mut news: News
     let .Some(g) = from.geojson else { return }
     if g.text == "" { file.source.ask_again(); return }
     try { file.source.read(std.bytes.of_str(g.text))? } catch {
-        rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why"); return }
+        rhumb_tile.Bad { why } => { note_source_problem(mut news, from.id, "the data of source \"${from.id}\" $why"); return }
     }
     file.drop_tiles(mut news)
 }

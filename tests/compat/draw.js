@@ -15,7 +15,7 @@ const SWITCHES = { debug: "showTileBoundaries", showOverdrawInspector: "showOver
 /** Something that our library does not have yet. */
 class Missing extends Error {}
 
-export async function draw({ style: text, expected, answer, ours, entry }) {
+export async function draw({ name, style: text, expected, answer, ours, entry }) {
   const style = JSON.parse(text.replaceAll("local://", `${location.origin}/assets/`));
   const library = await import(entry);
   const test = { width: 512, height: 512, pixelRatio: 1, allowed: 0.00025, threshold: 0.1285, ...style.metadata?.test };
@@ -31,11 +31,14 @@ export async function draw({ style: text, expected, answer, ours, entry }) {
     const drawing = (async () => {
       if (test.addFakeCanvas) await paint(document.body.appendChild(Object.assign(document.createElement("canvas"), { id: test.addFakeCanvas.id })), test.addFakeCanvas.image);
       map = start(library, style, test, ours);
-      const failure = new Promise((_, reject) => map.on("error", ({ error }) => reject(error)));
+      const expectedError = /^geojson\/(external|inline)-(invalid|malformed)$/.test(name);
+      const errors = [];
+      const failure = new Promise((_, reject) => map.on("error", (event) => expectedError ? errors.push(event) : reject(event.error)));
       failure.catch((error) => { trouble = error?.message ?? String(error); });
       // Some tests are about errors that MapLibre carries on after. Our map does not get that far yet.
       const steps = finish(map, test, ours, answer);
       await (ours ? Promise.race([steps, failure]) : steps);
+      if (ours && expectedError && (errors.length !== 1 || !errors[0].sourceId)) throw new Error(`expected one error with a sourceId, got ${errors.length}`);
       return answer ? ask(map, style, test) : readMap(map, test);
     })();
     const late = new Promise((_, reject) => setTimeout(() => reject(new Error("took too long")), LIMIT));
