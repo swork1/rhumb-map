@@ -54,6 +54,9 @@ export class Engine {
 
   limitPitch(least = NaN, most = NaN) { wasm.map_limit_pitch(this.#map, least, most); }
 
+  /** Keeps the map inside `[west, south, east, north]`, if there is one. */
+  limitPlace(area = [NaN, NaN, NaN, NaN], copies = true, { width, height } = { width: 0, height: 0 }) { wasm.map_limit_place(this.#map, ...area, copies ? 1 : 0, width, height); }
+
   setTilting(fingers, mouse) { wasm.map_set_tilting(this.#map, fingers ? 1 : 0, mouse ? 1 : 0); }
 
   setDragging(drags, taps) { wasm.map_set_dragging(this.#map, drags ? 1 : 0, taps ? 1 : 0); }

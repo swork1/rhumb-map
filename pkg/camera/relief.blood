@@ -146,7 +146,7 @@ pub fn Camera.holding_at(c: Camera, place: (f64, f64), meters: f64, x: f64, y: f
     let new = c
     new.x = place.0 - east / c.world()
     new.y = place.1 - south / c.world()
-    new.stay_in_world()
+    new.stay_inside()
     new
 }
 
@@ -192,7 +192,8 @@ pub fn Camera.spot_at_middle(c: Camera) -> (f64, f64) { (c.x, c.y) }
 /// A box around what can be seen, like that: left, top, right and bottom.
 pub fn Camera.area(c: Camera) -> [f64; 4] {
     let box = if c.relief.times != 0.0 || c.tall != 0.0 { c.box_with_hills() } else { around(c.corners()) }
-    [c.x + box[0] / c.world(), c.y + box[1] / c.world(), c.x + box[2] / c.world(), c.y + box[3] / c.world()]
+    let (west, east) = c.limits.drawn()
+    [std.num.max(c.x + box[0] / c.world(), west), c.y + box[1] / c.world(), std.num.min(c.x + box[2] / c.world(), east), c.y + box[3] / c.world()]
 }
 
 /// What is needed to find out quickly whether a square can be seen.
@@ -273,5 +274,5 @@ pub fn Camera.way_to(c: Camera, spot: Spot) -> f64 {
 pub fn Camera.over(spot: Spot, zoom: f64) -> Camera {
     let across = (1u64 << spot.z).to_f64()
     let side = TILE * std.f64.pow(2.0, zoom) / across
-    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0 }
+    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0, limits: FREE }
 }

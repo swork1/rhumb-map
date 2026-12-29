@@ -1,0 +1,59 @@
+/// Keeps the camera inside a part of the world.
+namespace camera
+
+/// The part of the world that the screen stays in, where the world is from 0 to 1. Past the line where the days begin, it goes on above 1.
+@derive(Copy)
+pub struct Limits {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    /// Whether the world is drawn again beside itself.
+    copies: bool,
+}
+
+priv const FREE: Limits = Limits { left: -std.f64.INFINITY, top: 0.0, right: std.f64.INFINITY, bottom: 1.0, copies: true }
+
+/// Without an area, only the ends of the world are limits. An area that goes all around the world has no left and right.
+pub fn Limits.of(area: Option<Bounds>, copies: bool) -> Limits {
+    let all = if copies { FREE } else { Limits { left: 0.0, right: 1.0, copies, ..FREE } }
+    let .Some(a) = area else { return all }
+    let (north, south) = (north_to_south(a.north), north_to_south(a.south))
+    all.top = std.num.min(north, south)
+    all.bottom = std.num.max(north, south)
+    let wide = (a.east - a.west) / 360.0
+    if wide < 0.0 { wide += 1.0 }
+    if wide < 0.0 || wide >= 1.0 { return all }
+    let left = a.west / 360.0 + 0.5
+    Limits { left: left - left.floor(), right: left - left.floor() + wide, ..all }
+}
+
+/// The same camera, which from now on stays inside of these.
+pub fn Camera.kept_in(c: Camera, limits: Limits) -> Camera {
+    let new = Camera { limits, ..c }
+    // It goes to the copy of the world where the limits are.
+    if new.is_kept_sideways() { new.x -= (c.x - (limits.left + limits.right) / 2.0).round() }
+    new.stay_inside()
+    new
+}
+
+/// Zooms in until the limits fill the screen, and then moves until nothing else can be seen, as if the map were not turned or tilted.
+pub fn Camera.stay_inside(mut c: Camera) {
+    let l = c.limits
+    let least = std.num.max(c.height / (l.bottom - l.top), c.width / (l.right - l.left))
+    if c.world() < least { c.zoom = std.num.min((least / TILE).log2(), ZOOM_MOST) }
+    let (before, above) = (c.middle().0 / c.world(), c.middle().1 / c.world())
+    c.y = between(c.y, l.top + above, l.bottom - c.height / c.world() + above)
+    if !c.is_kept_sideways() { return }
+    c.x = between(c.x, l.left + before, l.right - c.width / c.world() + before)
+}
+
+pub fn Camera.is_kept_sideways(c: Camera) -> bool { c.limits.right < std.f64.INFINITY }
+
+/// How far to the west and east the map is drawn.
+pub fn Limits.drawn(l: Limits) -> (f64, f64) {
+    if l.copies { (FREE.left, FREE.right) } else { (std.num.min(l.left, 0.0), std.num.max(l.right, 1.0)) }
+}
+
+/// In the middle when there is no room.
+priv fn between(x: f64, low: f64, high: f64) -> f64 { if low < high { within(x, low, high) } else { (low + high) / 2.0 } }

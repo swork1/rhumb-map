@@ -1,0 +1,63 @@
+namespace camera
+
+/// The edges of the screen, in degrees.
+priv fn edges(c: Camera) -> (f64, f64, f64, f64) {
+    let (a, b) = (c.place_at(0.0, 0.0), c.place_at(c.width, c.height))
+    (a.lon, a.lat, b.lon, b.lat)
+}
+
+test "the screen stays inside its limits" {
+    let limits = Limits.of(.Some(Bounds { west: 0.0, south: 0.0, east: 40.0, north: 30.0 }), true)
+    let c = Camera.new(Center { lon: 20.0, lat: 15.0 }, 5.0, 400.0, 300.0).kept_in(limits)
+    assert near(c.center().lon, 20.0) && near(c.center().lat, 15.0) && c.zoom() == 5.0
+    let (west, north, _, _) = edges(c.moved(9000.0, 9000.0))
+    assert near(west, 0.0) && near(north, 30.0)
+    let (_, _, east, south) = edges(c.moved(-9000.0, -9000.0))
+    assert near(east, 40.0) && near(south, 0.0)
+}
+
+test "zooming out stops when the limits fill the screen" {
+    let limits = Limits.of(.Some(Bounds { west: 0.0, south: 0.0, east: 45.0, north: 60.0 }), true)
+    let c = Camera.new(Center { lon: 20.0, lat: 15.0 }, 5.0, 512.0, 300.0).kept_in(limits).zoomed(0.0, 10.0, 20.0)
+    // The eighth part of a world fills a screen that is as wide as one tile.
+    let (west, _, east, _) = edges(c)
+    assert near(c.zoom(), 3.0) && near(west, 0.0) && near(east, 45.0)
+}
+
+test "limits go over the line where the days begin" {
+    let limits = Limits.of(.Some(Bounds { west: 170.0, south: -20.0, east: -160.0, north: 20.0 }), true)
+    let c = Camera.new(Center { lon: -170.0, lat: 0.0 }, 6.0, 400.0, 300.0).kept_in(limits)
+    assert near(c.center().lon, -170.0)
+    let (west, _, _, _) = edges(c.moved(90000.0, 0.0))
+    let (_, _, east, _) = edges(c.moved(-90000.0, 0.0))
+    assert near(west, 170.0) && near(east, 200.0)
+}
+
+test "a flight inside limits does not leave them" {
+    let limits = Limits.of(.Some(Bounds { west: -170.0, south: -80.0, east: 170.0, north: 80.0 }), true)
+    let from = Camera.new(Center { lon: -150.0, lat: 0.0 }, 5.0, 400.0, 300.0).kept_in(limits)
+    let to = Camera.new(Center { lon: 150.0, lat: 0.0 }, 5.0, 400.0, 300.0).kept_in(limits)
+    // The shorter way would go over the line where the days begin.
+    let travel = Travel.straight(from, to)
+    assert near(travel.at(0.5).center().lon, 0.0)
+    assert near(travel.goal().center().lon, 150.0)
+}
+
+test "a place without a size, or with its corners the wrong way around, does no harm" {
+    let c = Camera.new(Center { lon: 20.0, lat: 15.0 }, 5.0, 400.0, 300.0)
+    let point = c.kept_in(Limits.of(.Some(Bounds { west: 5.0, south: 6.0, east: 5.0, north: 6.0 }), true))
+    assert near(point.center().lon, 5.0) && near(point.center().lat, 6.0) && point.zoom() == ZOOM_MOST
+    let turned = c.kept_in(Limits.of(.Some(Bounds { west: 0.0, south: 30.0, east: 40.0, north: 0.0 }), true))
+    assert near(turned.center().lat, 15.0) && turned.zoom() == 5.0
+    // An area around the whole world leaves the map free.
+    let around = c.kept_in(Limits.of(.Some(Bounds { west: -180.0, south: -85.0, east: 180.0, north: 85.0 }), true))
+    assert !around.is_kept_sideways()
+}
+
+test "without copies, the world is drawn once and fills the screen" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 0.0, 2048.0, 512.0).kept_in(Limits.of(.None, false))
+    assert c.zoom() == 2.0
+    let tilted = c.moved(-9000.0, 0.0).facing(45.0).tilted(60.0)
+    assert [s for s in tilted.spots(0, 5) if s.world != 0].len() == 0
+    assert [s for s in tilted.kept_in(Limits.of(.None, true)).spots(0, 5) if s.world != 0].len() > 0
+}
