@@ -25,7 +25,7 @@ Read only what the task needs.
   - **Windows:** Git, LLVM's Clang with lld, and the Visual Studio C++ tools with a Windows SDK. Run the scripts in Git Bash.
 
 - **Sample maps of Rhumb Tile:** `scripts/setup-samples.sh` downloads them into `.cache/samples`. Never commit them: some are OpenStreetMap data.
-- **MapLibre's render and query tests, the expression tests of its style spec, and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`. They are only for comparing: never commit or publish them, or copy their code.
+- **MapLibre's render and query tests, the expression tests of its style spec, and pixelmatch:** `scripts/setup-maplibre.sh` downloads them into `.cache/maplibre`, and with `--with-library` MapLibre itself. Never commit or publish them.
 
 ## Size and shape
 
@@ -54,7 +54,7 @@ Read only what the task needs.
 - **Never trust a map file, a request, or a server's answer.** Check every length and offset before using it. Bad input returns an error; it never crashes, hangs, or reads past the end.
 - **No speed claim without a measurement** that anyone can repeat.
 - Measure before optimizing, and keep only changes that measure faster.
-- Read other map libraries' public docs freely, but do not copy or translate their code: some of it is not open source. If our work closely follows someone else's, credit it in `THIRD-PARTY-NOTICES.md` in the same pull request.
+- **Code of others:** you may read MapLibre's source, only the pinned one in `.cache/maplibre/maplibre-gl-*/src`, for formulas, constants, and what is drawn in which order. Write our own code in our own structure: do not paste or translate files or functions. Never open the source of Mapbox GL JS: it is not open source. What closely follows someone else's work is credited in `THIRD-PARTY-NOTICES.md` in the same pull request.
 - **No Python.** Write tools in Blood, or in Bash when they are small. The guardrails check this.
 - Keep one way to do each thing. When you replace something, delete the old version in the same pull request.
 - Keep changes small, and keep `main` working.
