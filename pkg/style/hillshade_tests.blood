@@ -1,0 +1,27 @@
+namespace style
+
+test "hillshade with more than four lights is left out with a warning" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["/{z}/{x}/{y}.png"]}
+    }, "layers": [
+        {"id": "h", "type": "hillshade", "source": "dem", "paint": {
+            "hillshade-method": "multidirectional",
+            "hillshade-highlight-color": ["white", "white", "white", "white", "white"]
+        }}
+    ]}"#)?
+    assert s.layers.len() == 0
+    assert s.unsupported == ["layer \"h\": more than 4 lights for hillshade"]
+}
+
+test "hillshade with four lights is kept" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["/{z}/{x}/{y}.png"]}
+    }, "layers": [
+        {"id": "h", "type": "hillshade", "source": "dem", "paint": {
+            "hillshade-method": "multidirectional",
+            "hillshade-highlight-color": ["white", "white", "white", "white"]
+        }}
+    ]}"#)?
+    assert s.layers.len() == 1
+    assert s.unsupported.len() == 0
+}

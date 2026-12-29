@@ -108,4 +108,6 @@ How `web/heatmap.js` and `pkg/view/heatmap.blood` draw heatmaps follows MapLibre
 
 How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes from [TinySDF](https://github.com/mapbox/tiny-sdf), and how it finds distances from Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/). No code was copied.
 
+How `web/hillshade.js` and `pkg/view/hillshade.blood` shade hills, scale slopes at low zooms and treat tile borders follows MapLibre GL JS's hillshade and hillshade-prepare shaders and its hillshade drawing, for the formulas, constants and drawing order. No code was copied.
+
 The list of color names in `pkg/color/names.blood` comes from [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors). The numbers in `pkg/color/spaces.blood` come from there too, and from Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/).

@@ -65,6 +65,9 @@ priv fn read_layer(layer: std.json.Cursor, at: str, known: Vec<KnownSource>, mut
         "fill-extrusion" => {
             look = read_building(paint, layout, from, known, at, mut missing, mut style)?
         }
+        "hillshade" => {
+            look = read_hillshade(paint, layout, from, known, at, mut missing, mut style)?
+        }
         "heatmap" => {
             look = read_heatmap(paint, layout, from, known, at, mut missing, mut style)?
         }

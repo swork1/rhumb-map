@@ -1,0 +1,82 @@
+namespace view
+
+test "hillshade asks for the tiles on both sides of a border" {
+    let style = r#"{"version": 8, "center": [-113.291015625, 35.96022296929668], "zoom": 14, "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["local://tiles/{z}-{x}-{y}.terrain.png"], "maxzoom": 12, "tileSize": 256}
+    }, "layers": [
+        {"id": "background", "type": "background", "paint": {"background-color": "white"}},
+        {"id": "hillshade", "type": "hillshade", "source": "dem"}
+    ]}"#
+    let v = View.new()
+    assert v.set_style(style)?.len() == 0
+    let _ = v.draw(256.0, 256.0)
+    let orders = v.take_news().orders
+    assert orders.any({ o => o.url.ends_with("/12-758-1608.terrain.png") })
+    assert orders.any({ o => o.url.ends_with("/12-759-1608.terrain.png") })
+}
+
+test "hillshade slopes use the tiles beside them" {
+    let enc = heights.Encoding { red: 1000.0, green: 0.0, blue: 0.0, base: 0.0 }
+    let .Some(a) = heights.Grid.read(2, 2, [1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255, 4, 0, 0, 255], enc) else { fail std.Malformed { at: 0 } }
+    let .Some(b) = heights.Grid.read(2, 2, [5, 0, 0, 255, 6, 0, 0, 255, 7, 0, 0, 255, 8, 0, 0, 255], enc) else { fail std.Malformed { at: 0 } }
+    let r = RasterSource.new(tiles.Spec.empty())
+    r.grids.insert(tiles.tile_key(12, 0, 0), a.clone())
+    r.grids.insert(tiles.tile_key(12, 0, 1), b.clone())
+    assert r.pixel_of(a, 12, 0, 0, 0, 2) == 5000.0
+    assert r.pixel_of(a, 12, 0, 0, 1, 2) == 6000.0
+    assert r.pixel_of(a, 12, 0, 0, 0, 3) == 7000.0
+    assert r.pixel_of(a, 12, 0, 0, 0, -1) == 1000.0
+    assert r.pixel_of(a, 12, 0, 0, 2, 0) == 2000.0
+    let list: Vec<f32> = []
+    r.add_heights(a, camera.Spot { z: 12, x: 0, y: 0, world: 0 }, mut list)
+    // Two more on each side. The last two rows are the first two of the tile below.
+    assert list.len() == 36
+    assert list[2 * 6..3 * 6].to_vec() == [1000.0, 1000.0, 1000.0, 2000.0, 2000.0, 2000.0]
+    assert list[4 * 6..5 * 6].to_vec() == [3000.0, 3000.0, 5000.0, 6000.0, 4000.0, 4000.0]
+    assert list[5 * 6 + 2] == 7000.0
+}
+
+test "hillshade tables are made once and again when a neighbor comes" {
+    let style = r#"{"version": 8, "center": [-113.291015625, 35.96022296929668], "zoom": 14, "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["local://tiles/{z}-{x}-{y}.terrain.png"], "maxzoom": 12, "tileSize": 256}
+    }, "layers": [
+        {"id": "background", "type": "background", "paint": {"background-color": "white"}},
+        {"id": "hillshade", "type": "hillshade", "source": "dem"}
+    ]}"#
+    let v = View.new()
+    assert v.set_style(style)?.len() == 0
+    let _ = v.draw(256.0, 256.0)
+    let orders = v.take_news().orders
+    let tile758 = 0u64
+    let tile759 = 0u64
+    for o in orders {
+        if o.url.ends_with("/12-758-1608.terrain.png") { tile758 = o.number }
+        if o.url.ends_with("/12-759-1608.terrain.png") { tile759 = o.number }
+    }
+    assert tile758 != 0 && tile759 != 0
+    let pixels: Vec<u8> = []
+    for i in 0..65536u64 {
+        pixels.push(1)
+        pixels.push(134)
+        pixels.push(160)
+        pixels.push(255)
+    }
+    v.give_heights(tile758, 256, 256, pixels.clone())
+    let with_tile = v.draw(256.0, 256.0)
+    let again = v.draw(256.0, 256.0)
+    let table = 4 + 260 * 260
+    assert with_tile.steps.len() - again.steps.len() == table
+    v.give_heights(tile759, 256, 256, pixels.clone())
+    let after = v.draw(256.0, 256.0)
+    let more = after.steps.len() - again.steps.len()
+    assert more >= table
+}
+
+test "hillshade scales slopes by zoom and latitude" {
+    let spot = camera.Spot { z: 12, x: 759, y: 1608, world: 0 }
+    let scale = tile_slope_scale(spot, 256)
+    let want = (4096.0 * 256.0 / (40075016.6855785 * std.f64.pow(2.0, -0.9))).to_f32()
+    assert (scale - want).abs() < 1e-6
+    let (top, bottom) = tile_latitudes(spot)
+    assert top > bottom && top > 0.62 && top < 0.64
+}

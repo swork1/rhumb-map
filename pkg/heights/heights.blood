@@ -44,3 +44,8 @@ pub fn Grid.at(g: Grid, column: i64, row: i64) -> f64 {
     let y = std.num.min(std.num.max(row, 0), g.height.to_i64() - 1).to_u64()
     g.meters[y * g.width + x].to_f64()
 }
+
+/// Adds one row of heights to a list.
+pub fn Grid.add_row(g: Grid, row: u64, mut to: Vec<f32>) {
+    for i in row * g.width..(row + 1) * g.width { to.push(g.meters[i]) }
+}

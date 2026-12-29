@@ -50,6 +50,7 @@ pkg/*   one job each: all the real work
 | How a marker, a popup or a control looks | `web/rhumb-map.css`. Pages change these names in their own styles, so keep them |
 | A new way to draw | A step in `pkg/view/drawing.blood`, and what WebGL does for it in `web/drawing.js`, with its shaders in `web/shaders.js` |
 | A picture of one of our sample maps, compared with MapLibre's | `tests/samples/run.js` |
+| A map whose speed is measured beside MapLibre's | `tests/speed/turn.js` |
 | A render or query test from MapLibre | Nothing: `scripts/compat.sh` runs them all. One that we differ from on purpose goes in `tests/compat/different.txt`, with the reason |
 | The answers of the expression tests in MapLibre's style spec | Nothing: `scripts/expressions.sh` checks them all. What we do not get right yet is in `tools/expressions/waiting.txt` |
 | A repository check | `scripts/guardrails.sh`, with a case in `scripts/guardrails_test.sh` |

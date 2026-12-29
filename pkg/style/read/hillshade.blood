@@ -1,0 +1,118 @@
+/// Layers of type `hillshade`: shadows and light on hills, from a source of heights.
+namespace style
+
+/// Whether the value is a literal list of numbers, not an expression.
+priv fn is_number_list(value: std.json.Cursor) -> bool fails { std.json.Bad } {
+    if value.kind()? != .Array { return false }
+    let copy = value
+    let .Some(first) = copy.next_elem()? else { return false }
+    first.kind()? == .Number
+}
+
+/// Whether the value is a literal list of colors, not an expression.
+priv fn is_color_list(value: std.json.Cursor) -> bool fails { std.json.Bad } {
+    if value.kind()? != .Array { return false }
+    let copy = value
+    let .Some(first) = copy.next_elem()? else { return false }
+    if first.kind()? != .Str { return false }
+    let text = first.as_str()?
+    try { let _ = color.Color.from_css(text)?; true } catch { color.NotAColor { .. } => false }
+}
+
+priv fn check_heights_source(from: From, known: Vec<KnownSource>, at: str, mut missing: Vec<str>) fails { BadStyle } {
+    let .Some(id) = from.source else { fail BadStyle { at: at.clone(), why: "has no source" } }
+    for one in known {
+        if one.source.id != id { continue }
+        if one.missing != "" { missing.push(one.missing.clone()); return }
+        if one.source.heights is .None { fail BadStyle { at: "$at.source", why: "must be a raster-dem source" } }
+        return
+    }
+    fail BadStyle { at: "$at.source", why: "is \"$id\", which is not in sources" }
+}
+
+/// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
+priv fn read_hillshade(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    check_heights_source(from, known, at, mut missing)?
+    if from.filter is .Some(_) { missing.push("filter for hillshade") }
+    let exaggeration = Setting.number(0.5, 0.0, 1.0)
+    let shadow = Setting.black()
+    let shadows: Vec<Setting> = []
+    let highlight = Setting.colored(1.0, 1.0, 1.0)
+    let highlights: Vec<Setting> = []
+    let accent = Setting.black()
+    let direction = Setting.number(335.0, 0.0, 360.0)
+    let directions = Setting.numbers()
+    let altitude = Setting.number(45.0, 0.0, 90.0)
+    let altitudes = Setting.numbers()
+    let anchor = Setting.word(["viewport", "map"]).for_all()
+    let method = Setting.word(["standard", "basic", "combined", "igor", "multidirectional"]).for_all()
+    let resampling = Setting.word(["linear", "nearest"]).for_all()
+    let place = "$at.paint"
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "hillshade-exaggeration" => exaggeration.read(value, place, key, mut missing)?,
+                "hillshade-shadow-color" => {
+                    if is_color_list(value)? {
+                        let list = value
+                        while list.next_elem()? is .Some(one) {
+                            let s = Setting.black()
+                            s.read(one, place, key, mut missing)?
+                            shadows.push(s)
+                        }
+                    } else { shadow.read(value, place, key, mut missing)? }
+                },
+                "hillshade-highlight-color" => {
+                    if is_color_list(value)? {
+                        let list = value
+                        while list.next_elem()? is .Some(one) {
+                            let s = Setting.colored(1.0, 1.0, 1.0)
+                            s.read(one, place, key, mut missing)?
+                            highlights.push(s)
+                        }
+                    } else { highlight.read(value, place, key, mut missing)? }
+                },
+                "hillshade-accent-color" => accent.read(value, place, key, mut missing)?,
+                "hillshade-illumination-direction" => {
+                    if is_number_list(value)? { directions.read(value, place, key, mut missing)? }
+                    else { direction.read(value, place, key, mut missing)? }
+                },
+                "hillshade-illumination-altitude" => {
+                    if is_number_list(value)? { altitudes.read(value, place, key, mut missing)? }
+                    else { altitude.read(value, place, key, mut missing)? }
+                },
+                "hillshade-illumination-anchor" => anchor.read(value, place, key, mut missing)?,
+                "hillshade-method" => method.read(value, place, key, mut missing)?,
+                "resampling" => resampling.read(value, place, key, mut missing)?,
+                // How fast a later change shows. A new style shows at once.
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    if layout is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let key = field.key_str()?
+            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        }
+    }
+    if shadows.len() > 4 || highlights.len() > 4 || directions.numbers_at(0.0).len() > 4 || altitudes.numbers_at(0.0).len() > 4 {
+        missing.push("more than 4 lights for hillshade")
+    }
+    if missing.len() > 0 { return .None }
+    .Some(.Hillshade { hillshade: Hillshade {
+        source: style.use_source(from, known)?, exaggeration, shadow, shadows, highlight, highlights, accent,
+        direction, directions, altitude, altitudes, anchor, method, resampling,
+    } })
+}

@@ -28,6 +28,14 @@ pub struct RasterSource {
     wanted: std.Set<u64>,
     /// The colors of its pictures are heights.
     for_heights: bool,
+    /// Whether it needs every tile at full resolution, as for hillshade.
+    full: bool,
+    /// How the colors of its pictures say heights.
+    encoding: Option<heights.Encoding>,
+    /// The heights of its tiles, by the keys of the tiles.
+    grids: std.Map<u64, heights.Grid>,
+    /// The height tables on the graphics card, by the keys of the tiles.
+    tables: std.Map<u64, HeightTable>,
     /// How many tiles to keep that are not needed now.
     keep: u64,
 }
@@ -53,6 +61,10 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         blank: std.Set.new(),
         wanted: std.Set.new(),
         for_heights: false,
+        full: false,
+        encoding: .None,
+        grids: std.Map.new(),
+        tables: std.Map.new(),
         keep: RASTER_KEEP,
     }
 }
@@ -63,7 +75,7 @@ pub fn RasterSource.credit(r: RasterSource) -> Option<str> {
 
 pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spot> {
     let .Some(info) = r.info else { return [] }
-    if r.for_heights { return tiles.cover_heights(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds) }
+    if r.for_heights && !r.full { return tiles.cover_heights(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds) }
     tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
 }
 
@@ -82,7 +94,7 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
     let wanted = std.Set<u64>.new()
     let spots = r.with_those_above(seen, info.min_zoom, mut wanted)
     let needed = spots.len()
-    if !r.for_heights {
+    if !r.for_heights || r.full {
         for s in tiles.filter_bounds(coarse_around(seen, info.min_zoom), info.bounds) {
             let key = tiles.tile_key(s.z, s.x, s.y)
             if wanted.insert(key) { spots.push(s) }
@@ -178,6 +190,10 @@ pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cance
     for key in r.tiles.keys() {
         if r.tiles.remove(key) is .Some(tile) { gone.push(tile.texture) }
     }
+    for key in r.tables.keys() {
+        if r.tables.remove(key) is .Some(table) { gone.push(table.number) }
+    }
+    r.grids = std.Map.new()
     r.used = std.Map.new()
     r.missing = std.Set.new()
     r.blank = std.Set.new()
@@ -285,6 +301,8 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
     for i in 0..drop_count {
         let key = unused[i].1
         if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }
+        if r.tables.remove(key) is .Some(table) { news.gone_pictures.push(table.number) }
+        let _ = r.grids.remove(key)
         let _ = r.used.remove(key)
     }
 }
@@ -320,47 +338,54 @@ pub fn RasterSource.draw_layer(
             if opacity <= 0.0 { continue }
             if fade < 1.0 {
                 fading = true
-                r.draw_fallback(mut steps, spot, RASTER_DEEPER, eye, opacity, look, drawings)
+                r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
             }
             emit_raster(mut steps, tile.texture, (opacity * fade).to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(spot))
         } else if opacity > 0.0 && !r.blank.contains(key) {
-            r.draw_fallback(mut steps, spot, RASTER_DEEPER, eye, opacity, look, drawings)
+            r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
         }
     }
 }
 
-/// Draws what is here instead of a tile: closer tiles in it first, and where there are none a part of the nearest one around it. So while
-/// the map zooms out it stays as sharp as it was.
+/// Draws what is here instead of a tile.
 priv fn RasterSource.draw_fallback(
     mut r: RasterSource,
     mut steps: Vec<f32>,
     spot: camera.Spot,
-    deeper: u64,
     eye: camera.Camera,
     opacity: f64,
     look: [f32; 6],
     drawings: u64,
 ) {
+    for (area, from) in r.instead_of(spot) {
+        let key = tiles.tile_key(from.z, from.x, from.y)
+        let .Some(tile) = r.tiles.get_view(key) else { continue }
+        r.used.insert(key, drawings)
+        emit_raster(mut steps, tile.texture, opacity.to_f32(), look, uv_rect(area, from), eye.matrix(area))
+    }
+}
+
+/// What is here instead of a tile: each place to draw, and the tile to draw there. Closer tiles in it come first, and where there are none a
+/// part of the nearest one around it. So while the map zooms out it stays as sharp as it was.
+pub fn RasterSource.instead_of(r: RasterSource, spot: camera.Spot) -> Vec<(camera.Spot, camera.Spot)> {
+    let found: Vec<(camera.Spot, camera.Spot)> = []
+    r.find_instead(spot, RASTER_DEEPER, mut found)
+    found
+}
+
+priv fn RasterSource.find_instead(r: RasterSource, spot: camera.Spot, deeper: u64, mut found: Vec<(camera.Spot, camera.Spot)>) {
     if r.has_inside(spot, deeper) {
         for i in 0..4u64 {
             let child = quarter(spot, i)
-            let key = tiles.tile_key(child.z, child.x, child.y)
-            if r.tiles.get_view(key) is .Some(tile) {
-                r.used.insert(key, drawings)
-                emit_raster(mut steps, tile.texture, opacity.to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(child))
-            } else { r.draw_fallback(mut steps, child, deeper - 1, eye, opacity, look, drawings) }
+            if r.tiles.contains(tiles.tile_key(child.z, child.x, child.y)) { found.push((child, child)) }
+            else { r.find_instead(child, deeper - 1, mut found) }
         }
         return
     }
     let above = spot
     while above.z > 0 {
         above = camera.Spot { z: above.z - 1, x: above.x / 2, y: above.y / 2, world: spot.world }
-        let key = tiles.tile_key(above.z, above.x, above.y)
-        if r.tiles.get_view(key) is .Some(parent) {
-            r.used.insert(key, drawings)
-            emit_raster(mut steps, parent.texture, opacity.to_f32(), look, uv_rect(spot, above), eye.matrix(spot))
-            return
-        }
+        if r.tiles.contains(tiles.tile_key(above.z, above.x, above.y)) { found.push((spot, above)); return }
     }
 }
 
@@ -376,7 +401,7 @@ priv fn RasterSource.has_inside(r: RasterSource, spot: camera.Spot, deeper: u64)
 
 priv fn quarter(spot: camera.Spot, i: u64) -> camera.Spot { camera.Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world } }
 
-priv fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
+pub fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
     let dz = std.num.min(area.z - from.z, 30)
     let scale = 1.0 / (1u64 << dz).to_f64()
     let u0 = (area.x - (from.x << dz)).to_f64() * scale

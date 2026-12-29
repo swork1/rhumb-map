@@ -327,7 +327,7 @@ priv fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, ti
     }
     let far = hit.FAR
     match layer.look {
-        .Background { .. } | .Raster { .. } | .Building { .. } => { return .None }
+        .Background { .. } | .Raster { .. } | .Building { .. } | .Hillshade { .. } => { return .None }
         // Their room on the screen counts, as `labels_in` says.
         .Symbol { .. } => { return .None }
         .Fill { .. } => {
@@ -367,7 +367,7 @@ priv fn Target.offset_distance(t: Target, ground: Option<Ground>, h: source.Hit,
 /// How far a layer is moved to the right and down. For icons and words, that is in their room.
 priv fn moved_by(layer: style.Layer, eye: camera.Camera) -> (f64, f64) {
     match layer.look {
-        .Background { .. } | .Symbol { .. } | .Raster { .. } | .Heatmap { .. } => (0.0, 0.0),
+        .Background { .. } | .Symbol { .. } | .Raster { .. } | .Hillshade { .. } | .Heatmap { .. } => (0.0, 0.0),
         .Fill { fill: f } => shift_of(f.translate, eye),
         .Line { line: l } => shift_of(l.translate, eye),
         .Circle { circle: c } => shift_of(c.translate, eye),
@@ -378,7 +378,7 @@ priv fn moved_by(layer: style.Layer, eye: camera.Camera) -> (f64, f64) {
 /// How far a feature is drawn beside its shape, in pixels of the page.
 priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.Feature>) -> f64 {
     match layer.look {
-        .Background { .. } | .Fill { .. } | .Symbol { .. } | .Raster { .. } | .Building { .. } => 0.0,
+        .Background { .. } | .Fill { .. } | .Symbol { .. } | .Raster { .. } | .Building { .. } | .Hillshade { .. } => 0.0,
         .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
         .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
         .Heatmap { heatmap: h } => h.radius.number_at(zoom, feature),
