@@ -1,0 +1,218 @@
+/// Where the box of a question is in a tile, and how far features are from it.
+namespace view
+
+/// The box of the question on the screen, and where a tile is there.
+pub struct Target {
+    box: hit.Box,
+    frame: camera.Frame,
+    /// How large something of the layer is there, next to the middle of the screen.
+    scale: f64,
+    /// On hills, the tile of the frame.
+    hills: Option<camera.Spot>,
+    /// The point of the tile that the box is around, if that is small. The frame knows how steep the ground is there.
+    around: Option<(f64, f64)>,
+}
+
+/// Boxes up to this wide and high are at one place of the ground, in pixels of the page.
+priv const SMALL_BOX: f64 = 64.0
+
+/// What a box is around on hills.
+@derive(Copy)
+pub enum Standing {
+    Flat
+    Hills
+    Sky
+    Place { at: Touched }
+}
+
+pub fn View.stands_in(view: View, box: hit.Box, eye: camera.Camera) -> Standing {
+    if view.ground is .None { return .Flat }
+    if box.right - box.left > SMALL_BOX || box.bottom - box.top > SMALL_BOX { return .Hills }
+    if view.touched(eye, (box.left + box.right) / 2.0, (box.top + box.bottom) / 2.0) is .Some(at) { .Place { at } } else { .Sky }
+}
+
+/// The point of the screen for a point of the tile.
+pub fn Target.at(t: Target, ground: Option<Ground>, x: f64, y: f64) -> (f64, f64) {
+    let .Some(spot) = t.hills else { return t.frame.at(x, y) }
+    if t.around is .Some((left, top)) {
+        let (right, down) = t.frame.turn((x - left) * t.frame.side, (y - top) * t.frame.side)
+        return t.frame.beside(left, top, right, down)
+    }
+    standing_in(t.frame, spot, ground, x, y).at(x, y)
+}
+
+/// Whether a mountain is in front of a point of the tile.
+pub fn Target.is_hidden(t: Target, ground: Option<Ground>, x: f64, y: f64) -> bool {
+    let .Some(spot) = t.hills else { return false }
+    let .Some(g) = ground else { return false }
+    let frame = standing_in(t.frame, spot, ground, x, y)
+    // It takes long, so only for what can be in the box.
+    if t.box.to_point(frame.at(x, y)) > REACH_MOST { return false }
+    frame.is_hidden(x, y) { east, south => g.meters_at(east, south) }
+}
+
+/// The tile for a point of it, as high as the ground is there.
+priv fn standing_in(frame: camera.Frame, spot: camera.Spot, ground: Option<Ground>, x: f64, y: f64) -> camera.Frame {
+    let .Some(g) = ground else { return frame }
+    let across = (1u64 << spot.z).to_f64()
+    let .Some(meters) = g.meters_at((spot.x.to_f64() + x) / across, (spot.y.to_f64() + y) / across) else { return frame }
+    frame.on(meters, (0.0, 0.0))
+}
+
+/// The point of a tile, from 0 to 1 when it is inside, for a place of the world.
+priv fn point_in(spot: camera.Spot, at: (f64, f64)) -> (f64, f64) {
+    let across = (1u64 << spot.z).to_f64()
+    ((at.0 - spot.world.to_f64()) * across - spot.x.to_f64(), at.1 * across - spot.y.to_f64())
+}
+
+/// `.None` when nothing of the tile is in the box. `free` things also reach out of their tile. The layer is moved `by` so much.
+pub fn Target.of(box: hit.Box, by: (f64, f64), shown: Shown, eye: camera.Camera, ground: Option<Ground>, on: Standing, free: bool, same_size: bool) -> Option<Target> {
+    let inside = box
+    match on {
+        .Flat => {}
+        // Circles can reach into it.
+        .Sky => { if !free { return .None } }
+        .Hills => {}
+        .Place { at } => {
+            let across = (1u64 << shown.from.z).to_f64()
+            let (x, y) = point_in(shown.from, at.at)
+            let frame = eye.tile_at(shown.from).moved(by).on(at.meters, (at.climb.0 / across, at.climb.1 / across))
+            if !free {
+                // The box is too small to matter next to a tile, except at its border.
+                let (right, down) = point_in(shown.area, at.at)
+                let more = SMALL_BOX / eye.tile_at(shown.area).side / frame.scale_at(x, y)
+                if right < -more || down < -more || right > 1.0 + more || down > 1.0 + more { return .None }
+                if box.left == box.right && box.top == box.bottom && (right < 0.0 || down < 0.0 || right >= 1.0 || down >= 1.0) { return .None }
+                return .Some(Target { box, frame, scale: if same_size { 1.0 } else { frame.scale_at(x, y) }, hills: .Some(shown.from), around: .Some((x, y)) })
+            }
+            return .Some(Target { box, frame: eye.tile_at(shown.from).moved(by), scale: if same_size { 1.0 } else { frame.scale_at(x, y) }, hills: .Some(shown.from), around: .None })
+        }
+    }
+    if ground is .Some(_) {
+        let frame = eye.tile_at(shown.from).moved(by)
+        let (x, y) = frame.back((box.left + box.right) / 2.0, (box.top + box.bottom) / 2.0)
+        return .Some(Target { box, frame, scale: if same_size { 1.0 } else { frame.scale_at(x, y) }, hills: .Some(shown.from), around: .None })
+    }
+    if !free {
+        let area = eye.tile_at(shown.area).moved(by)
+        let corners = [area.at(x, y) for (x, y) in [(0.0f64, 0.0f64), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]]
+        let around = hit.Box.between(corners[0], corners[3])
+        for (x, y) in corners { around = hit.Box { left: std.num.min(around.left, x), top: std.num.min(around.top, y), right: std.num.max(around.right, x), bottom: std.num.max(around.bottom, y) } }
+        let .Some(both) = box.within(around) else { return .None }
+        // What is right on the border is in the next tile.
+        if both.left >= around.right || both.top >= around.bottom { return .None }
+        if both.left == both.right && both.top == both.bottom {
+            let (x, y) = area.back(both.left, both.top)
+            if x < 0.0 || y < 0.0 || x >= 1.0 || y >= 1.0 { return .None }
+        }
+        // The box around a turned tile is larger than the tile. What is found beside it is also in the next one.
+        inside = both
+    }
+    let frame = eye.tile_at(shown.from).moved(by)
+    let (x, y) = frame.back((box.left + box.right) / 2.0, (box.top + box.bottom) / 2.0)
+    .Some(Target { box: inside, frame, scale: if same_size || eye.pitch() == 0.0 { 1.0 } else { frame.scale_at(x, y) }, hills: .None, around: .None })
+}
+
+/// The part of the tile that what is in the box has to be in. `.None` where that is not easy to say.
+pub fn Target.near(t: Target, layer: style.Layer, eye: camera.Camera) -> Option<source.Part> {
+    if t.hills is .Some(_) || eye.pitch() != 0.0 || layer.look is .Building { .. } || layer.look is .Symbol { .. } { return .None }
+    let more = farthest(layer, eye.zoom()) * t.scale
+    if layer.look is .Line { line: l } {
+        if l.offset.needs().feature { return .None }
+        // Where it turns sharply, a moved line goes up to twice as far.
+        more += 2.0 * l.offset.number_at(eye.zoom(), .None).abs()
+    }
+    let (left, top, right, bottom) = (t.box.left - more, t.box.top - more, t.box.right + more, t.box.bottom + more)
+    let part = source.Part { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+    for (x, y) in [t.frame.back(left, top), t.frame.back(right, top), t.frame.back(left, bottom), t.frame.back(right, bottom)] {
+        part = source.Part { left: std.num.min(part.left, x), top: std.num.min(part.top, y), right: std.num.max(part.right, x), bottom: std.num.max(part.bottom, y) }
+    }
+    .Some(part)
+}
+
+/// Whether any of it is in the tile.
+priv fn is_in_tile(part: source.Part) -> bool { part.left <= 1.0 && part.top <= 1.0 && part.right >= 0.0 && part.bottom >= 0.0 }
+
+/// How far a feature is from the box, in pixels of the page. `.None` when it is not drawn by the layer, or too far away.
+pub fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, tile: rhumb_tile.Layer, feature: rhumb_tile.Feature, zoom: f64) -> Option<f64> {
+    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
+    let extent = tile.extent.to_f64()
+    let closed = feature.kind == rhumb_tile.AREA
+    for i in feature.parts.start..feature.parts.end {
+        let part = tile.shapes.parts[i]
+        if part.role == .LeftOut && layer.look is .Fill { .. } { continue }
+        // Those outside of the tile are in the next one too.
+        let point_layer = layer.look is .Circle { .. } || layer.look is .Heatmap { .. }
+        let points = [p for p in tile.shapes.points_of(part) if !point_layer || p.x >= 0 && p.y >= 0 && p.x.to_f64() < extent && p.y.to_f64() < extent]
+        parts.push(([t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in points if !(point_layer && t.is_hidden(ground, p.x.to_f64() / extent, p.y.to_f64() / extent))], part.role == .Hole))
+    }
+    let far = hit.FAR
+    match layer.look {
+        .Background { .. } | .Raster { .. } | .Building { .. } | .Hillshade { .. } => { return .None }
+        // Their room on the screen counts, as `labels_in` says.
+        .Symbol { .. } => { return .None }
+        .Fill { .. } => {
+            // Lines are filled when they have triangles, as in GeoJSON.
+            if closed || feature.triangles.len() > 0 { far = t.box.to_area([p.0.clone() for p in parts]) }
+        }
+        .Line { line: l } => {
+            if feature.kind != rhumb_tile.POINT {
+                if l.offset.needs().feature { return .Some(0.0) }
+                let by = l.offset.number_at(zoom, .None) * t.scale
+                for (part, hole) in parts {
+                    let kind = if closed { Option<bool>.Some(hole) } else { Option<bool>.None }
+                    let moved = if by != 0.0 { line.offset_points(part, closed, kind, by) } else { part }
+                    far = std.num.min(far, t.box.to_line(moved, closed))
+                }
+            }
+        }
+        .Circle { .. } | .Heatmap { .. } => { for (part, _) in parts { for p in part { far = std.num.min(far, t.box.to_point(p)) } } }
+    }
+    if far <= farthest(layer, zoom) * t.scale { .Some(far) } else { .None }
+}
+
+/// Distance to a line after moving it sideways by `offset` pixels of the page.
+pub fn Target.offset_distance(t: Target, ground: Option<Ground>, h: source.Hit, offset: f64) -> f64 {
+    let extent = h.extent.to_f64()
+    let closed = h.shapes.features[0].kind == rhumb_tile.AREA
+    let far = hit.FAR
+    for part in h.shapes.parts {
+        let points = [t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in h.shapes.points_of(part)]
+        let kind = if closed { Option<bool>.Some(part.role == .Hole) } else { Option<bool>.None }
+        let moved = if offset != 0.0 { line.offset_points(points, closed, kind, offset) } else { points }
+        far = std.num.min(far, t.box.to_line(moved, closed))
+    }
+    far
+}
+
+/// How far a layer is moved to the right and down. For icons and words, that is in their room.
+priv fn moved_by(layer: style.Layer, eye: camera.Camera) -> (f64, f64) {
+    match layer.look {
+        .Background { .. } | .Symbol { .. } | .Raster { .. } | .Hillshade { .. } | .Heatmap { .. } => (0.0, 0.0),
+        .Fill { fill: f } => shift_of(f.translate, eye),
+        .Line { line: l } => shift_of(l.translate, eye),
+        .Circle { circle: c } => shift_of(c.translate, eye),
+        .Building { building: b } => shift_of(b.translate, eye),
+    }
+}
+
+/// How far a feature is drawn beside its shape, in pixels of the page.
+priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.Feature>) -> f64 {
+    match layer.look {
+        .Background { .. } | .Fill { .. } | .Symbol { .. } | .Raster { .. } | .Building { .. } | .Hillshade { .. } => 0.0,
+        .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
+        .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
+        .Heatmap { heatmap: h } => h.radius.number_at(zoom, feature),
+    }
+}
+
+/// The same for any feature. Those that differ can reach very far.
+priv fn farthest(layer: style.Layer, zoom: f64) -> f64 {
+    let differs = match layer.look {
+        .Line { line: l } => l.width.needs().feature || l.gap.needs().feature || l.blur.needs().feature,
+        .Circle { circle: c } => c.radius.needs().feature || c.edge_width.needs().feature,
+        .Heatmap { heatmap: h } => h.radius.needs().feature,
+        _ => false,
+    }
+    if differs { REACH_MOST } else { reach_of(layer, zoom, .None) }
+}
