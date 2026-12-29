@@ -11,10 +11,10 @@ priv fn size_on(frame: camera.Frame, spot: Spot, lying: bool) -> f64 {
 }
 
 /// The size of letters along a line in pixels of the plane that the line lies in: the pitched map when it lies on it, or the screen.
-priv fn line_scale(frame: camera.Frame, spot: Spot, zoom_scale: f64, lying: bool) -> f64 {
-    let perspective = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y)
-    if lying { zoom_scale / perspective } else { zoom_scale * perspective }
-}
+priv fn line_scale(scale: f64, perspective: f64, lying: bool) -> f64 { if lying { scale / perspective } else { scale * perspective } }
+
+/// How large something is on the screen because of how far away it is: 1 in the middle, and less towards the horizon.
+priv fn perspective_at(frame: camera.Frame, spot: Spot) -> f64 { 0.5 + 0.5 * frame.scale_at(spot.x, spot.y) }
 
 priv fn place_on_line(spot: Spot, frame: camera.Frame, lying: bool) -> symbol.Spot {
     let (east, south) = (frame.turn(1.0, 0.0), frame.turn(0.0, 1.0))
@@ -42,12 +42,11 @@ priv fn on_map_screen(frame: camera.Frame, slopes: Option<view Slopes>, spot: Sp
 }
 
 /// A line in screen pixels relative to `anchor`, following perspective and the ground heights of the points
-/// that words `reach` pixels from the anchor need. Also returns the anchor's point index in that part of the line.
-priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: Option<view Slopes>, anchor: (f64, f64), after: u64, reach: f64) -> (symbol.Line, u64) {
+/// that words `reach` pixels from the anchor need, and the place of the anchor on it.
+priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: Option<view Slopes>, anchor: (f64, f64), after: u64, reach: f64) -> (symbol.Line, symbol.Spot) {
     let origin = projected_at(frame, slopes, anchor.0, anchor.1)
     let all = line.points
     let count = all.len()
-    if count == 0 { return (symbol.Line { points: [] }, 0) }
     let i = std.num.min(after, count - 1)
     let p0 = projected_point(frame, slopes, origin, all[i])
     let forward: Vec<(f64, f64)> = [p0]
@@ -80,7 +79,7 @@ priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: Option<vi
     let points: Vec<(f64, f64)> = Vec.with_capacity(back.len() + forward.len())
     for p in back { points.push(p) }
     for p in forward { points.push(p) }
-    (symbol.Line { points }, i - j)
+    (symbol.Line { points }, symbol.Spot { at: (0.0, 0.0), after: i - j, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) })
 }
 
 /// The box on the screen around one that lies on the map at a place, turned by so many degrees clockwise.
@@ -104,9 +103,10 @@ priv fn icon_along_shift(layout: style.Layout, spot: Spot, feature: Option<view 
     let (along, beside) = layout.offset.pair_at(zoom, feature)
     if along == 0.0 && beside == 0.0 { return (0.0, 0.0) }
     let size = layout.size.number_at(zoom, feature)
-    let denom = (0.5 + 0.5 * frame.scale_at(spot.x, spot.y)) * size
-    if denom == 0.0 { return (0.0, 0.0) }
-    let scale = line_scale(frame, spot, size / letters.SIZE, true) / denom
+    if size == 0.0 { return (0.0, 0.0) }
+    let perspective = perspective_at(frame, spot)
+    // The offset grows like letters do, and the shader makes it as large as the icon and as its distance again.
+    let scale = line_scale(size / letters.SIZE, perspective, true) / (perspective * size)
     let angle = spot.way * std.f64.PI / 180.0
     let (cos, sin) = (angle.cos(), angle.sin())
     ((along * cos - beside * sin) * scale, (along * sin + beside * cos) * scale)

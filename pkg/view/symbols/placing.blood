@@ -311,7 +311,7 @@ priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame,
     let .Some(made) = made_of(file, half) else { return ([], true) }
     let spot = made.spots[i]
     let at = frame.at(spot.x, spot.y)
-    let near = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y) >= PERSPECTIVE_LEAST
+    let near = perspective_at(frame, spot) >= PERSPECTIVE_LEAST
     let turn = if turns { -eye.bearing() + if !lying && !eye.is_even() { leaning(spot, frame, eye) } else { 0.0 } } else { 0.0 }
     let size = if lying && varies { 1.0 } else { size_on(frame, spot, lying) }
     let areas = [symbol.Area.of(if lying { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { c.box.turned(spot.turn + turn).shrunk(1.0 / size).moved(at) }) for c in made.choices[spot.group]]
@@ -357,17 +357,17 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
             let perspective = 1.0
             let scale = 0.0
             if shows[i].since > 0.0 && form == shows[i].choice / 2 {
-                perspective = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y)
-                let zoom_scale = scale_of(made, spot, layout, eye.zoom())
-                scale = if lying { zoom_scale / perspective } else { zoom_scale * perspective }
+                perspective = perspective_at(frame, spot)
+                scale = line_scale(scale_of(made, spot, layout, eye.zoom()), perspective, lying)
             }
             let lies = if scale == 0.0 { [] } else if !lying && !eye.is_even() {
                 let reach = (std.num.max(bent.start.abs(), bent.end.abs()) + bent.offset.0.abs()) * scale + 2.0
-                let (line, after) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
-                bent.lies(line, symbol.Spot { at: (0.0, 0.0), after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }, scale, shows[i].choice % 2 == 1)
+                let (line, on) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
+                bent.lies(line, on, scale, shows[i].choice % 2 == 1)
             } else { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) }
             if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
+            // The shader makes this as large as its distance again.
             let squish = if lying { 1.0 / (perspective * perspective) } else { 1.0 }
             for lie in lies {
                 for n in [shows[i].mark(), lie.x / scale * squish, lie.y / scale * squish, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
@@ -402,12 +402,11 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     if forms.len() == 0 { return (.None, true) }
     let none = (Option<(symbol.Area, u64)>.Some((symbol.Area { boxes: [], round: true }, 0)), true)
     let factor = frame.scale_at(spot.x, spot.y)
-    let near = 0.5 + 0.5 * factor >= PERSPECTIVE_LEAST
-    if !near { return (none.0, false) }
+    let perspective = 0.5 + 0.5 * factor
+    if perspective < PERSPECTIVE_LEAST { return (none.0, false) }
     let lying = layout.words_lie(eye.zoom())
     let zoom_scale = scale_of(made, spot, layout, eye.zoom())
-    let perspective = 0.5 + 0.5 * factor
-    let scale = if lying { zoom_scale / perspective } else { zoom_scale * perspective }
+    let scale = line_scale(zoom_scale, perspective, lying)
     let own = forms[0]
     // How much larger it is on the screen.
     let larger = if lying { factor } else { 1.0 }
@@ -423,8 +422,7 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
         let need = std.num.max(own.start.abs(), own.end.abs())
         if standing is .Some(other) { need = std.num.max(need, std.num.max(other.start.abs(), other.end.abs())) }
         let reach = (need + own.offset.0.abs()) * scale + 2.0
-        let (line, after) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
-        let on = symbol.Spot { at: (0.0, 0.0), after, side: 1.0, right: (1.0, 0.0), down: (0.0, 1.0) }
+        let (line, on) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
         let .Some(course) = own.way(standing, line, on, scale, upright) else { return none }
         let form: u64 = if course.down { 1 } else { 0 }
         for (right, down) in forms[form].circles(line, on, scale, false, radius / larger) {
@@ -436,7 +434,7 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, upright) else { return none }
     let form: u64 = if course.down { 1 } else { 0 }
     if lying && !eye.is_even() {
-        for (right, down) in forms[form].circles_in(made.lines[spot.line], on, scale, false, radius, { right, down => on_map_screen(frame, slopes, spot, right, down) }) {
+        for (right, down) in forms[form].circles_on_screen(made.lines[spot.line], on, scale, radius, { right, down => on_map_screen(frame, slopes, spot, right, down) }) {
             boxes.push(symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius })
         }
         return (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
@@ -486,4 +484,3 @@ pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: styl
     for i in sorting.order_of([-rank.to_f64() for (rank, _) in all], 1) { if known.insert(all[i].1) { features.push(all[i].1) } }
     features
 }
-

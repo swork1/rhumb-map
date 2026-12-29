@@ -55,7 +55,10 @@ pub struct Lie {
 
 /// The place that is so far along a line that runs so far `beside` this one. It is before the start when `far` is less than 0.
 /// `.None` when the line is not that long.
-pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
+pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> { line.walk(s, far, beside) { _ => } }
+
+/// The same, and gives the points of the line beside this one that it comes by, with the one at the place first.
+priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64, pass: ((f64, f64)) -> ()) -> Option<Lie> {
     let forward = far >= 0.0
     let left = far.abs()
     let i = s.after
@@ -64,6 +67,7 @@ pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
     if forward && i + 2 < line.points.len() && is_here(line.point(s, i + 1)) { i += 1 }
     let side = line.side_of(s, i)
     let now = (side.0 * beside, side.1 * beside)
+    pass(now)
     while true {
         let end = line.point(s, if forward { i + 1 } else { i })
         let is_last = if forward { i + 2 >= line.points.len() } else { i == 0 }
@@ -78,6 +82,7 @@ pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
             return .Some(Lie { x: now.0 + x * part, y: now.1 + y * part, turn: (-side.0).atan2(side.1) * 180.0 / std.f64.PI })
         }
         if is_last { return .None }
+        pass(corner)
         left -= length
         now = corner
         side = next
@@ -86,40 +91,12 @@ pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
     .None
 }
 
-/// The points of the line from its place to the place that is so far along it, with the place first. `.None` when the line is not that long.
-pub fn Line.path(line: Line, s: Spot, far: f64, beside: f64) -> Option<Vec<(f64, f64)>> {
-    let forward = far >= 0.0
-    let left = far.abs()
-    let i = s.after
-    // A place right at a corner is on both parts.
-    if !forward && i > 0 && is_here(line.point(s, i)) { i -= 1 }
-    if forward && i + 2 < line.points.len() && is_here(line.point(s, i + 1)) { i += 1 }
-    let side = line.side_of(s, i)
-    let now = (side.0 * beside, side.1 * beside)
-    let path: Vec<(f64, f64)> = [now]
-    while true {
-        let end = line.point(s, if forward { i + 1 } else { i })
-        let is_last = if forward { i + 2 >= line.points.len() } else { i == 0 }
-        let next = if is_last { side } else { line.side_of(s, if forward { i + 1 } else { i - 1 }) }
-        // Where the lines beside both parts cross. A line that turns back has no such place.
-        let same = 1.0 + side.0 * next.0 + side.1 * next.1
-        let corner = if same < 0.001 { (end.0 + side.0 * beside, end.1 + side.1 * beside) } else { (end.0 + (side.0 + next.0) * beside / same, end.1 + (side.1 + next.1) * beside / same) }
-        let (x, y) = (corner.0 - now.0, corner.1 - now.1)
-        let length = (x * x + y * y).sqrt()
-        if left <= length {
-            let part = if length > 0.0 { left / length } else { 0.0 }
-            let lie = Lie { x: now.0 + x * part, y: now.1 + y * part, turn: (-side.0).atan2(side.1) * 180.0 / std.f64.PI }
-            if part > 0.0 && (path[path.len() - 1].0 - lie.x).abs() + (path[path.len() - 1].1 - lie.y).abs() > 0.000001 { path.push((lie.x, lie.y)) }
-            return .Some(path)
-        }
-        if is_last { return .None }
-        path.push(corner)
-        left -= length
-        now = corner
-        side = next
-        i = if forward { i + 1 } else { i - 1 }
-    }
-    .None
+/// The points of the line beside this one from its place to the place that is so far along it. `.None` when the line is not that long.
+priv fn Line.path(line: Line, s: Spot, far: f64, beside: f64) -> Option<Vec<(f64, f64)>> {
+    let path: Vec<(f64, f64)> = []
+    let .Some(end) = line.walk(s, far, beside) { p => path.push(p) } else { return .None }
+    path.push((end.x, end.y))
+    .Some(path)
 }
 
 priv fn is_here(p: (f64, f64)) -> bool { p.0.abs() < 0.001 && p.1.abs() < 0.001 }
@@ -171,46 +148,36 @@ pub fn Bent.lies(f: Bent, line: Line, on: Spot, scale: f64, back: bool) -> Vec<L
     all
 }
 
-/// Circles along the text, with their middles in another space that `place` maps points of the line's plane to. There may be a small gap between two, so that a long text needs few.
-pub fn Bent.circles_in(f: Bent, line: Line, on: Spot, scale: f64, back: bool, radius: f64, place: (f64, f64) -> (f64, f64)) -> Vec<(f64, f64)> {
-    let first_far = if back { (f.offset.0 - f.start) * scale } else { (f.start + f.offset.0) * scale }
-    let last_far = if back { (f.offset.0 - f.end) * scale } else { (f.end + f.offset.0) * scale }
-    let beside = f.offset.1 * scale
-    let .Some(first_path) = line.path(on, first_far, beside) else { return [] }
-    let .Some(last_path) = line.path(on, last_far, beside) else { return [] }
-    let path: Vec<(f64, f64)> = []
-    for k in 0..first_path.len() { let q = first_path[first_path.len() - 1 - k]; path.push(place(q.0, q.1)) }
-    for k in 1..last_path.len() { let q = last_path[k]; path.push(place(q.0, q.1)) }
-    if path.len() < 2 || radius <= 0.0 { return [path[0]] }
+/// How far from the start of a text of this length the middles of the circles along it are. There may be a small gap between two, so that
+/// a long text needs few.
+priv fn spread(length: f64, radius: f64) -> Vec<f64> {
+    let room = std.num.min(radius / 4.0, length / 2.0)
+    // A very long text gets no more than this.
+    let gaps = if length <= radius / 2.0 { 0 } else { std.num.min(((length - 2.0 * room) / (2.5 * std.num.max(radius, 1.0))).ceil(), 1000.0).to_u64() }
+    [room + (length - 2.0 * room) * (if gaps == 0 { 0.0 } else { i.to_f64() / gaps.to_f64() }) for i in 0..gaps + 1]
+}
+
+/// Circles along the text on the screen, when the line lies on a tilted map. `place` says where a point of the line is on the screen.
+pub fn Bent.circles_on_screen(f: Bent, line: Line, on: Spot, scale: f64, radius: f64, place: (f64, f64) -> (f64, f64)) -> Vec<(f64, f64)> {
+    let .Some(first) = line.path(on, (f.offset.0 + f.start) * scale, f.offset.1 * scale) else { return [] }
+    let .Some(last) = line.path(on, (f.offset.0 + f.end) * scale, f.offset.1 * scale) else { return [] }
+    first.reverse()
+    let path = [place(x, y) for (x, y) in first]
+    for i in 1..last.len() { path.push(place(last[i].0, last[i].1)) }
     let far: Vec<f64> = [0.0]
-    for k in 1..path.len() { far.push(far[k - 1] + (path[k].0 - path[k - 1].0).hypot(path[k].1 - path[k - 1].1)) }
-    let length = far[far.len() - 1]
-    let room = std.num.min(radius * 0.25, length * 0.5)
-    let gaps = if length <= radius * 0.5 { 0 } else { std.num.min(((length - 2.0 * room) / (2.5 * radius)).ceil(), 1000.0).to_u64() }
+    for i in 1..path.len() { far.push(far[i - 1] + (path[i].0 - path[i - 1].0).hypot(path[i].1 - path[i - 1].1)) }
     let all: Vec<(f64, f64)> = []
-    for i in 0..gaps + 1 {
-        let part = if gaps == 0 { 0.0 } else { i.to_f64() / gaps.to_f64() }
-        let want = room + (length - 2.0 * room) * part
-        let seg = 0u64
-        while seg + 2 < far.len() && far[seg + 1] < want { seg += 1 }
-        let span = far[seg + 1] - far[seg]
-        let t = if span > 0.0 { (want - far[seg]) / span } else { 0.0 }
-        let (a, b) = (path[seg], path[seg + 1])
-        all.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+    let i: u64 = 0
+    for at in spread(far[far.len() - 1], radius) {
+        while i + 2 < far.len() && far[i + 1] < at { i += 1 }
+        let length = far[i + 1] - far[i]
+        let part = if length > 0.0 { (at - far[i]) / length } else { 0.0 }
+        all.push((path[i].0 + (path[i + 1].0 - path[i].0) * part, path[i].1 + (path[i + 1].1 - path[i].1) * part))
     }
     all
 }
 
-/// Circles along the text, with their middles from its place. There may be a small gap between two, so that a long text needs few.
+/// Circles along the text, with their middles from its place.
 pub fn Bent.circles(f: Bent, line: Line, on: Spot, scale: f64, back: bool, radius: f64) -> Vec<(f64, f64)> {
-    let all: Vec<(f64, f64)> = []
-    let length = (f.end - f.start) * scale
-    let room = std.num.min(radius / 4.0, length / 2.0)
-    // A very long text gets no more than this.
-    let gaps = if length <= radius / 2.0 { 0 } else { std.num.min(((length - 2.0 * room) / (2.5 * std.num.max(radius, 1.0))).ceil(), 1000.0).to_u64() }
-    for i in 0..gaps + 1 {
-        let part = if gaps == 0 { 0.0 } else { i.to_f64() / gaps.to_f64() }
-        if f.lie(line, on, f.start + (room + (length - 2.0 * room) * part) / scale, scale, back) is .Some(lie) { all.push((lie.x, lie.y)) }
-    }
-    all
+    [(lie.x, lie.y) for at in spread((f.end - f.start) * scale, radius) if f.lie(line, on, f.start + at / scale, scale, back) is .Some(lie)]
 }
