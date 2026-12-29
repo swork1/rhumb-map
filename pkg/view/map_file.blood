@@ -132,7 +132,11 @@ priv struct Made {
 }
 
 pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
-    let raster = if from.raster is .Some(spec) { Option<RasterSource>.Some(RasterSource.new(spec)) } else { Option<RasterSource>.None }
+    let raster = if from.raster is .Some(spec) {
+        let r = RasterSource.new(spec)
+        if from.heights is .Some(enc) { r.for_heights = true; r.full = true; r.encoding = .Some(enc) }
+        Option<RasterSource>.Some(r)
+    } else { Option<RasterSource>.None }
     let vector = if from.vector is .Some(spec) { Option<VectorTiles>.Some(VectorTiles.new(spec)) } else { Option<VectorTiles>.None }
     let source = if from.geojson is .Some(g) { source.Source.from_geojson(g.options.clone()) }
         else if vector is .Some(v) {

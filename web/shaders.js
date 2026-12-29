@@ -2,11 +2,13 @@
 
 import { SQUARE, square_place } from "./atlas.js";
 import { BUILDING, building_place } from "./buildings.js";
+import { HILLSHADE_PAINT, HILLSHADE_PLACE } from "./hillshade.js";
 import { SKY_PAINT } from "./sky.js";
 
 /** The numbers of the steps, as `pkg/view/drawing.blood` has them. */
 export const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIANGLES_BY, EDGES_BY, LINES_BY, DASHES, DASHED, CIRCLES, CIRCLES_BY,
-  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY, HEIGHTS, STAND, BUILDINGS, SEEN_THROUGH] = Array.from({ length: 36 }, (_, i) => i + 1);
+  ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY, HEIGHTS, STAND, BUILDINGS, SEEN_THROUGH,
+  _37, _38, HILLSHADE] = Array.from({ length: 39 }, (_, i) => i + 1);
 export const BUILDINGS_BY = -BUILDINGS; // no step of its own
 export const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
@@ -352,7 +354,7 @@ void main() {
 
 export const INPUTS = ["point", "beside", "around", "group", "shift"]; // Two numbers for each. The fourth has the group, and how far along a line it is.
 export const UNIFORMS = ["matrix", "size", "color", "sizes", "ratio", "measure", "offset", "pattern", "dashes", "looks", "atlas", "parts", "shown", "time", "turn", "tilt", "scale", "rect", "opacity",
-  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split"];
+  "adjust", "contrast", "colors", "marks", "from", "over", "heights", "split", "heightTable", "slopeScale", "alphaScale", "light", "shadow", "highlight", "accent", "method"];
 // What each step draws with: the two parts of its program, and what is defined for them.
 export const PROGRAMS = {
   [COVER]: [PLACE, PLAIN], [TRIANGLES]: [PLACE, PLAIN], [EDGES]: [PLACE, SOFT], [LINES]: [BESIDE, LINE],
@@ -363,4 +365,5 @@ export const PROGRAMS = {
   [RASTER]: [RASTER_PLACE, RASTER_PAINT],
   [SKY]: [PLACE, SKY_PAINT],
   [BUILDINGS]: [BUILDING_PLACE, BUILDING], [BUILDINGS_BY]: [BUILDING_PLACE, BUILDING, "BY 0"],
+  [HILLSHADE]: [HILLSHADE_PLACE, HILLSHADE_PAINT],
 };

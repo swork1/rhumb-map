@@ -7,7 +7,7 @@ priv const RASTER_KEEP: u64 = 64
 priv const RASTER: f32 = 22.0
 priv const RASTER_PI: f64 = 3.141592653589793
 /// How many zooms deeper to search for child tiles standing in for a missing tile.
-priv const RASTER_DEEPER: u64 = 2
+pub const RASTER_DEEPER: u64 = 2
 
 /// How many zooms coarser the tiles are at least that are always there around the screen.
 priv const RASTER_COARSER: u64 = 4
@@ -28,6 +28,14 @@ pub struct RasterSource {
     wanted: std.Set<u64>,
     /// The colors of its pictures are heights.
     for_heights: bool,
+    /// Whether it needs every tile at full resolution, as for hillshade.
+    full: bool,
+    /// How the colors of its pictures say heights.
+    encoding: Option<heights.Encoding>,
+    /// The heights of its tiles, by the keys of the tiles.
+    grids: std.Map<u64, heights.Grid>,
+    /// The height tables on the graphics card, by the keys of the tiles.
+    tables: std.Map<u64, HeightTable>,
     /// How many tiles to keep that are not needed now.
     keep: u64,
 }
@@ -53,6 +61,10 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         blank: std.Set.new(),
         wanted: std.Set.new(),
         for_heights: false,
+        full: false,
+        encoding: .None,
+        grids: std.Map.new(),
+        tables: std.Map.new(),
         keep: RASTER_KEEP,
     }
 }
@@ -63,7 +75,7 @@ pub fn RasterSource.credit(r: RasterSource) -> Option<str> {
 
 pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spot> {
     let .Some(info) = r.info else { return [] }
-    if r.for_heights { return tiles.cover_heights(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds) }
+    if r.for_heights && !r.full { return tiles.cover_heights(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds) }
     tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
 }
 
@@ -82,7 +94,7 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
     let wanted = std.Set<u64>.new()
     let spots = r.with_those_above(seen, info.min_zoom, mut wanted)
     let needed = spots.len()
-    if !r.for_heights {
+    if !r.for_heights || r.full {
         for s in tiles.filter_bounds(coarse_around(seen, info.min_zoom), info.bounds) {
             let key = tiles.tile_key(s.z, s.x, s.y)
             if wanted.insert(key) { spots.push(s) }
@@ -178,6 +190,10 @@ pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cance
     for key in r.tiles.keys() {
         if r.tiles.remove(key) is .Some(tile) { gone.push(tile.texture) }
     }
+    for key in r.tables.keys() {
+        if r.tables.remove(key) is .Some(table) { gone.push(table.number) }
+    }
+    r.grids = std.Map.new()
     r.used = std.Map.new()
     r.missing = std.Set.new()
     r.blank = std.Set.new()
@@ -285,6 +301,8 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
     for i in 0..drop_count {
         let key = unused[i].1
         if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }
+        if r.tables.remove(key) is .Some(table) { news.gone_pictures.push(table.number) }
+        let _ = r.grids.remove(key)
         let _ = r.used.remove(key)
     }
 }
@@ -365,7 +383,7 @@ priv fn RasterSource.draw_fallback(
 }
 
 /// Whether any tile in this one is here, at most so many zooms closer.
-priv fn RasterSource.has_inside(r: RasterSource, spot: camera.Spot, deeper: u64) -> bool {
+pub fn RasterSource.has_inside(r: RasterSource, spot: camera.Spot, deeper: u64) -> bool {
     if deeper == 0 || spot.z >= 30 { return false }
     for i in 0..4u64 {
         let child = quarter(spot, i)
@@ -374,9 +392,9 @@ priv fn RasterSource.has_inside(r: RasterSource, spot: camera.Spot, deeper: u64)
     false
 }
 
-priv fn quarter(spot: camera.Spot, i: u64) -> camera.Spot { camera.Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world } }
+pub fn quarter(spot: camera.Spot, i: u64) -> camera.Spot { camera.Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world } }
 
-priv fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
+pub fn uv_rect(area: camera.Spot, from: camera.Spot) -> [f32; 4] {
     let dz = std.num.min(area.z - from.z, 30)
     let scale = 1.0 / (1u64 << dz).to_f64()
     let u0 = (area.x - (from.x << dz)).to_f64() * scale

@@ -204,9 +204,18 @@ pub fn View.height_at(view: View, place: camera.Center, exaggerated: bool) -> Op
 }
 
 pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, pixels: [u8]) {
-    let .Some(g) = std.mem.take(mut view.ground) else { return }
-    let _ = g.give(number, width, height, pixels, view.clock.now, mut view.news)
-    view.ground = .Some(g)
+    if std.mem.take(mut view.ground) is .Some(g) {
+        let hit = g.give(number, width, height, pixels, view.clock.now, mut view.news)
+        view.ground = .Some(g)
+        if hit { return }
+    }
+    for i in 0..view.files.len() {
+        if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            let hit = r.give_heights(number, width, height, pixels, view.clock.now, mut view.news)
+            view.files[i].raster = .Some(r)
+            if hit { return }
+        }
+    }
 }
 
 /// Starts over with the heights that the style asks for. Without any, the ground is flat.

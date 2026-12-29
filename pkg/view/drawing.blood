@@ -158,6 +158,10 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
             }
+            .Hillshade { hillshade: h } => {
+                clear = false
+                view.draw_hillshade(mut d.steps, h, [s.area for s in shown[h.source]], if !view.motion.moving { eye.on_pixels() } else { eye })
+            }
             .Fill { .. } | .Line { .. } | .Raster { .. } => {
                 clear = false
                 let .Some(from) = s.layers[i].source() else { continue }
@@ -274,7 +278,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
     if view.style is .Some(s) {
         for layer in s.layers {
             let (from, wanted, looks, measured, offset) = match layer.look {
-                .Background { .. } | .Raster { .. } => { continue }
+                .Background { .. } | .Raster { .. } | .Hillshade { .. } => { continue }
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),

@@ -3,7 +3,7 @@
 import { Atlas } from "./atlas.js";
 import { Ground, sharpen } from "./ground.js";
 import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEIGHTS, HILLSHADE, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
   PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 import { giveSky } from "./sky.js";
@@ -35,6 +35,7 @@ export class Drawing {
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
+    gl.getExtension("OES_texture_float_linear");
   }
 
   /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
@@ -268,6 +269,21 @@ export class Drawing {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, far ? gl.LINEAR_MIPMAP_LINEAR : filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
+      } else if (step === HILLSHADE) {
+        const [id, slopeScale, alphaScale, lx, ly] = take(5);
+        const shadow = take(3), highlight = take(3), accent = take(3);
+        const [method, nearest] = take(2);
+        const rect = take(4);
+        const matrix = take(16);
+        const raster = this.#rasters.get(id);
+        if (!raster) continue;
+        gl.disable(gl.STENCIL_TEST);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, raster.texture);
+        const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, slopeScale, alphaScale, light: [lx, ly], shadow, highlight, accent, method, heightTable: 0 });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -298,7 +314,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, slopeScale, alphaScale, light, shadow, highlight, accent, method, heightTable }) {
     const gl = this.#gl;
     const pat = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
@@ -349,6 +365,14 @@ export class Drawing {
     }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
+    if (heightTable !== undefined) gl.uniform1i(places.heightTable, heightTable);
+    if (slopeScale !== undefined) gl.uniform1f(places.slopeScale, slopeScale);
+    if (alphaScale !== undefined) gl.uniform1f(places.alphaScale, alphaScale);
+    if (light) gl.uniform2fv(places.light, light);
+    if (shadow) gl.uniform3fv(places.shadow, shadow);
+    if (highlight) gl.uniform3fv(places.highlight, highlight);
+    if (accent) gl.uniform3fv(places.accent, accent);
+    if (method !== undefined) gl.uniform1f(places.method, method);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
     if (measure !== undefined && !pat) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);

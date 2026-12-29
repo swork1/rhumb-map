@@ -53,6 +53,9 @@ pub fn View.draw_flat(mut view: View, mut steps: Vec<f32>, mut marks: Marks, lay
                 view.files[r.source].raster = .Some(src)
             }
         }
+        .Hillshade { hillshade: h } => {
+            view.draw_hillshade(mut steps, h, [s.area for s in shown], eye)
+        }
         _ => {}
     }
 }

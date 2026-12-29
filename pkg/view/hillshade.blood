@@ -1,0 +1,202 @@
+/// Drawing hillshade layers: heights of tiles as tables on the graphics card, and the steps that draw them.
+namespace view
+
+/// The step that draws one hillshade tile.
+priv const HILLSHADE: f32 = 39.0
+priv const PI: f64 = 3.141592653589793
+/// How many times as steep as it is the ground is drawn, for the slope scale.
+priv const SLOPE: f64 = 3.434
+
+/// The height table of a tile on the graphics card: its number, which of the tiles around it were here, and the last drawing that used it.
+@derive(Copy)
+pub struct HeightTable {
+    number: u64,
+    pub around: u64,
+    used: u64,
+}
+
+/// The looks of a hillshade layer, worked out for one zoom.
+@derive(Copy)
+priv struct HillshadeLook {
+    light: (f32, f32),
+    shadow: [f32; 3],
+    highlight: [f32; 3],
+    accent: [f32; 3],
+    method: f32,
+    nearest: f32,
+}
+
+/// Takes the pixels of a picture of heights for a source that draws hillshade. Returns false when nobody waits for it.
+pub fn RasterSource.give_heights(mut r: RasterSource, number: u64, width: u64, height: u64, pixels: [u8], now: f64, mut news: News) -> bool {
+    let .Some(key) = r.place_of_order(number) else { return false }
+    let .Some(enc) = r.encoding else { return r.refuse(number, "a picture of heights for a source that has none", mut news) }
+    let .Some(grid) = heights.Grid.read(width, height, pixels, enc) else { return r.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
+    r.grids.insert(key, grid)
+    r.give_picture(number, now)
+}
+
+/// The height of a pixel of a tile, which can be one beside the tile. If the next tile is not here, that is as high as the last one in this.
+pub fn RasterSource.pixel_of(r: RasterSource, grid: heights.Grid, z: u64, x: u64, y: u64, px: i64, py: i64) -> f64 {
+    let (width, height) = (grid.width.to_i64(), grid.height.to_i64())
+    if px >= 0 && px < width && py >= 0 && py < height { return grid.at(px, py) }
+    let across = (1u64 << z).to_i64()
+    let over = if px < 0 { -1i64 } else if px >= width { 1 } else { 0 }
+    let under = y.to_i64() + (if py < 0 { -1i64 } else if py >= height { 1 } else { 0 })
+    if under < 0 || under >= across { return grid.at(px, py) }
+    let next = (x.to_i64() + over + across) % across
+    let .Some(other) = r.grids.get_view(tiles.tile_key(z, next.to_u64(), under.to_u64())) else { return grid.at(px, py) }
+    if other.width != grid.width || other.height != grid.height { return grid.at(px, py) }
+    other.at((px + width) % width, (py + height) % height)
+}
+
+/// Makes sure that the graphics card has the heights of a tile, with one pixel around it from the tiles beside it. Returns the number of the table.
+pub fn RasterSource.table_for(mut r: RasterSource, key: u64, mut view: View, mut steps: Vec<f32>) -> Option<u64> {
+    let .Some(grid) = r.grids.get_view(key) else { return .None }
+    if grid.width != grid.height { return .None }
+    let spot = tiles.key_spot(key)
+    let across = 1u64 << spot.z
+    let around: u64 = 0
+    for i in 0..9u64 {
+        let (column, row) = ((spot.x + across + i % 3 - 1) % across, spot.y + i / 3)
+        if row > 0 && row <= across && r.grids.contains(tiles.tile_key(spot.z, column, row - 1)) { around = around | (1u64 << i) }
+    }
+    let old = r.tables.get_view(key)
+    let number = if old is .Some(t) { t.number } else { view.counter += 1; view.counter }
+    let needs = old is .None || old is .Some(t) && (t.around != around || t.used != view.drawings)
+    if needs {
+        let side = grid.width + 4
+        let table: Vec<f32> = Vec.with_capacity(side * side)
+        for j in -2i64..grid.height.to_i64() + 2 {
+            for i in -2i64..grid.width.to_i64() + 2 {
+                table.push(r.pixel_of(grid, spot.z, spot.x, spot.y, i, j).to_f32())
+            }
+        }
+        for n in [HEIGHTS, number.to_f32(), side.to_f32()] { steps.push(n) }
+        for v in table { steps.push(v) }
+    }
+    r.tables.insert(key, HeightTable { number, around, used: view.drawings })
+    .Some(number)
+}
+
+/// How steep the ground is drawn, for a tile of this width and zoom.
+priv fn slope_scale(eye: camera.Camera, spot: camera.Spot, width: u64, exag: f64, zoom: f64) -> f32 {
+    let center = eye.center()
+    let lat = center.lat * PI / 180.0
+    let across = (1u64 << spot.z).to_f64()
+    let mpp = 40075016.686 * lat.cos() / (across * width.to_f64())
+    let scale = std.num.max(1.0, std.f64.pow(2.0, (10.0 - zoom) / 2.0))
+    (SLOPE * exag * scale / mpp).to_f32()
+}
+
+/// The direction to the light on the map: to the east and to the south, as the gradient of the ground.
+priv fn hillshade_light(h: style.Hillshade, eye: camera.Camera, zoom: f64) -> (f32, f32) {
+    let directions = h.directions_at(zoom)
+    let az = (if directions.len() > 0 { directions[0] } else { 335.0 }) * PI / 180.0
+    let (vx, vy) = (-az.sin(), az.cos())
+    let (lx, ly) = if h.anchor.word_at(zoom, .None) == "map" { (vx, vy) } else { eye.on_map(vx, vy) }
+    (lx.to_f32(), ly.to_f32())
+}
+
+priv fn rgb(c: color.Color) -> [f32; 3] { [c.r, c.g, c.b] }
+
+/// Draws a hillshade layer over the tiles that can be seen.
+pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillshade, spots: Vec<camera.Spot>, eye: camera.Camera) {
+    let .Some(r) = std.mem.take(mut view.files[h.source].raster) else { return }
+    let zoom = eye.zoom()
+    let exag = h.exaggeration.number_at(zoom, .None)
+    let shadows = h.shadows_at(zoom)
+    let highlights = h.highlights_at(zoom)
+    let accent = h.accent.color_at(zoom, .None)
+    let method = match h.method.word_at(zoom, .None) {
+        "basic" => 1.0f32,
+        "combined" => 2.0,
+        "igor" => 3.0,
+        "multidirectional" => 4.0,
+        _ => 0.0,
+    }
+    let look = HillshadeLook {
+        light: hillshade_light(h, eye, zoom),
+        shadow: rgb(shadows[0]),
+        highlight: rgb(highlights[0]),
+        accent: rgb(accent),
+        method,
+        nearest: if h.resampling.word_at(zoom, .None) == "nearest" { 1.0 } else { 0.0 },
+    }
+    for spot in spots {
+        let key = tiles.tile_key(spot.z, spot.x, spot.y)
+        if r.tiles.get_view(key) is .Some(_) {
+            r.used.insert(key, view.drawings)
+            if r.table_for(key, mut view, mut steps) is .Some(number) {
+                r.emit_hillshade(mut steps, key, number, spot, [0.0, 0.0, 1.0, 1.0], eye, look, exag, zoom)
+            }
+        } else if !r.blank.contains(key) {
+            r.draw_hillshade_fallback(mut steps, mut view, spot, RASTER_DEEPER, eye, look, exag, zoom)
+        }
+    }
+    view.files[h.source].raster = .Some(r)
+}
+
+/// Draws what is here instead of a tile: closer tiles in it first, and where there are none a part of the nearest one around it.
+priv fn RasterSource.draw_hillshade_fallback(
+    mut r: RasterSource,
+    mut steps: Vec<f32>,
+    mut view: View,
+    spot: camera.Spot,
+    deeper: u64,
+    eye: camera.Camera,
+    look: HillshadeLook,
+    exag: f64,
+    zoom: f64,
+) {
+    if r.has_inside(spot, deeper) {
+        for i in 0..4u64 {
+            let child = quarter(spot, i)
+            let key = tiles.tile_key(child.z, child.x, child.y)
+            if r.tiles.get_view(key) is .Some(_) {
+                r.used.insert(key, view.drawings)
+                if r.table_for(key, mut view, mut steps) is .Some(number) {
+                    r.emit_hillshade(mut steps, key, number, child, [0.0, 0.0, 1.0, 1.0], eye, look, exag, zoom)
+                }
+            } else { r.draw_hillshade_fallback(mut steps, mut view, child, deeper - 1, eye, look, exag, zoom) }
+        }
+        return
+    }
+    let above = spot
+    while above.z > 0 {
+        let parent = camera.Spot { z: above.z - 1, x: above.x / 2, y: above.y / 2, world: spot.world }
+        let key = tiles.tile_key(parent.z, parent.x, parent.y)
+        if r.tiles.get_view(key) is .Some(_) {
+            r.used.insert(key, view.drawings)
+            if r.table_for(key, mut view, mut steps) is .Some(number) {
+                r.emit_hillshade(mut steps, key, number, spot, uv_rect(spot, parent), eye, look, exag, zoom)
+            }
+            return
+        }
+        above = parent
+    }
+}
+
+priv fn RasterSource.emit_hillshade(
+    r: RasterSource,
+    mut steps: Vec<f32>,
+    key: u64,
+    number: u64,
+    area: camera.Spot,
+    uv: [f32; 4],
+    eye: camera.Camera,
+    look: HillshadeLook,
+    exag: f64,
+    zoom: f64,
+) {
+    let .Some(grid) = r.grids.get_view(key) else { return }
+    let spot = tiles.key_spot(key)
+    let k = slope_scale(eye, spot, grid.width, exag, zoom)
+    let alpha = (1.5848 * k.to_f64() * exag).to_f32()
+    for n in [HILLSHADE, number.to_f32(), k, alpha, look.light.0, look.light.1] { steps.push(n) }
+    for n in look.shadow { steps.push(n) }
+    for n in look.highlight { steps.push(n) }
+    for n in look.accent { steps.push(n) }
+    for n in [look.method, look.nearest] { steps.push(n) }
+    for n in uv { steps.push(n) }
+    for n in eye.matrix(area) { steps.push(n) }
+}

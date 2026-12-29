@@ -3,7 +3,7 @@
 namespace view
 
 /// The heights of a tile: their number, how many there are on a side, and those of [[Ground.net]].
-priv const HEIGHTS: f32 = 33.0
+pub const HEIGHTS: f32 = 33.0
 /// What follows stands on these heights: their number, or 0 for flat ground, and into how many parts they split each side.
 priv const STAND: f32 = 34.0
 /// How far around a place the ground says how steep it is there, in pixels of the page.
