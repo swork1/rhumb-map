@@ -56,6 +56,8 @@ priv struct Known {
     image: Image,
     /// It belongs to the style that goes when the next one is here.
     leaving: bool,
+    /// The id of the sprite sheet it came from, or `.None` for an image added by the page.
+    sheet: Option<str>,
 }
 
 @derive(Eq, Show)
@@ -78,16 +80,17 @@ pub fn Images.add(mut images: Images, name: str, image: Image) fails { BadImage 
     image.check()?
     // Images of a style that is leaving do not stand in the way of new ones.
     if images.all.get_view(name) is .Some(old) && !old.leaving { fail BadImage { why: "is there already" } }
-    images.put(name, image)
+    images.put(name, image, .None)
 }
 
 /// Gives an image other pixels.
 pub fn Images.update(mut images: Images, name: str, picture: u64, width: u64, height: u64) fails { BadImage } {
-    let .Some(old) = images.find(name) else { fail BadImage { why: "is not there" } }
-    if old.part.width != width || old.part.height != height {
-        fail BadImage { why: "is ${old.part.width} by ${old.part.height} pixels, and cannot become $width by $height" }
+    let .Some(old) = images.all.get_view(name) else { fail BadImage { why: "is not there" } }
+    let (was, sheet) = (old.image.clone(), old.sheet.clone())
+    if was.part.width != width || was.part.height != height {
+        fail BadImage { why: "is ${was.part.width} by ${was.part.height} pixels, and cannot become $width by $height" }
     }
-    images.put(name, Image { picture, part: Part { x: 0, y: 0, width, height }, ..old })
+    images.put(name, Image { picture, part: Part { x: 0, y: 0, width, height }, ..was }, sheet)
 }
 
 pub fn Images.remove(mut images: Images, name: str) fails { BadImage } {
@@ -96,19 +99,30 @@ pub fn Images.remove(mut images: Images, name: str) fails { BadImage } {
 }
 
 /// Takes the images of a sheet. The page may have put others in their place, and those stay.
-pub fn Images.add_sheet(mut images: Images, picture: u64, sheet: Vec<(str, Image)>) {
+pub fn Images.add_sheet(mut images: Images, picture: u64, sheet_id: str, sheet: Vec<(str, Image)>) {
     for (name, image) in sheet {
         if images.all.get_view(name) is .Some(old) && !old.leaving { continue }
-        images.put(name, image)
+        images.put(name, image, .Some(sheet_id.clone()))
     }
     images.let_go(picture)
+}
+
+/// Removes all images that came from the sprite sheet with this id. Page-added images stay.
+pub fn Images.remove_sheet(mut images: Images, sheet_id: str) {
+    for name in images.all.keys() {
+        let same = if images.all.get_view(name) is .Some(old) { old.sheet == .Some(sheet_id.clone()) } else { false }
+        if !same { continue }
+        let .Some(old) = images.all.shift_remove(name) else { continue }
+        images.let_go(old.image.picture)
+    }
 }
 
 /// Another style is on its way. What is added from now on belongs to that one.
 pub fn Images.leave(mut images: Images) {
     for name in images.all.keys() {
-        let .Some(old) = images.find(name) else { continue }
-        images.all.insert(name.clone(), Known { image: old, leaving: true })
+        let .Some(old) = images.all.get_view(name) else { continue }
+        let (image, sheet) = (old.image.clone(), old.sheet.clone())
+        images.all.insert(name.clone(), Known { image, leaving: true, sheet })
     }
 }
 
@@ -124,10 +138,10 @@ pub fn Images.drop_leaving(mut images: Images) {
 /// Pictures that are not needed any more, each once.
 pub fn Images.take_gone(mut images: Images) -> Vec<u64> { std.mem.replace(mut images.gone, []) }
 
-priv fn Images.put(mut images: Images, name: str, image: Image) {
+priv fn Images.put(mut images: Images, name: str, image: Image, move sheet: Option<str>) {
     images.version += 1
     let old = images.find(name)
-    images.all.insert(name.clone(), Known { image: image.clone(), leaving: false })
+    images.all.insert(name.clone(), Known { image: image.clone(), leaving: false, sheet })
     if old is .Some(o) { images.let_go(o.picture) }
 }
 

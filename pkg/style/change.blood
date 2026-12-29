@@ -32,6 +32,31 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     if what == "setLight" { return style.set_light(json_at(given, 1)?)? }
     if what == "setTransition" { return style.set_transition(json_at(given, 1)?)? }
     if what == "setProjection" { return style.set_projection(json_at(given, 1)?)? }
+    if what == "setSprite" {
+        let json = json_at(given, 1)?
+        let (sprites, _) = read_sprites(std.json.Cursor.new(std.bytes.of_str(json ?? "null")), "")?
+        style.sprites = sprites
+        style.save_sprites(json)
+        return
+    }
+    if what == "addSprite" {
+        let id = words(given[1], "the sprite id")?
+        if given.len() < 3 { fail BadStyle { at: "sprite \"$id\"", why: "has no url" } }
+        let url = words(given[2], "sprite \"$id\".url")?
+        let prefix = if id == "default" { "" } else { "$id:" }
+        if style.sprites.any({ s => s.prefix == prefix }) { fail BadStyle { at: "sprite \"$id\"", why: "is in the style already" } }
+        style.sprites.push(Sprite { prefix, url })
+        style.save_sprites(.None)
+        return
+    }
+    if what == "removeSprite" {
+        let id = words(given[1], "the sprite id")?
+        let prefix = if id == "default" { "" } else { "$id:" }
+        if !style.sprites.any({ s => s.prefix == prefix }) { fail BadStyle { at: "sprite \"$id\"", why: "is not in the style" } }
+        style.sprites.retain({ s => s.prefix != prefix })
+        style.save_sprites(.None)
+        return
+    }
     if what == "setGlyphs" {
         style.glyphs = if given[1].kind()? == .Null { .None } else { .Some(words(given[1], "glyphs")?) }
         style.rest.retain({ (part: (str, str)) -> bool => part.0 != "glyphs" })

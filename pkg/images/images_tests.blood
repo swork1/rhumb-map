@@ -48,7 +48,7 @@ test "images come, change and go, and their pictures with them" {
     let all = Images.new()
     all.add("a", small(1))?
     assert (try all.add("a", small(2))).is_err()
-    all.add_sheet(3, [("a", small(3)), ("b", small(3)), ("c", small(3))])
+    all.add_sheet(3, "default", [("a", small(3)), ("b", small(3)), ("c", small(3))])
     assert all.names() == ["a", "b", "c"]
     assert all.find("a") == .Some(small(1))
     all.update("a", 4, 2, 3)?
@@ -59,6 +59,19 @@ test "images come, change and go, and their pictures with them" {
     all.remove("c")?
     assert all.take_gone() == [3]
     assert (try all.remove("c")).is_err()
+}
+
+test "removing a sheet drops only its images and keeps page-added ones" {
+    let all = Images.new()
+    all.add("page", small(1))?
+    all.add_sheet(2, "default", [("a", small(2)), ("page", small(2))])
+    all.add_sheet(3, "more", [("more:b", small(3))])
+    all.remove_sheet("default")
+    assert all.names() == ["page", "more:b"]
+    assert all.take_gone() == [2]
+    all.remove_sheet("more")
+    assert all.names() == ["page"]
+    assert all.take_gone() == [3]
 }
 
 test "another style brings its own images" {

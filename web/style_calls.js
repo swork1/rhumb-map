@@ -58,6 +58,11 @@ export class StyleCalls extends Moves {
   setGlyphs(url) { return this.setGlyphsUrl(url); }
   getGlyphs() { return this.getGlyphsUrl(); }
 
+  setSprite(url) { return this.#change("setSprite", url); }
+  getSprite() { const s = this.getStyle()?.sprite; return !s ? [] : typeof s === "string" ? [{ id: "default", url: s }] : s; }
+  addSprite(id, url) { return this.#change("addSprite", id, url); }
+  removeSprite(id) { return this.#change("removeSprite", id); }
+
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
   addLayer(layer, before) { return this.#change("addLayer", layer, before); }
   moveLayer(id, before) { return this.#change("moveLayer", id, before); }

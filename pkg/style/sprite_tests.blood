@@ -16,3 +16,20 @@ test "a style names one sheet of icons, or some with ids" {
     ]
     for (json, want) in cases { std.test.assert_eq(json, sprites(json), want) }
 }
+
+test "sprites can be set, added and removed" {
+    let s = Style.from_json(r#"{"version": 8, "sprite": "/a", "sources": {}, "layers": []}"#)?
+    let _ = s.change(r#"["addSprite", "more", "/b"]"#)?
+    assert [sp.id() for sp in s.sprites] == ["default", "more"]
+    assert s.to_json().contains(r#"{"id":"more","url":"/b"}"#)
+    let dup = try { let _ = s.change(r#"["addSprite", "default", "/c"]"#)?; "" } catch { BadStyle { at, why } => "$at $why" }
+    assert dup == "sprite \"default\" is in the style already"
+    let _ = s.change(r#"["removeSprite", "default"]"#)?
+    assert [sp.id() for sp in s.sprites] == ["more"]
+    let gone = try { let _ = s.change(r#"["removeSprite", "default"]"#)?; "" } catch { BadStyle { at, why } => "$at $why" }
+    assert gone == "sprite \"default\" is not in the style"
+    let _ = s.change(r#"["setSprite", "/c"]"#)?
+    assert s.sprites == [Sprite { prefix: "", url: "/c" }]
+    let _ = s.change(r#"["setSprite", null]"#)?
+    assert s.sprites.len() == 0 && !s.to_json().contains("\"sprite\"")
+}

@@ -299,6 +299,10 @@ export class Map extends Evented<MapEvents> {
   getGlyphsUrl(): string | null;
   setGlyphs(url?: string | null): this;
   getGlyphs(): string | null;
+  setSprite(url?: string | { id: string; url: string }[] | null): this;
+  getSprite(): { id: string; url: string }[];
+  addSprite(id: string, url: string): this;
+  removeSprite(id: string): this;
 
   addImage(name: string, image: ImageLike, options?: StyleImageMetadata): this;
   /** Gives an image other pixels, but no other size. */
