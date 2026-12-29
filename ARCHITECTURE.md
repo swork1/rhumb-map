@@ -13,7 +13,7 @@ pkg/*   one job each: all the real work
 ```
 
 - **If Blood can do it, it goes in Blood.** That is reading files and styles, the camera, what is visible, which files to get, triangles, labels, and what is under a finger.
-- **JavaScript does only what a browser cannot do without it:** start the WebAssembly, listen to touch and mouse, download what Blood asks for, hand finished shapes to WebGL, offer the public functions, and make the page elements of buttons and popups. The guardrails limit its size. Shaders are the only other language.
+- **JavaScript does only what a browser cannot do without it:** start the WebAssembly, listen to touch and mouse, download what Blood asks for, hand finished shapes to WebGL, offer the public functions, and make the page elements of buttons and popups. The guardrails limit its size. Shaders are the only other language, and `pkg/graphics/` has their text.
 - A package may use others in `pkg/`, but never in a circle, and never `wasm/`.
 - Packages declare `caps: []`, so the compiler stops them from touching files or the network. Work out what is needed, and let `web/` get it.
 - All maps on a page share one copy of the WebAssembly: browsers run out of room after about a hundred copies. JavaScript holds a number that stands for the map in there, and gives it back when the map is removed.
@@ -40,6 +40,7 @@ pkg/*   one job each: all the real work
 | Turning points into squares for circles and heat maps | `pkg/circle/` |
 | Letters: the files of a style, those drawn with the fonts of the device, and which of the two it is | `pkg/letters/` |
 | Where the icons and words of a feature go, breaking words into lines, and turning both into squares | `pkg/symbol/` |
+| The programs of the graphics card, in GLSL | `pkg/graphics/` |
 | Room for many small pictures in one large one, for icons and for letters | `pkg/shelves/` |
 | The images for icons and patterns: their names, sizes and sheets, and where each lies in the one picture that the graphics card has. The page keeps the pixels, in `web/pictures.js` | `pkg/images/` |
 | How far a feature is from a point or a box | `pkg/hit/` |
@@ -48,8 +49,9 @@ pkg/*   one job each: all the real work
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |
 | How a marker, a popup or a control looks | `web/rhumb-map.css`. Pages change these names in their own styles, so keep them |
-| A new way to draw | A step in `pkg/view/drawing.blood`, and what WebGL does for it in `web/drawing.js`, with its shaders in `web/shaders.js` |
+| A new way to draw | A step in `pkg/view/drawing.blood`, and what WebGL does for it in `web/drawing.js`, with its program in `pkg/graphics/` |
 | A picture of one of our sample maps, compared with MapLibre's | `tests/samples/run.js` |
+| A map whose speed is measured beside MapLibre's | `tests/speed/turn.js` |
 | A render or query test from MapLibre | Nothing: `scripts/compat.sh` runs them all. One that we differ from on purpose goes in `tests/compat/different.txt`, with the reason |
 | The answers of the expression tests in MapLibre's style spec | Nothing: `scripts/expressions.sh` checks them all. What we do not get right yet is in `tools/expressions/waiting.txt` |
 | A repository check | `scripts/guardrails.sh`, with a case in `scripts/guardrails_test.sh` |

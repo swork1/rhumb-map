@@ -1,0 +1,31 @@
+namespace graphics
+
+/// A net over the hills. `pkg/view/ground/drape.blood` says how.
+pub const GROUND_PLACE: str = r#"
+uniform mat4 matrix;
+uniform int points; // on each side of the net, with the ones that hang down
+in vec2 group; // how high the point is
+out highp vec2 at;
+void main() {
+  at = vec2(clamp(ivec2(gl_VertexID % points, gl_VertexID / points) - 1, 0, points - 3)) / float(points - 3);
+  gl_Position = matrix * vec4(at, group.x, 1);
+}
+"#
+
+/// The picture on it, and the fog.
+pub const GROUND_PAINT: str = r#"
+precision highp float;
+uniform sampler2D picture;
+uniform highp vec3 part; // what of it to show: left, top, and how wide
+in highp vec2 at;
+out vec4 result;
+#include fog
+void main() {
+  result = texture(picture, vec2(0, 1) + vec2(1, -1) * (part.xy + at * part.z));
+  if (marks.w > 0.0) {
+    // The middle of the screen is 1 away.
+    vec4 fog = fog_at((1.0 - gl_FragCoord.w) / from.z);
+    result.rgb = mix(result.rgb, fog.rgb * result.a, fog.a);
+  }
+}
+"#

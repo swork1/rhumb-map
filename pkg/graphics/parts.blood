@@ -1,0 +1,118 @@
+namespace graphics
+
+/// With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
+pub const GIVEN: str = r#"
+#ifdef BY
+  uniform highp sampler2D table;
+  in vec2 group;
+  flat out highp vec4 color;
+  flat out highp vec4 sizes;
+  #ifdef PAT
+    const int STEP = 4;
+  #elif defined(SHIFT)
+    const int STEP = 3;
+  #else
+    const int STEP = 2;
+  #endif
+  highp vec4 look(int i) { int at = int(group.x) * STEP + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
+#else
+  uniform vec4 sizes;
+#endif
+"#
+
+/// What a pixel gets of that.
+pub const TAKEN: str = r#"
+#ifdef BY
+  flat in highp vec4 color;
+  flat in highp vec4 sizes;
+#else
+  uniform vec4 color;
+  uniform highp vec4 sizes;
+#endif
+"#
+
+/// Reads it.
+pub const LOOK: str = r#"
+#ifdef BY
+  color = look(BY);
+  sizes = look(1);
+#endif
+"#
+
+/// Wrapped bilinear sample from a sub-image inside the icon atlas, with no border seams or bleeding.
+pub const SAMPLE: str = r#"
+uniform sampler2D atlas;
+vec4 samplePat(vec4 rect, vec2 at) {
+  if (rect.z <= 0.0 || rect.w <= 0.0) return vec4(0);
+  vec2 sz = rect.zw, p = mod(at, sz) - 0.5, i = floor(p), f = p - i;
+  ivec2 hi = ivec2(sz) - 1, o = ivec2(rect.xy);
+  ivec2 a = o + clamp(ivec2(mod(i, sz)), ivec2(0), hi), b = o + clamp(ivec2(mod(i + 1.0, sz)), ivec2(0), hi);
+  return mix(mix(texelFetch(atlas, a, 0), texelFetch(atlas, ivec2(b.x, a.y), 0), f.x),
+    mix(texelFetch(atlas, ivec2(a.x, b.y), 0), texelFetch(atlas, b, 0), f.x), f.y);
+}
+"#
+
+/// How a map is tilted.
+pub const TILTED: str = r#"
+// How much lower the map gets when it is tilted, how much nearer a pixel further down is, and where on the screen its middle is.
+uniform vec4 tilt;
+// A side of a tile, as if that was the middle of the screen.
+vec2 side_of(vec4 side) { return side.xy - tilt.zw * side.w; }
+"#
+
+/// Where something is that is so many pixels of the page to the right and down on the map, as seen from another place on it.
+pub const ON_MAP: str = r#"
+uniform vec2 size;
+uniform float ratio;
+#include tilted
+vec4 onMap(vec2 by) {
+  float nearer = -by.y * tilt.y;
+  return vec4(vec2(by.x, -by.y * tilt.x) * 2.0 * ratio / size + tilt.zw * nearer, 0, nearer);
+}
+"#
+
+/// How high the ground is at a place of the tile in meters, as `pkg/view/ground/slopes.blood` has it. Beyond the tile it goes on as before.
+pub const HEIGHT_AT: str = r#"
+uniform highp sampler2D heights;
+uniform float split; // into how many parts the heights split each side, or 0 for flat ground
+float height_in(vec2 at) {
+  vec2 from = min(floor(at), split - 1.0), part = at - from;
+  ivec2 i = ivec2(from) + 1;
+  vec2 rows = mix(vec2(texelFetch(heights, i, 0).r, texelFetch(heights, i + ivec2(0, 1), 0).r), vec2(texelFetch(heights, i + ivec2(1, 0), 0).r, texelFetch(heights, i + 1, 0).r), part.x);
+  return mix(rows.x, rows.y, part.y);
+}
+float height_at(vec2 place) {
+  if (split == 0.0) return 0.0;
+  vec2 at = clamp(place, 0.0, 1.0) * split, over = place * split - at;
+  float height = height_in(at), far = length(over);
+  return far == 0.0 ? height : height + (height - height_in(clamp(at - over / far * 8.0, 0.0, split))) * far / 8.0;
+}
+"#
+
+/// How things stand and lie on the ground.
+pub const STANDS: str = r#"
+#include height_at
+// How far on the tile it is to so many pixels of the page to the right and down.
+vec2 on_tile(vec2 by) {
+  vec2 scale = size / 2.0 / ratio * vec2(1, -1.0 / tilt.x), x = side_of(matrix[0]) * scale, y = side_of(matrix[1]) * scale;
+  return vec2(dot(by, x), dot(by, y)) / dot(x, x);
+}
+// Where something is that is so many pixels to the right and down of a place on the ground, and lies on that too.
+vec4 on_ground(vec4 from, vec2 place, vec2 by) {
+  from += onMap(by);
+  return split == 0.0 ? from : from + matrix[2] * (height_at(place + on_tile(by)) - height_at(place));
+}
+"#
+
+/// How a ground shader gets its fog: `fog_at(d)` is its color and how thick it is, where `d` is 0 in the middle of the screen, and 1 at the end of the ground.
+pub const FOG: str = r#"
+uniform vec4 colors[3]; // of the sky, the horizon and the fog
+uniform vec4 marks; // where the sky begins, where the ground ends, how high the sky changes its color, how thick the fog is
+uniform vec3 from; // where the fog begins, where it takes the color of the horizon, and how much of the way to the end of the ground is behind the middle
+vec4 fog_at(float d) {
+  float thick = clamp((d - from.x) / max(1.0 - from.x, 0.000001), 0.0, 1.0);
+  float far = from.y < 1.0 ? smoothstep(from.y, 1.0, d) : 0.0;
+  vec3 light = mix(pow(colors[2].rgb, vec3(2.2)), pow(colors[1].rgb, vec3(2.2)), far);
+  return vec4(pow(light, vec3(1.0 / 2.2)), thick * thick * marks.w);
+}
+"#

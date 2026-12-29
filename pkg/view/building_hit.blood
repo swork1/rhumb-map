@@ -4,227 +4,114 @@ namespace view
 /// What is nearer to the eye than this is not drawn.
 priv const NEAR_EYE: f64 = 0.01
 
-/// How far a building is from the eye where the box sees it, or `.None` when it is not hit.
+/// How far a building is from the eye where the box sees it, or `.None` when it is not hit. None of them is higher than `tall`. `make`
+/// makes the feature, which takes long.
 priv fn measure_building(
-    t: Target, ground: Option<Ground>, b: style.Building, shapes: rhumb_tile.Shapes, extent: i64,
-    feature: rhumb_tile.Feature, about: Option<expression.Feature>, zoom: f64, eye: camera.Camera,
+    t: Target, ground: Option<Ground>, b: style.Building, tall: f64, shapes: rhumb_tile.Shapes, extent: i64,
+    feature: rhumb_tile.Feature, make: || -> expression.Feature, zoom: f64, eye: camera.Camera,
 ) -> Option<f64> {
     if feature.kind != rhumb_tile.AREA { return .None }
     let e = extent.to_f64()
-    let outline = outline_of(shapes, feature)
-    if outline.len() < 3 { return .None }
-    let (height, base) = height_and_base(b, about, zoom)
-    if eye.pitch() == 0.0 { return measure_flat(t, ground, shapes, feature, e) }
-    let (mx, my) = fill.ground_middle(outline, e)
-    let g = ground_height(t, ground, mx, my)
-    let ppm = eye.pixels_of_meter()
-    let z_ground = (g - eye.base()) * eye.rise()
-    let z_base = z_ground + base * ppm
-    let z_top = z_ground + height * ppm
-    let (base_rings, top_rings) = rings_3d(t.frame, shapes, feature, e, z_base, z_top)
-    if top_rings.len() == 0 { return .None }
-    let best = best_distance(t, eye, top_rings, base_rings)
+    let parts = [shapes.parts[i] for i in feature.parts.start..feature.parts.end if shapes.parts[i].role != .LeftOut]
+    if parts.len() == 0 { return .None }
+    // Without tilt, a building covers the same place as its area.
+    if eye.pitch() == 0.0 {
+        let rings = [[t.at(ground, p.x.to_f64() / e, p.y.to_f64() / e) for p in shapes.points_of(part)] for part in parts]
+        return if t.box.to_area(rings) == 0.0 { .Some(0.0) } else { .None }
+    }
+    // The outline comes first, and holes are inside of it.
+    let outline = shapes.points_of(parts[0])
+    let stands = -eye.base() * eye.rise()
+    if t.hills is .Some(_) {
+        let (x, y) = fill.ground_middle(outline, e)
+        stands = (ground_height(t, ground, x, y) - eye.base()) * eye.rise()
+    }
+    if is_beside(t, eye, outline, e, stands, stands + tall * eye.pixels_of_meter()) { return .None }
+    let (base, height) = if b.base.needs().feature || b.height.needs().feature {
+        let one = made(make)
+        (b.base.number_at(zoom, .Some(one)), b.height.number_at(zoom, .Some(one)))
+    } else { (b.base.number_at(zoom, .None), b.height.number_at(zoom, .None)) }
+    let (low, high) = (stands + base * eye.pixels_of_meter(), stands + height * eye.pixels_of_meter())
+    let rings = [[t.frame.place(p.x.to_f64() / e, p.y.to_f64() / e) for p in shapes.points_of(part)] for part in parts]
+    let roof = [seen_face(eye, [(p.0, p.1, high) for p in ring]) for ring in rings]
+    let best = if t.box.to_area([flat(ring) for ring in roof]) == 0.0 { distance_of(t.box, roof[0]) } else { hit.FAR }
+    for ring in rings {
+        for i in 0..ring.len() {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()])
+            let wall = seen_face(eye, [(p.0, p.1, high), (q.0, q.1, high), (q.0, q.1, low), (p.0, p.1, low)])
+            if t.box.to_area([flat(wall)]) == 0.0 { best = std.num.min(best, distance_of(t.box, wall)) }
+        }
+    }
     if best < hit.FAR { .Some(best) } else { .None }
 }
 
-/// The outline ring of a building.
-priv fn outline_of(shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature) -> Vec<rhumb_tile.Point> {
-    let outline: Vec<rhumb_tile.Point> = []
-    for i in feature.parts.start..feature.parts.end {
-        let part = shapes.parts[i]
-        if part.role == .Outline {
-            for p in shapes.points_of(part) { outline.push(p) }
-            break
-        }
-    }
-    outline
-}
+/// Asks for the feature.
+priv fn made(make: || -> expression.Feature) -> expression.Feature { make() }
 
-/// How high a building is and where it starts, in meters.
-priv fn height_and_base(b: style.Building, about: Option<expression.Feature>, zoom: f64) -> (f64, f64) {
-    if about is .Some(f) { (b.height.number_at(zoom, .Some(f)), b.base.number_at(zoom, .Some(f))) }
-    else { (b.height.number_at(zoom, .None), b.base.number_at(zoom, .None)) }
-}
-
-/// Without tilt, a building covers the same place as its area.
-priv fn measure_flat(t: Target, ground: Option<Ground>, shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature, e: f64) -> Option<f64> {
-    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
-    for i in feature.parts.start..feature.parts.end {
-        let part = shapes.parts[i]
-        if part.role == .LeftOut { continue }
-        parts.push(([target_at(t, ground, p.x.to_f64() / e, p.y.to_f64() / e) for p in shapes.points_of(part)], part.role == .Hole))
-    }
-    let far = t.box.to_area([p.0.clone() for p in parts])
-    if far == 0.0 { .Some(0.0) } else { .None }
-}
-
-/// How high the ground is under a building's middle, in meters.
-priv fn ground_height(t: Target, ground: Option<Ground>, mx: f64, my: f64) -> f64 {
+/// How high the ground is under a place of the tile, in meters.
+priv fn ground_height(t: Target, ground: Option<Ground>, x: f64, y: f64) -> f64 {
     let .Some(g) = ground else { return 0.0 }
     let .Some(spot) = t.hills else { return 0.0 }
     let across = (1u64 << spot.z).to_f64()
-    g.meters_at((spot.x.to_f64() + mx) / across, (spot.y.to_f64() + my) / across) ?? g.base
+    g.meters_at((spot.x.to_f64() + x) / across, (spot.y.to_f64() + y) / across) ?? g.base
 }
 
-/// The rings of a building at its base and at its top, before the map is tilted.
-priv fn rings_3d(
-    frame: camera.Frame, shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature, e: f64, z_base: f64, z_top: f64,
-) -> (Vec<Vec<(f64, f64, f64)>>, Vec<Vec<(f64, f64, f64)>>) {
-    let base_rings: Vec<Vec<(f64, f64, f64)>> = []
-    let top_rings: Vec<Vec<(f64, f64, f64)>> = []
-    for i in feature.parts.start..feature.parts.end {
-        let part = shapes.parts[i]
-        if part.role == .LeftOut { continue }
-        let base_ring: Vec<(f64, f64, f64)> = []
-        let top_ring: Vec<(f64, f64, f64)> = []
-        for p in shapes.points_of(part) {
-            let (right, down) = camera.Frame.place(frame, p.x.to_f64() / e, p.y.to_f64() / e)
-            base_ring.push((right, down, z_base))
-            top_ring.push((right, down, z_top))
-        }
-        if base_ring.len() > 0 {
-            base_rings.push(base_ring)
-            top_rings.push(top_ring)
+/// Whether a building is surely not in the box. Most are not, and this takes much less time than to look at each wall.
+priv fn is_beside(t: Target, eye: camera.Camera, outline: [rhumb_tile.Point], extent: f64, low: f64, high: f64) -> bool {
+    let (left, top, right, bottom) = (hit.FAR, hit.FAR, -hit.FAR, -hit.FAR)
+    for p in outline {
+        let (across, down) = t.frame.place(p.x.to_f64() / extent, p.y.to_f64() / extent)
+        for z in [low, high] {
+            if near_of(eye, (across, down, z)) <= 0.0 { return false }
+            let (x, y) = eye.seen(across, down, z)
+            left = std.num.min(left, x)
+            right = std.num.max(right, x)
+            top = std.num.min(top, y)
+            bottom = std.num.max(bottom, y)
         }
     }
-    (base_rings, top_rings)
+    left > t.box.right || right < t.box.left || top > t.box.bottom || bottom < t.box.top
 }
 
-/// The nearest face of a building that the box sees, or `hit.FAR`.
-priv fn best_distance(t: Target, eye: camera.Camera, top_3d: Vec<Vec<(f64, f64, f64)>>, base_3d: Vec<Vec<(f64, f64, f64)>>) -> f64 {
-    let query = query_polygon(t.box)
-    let best = hit.FAR
-    let top_rings: Vec<Vec<(f64, f64, f64)>> = []
-    for ring in top_3d {
-        let clipped = project_ring(eye, ring)
-        if clipped.len() >= 3 { top_rings.push(clipped) }
-    }
-    if top_rings.len() > 0 {
-        let top_flat: Vec<Vec<(f64, f64)>> = []
-        for ring in top_rings { top_flat.push(flat(ring)) }
-        if t.box.to_area(top_flat) == 0.0 {
-            let d = face_distance(query, top_rings[0])
-            if d < best { best = d }
-        }
-    }
-    for r in 0..top_3d.len() {
-        let top = top_3d[r]
-        let base = base_3d[r]
-        let n = top.len()
-        for i in 0..n {
-            let j = (i + 1) % n
-            let quad: Vec<(f64, f64, f64)> = [top[i], top[j], base[j], base[i]]
-            let face = project_ring(eye, quad)
-            if face.len() < 3 { continue }
-            let face_flat: Vec<(f64, f64)> = flat(face)
-            let one: Vec<Vec<(f64, f64)>> = [face_flat]
-            if t.box.to_area(one) == 0.0 {
-                let d = face_distance(query, face)
-                if d < best { best = d }
-            }
-        }
-    }
-    best
-}
-
-/// Clips a ring against what is too near to the eye, then puts it on the screen.
-priv fn project_ring(eye: camera.Camera, ring: Vec<(f64, f64, f64)>) -> Vec<(f64, f64, f64)> {
-    let clipped = clip_near(ring, eye.lean_of(), eye.nearer_up())
+/// The corners of a face on the screen, and how far each is from the eye. What is too near to the eye is cut off.
+priv fn seen_face(eye: camera.Camera, face: Vec<(f64, f64, f64)>) -> Vec<(f64, f64, f64)> {
     let out: Vec<(f64, f64, f64)> = []
-    for p in clipped {
-        let (sx, sy) = eye.seen(p.0, p.1, p.2)
-        out.push((sx, sy, eye.distance(p.1, p.2)))
-    }
-    out
-}
-
-/// Keeps the part of a ring that is in front of what is too near to the eye.
-priv fn clip_near(ring: Vec<(f64, f64, f64)>, lean_of: f64, nearer_up: f64) -> Vec<(f64, f64, f64)> {
-    let out: Vec<(f64, f64, f64)> = []
-    let n = ring.len()
-    if n == 0 { return out }
-    for i in 0..n {
-        let a = ring[i]
-        let b = ring[(i + 1) % n]
-        let da = near_of(a, lean_of, nearer_up)
-        let db = near_of(b, lean_of, nearer_up)
-        if da > 0.0 { out.push(a) }
-        if (da > 0.0) != (db > 0.0) {
-            let t = da / (da - db)
-            out.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t))
+    for i in 0..face.len() {
+        let (a, b) = (face[i], face[(i + 1) % face.len()])
+        let (from, to) = (near_of(eye, a), near_of(eye, b))
+        if from > 0.0 { out.push(seen_at(eye, a)) }
+        if (from > 0.0) != (to > 0.0) {
+            let part = from / (from - to)
+            out.push(seen_at(eye, (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part, a.2 + (b.2 - a.2) * part)))
         }
     }
     out
 }
 
-priv fn near_of(p: (f64, f64, f64), lean_of: f64, nearer_up: f64) -> f64 {
-    1.0 - p.1 * lean_of - p.2 * nearer_up - NEAR_EYE
+priv fn seen_at(eye: camera.Camera, p: (f64, f64, f64)) -> (f64, f64, f64) {
+    let (x, y) = eye.seen(p.0, p.1, p.2)
+    (x, y, eye.distance(p.1, p.2))
 }
 
-/// The point or the four corners of the box.
-priv fn query_polygon(box: hit.Box) -> Vec<(f64, f64)> {
-    let query: Vec<(f64, f64)> = []
-    if box.left == box.right && box.top == box.bottom {
-        query.push((box.left, box.top))
-    } else {
-        query.push((box.left, box.top))
-        query.push((box.right, box.top))
-        query.push((box.right, box.bottom))
-        query.push((box.left, box.bottom))
-    }
-    query
-}
+/// More than 0 for what is not too near to the eye.
+priv fn near_of(eye: camera.Camera, p: (f64, f64, f64)) -> f64 { 1.0 - p.1 * eye.lean_of() - p.2 * eye.nearer_up() - NEAR_EYE }
 
-/// The point of the screen for a point of the tile, on hills as high as the ground there.
-priv fn target_at(t: Target, ground: Option<Ground>, x: f64, y: f64) -> (f64, f64) {
-    let .Some(spot) = t.hills else { return t.frame.at(x, y) }
-    if t.around is .Some((left, top)) {
-        let (right, down) = t.frame.turn((x - left) * t.frame.side, (y - top) * t.frame.side)
-        return t.frame.beside(left, top, right, down)
-    }
-    let frame = if ground is .Some(g) {
-        let across = (1u64 << spot.z).to_f64()
-        if g.meters_at((spot.x.to_f64() + x) / across, (spot.y.to_f64() + y) / across) is .Some(meters) {
-            t.frame.on(meters, (0.0, 0.0))
-        } else { t.frame }
-    } else { t.frame }
-    frame.at(x, y)
-}
+priv fn flat(face: Vec<(f64, f64, f64)>) -> Vec<(f64, f64)> { [(p.0, p.1) for p in face] }
 
-/// How far a face is from the eye where the query sees it.
-priv fn face_distance(query: Vec<(f64, f64)>, face: Vec<(f64, f64, f64)>) -> f64 {
-    if query.len() == 1 { return barycentric_distance(query[0], face) }
-    let least = hit.FAR
-    for p in face { if p.2 < least { least = p.2 } }
-    least
-}
-
-/// The depth of a face at a point, from the depths of its corners.
-priv fn barycentric_distance(p: (f64, f64), face: Vec<(f64, f64, f64)>) -> f64 {
+/// How far a face is from the eye where the box sees it: for a point exactly there, and otherwise its nearest corner.
+priv fn distance_of(box: hit.Box, face: Vec<(f64, f64, f64)>) -> f64 {
     if face.len() < 3 { return hit.FAR }
-    let a = face[0]
-    let b = face[1]
-    let c = face[2]
-    let ab = (b.0 - a.0, b.1 - a.1)
-    let ac = (c.0 - a.0, c.1 - a.1)
-    let ap = (p.0 - a.0, p.1 - a.1)
-    let abab = ab.0 * ab.0 + ab.1 * ab.1
-    let abac = ab.0 * ac.0 + ab.1 * ac.1
-    let acac = ac.0 * ac.0 + ac.1 * ac.1
-    let apab = ap.0 * ab.0 + ap.1 * ab.1
-    let apac = ap.0 * ac.0 + ap.1 * ac.1
-    let denom = abab * acac - abac * abac
-    if denom == 0.0 { return hit.FAR }
-    let v = (acac * apab - abac * apac) / denom
-    let w = (abab * apac - abac * apab) / denom
-    let u = 1.0 - v - w
-    a.2 * u + b.2 * v + c.2 * w
+    if box.left != box.right || box.top != box.bottom {
+        let least = hit.FAR
+        for p in face { least = std.num.min(least, p.2) }
+        return least
+    }
+    // From the distances of three of its corners, by how near the point is to each.
+    let (a, b, c) = (face[0], face[1], face[2])
+    let (ab, ac, ap) = ((b.0 - a.0, b.1 - a.1), (c.0 - a.0, c.1 - a.1), (box.left - a.0, box.top - a.1))
+    let whole = ab.0 * ac.1 - ab.1 * ac.0
+    if whole == 0.0 { return hit.FAR }
+    let v = (ap.0 * ac.1 - ap.1 * ac.0) / whole
+    let w = (ab.0 * ap.1 - ab.1 * ap.0) / whole
+    a.2 * (1.0 - v - w) + b.2 * v + c.2 * w
 }
-
-priv fn flat(ring: Vec<(f64, f64, f64)>) -> Vec<(f64, f64)> {
-    let out: Vec<(f64, f64)> = []
-    for p in ring { out.push((p.0, p.1)) }
-    out
-}
-
-priv fn flat_point(p: (f64, f64, f64)) -> (f64, f64) { (p.0, p.1) }

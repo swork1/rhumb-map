@@ -3,10 +3,11 @@
 import { Atlas } from "./atlas.js";
 import { Ground, sharpen } from "./ground.js";
 import { Heatmap } from "./heatmap.js";
+import { INPUTS, makeProgram, ROW } from "./programs.js";
 import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, BUILDINGS_BY_PAT, BUILDINGS_PAT, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
-  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
-} from "./shaders.js";
+  ATLAS, BUILDINGS, BUILDINGS_BY, BUILDINGS_BY_PAT, BUILDINGS_PAT, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, HILLSHADE, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN, SLOPES,
+  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY,
+} from "./steps.js";
 import { giveSky } from "./sky.js";
 
 const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
@@ -28,6 +29,7 @@ export class Drawing {
   #ground;
   #room; // how many pixels there are to draw on, to the right and down
   #heatmap;
+  #heights; // of the last tile whose slopes were found
 
   constructor(gl) {
     this.#gl = gl;
@@ -100,6 +102,8 @@ export class Drawing {
     for (const number of this.#shapes.keys()) this.drop(number);
     for (const number of this.#rasters.keys()) this.dropRaster(number);
     this.#heatmap.forget();
+    this.#gl.deleteTexture(this.#heights ?? null);
+    this.#heights = undefined;
   }
 
   /** `ratio` is how many pixels of the canvas there are for one of the page. `pictures` are those of the page, by number. */
@@ -266,6 +270,15 @@ export class Drawing {
       } else if (step === HEIGHTS) {
         const [number, side] = take(2);
         this.#rasters.set(number, { texture: this.#ground.heights(side, take(side * side), this.#rasters.get(number)?.texture) });
+      } else if (step === SLOPES) {
+        const [number, side, scale] = take(3);
+        const texture = this.#ground.beginSlopes(side - 2);
+        this.#heights = this.#ground.heights(side, take(side * side), this.#heights);
+        gl.disable(gl.STENCIL_TEST);
+        this.#draw(SLOPES, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: WHOLE_SCREEN, rect: [0, 0, 1, 1], looks: [scale, 0, 0, 0] });
+        this.#rasters.set(number, { texture });
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, ...screen);
       } else if (step === STAND) {
         const [number, split] = take(2);
         this.#stand = number ? [this.#rasters.get(number).texture, split] : [undefined, 0];
@@ -293,6 +306,20 @@ export class Drawing {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, far ? gl.LINEAR_MIPMAP_LINEAR : filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
+      } else if (step === HILLSHADE) {
+        const [id] = take(1);
+        const shade = take(60);
+        const rect = take(4);
+        const matrix = take(16);
+        const raster = this.#rasters.get(id);
+        if (!raster) throw new Error(`there is no hillshade table ${id}`);
+        gl.disable(gl.STENCIL_TEST);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, raster.texture);
+        const filter = shade[3] > 0.5 ? gl.NEAREST : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, shade, slopeTable: 0 });
       } else {
         throw new Error(`there is no drawing step ${step}`);
       }
@@ -323,7 +350,7 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, pat }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, shade, slopeTable, pat }) {
     const gl = this.#gl;
     const linePattern = linePat !== undefined;
     const { program, places } = this.#program(step, measure !== undefined && !linePattern, offset !== undefined, linePattern);
@@ -377,6 +404,8 @@ export class Drawing {
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
     if (pat) gl.uniform4fv(places.pat, pat);
+    if (slopeTable !== undefined) gl.uniform1i(places.slopeTable, slopeTable);
+    if (shade) gl.uniform4fv(places.shade, shade);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
     if (measure !== undefined && !linePattern) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);
@@ -415,26 +444,7 @@ export class Drawing {
   #program(step, dashed, shifted, pat) {
     const name = `${step} ${dashed} ${shifted} ${pat}`;
     if (this.#programs[name]) return this.#programs[name];
-    const gl = this.#gl;
-    const [place, paint, ...defined] = PROGRAMS[step];
-    if (dashed) defined.push("DASH");
-    if (shifted) defined.push("SHIFT");
-    if (pat) defined.push("PAT");
-    const start = ["#version 300 es", `#define ROW ${ROW}`, ...defined.map((what) => `#define ${what}`), ""].join("\n");
-    const program = gl.createProgram();
-    for (const [kind, text] of [[gl.VERTEX_SHADER, place], [gl.FRAGMENT_SHADER, paint]]) {
-      const shader = gl.createShader(kind);
-      gl.shaderSource(shader, start + text);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    }
-    INPUTS.forEach((name, i) => gl.bindAttribLocation(program, i, name));
-    gl.linkProgram(program);
-    // A lost context also fails here. It is set up again when the browser gives it back.
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-      throw new Error(`the graphics card refused a program: ${gl.getProgramInfoLog(program)}`);
-    }
-    const places = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]));
-    return this.#programs[name] = { program, places };
+    const defined = [dashed && "DASH", shifted && "SHIFT", pat && "PAT"].filter(Boolean);
+    return this.#programs[name] = makeProgram(this.#gl, ...PROGRAMS[step], ...defined);
   }
 }

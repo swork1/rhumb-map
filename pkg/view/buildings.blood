@@ -59,7 +59,7 @@ priv fn fill_building_tables(mut view: View, mut steps: Vec<f32>, shown: Vec<Sho
             let looks = looks_of_buildings(b, zoom, .Some(one), tile_z.to_f32())
             tall = std.num.max(tall, looks[5].to_f64())
             for n in looks { list.push(n) }
-            for n in building_pattern_table(b, p, zoom, spot, one, mut stock) { list.push(n) }
+            for n in pattern_of_building(b, p, zoom, spot, .Some(one), mut stock) { list.push(n) }
         }
         view.stock = stock
         return tall
@@ -77,12 +77,7 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
     let differs = b.by_feature is .Some(_)
     if !differs && b.opacity.number_at(zoom, .None) <= 0.0 { return }
     let patterned = b.pattern is .Some(_)
-    let pattern: Option<(images.Slot, images.Image)> = .None
-    if patterned && !differs {
-        let .Some(p) = b.pattern else { return }
-        let .Some(found) = pick_pattern(p, zoom, .None, mut stock) else { return }
-        pattern = .Some(found)
-    }
+    if !differs && b.pattern is .Some(p) && pick_pattern(p, zoom, .None, mut stock) is .None { return }
     let by = shift_of(b.translate, eye)
     let lit = light_on_map(light, eye)
     let clear = !b.opacity.is_always(1.0) || patterned
@@ -97,21 +92,11 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
             drawn.push(tile.from)
             let .Some(held) = file.held(place_of(tile.from), wanted_buildings(b)) else { continue }
             stand_on(mut steps, ground, tile.from)
-            let (tile_z, ox, oy) = tile_origin_px(place_of(tile.from), tile.from.world, zoom)
-            if patterned {
-                for n in [BUILDINGS_PAT, held.number.to_f32(), held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }] { steps.push(n) }
-                if !differs {
-                    let .Some((slot, image)) = pattern else { continue }
-                    let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
-                    let tint = tint_of(image, b.color_at(zoom, .None), 1.0)
-                    for n in looks_of_buildings(b, zoom, .None, tile_z.to_f32()) { steps.push(n) }
-                    for n in [slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32()] { steps.push(n) }
-                    for n in [wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(), signed_ratio(image), std.f64.pow(2.0, zoom.floor() - 16.0).to_f32()] { steps.push(n) }
-                    for n in tint { steps.push(n) }
-                }
-            } else {
-                for n in [BUILDINGS, held.number.to_f32(), held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }] { steps.push(n) }
-                if !differs { for n in looks_of_buildings(b, zoom, .None, tile_z.to_f32()) { steps.push(n) } }
+            for n in [if patterned { BUILDINGS_PAT } else { BUILDINGS }, held.number.to_f32(), held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }] { steps.push(n) }
+            if !differs {
+                let (tile_z, _, _) = tile_origin_px(place_of(tile.from), tile.from.world, zoom)
+                for n in looks_of_buildings(b, zoom, .None, tile_z.to_f32()) { steps.push(n) }
+                if b.pattern is .Some(p) { for n in pattern_of_building(b, p, zoom, tile.from, .None, mut stock) { steps.push(n) } }
             }
             for n in lit { steps.push(n) }
             for n in [if b.darker.flag_at(zoom) { 1.0f32 } else { 0.0 }, eye.times().to_f32(), 0.0, 0.0, 0.0] { steps.push(n) }

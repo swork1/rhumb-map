@@ -128,6 +128,7 @@ pub enum Look {
     Symbol { symbol: Symbol }
     Raster { raster: Raster }
     Building { building: Building }
+    Hillshade { hillshade: Hillshade }
     Heatmap { heatmap: Heatmap }
 }
 
@@ -142,6 +143,37 @@ pub struct Raster {
     pub contrast: Setting,
     pub resampling: Setting,
     pub fade_duration: Setting,
+}
+
+/// Shadows and light on hills, from a source of heights.
+pub struct Hillshade {
+    pub source: u64,
+    pub exaggeration: Setting,
+    pub shadow: Setting,
+    pub shadows: Vec<Setting>,
+    pub highlight: Setting,
+    pub highlights: Vec<Setting>,
+    pub accent: Setting,
+    pub direction: Setting,
+    pub directions: Setting,
+    pub altitude: Setting,
+    pub altitudes: Setting,
+    pub anchor: Setting,
+    pub method: Setting,
+    pub resampling: Setting,
+}
+
+pub fn Hillshade.shadows_at(h: Hillshade, zoom: f64) -> Vec<color.Color> {
+    if h.shadows.len() > 0 { [s.color_at(zoom, .None) for s in h.shadows] } else { [h.shadow.color_at(zoom, .None)] }
+}
+pub fn Hillshade.highlights_at(h: Hillshade, zoom: f64) -> Vec<color.Color> {
+    if h.highlights.len() > 0 { [s.color_at(zoom, .None) for s in h.highlights] } else { [h.highlight.color_at(zoom, .None)] }
+}
+pub fn Hillshade.directions_at(h: Hillshade, zoom: f64) -> Vec<f64> {
+    if h.directions.is_given() { h.directions.numbers_at(zoom) } else { [h.direction.number_at(zoom, .None)] }
+}
+pub fn Hillshade.altitudes_at(h: Hillshade, zoom: f64) -> Vec<f64> {
+    if h.altitudes.is_given() { h.altitudes.numbers_at(zoom) } else { [h.altitude.number_at(zoom, .None)] }
 }
 
 /// One color or pattern over the whole map.
@@ -316,6 +348,7 @@ pub fn Layer.source(layer: Layer) -> Option<u64> {
         .Symbol { symbol: s } => .Some(s.source),
         .Raster { raster: r } => .Some(r.source),
         .Building { building: b } => .Some(b.source),
+        .Hillshade { hillshade: h } => .Some(h.source),
         .Heatmap { heatmap: h } => .Some(h.source),
     }
 }
@@ -323,7 +356,7 @@ pub fn Layer.source(layer: Layer) -> Option<u64> {
 /// Which of the style's filters it has.
 pub fn Layer.filter(layer: Layer) -> Option<u64> {
     match layer.look {
-        .Background { .. } | .Raster { .. } => .None,
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } => .None,
         .Fill { fill: f } => f.filter,
         .Line { line: l } => l.filter,
         .Circle { circle: c } => c.filter,
@@ -339,7 +372,7 @@ pub fn Layer.stands(layer: Layer) -> bool { layer.look is .Symbol { .. } || laye
 /// In which layer of the source's tiles its features are.
 pub fn Layer.source_layer(layer: Layer) -> str {
     match layer.look {
-        .Background { .. } | .Raster { .. } => "",
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } => "",
         .Fill { fill: f } => f.source_layer.clone(),
         .Line { line: l } => l.source_layer.clone(),
         .Circle { circle: c } => c.source_layer.clone(),
@@ -352,7 +385,7 @@ pub fn Layer.source_layer(layer: Layer) -> str {
 /// Whether any of its looks differ by feature.
 pub fn Layer.differs(layer: Layer) -> bool {
     match layer.look {
-        .Background { .. } | .Raster { .. } => false,
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } => false,
         .Fill { fill: f } => f.by_feature is .Some(_),
         .Line { line: l } => l.by_feature is .Some(_),
         .Circle { circle: c } => c.by_feature is .Some(_),

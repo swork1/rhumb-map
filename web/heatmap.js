@@ -1,42 +1,5 @@
-// What the graphics card runs for heatmaps. `pkg/view/heatmap.blood` says what the steps are.
-export const heatmap_place = (on_map) => `
-uniform mat4 matrix;
-${on_map}
-uniform vec4 looks; // radius, weight, intensity, 0
-in vec2 point, beside;
-#ifdef BY
-  uniform highp sampler2D table;
-  in vec2 group;
-#endif
-out highp vec2 away;
-flat out highp float strength;
-void main() {
-#ifdef BY
-  vec4 h = texelFetch(table, ivec2(int(group.x) % ROW, int(group.x) / ROW), 0);
-#else
-  vec4 h = looks;
-#endif
-  float reach = h.x * sqrt(max(-2.0 * log(1.0 / 4080.0 / (h.y * looks.z) / 0.3989422804014327), 0.0)) / 3.0;
-  gl_Position = matrix * vec4(point, 0, 1) + onMap(beside * reach);
-  away = beside * (reach / h.x);
-  strength = 0.3989422804014327 * h.y * looks.z;
-}`;
-export const HEATMAP_ADD = `
-precision highp float;
-in highp vec2 away;
-flat in highp float strength;
-out vec4 result;
-void main() { result = vec4(strength * exp(-4.5 * dot(away, away)), 1.0, 1.0, 1.0); }`;
-export const HEATMAP_PAINT = `
-precision highp float;
-uniform sampler2D accum, colors;
-uniform float opacity;
-in highp vec2 place;
-out vec4 result;
-void main() {
-  vec4 c = texture(colors, vec2(texture(accum, place).r, 0.5));
-  result = vec4(c.rgb * c.a * opacity, c.a * opacity);
-}`;
+// The picture in which the points of a heat map add up. `pkg/view/heatmap.blood` says what the steps are.
+
 function makeTexture(gl) {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);

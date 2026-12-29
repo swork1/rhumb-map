@@ -53,8 +53,9 @@ function findBrowser() {
 /**
  * Opens a browser. `files` maps addresses, such as "/style.json", to the text that is there, and `folders` maps the start
  * of addresses, such as "/tests/", to folders. `edit` can change the text of a JSON file in one, given the server's address.
+ * With `card`, it draws with the graphics card of the computer, if there is one.
  */
-export async function openBrowser({ files = {}, folders = {}, edit = (text) => text } = {}) {
+export async function openBrowser({ files = {}, folders = {}, edit = (text) => text, card = false } = {}) {
   const roots = Object.entries({ "/web/": WEB, ...folders });
   const waiting = []; // functions the page has not asked for yet
   let ask; // the page, when it waits for a function
@@ -88,7 +89,7 @@ export async function openBrowser({ files = {}, folders = {}, edit = (text) => t
   const browser = spawn(findBrowser(), [
     "--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--mute-audio",
     "--no-sandbox", // GitHub's Linux machines do not allow the sandbox. The page is only our own code.
-    "--use-angle=swiftshader", "--enable-unsafe-swiftshader", // Draws without a graphics card, the same everywhere.
+    ...(card ? ["--ignore-gpu-blocklist"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), // Without a graphics card, it draws the same everywhere.
     "--force-device-scale-factor=1", "--window-size=800,600",
     `--user-data-dir=${profile}`, `http://127.0.0.1:${server.address().port}/`,
   ], { stdio: "ignore" });

@@ -1,18 +1,19 @@
-// What the graphics card runs for buildings. `pkg/fill/buildings.blood` says what the numbers of a point are, and
-// `pkg/view/buildings.blood` those of a layer.
-/** `height_at` tells how high the ground is. */
-export const building_place = (height_at) => `
+namespace graphics
+
+/// The corners of buildings. `pkg/fill/buildings.blood` says what the numbers of a point are, and `pkg/view/buildings.blood` those of a layer.
+/// With `PAT`, they have a pattern.
+pub const BUILDING_PLACE: str = r#"
 uniform mat4 matrix;
-${height_at}
+#include height_at
 uniform vec4 looks[3]; // where the light is and how strong, its color and whether walls get darker, and how high the ground is drawn
 in vec2 point;
 in vec2 beside; // which way it looks, and the middle of the building
-in vec2 group;
-in vec2 around;
 #ifdef PAT
+  in vec2 around; // the group, and how far along its ring a point is
   #define GROUP around.x
   #define STEP 5
 #else
+  in vec2 group;
   #define GROUP group.x
   #define STEP 2
 #endif
@@ -44,8 +45,8 @@ void main() {
   float faces = clamp(dot(roof ? vec3(0, 0, 1) : vec3(cos(turn), sin(turn), 0), looks[0].xyz), 0.0, 1.0);
   // The stronger the light, the darker is what it does not reach. Dark colors get more than their own brightness.
   float bright = mix(1.0 - strong, max(1.0 + strong - dot(shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0), faces);
-  // Other maps leave out walls that look exactly west, so the same is done here.
   float dark = 1.0;
+  // Other maps leave out walls that look exactly west, so the same is done here.
   if (!roof && beside.x != 0.5 && looks[1].w > 0.0) {
     float least = 0.98 - 0.28 * strong, most = sqrt(sizes.y / 150.0);
     dark = clamp((top + (split > 0.0 ? 0.0 : sizes.x)) * most, least, 1.0);
@@ -66,13 +67,20 @@ void main() {
   outDark = dark;
   outLight = looks[1].rgb;
 #endif
-}`;
-export const building_paint = (sample) => `
-precision highp float;
+}
+"#
+
+/// Their color or pattern.
+pub const BUILDING_PAINT: str = r#"
+#ifdef PAT
+  precision highp float;
+#else
+  precision mediump float;
+#endif
 in highp vec4 lit;
 out vec4 result;
 #ifdef PAT
-  ${sample}
+  #include sample
   in highp vec2 patAt;
   flat in highp vec4 outRect, outTint;
   flat in highp vec4 outLook;
@@ -93,4 +101,5 @@ void main() {
 #else
   result = lit;
 #endif
-}`;
+}
+"#
