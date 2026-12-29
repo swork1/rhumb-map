@@ -9,8 +9,6 @@ icon-text-fit/text-variable-anchor A road here has no name. MapLibre shows no ic
 line-dasharray/overscaled MapLibre cuts tiles that it draws larger than usual into smaller ones, so dashes start at other places. We do not cut them.
 line-dasharray/slant The same.
 overscale The same.
-symbol-placement/line-overscaled The same, for icons along lines.
-symbol-spacing/line-overscaled The same.
 symbol-placement/line-center-upperright The same, for the middles of lines.
 line-translate/function MapLibre leaves gaps between tiles when it moves lines. We do not.
 line-translate-anchor/map The same.

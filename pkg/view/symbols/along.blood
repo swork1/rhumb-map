@@ -9,7 +9,6 @@ pub fn MapFile.places_of(
     let zoom = choice.zoom
     if !layout.is_on_lines(zoom) { return symbol.Places { anchors: file.source.anchors(tile, place, w.source_layer, choice, mut groups), lines: [] } }
     let routes = file.source.routes(tile, place, w.source_layer, choice, mut groups)
-    let texts: Vec<str> = []
     let labels: Vec<Option<symbol.Label>> = []
     for i in 0..(if choice.looks is .Some(_) { groups.features.len() } else { 1 }) {
         let feature = if i < groups.features.len() { Option<view expression.Feature>.Some(groups.features[i]) } else { Option<view expression.Feature>.None }
@@ -28,17 +27,23 @@ pub fn MapFile.places_of(
             length = std.num.max(length, image.part.width.to_f64() / image.traits.ratio)
         }
         labels.push(if shows { .Some(symbol.Label { text: text.clone(), length, scale }) } else { .None })
-        texts.push(text)
     }
     let middle = layout.placement.word_at(zoom, .None) == "line-center"
     let larger = (2.0f64).pow(zoom - place.z.to_f64())
     let along = symbol.Along {
-        side: TILE_WIDTH * larger, larger, spacing: if middle { .None } else { .Some(layout.spacing.number_at(zoom, .None)) },
+        side: TILE_WIDTH * larger, larger, parts: if middle || file.source.is_geojson() { 1 } else { parts_at(zoom, place.z.to_f64()) }, spacing: if middle { .None } else { .Some(layout.spacing.number_at(zoom, .None)) },
         turn: if layout.words is .Some(words) { words.bend.number_at(zoom, .None) } else { 360.0 },
     }
-    symbol.places_along(if middle { routes } else { symbol.join_routes(routes, texts) }, labels, along)
+    symbol.places_along(routes, labels, along)
 }
 
+/// Into how many parts from side to side a tile of this zoom is cut when it is shown at another.
+priv fn parts_at(zoom: f64, own: f64) -> u64 { (2.0f64).pow(std.num.clamp(std.num.min(zoom, CUT_UNTIL).floor() - own, 0.0, CUTS_MOST)).to_u64() }
+
+/// Tiles are cut into those of closer zooms until this one, and only shown larger after it.
+priv const CUT_UNTIL: f64 = 18.0
+/// A tile is cut in two no more often than this, so that one of a far zoom does not get millions of parts.
+priv const CUTS_MOST: f64 = 6.0
 /// How wide a tile is, in pixels of the page.
 priv const TILE_WIDTH: f64 = 512.0
 /// The room along a line is for words as large as at this zoom, so that they still fit when the map comes closer.

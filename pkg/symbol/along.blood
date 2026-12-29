@@ -6,6 +6,8 @@ pub struct Along {
     pub side: f64,
     /// How many times as large as usual the tile is, because it has no closer ones.
     pub larger: f64,
+    /// Into how many parts from side to side it is cut. Each part gets places of its own, as if it were a tile.
+    pub parts: u64,
     /// How far it is from one place to the next. `.None` puts one in the middle of each line.
     pub spacing: Option<f64>,
     /// How many degrees a line may turn under words.
@@ -35,17 +37,68 @@ pub struct Places {
     pub lines: Vec<Line>,
 }
 
-/// The places along lines. `labels` has what each group shows, or `.None` for nothing.
+/// The places along lines. Lines with the same words are joined where they meet. `labels` has what each group shows, or `.None` for nothing.
 pub fn places_along(routes: Vec<Route>, labels: Vec<Option<Label>>, how: Along) -> Places {
     let all = Places { anchors: [], lines: [] }
+    if how.parts < 2 { add_places(mut all, routes, labels, how, 0.0, 0.0); return all }
+    let parts = how.parts.to_f64()
+    let part = Along { side: how.side / parts, larger: how.larger / parts, ..how }
+    let crossing = by_part(routes, how.parts)
+    for key in 0..crossing.len() {
+        if crossing[key].len() == 0 { continue }
+        let (right, down) = ((key % how.parts).to_f64(), (key / how.parts).to_f64())
+        let own: Vec<Route> = []
+        for i in crossing[key] {
+            for points in inside([(x * parts - right, y * parts - down) for (x, y) in routes[i].points], BESIDE) { own.push(Route { points: points.clone(), ..routes[i] }) }
+        }
+        add_places(mut all, own, labels, part, right, down)
+        if all.anchors.len() >= MOST { break }
+    }
+    all
+}
+
+/// A line in one part of a tile goes on for this much of the part outside of it, so that it still meets the lines there.
+priv const BESIDE: f64 = 0.03125
+
+/// The routes that may cross each part of a tile, row by row from the top.
+priv fn by_part(routes: Vec<Route>, parts: u64) -> Vec<Vec<u64>> {
+    let found: Vec<Vec<u64>> = [[] for _ in 0..parts * parts]
+    let wide = parts.to_f64()
+    for i in 0..routes.len() {
+        for j in 1..routes[i].points.len() {
+            let (a, b) = (routes[i].points[j - 1], routes[i].points[j])
+            let slope = if a.1 == b.1 { 0.0 } else { (b.0 - a.0) / (b.1 - a.1) }
+            for down in part_at(std.num.min(a.1, b.1), wide)..part_at(std.num.max(a.1, b.1), wide) + 1 {
+                // Where the line is when it comes into this row, and when it goes out.
+                let (first, last) = if slope == 0.0 { (a.0, b.0) } else {
+                    let (from, to) = (std.num.clamp(down.to_f64() / wide, std.num.min(a.1, b.1), std.num.max(a.1, b.1)), std.num.clamp((down + 1).to_f64() / wide, std.num.min(a.1, b.1), std.num.max(a.1, b.1)))
+                    (a.0 + (from - a.1) * slope, a.0 + (to - a.1) * slope)
+                }
+                for right in part_at(std.num.min(first, last), wide)..part_at(std.num.max(first, last), wide) + 1 {
+                    let key = down * parts + right
+                    if found[key].len() == 0 || found[key][found[key].len() - 1] != i { found[key].push(i) }
+                }
+            }
+        }
+    }
+    found
+}
+
+priv fn part_at(place: f64, parts: f64) -> u64 { std.num.clamp((place * parts).floor(), 0.0, parts - 1.0).to_u64() }
+
+/// Adds the places of one part of a tile, which is so many parts from the left and from the top.
+priv fn add_places(mut all: Places, routes: Vec<Route>, labels: Vec<Option<Label>>, how: Along, right: f64, down: f64) {
+    let cuts = how.parts.to_f64()
     // Those with the same words, by the square that they are in.
     let known: std.Map<str, Vec<Anchor>> = std.Map.new()
-    for r in routes {
+    // Joined after the cut, because a line that another part does not have can go on in another way.
+    let joined = if how.spacing is .None { routes.clone() } else { join_routes(routes, [if l is .Some(label) { label.text.clone() } else { "" } for l in labels]) }
+    for r in joined {
         let .Some(label) = labels[r.group] else { continue }
         let length = label.length * label.scale
         let window = if label.text == "" { 0.0 } else { BEND * label.scale }
         // The middle is that of the whole line, also when a part of it is in other tiles.
-        let parts: Vec<Vec<(f64, f64)>> = if how.spacing is .None { [r.points.clone()].to_vec() } else { inside(r.points) }
+        let parts: Vec<Vec<(f64, f64)>> = if how.spacing is .None { [r.points.clone()].to_vec() } else { inside(r.points, 0.0) }
         for part in parts {
             let way = Way.new([(x * how.side, y * how.side) for (x, y) in part])
             let found: Vec<f64> = []
@@ -62,28 +115,27 @@ pub fn places_along(routes: Vec<Route>, labels: Vec<Option<Label>>, how: Along) 
                 if one.x < 0.0 || one.y < 0.0 || one.x >= 1.0 || one.y >= 1.0 { continue }
                 if how.spacing is .Some(spacing) && label.text != "" {
                     let near = spacing / 2.0 / how.side
-                    let (across, down) = ((one.x / near).floor(), (one.y / near).floor())
+                    let (column, row) = ((one.x / near).floor(), (one.y / near).floor())
                     let close = false
-                    for right in [-1.0f64, 0.0, 1.0] {
+                    for beside in [-1.0f64, 0.0, 1.0] {
                         for below in [-1.0f64, 0.0, 1.0] {
-                            let .Some(others) = known.get_view("${across + right} ${down + below} ${label.text}") else { continue }
+                            let .Some(others) = known.get_view("${column + beside} ${row + below} ${label.text}") else { continue }
                             for o in others { if (o.x - one.x) * (o.x - one.x) + (o.y - one.y) * (o.y - one.y) < near * near { close = true } }
                         }
                     }
                     if close { continue }
-                    let key = "$across $down ${label.text}"
+                    let key = "$column $row ${label.text}"
                     let others = known.remove(key) ?? []
                     others.push(one)
                     known.insert(key, others)
                 }
-                all.anchors.push(one)
+                all.anchors.push(Anchor { x: (one.x + right) / cuts, y: (one.y + down) / cuts, ..one })
                 if all.anchors.len() == MOST { break }
             }
-            if all.anchors.len() > 0 && all.anchors[all.anchors.len() - 1].line == all.lines.len() { all.lines.push(Line { points: part.clone() }) }
-            if all.anchors.len() == MOST { return all }
+            if all.anchors.len() > 0 && all.anchors[all.anchors.len() - 1].line == all.lines.len() { all.lines.push(Line { points: [((x + right) / cuts, (y + down) / cuts) for (x, y) in part] }) }
+            if all.anchors.len() == MOST { return }
         }
     }
-    all
 }
 
 /// A line, and how far each of its points is from the start.

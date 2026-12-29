@@ -1267,12 +1267,14 @@ symbol-geometry/point
 symbol-geometry/polygon
 symbol-placement/line
 symbol-placement/line-center-buffer
+symbol-placement/line-overscaled
 symbol-placement/line-promote-id
 symbol-sort-key/icon-expression
 symbol-sort-key/placement-tile-boundary-left-then-right
 symbol-sort-key/placement-tile-boundary-right-then-left
 symbol-sort-key/text-expression
 symbol-sort-key/text-placement
+symbol-spacing/line-overscaled
 symbol-z-order/default
 symbol-z-order/disabled
 symbol-z-order/icon-with-text
@@ -1413,7 +1415,11 @@ text-overlap/always
 text-overlap/cooperative
 text-overlap/default
 text-overlap/never
+text-pitch-alignment/auto-text-rotation-alignment-viewport
+text-pitch-alignment/map-text-rotation-alignment-viewport
 text-pitch-alignment/viewport-overzoomed
+text-pitch-alignment/viewport-overzoomed-single-glyph
+text-pitch-alignment/viewport-text-rotation-alignment-viewport
 text-radial-offset/basic
 text-rotate/anchor-bottom
 text-rotate/anchor-left

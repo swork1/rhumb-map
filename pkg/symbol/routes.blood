@@ -84,34 +84,34 @@ pub fn join_routes(routes: Vec<Route>, texts: Vec<str>) -> Vec<Route> {
 
 priv fn key_of(text: str, at: (f64, f64)) -> str { "${at.0} ${at.1} $text" }
 
-/// The parts of a line that are in the tile. Where it was cut off, they begin or end exactly at the side of the tile.
-pub fn inside(points: Vec<(f64, f64)>) -> Vec<Vec<(f64, f64)>> {
+/// The parts of a line that are in the tile, or no further `beyond` its sides. Where it was cut off, they begin or end exactly there.
+pub fn inside(points: Vec<(f64, f64)>, beyond: f64) -> Vec<Vec<(f64, f64)>> {
     let parts: Vec<Vec<(f64, f64)>> = []
     let now: Vec<(f64, f64)> = []
     for i in 1..points.len() {
         let (a, b) = (points[i - 1], points[i])
         let (from, to) = (0.0f64, 1.0f64)
         for (start, way) in [(a.0, b.0 - a.0), (a.1, b.1 - a.1)] {
-            if way == 0.0 { if start < 0.0 || start > 1.0 { to = -1.0 }; continue }
-            let (first, last) = (-start / way, (1.0 - start) / way)
+            if way == 0.0 { if start < -beyond || start > 1.0 + beyond { to = -1.0 }; continue }
+            let (first, last) = ((-beyond - start) / way, (1.0 + beyond - start) / way)
             from = std.num.max(from, std.num.min(first, last))
             to = std.num.min(to, std.num.max(first, last))
         }
         if from > to { if now.len() > 1 { parts.push(now) }; now = []; continue }
         if from > 0.0 { if now.len() > 1 { parts.push(now) }; now = [] }
-        add_point(mut now, between(a, b, from))
-        add_point(mut now, between(a, b, to))
+        add_point(mut now, between(a, b, from, beyond))
+        add_point(mut now, between(a, b, to, beyond))
         if to < 1.0 { if now.len() > 1 { parts.push(now) }; now = [] }
     }
     if now.len() > 1 { parts.push(now) }
     parts
 }
 
-/// The place that is so much of the way from one to the other. A place at the side of the tile is exactly there.
-priv fn between(a: (f64, f64), b: (f64, f64), part: f64) -> (f64, f64) {
+/// The place that is so much of the way from one to the other. A place at the side, which is so far beyond that of the tile, is exactly there.
+priv fn between(a: (f64, f64), b: (f64, f64), part: f64, beyond: f64) -> (f64, f64) {
     if part == 0.0 { return a }
     if part == 1.0 { return b }
-    (at_side(a.0 + (b.0 - a.0) * part), at_side(a.1 + (b.1 - a.1) * part))
+    (at_side(a.0 + (b.0 - a.0) * part, beyond), at_side(a.1 + (b.1 - a.1) * part, beyond))
 }
 
-priv fn at_side(n: f64) -> f64 { if n < 1e-9 { 0.0 } else if n > 1.0 - 1e-9 { 1.0 } else { n } }
+priv fn at_side(n: f64, beyond: f64) -> f64 { if n < 1e-9 - beyond { -beyond } else if n > 1.0 + beyond - 1e-9 { 1.0 + beyond } else { n } }
