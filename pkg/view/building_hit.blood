@@ -1,6 +1,9 @@
 /// Finding buildings under a point or a box on the screen.
 namespace view
 
+/// What is nearer to the eye than this is not drawn.
+priv const NEAR_EYE: f64 = 0.01
+
 /// How far a building is from the eye where the box sees it, or `.None` when it is not hit.
 priv fn measure_building(
     t: Target, ground: Option<Ground>, b: style.Building, shapes: rhumb_tile.Shapes, extent: i64,
@@ -18,9 +21,9 @@ priv fn measure_building(
     let z_ground = (g - eye.base()) * eye.rise()
     let z_base = z_ground + base * ppm
     let z_top = z_ground + height * ppm
-    let (base_rings, top_rings) = project_rings(eye, t.frame, shapes, feature, e, z_base, z_top)
+    let (base_rings, top_rings) = rings_3d(t.frame, shapes, feature, e, z_base, z_top)
     if top_rings.len() == 0 { return .None }
-    let best = best_distance(t, top_rings, base_rings)
+    let best = best_distance(t, eye, top_rings, base_rings)
     if best < hit.FAR { .Some(best) } else { .None }
 }
 
@@ -63,9 +66,9 @@ priv fn ground_height(t: Target, ground: Option<Ground>, mx: f64, my: f64) -> f6
     g.meters_at((spot.x.to_f64() + mx) / across, (spot.y.to_f64() + my) / across) ?? g.base
 }
 
-/// The rings of a building at its base and at its top, on the screen.
-priv fn project_rings(
-    eye: camera.Camera, frame: camera.Frame, shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature, e: f64, z_base: f64, z_top: f64,
+/// The rings of a building at its base and at its top, before the map is tilted.
+priv fn rings_3d(
+    frame: camera.Frame, shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature, e: f64, z_base: f64, z_top: f64,
 ) -> (Vec<Vec<(f64, f64, f64)>>, Vec<Vec<(f64, f64, f64)>>) {
     let base_rings: Vec<Vec<(f64, f64, f64)>> = []
     let top_rings: Vec<Vec<(f64, f64, f64)>> = []
@@ -75,9 +78,9 @@ priv fn project_rings(
         let base_ring: Vec<(f64, f64, f64)> = []
         let top_ring: Vec<(f64, f64, f64)> = []
         for p in shapes.points_of(part) {
-            let (x, y) = (p.x.to_f64() / e, p.y.to_f64() / e)
-            base_ring.push(project_point(eye, frame, x, y, z_base))
-            top_ring.push(project_point(eye, frame, x, y, z_top))
+            let (right, down) = camera.Frame.place(frame, p.x.to_f64() / e, p.y.to_f64() / e)
+            base_ring.push((right, down, z_base))
+            top_ring.push((right, down, z_top))
         }
         if base_ring.len() > 0 {
             base_rings.push(base_ring)
@@ -88,23 +91,32 @@ priv fn project_rings(
 }
 
 /// The nearest face of a building that the box sees, or `hit.FAR`.
-priv fn best_distance(t: Target, top_rings: Vec<Vec<(f64, f64, f64)>>, base_rings: Vec<Vec<(f64, f64, f64)>>) -> f64 {
+priv fn best_distance(t: Target, eye: camera.Camera, top_3d: Vec<Vec<(f64, f64, f64)>>, base_3d: Vec<Vec<(f64, f64, f64)>>) -> f64 {
     let query = query_polygon(t.box)
     let best = hit.FAR
-    let top_flat: Vec<Vec<(f64, f64)>> = []
-    for ring in top_rings { top_flat.push(flat(ring)) }
-    if t.box.to_area(top_flat) == 0.0 {
-        let d = face_distance(query, top_rings[0])
-        if d < best { best = d }
+    let top_rings: Vec<Vec<(f64, f64, f64)>> = []
+    for ring in top_3d {
+        let clipped = project_ring(eye, ring)
+        if clipped.len() >= 3 { top_rings.push(clipped) }
     }
-    for r in 0..top_rings.len() {
-        let top = top_rings[r]
-        let base = base_rings[r]
+    if top_rings.len() > 0 {
+        let top_flat: Vec<Vec<(f64, f64)>> = []
+        for ring in top_rings { top_flat.push(flat(ring)) }
+        if t.box.to_area(top_flat) == 0.0 {
+            let d = face_distance(query, top_rings[0])
+            if d < best { best = d }
+        }
+    }
+    for r in 0..top_3d.len() {
+        let top = top_3d[r]
+        let base = base_3d[r]
         let n = top.len()
         for i in 0..n {
             let j = (i + 1) % n
-            let face: Vec<(f64, f64, f64)> = [top[i], top[j], base[j], base[i]]
-            let face_flat: Vec<(f64, f64)> = [flat_point(top[i]), flat_point(top[j]), flat_point(base[j]), flat_point(base[i])]
+            let quad: Vec<(f64, f64, f64)> = [top[i], top[j], base[j], base[i]]
+            let face = project_ring(eye, quad)
+            if face.len() < 3 { continue }
+            let face_flat: Vec<(f64, f64)> = flat(face)
             let one: Vec<Vec<(f64, f64)>> = [face_flat]
             if t.box.to_area(one) == 0.0 {
                 let d = face_distance(query, face)
@@ -113,6 +125,40 @@ priv fn best_distance(t: Target, top_rings: Vec<Vec<(f64, f64, f64)>>, base_ring
         }
     }
     best
+}
+
+/// Clips a ring against what is too near to the eye, then puts it on the screen.
+priv fn project_ring(eye: camera.Camera, ring: Vec<(f64, f64, f64)>) -> Vec<(f64, f64, f64)> {
+    let clipped = clip_near(ring, eye.lean_of(), eye.nearer_up())
+    let out: Vec<(f64, f64, f64)> = []
+    for p in clipped {
+        let (sx, sy) = eye.seen(p.0, p.1, p.2)
+        out.push((sx, sy, eye.distance(p.1, p.2)))
+    }
+    out
+}
+
+/// Keeps the part of a ring that is in front of what is too near to the eye.
+priv fn clip_near(ring: Vec<(f64, f64, f64)>, lean_of: f64, nearer_up: f64) -> Vec<(f64, f64, f64)> {
+    let out: Vec<(f64, f64, f64)> = []
+    let n = ring.len()
+    if n == 0 { return out }
+    for i in 0..n {
+        let a = ring[i]
+        let b = ring[(i + 1) % n]
+        let da = near_of(a, lean_of, nearer_up)
+        let db = near_of(b, lean_of, nearer_up)
+        if da > 0.0 { out.push(a) }
+        if (da > 0.0) != (db > 0.0) {
+            let t = da / (da - db)
+            out.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t))
+        }
+    }
+    out
+}
+
+priv fn near_of(p: (f64, f64, f64), lean_of: f64, nearer_up: f64) -> f64 {
+    1.0 - p.1 * lean_of - p.2 * nearer_up - NEAR_EYE
 }
 
 /// The point or the four corners of the box.
@@ -143,13 +189,6 @@ priv fn target_at(t: Target, ground: Option<Ground>, x: f64, y: f64) -> (f64, f6
         } else { t.frame }
     } else { t.frame }
     frame.at(x, y)
-}
-
-/// Where a point of a tile is on the screen, and how far from the eye it is.
-priv fn project_point(eye: camera.Camera, frame: camera.Frame, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
-    let (right, down) = camera.Frame.place(frame, x, y)
-    let (sx, sy) = eye.seen(right, down, z)
-    (sx, sy, eye.distance(down, z))
 }
 
 /// How far a face is from the eye where the query sees it.
