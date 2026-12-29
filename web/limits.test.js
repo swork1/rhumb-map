@@ -44,6 +44,13 @@ test("a map stays inside its maxBounds until they are taken away", async () => {
   assert.equal(heard.filter((type) => type === "moveend").length, 4);
 });
 
+test("a map can go out below zoom 0, down to -2, unless its minZoom says otherwise", async () => {
+  const { seen } = await browser.run(use, { options: { center: [0, 0], zoom: 0 }, does: [
+    ["setZoom", -5], ["setMinZoom", 1], ["setZoom", -1]] });
+  assert.ok(seen[1][4] < 0, `${seen[1]}`);
+  assert.equal(seen[3][4], 1);
+});
+
 test("without copies, the world is never narrower than the map", async () => {
   const { seen, copies } = await browser.run(use, { options: { renderWorldCopies: false, center: [0, 0], zoom: 0 }, does: [["panTo", [170, 0], { duration: 0 }], ["setRenderWorldCopies"]] });
   assert.ok(seen[0][0] >= -180 && seen[0][2] <= 180, `${seen[0]}`);

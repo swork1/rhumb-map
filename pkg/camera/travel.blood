@@ -85,14 +85,14 @@ pub fn Travel.at(t: Travel, part: f64) -> Camera {
             let r = f.rho * s + f.r0
             (f.w0 * (f.r0.cosh() * r.tanh() - f.r0.sinh()) / (f.rho * f.rho) / f.u1, f.r0.cosh() / r.cosh())
         }
-        new.zoom = within(t.from.zoom - larger.log2(), 0.0, ZOOM_MOST)
+        new.zoom = within(t.from.zoom - larger.log2(), ZOOM_LEAST, ZOOM_MOST)
         new.x += (t.to.x - t.from.x) * across
         new.y += (t.to.y - t.from.y) * across
     } else if t.around is .Some((place, (x, y))) {
-        new.zoom = within(t.from.zoom + (t.to.zoom - t.from.zoom) * part, 0.0, ZOOM_MOST)
+        new.zoom = within(t.from.zoom + (t.to.zoom - t.from.zoom) * part, ZOOM_LEAST, ZOOM_MOST)
         return new.holding(place, x, y)
     } else {
-        new.zoom = within(t.from.zoom + (t.to.zoom - t.from.zoom) * part, 0.0, ZOOM_MOST)
+        new.zoom = within(t.from.zoom + (t.to.zoom - t.from.zoom) * part, ZOOM_LEAST, ZOOM_MOST)
         let all = 1.0 / t.from.world() - 1.0 / t.to.world()
         let across = if (t.to.zoom - t.from.zoom).abs() < NEAR { part } else { (1.0 / t.from.world() - 1.0 / new.world()) / all }
         new.x += (t.to.x - t.from.x) * across

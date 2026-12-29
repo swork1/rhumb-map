@@ -6,6 +6,18 @@ test "zoom 0 on one tile of the screen shows the whole world" {
     assert c.matrix(Spot { z: 0, x: 0, y: 0, world: 0 }) == [2.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 1.0, 0.0, 1.0]
 }
 
+test "the map goes out to zoom -2, and tiles stay at zoom 0 or more" {
+    let small = Camera.new(Center { lon: 0.0, lat: 0.0 }, -5.0, 128.0, 128.0)
+    assert small.zoom() == ZOOM_LEAST
+    let wide = Camera.new(Center { lon: 0.0, lat: 0.0 }, -1.0, 256.0, 256.0)
+    assert wide.zoom() == -1.0
+    let spots = wide.spots(0, 5)
+    assert spots.len() == 1 && spots[0] == Spot { z: 0, x: 0, y: 0, world: 0 }
+    let area = Bounds { west: -180.0, south: -85.0, east: 180.0, north: 85.0 }
+    let .Some(fit) = Camera.fit(area, NO_PADDING, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 128.0, 128.0) else { assert false; return }
+    assert fit.zoom() == ZOOM_LEAST
+}
+
 test "a wide screen shows the world more than once" {
     let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 0.0, 1600.0, 512.0)
     let worlds = [s.world for s in c.spots(0, 5)]

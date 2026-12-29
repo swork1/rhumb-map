@@ -17,6 +17,12 @@ test "a background has its color, opacity and zooms" {
     assert b.color_at(3.0) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.25 }
 }
 
+test "a layer without a minzoom shows below zoom 0" {
+    let s = Style.from_json(with_layers(r#"{"id": "a", "type": "background"}, {"id": "b", "type": "background", "minzoom": 1}"#))?
+    assert s.layers[0].shows(-1.0) && !s.layers[1].shows(-1.0)
+    assert s.layers[0].shows(0.0) && s.layers[1].shows(1.0)
+}
+
 test "a background is black unless the style says so" {
     for paint in ["", r#", "paint": {}"#, r#", "paint": {"background-color": null}"#] {
         let s = Style.from_json(with_layers("{\"id\": \"b\", \"type\": \"background\"$paint}"))?
