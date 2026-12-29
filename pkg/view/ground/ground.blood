@@ -35,6 +35,8 @@ pub struct Ground {
     /// the orders of the points, or 0: with all points, every second one, and every fourth one.
     pictures: std.Map<u64, GroundPicture>,
     nets: std.Map<u64, Net>,
+    /// The pictures of tiles that are gone. New ones are painted into these, because making room for one takes the graphics card long.
+    spare: Vec<u64>,
     /// The heights under what stands on the ground, by the tiles of its sources.
     slopes: std.Map<u64, Slopes>,
     used: std.Map<u64, u64>,
@@ -51,7 +53,7 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0 }
+    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0 }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.

@@ -81,13 +81,12 @@
   map.once("idle", () => map.queryRenderedFeatures([0, 0])); // Then the details are here at the first tap.
 
   // How smooth the map is, and what the slow pictures were busy with. "Test" zooms in a fixed way. "Compare" zooms, drawn in
-  // several ways. "Send" keeps what was measured
-  // in .cache/speed on the computer that serves this page.
+  // several ways: all, or those in the address, such as ?only=shaded,town. "Send" keeps what was measured in .cache/speed on the computer that serves this page.
   const tracker = document.getElementById("tracker");
   const speed = watch(map, document.getElementById("bars"), (text) => { if (!tracker.hidden) says.textContent = text; });
   document.getElementById("speed").onclick = () => { tracker.hidden = !tracker.hidden; };
   for (const name of ["test", "send", "clear"]) document.getElementById(name).onclick = () => speed[name]();
-  document.getElementById("compare").onclick = () => speed.compare(show);
+  document.getElementById("compare").onclick = () => speed.compare(show, new URLSearchParams(location.search).get("only")?.split(","));
   Object.assign(window, { map, speed, show });
   map.on("error", ({ error }) => { says.textContent = error.message; });
 </script>

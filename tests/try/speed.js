@@ -43,6 +43,8 @@ class Graphics {
   #drawn = 0;
   #times = [];
   #triangles = [];
+  #did = new Set();
+  #kinds = {}; // the times of pictures that did the same besides drawing
   /** How much of each piece of ground to draw, to find out what that costs. */
   part = 1;
   /** Whether to wait after each picture until the graphics card is done. That is slower, but every browser can measure it. */
@@ -52,6 +54,14 @@ class Graphics {
     this.#gl = gl;
     this.#asks = gl.getExtension("EXT_disjoint_timer_query_webgl2");
     const [draw, follow, self] = [gl.drawElements, Drawing.prototype.follow, this];
+    // Only pictures of the ground have smaller copies of themselves, and only nets of the ground are this large.
+    for (const [name, what, least] of [["generateMipmap", "paints ground"], ["bufferData", "new heights", 60000]]) {
+      const real = gl[name];
+      gl[name] = function (...given) {
+        if (!least || given[1]?.byteLength > least) self.#did.add(what);
+        return real.apply(gl, given);
+      };
+    }
     gl.drawElements = function (kind, all, ...rest) {
       const count = all > 90000 ? 3 * Math.floor(all * self.part / 3) : all;
       self.#drawn += count / 3;
@@ -67,10 +77,14 @@ class Graphics {
       try { return follow.apply(this, given); } finally {
         if (self.waits) {
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-          self.#times.push(performance.now() - start);
+          const time = performance.now() - start;
+          self.#times.push(time);
+          if (self.#drawn > 300000) self.#did.add("all triangles");
+          (self.#kinds[[...self.#did].sort().join(", ") || "only draws"] ??= []).push(time);
         }
         if (query) { gl.endQuery(self.#asks.TIME_ELAPSED_EXT); self.#open.push(query); }
         self.#triangles.push(self.#drawn);
+        self.#did.clear();
       }
     };
   }
@@ -85,12 +99,13 @@ class Graphics {
     }
   }
 
-  clear() { [this.#times, this.#triangles] = [[], []]; }
+  clear() { [this.#times, this.#triangles, this.#kinds] = [[], [], {}]; }
 
   /** In milliseconds, and in triangles. Nothing for what is not known. */
   report() {
     const at = (list, part) => { const all = list.toSorted((a, b) => a - b); return all.length ? Math.round(100 * all[Math.floor(part * (all.length - 1))]) / 100 : undefined; };
-    return { graphics: at(this.#times, 0.5), graphics_1_in_20: at(this.#times, 0.95), triangles: at(this.#triangles, 0.5), triangles_most: at(this.#triangles, 1) };
+    return { graphics: at(this.#times, 0.5), graphics_1_in_20: at(this.#times, 0.95), triangles: at(this.#triangles, 0.5), triangles_most: at(this.#triangles, 1),
+      kinds: Object.fromEntries(Object.entries(this.#kinds).map(([did, times]) => [did, { count: times.length, usual: at(times, 0.5), one_in_20: at(times, 0.95) }])) };
   }
 }
 
@@ -147,8 +162,8 @@ export function watch(map, canvas, show) {
     return send();
   }
 
-  /** Zooms in several ways of drawing, to find out what the graphics card is busy with. `show` goes to a place of the page. */
-  async function compare(go) {
+  /** Zooms in several ways of drawing, to find out what the graphics card is busy with. `go` goes to a place of the page, and `only` can name the ways. */
+  async function compare(go, only) {
     const kept = [];
     const ratio = devicePixelRatio;
     const settle = () => map.loaded() ? undefined : Promise.race([new Promise((done) => map.once("idle", done)), new Promise((done) => setTimeout(done, 8000))]);
@@ -174,6 +189,7 @@ export function watch(map, canvas, show) {
       { name: "shaded, flat", place: "shaded", change: () => map.setTerrain(null) },
       { name: "town again", place: "streets" },
     ]) {
+      if (only && !only.includes(name)) continue;
       show(`${name} ...`);
       go(place);
       await new Promise((done) => map.once("styledata", done).once("render", done));
