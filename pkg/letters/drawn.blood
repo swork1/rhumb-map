@@ -40,10 +40,10 @@ priv fn distances(filled: [u8], width: u64, wide: u64, high: u64, border: u64) -
         let at = (i / width + border) * wide + i % width + border
         let part = filled[i].to_f64() / 255.0
         if part == 0.0 { continue }
-        let out = std.num.max(0.5 - part, 0.0)
-        let into = std.num.max(part - 0.5, 0.0)
-        outside[at] = out * out
-        inside[at] = if part == 1.0 { FAR } else { into * into }
+        // How much of a pixel is covered, turned into a distance from the edge as a map does.
+        if part == 1.0 { outside[at] = 0.0; inside[at] = FAR; continue }
+        let d = 0.5 - part.pow(1.0 / 2.2)
+        if d > 0.0 { outside[at] = d * d; inside[at] = 0.0 } else { outside[at] = 0.0; inside[at] = d * d }
     }
     spread(mut outside, wide, high)
     spread(mut inside, wide, high)

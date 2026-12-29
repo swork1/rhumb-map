@@ -46,6 +46,21 @@ test "a file of letters that cannot be had is a warning, and then they are drawn
     assert v.draw(512.0, 512.0).complete
 }
 
+test "a letter and its marks are drawn as one" {
+    let text = "か\u{3099} a\u{301}"
+    let layout = "{\"text-field\": \"$text\", \"text-allow-overlap\": true}"
+    let layer = "{\"id\": \"w\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": $layout}"
+    let style = "{\"version\": 8, \"center\": [0, 0], \"zoom\": 0, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $PLACES}}, \"layers\": [$layer]}"
+    let v = View.new()
+    let _ = v.set_style(style)?
+    let _ = v.draw(512.0, 512.0)
+    let first = v.take_news()
+    let asked = draw_letters(mut v, first)
+    asked.sort()
+    assert asked == [" ", "a\u{301}", "か\u{3099}"]
+    assert v.draw(512.0, 512.0).complete
+}
+
 test "words lie beside their place, as the style says" {
     assert symbol.away_of("left", 24.0) == (24.0, 0.0) && symbol.away_of("top", 24.0) == (0.0, 17.0) && symbol.away_of("bottom", -3.0) == (0.0, 7.0)
     let (right, down) = symbol.away_of("bottom-right", 10.0)

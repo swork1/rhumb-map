@@ -147,7 +147,8 @@ priv fn write(
     let here = true
     let parts: Vec<Part> = []
     let text: Vec<symbol.Letter> = []
-    // For each letter, which part it is in.
+    // For each letter, the number its shape is kept under, and which part it is in.
+    let keys: Vec<u64> = []
     let part_of: Vec<u64> = []
     let found: Vec<images.Slot> = []
     // An image is as large as it is, whatever the size of the text.
@@ -160,17 +161,36 @@ priv fn write(
         if section.images.len() > 0 {
             let .Some((slot, ratio)) = image_in(section.images, mut stock, mut used) else { continue }
             text.push(symbol.Letter { code: symbol.IMAGE, advance: slot.width.to_f64() / ratio, scale: (section.scale ?? 1.0) * by, high: slot.height.to_f64() / ratio, down })
+            keys.push(symbol.IMAGE)
             part_of.push(found.len())
             found.push(slot)
             continue
         }
-        for c in written.chars() {
-            let code = c.to_u64()
-            // All that are missing are asked for at once.
-            if stock.letters.find(fonts, code, mut counter) == .NotYet { here = false }
-            let advance = if stock.letters.get(fonts, code) is .Some(letter) { letter.advance } else { 0.0 }
+        let at: u64 = 0
+        while at < written.len() {
+            let c = std.text.decode_char(written, at)
+            let next = at + c.len
+            let end = next
+            while end < written.len() {
+                let mark = std.text.decode_char(written, end)
+                if !letters.is_mark(mark.c.to_u64()) { break }
+                end += mark.len
+            }
+            let code = c.c.to_u64()
+            let key = if end > next {
+                let (key, found) = stock.letters.find_cluster(fonts, written[at..end].clone(), code, mut counter)
+                if found == .NotYet { here = false }
+                key
+            } else {
+                // All that are missing are asked for at once.
+                if stock.letters.find(fonts, code, mut counter) == .NotYet { here = false }
+                code
+            }
+            let advance = if stock.letters.get(fonts, key) is .Some(letter) { letter.advance } else { 0.0 }
             text.push(symbol.Letter { code, advance, scale: section.scale ?? 1.0, high: symbol.LETTER, down })
+            keys.push(key)
             part_of.push(parts.len())
+            at = end
         }
         if section.color is .Some(c) { colors.push(c) }
         parts.push(Part { fonts, group: if section.color is .Some(_) { .Some(colors.len() - 1) } else { .None } })
@@ -183,16 +203,19 @@ priv fn write(
     }
     let standing: Vec<symbol.Standing> = if stands { symbol.standing([l.code for l in text], lying == .AtPoint) } else { [] }
     let below: Vec<symbol.Letter> = []
+    let below_keys: Vec<u64> = []
     // The same with their own widths, which say where the lines end.
     let wide: Vec<symbol.Letter> = []
     for i in 0..standing.len() {
         let l = text[i]
-        if l.code == symbol.IMAGE { wide.push(l); below.push(symbol.Letter { advance: l.high, high: l.advance, down: 0.5, ..l }); continue }
+        if l.code == symbol.IMAGE { wide.push(l); below.push(symbol.Letter { advance: l.high, high: l.advance, down: 0.5, ..l }); below_keys.push(keys[i]); continue }
         let fonts = parts[part_of[i]].fonts.clone()
-        if stock.letters.find(fonts, standing[i].code, mut counter) == .NotYet { here = false }
-        let advance = if stock.letters.get(fonts, standing[i].code) is .Some(letter) { letter.advance } else { 0.0 }
+        let standing_key = if keys[i] != l.code { keys[i] } else { standing[i].code }
+        if keys[i] == l.code && stock.letters.find(fonts, standing[i].code, mut counter) == .NotYet { here = false }
+        let advance = if stock.letters.get(fonts, standing_key) is .Some(letter) { letter.advance } else { 0.0 }
         wide.push(symbol.Letter { code: standing[i].code, advance, ..l })
         below.push(symbol.Letter { code: standing[i].code, advance: if standing[i].stands { symbol.LETTER } else { advance }, down: 0.5, ..l })
+        below_keys.push(standing_key)
     }
     if !here { colors = []; return .None }
     let choices: Vec<(str, (f64, f64))> = if lying == .Bent { [] } else { sides_of(words, zoom, feature) }
@@ -216,7 +239,7 @@ priv fn write(
     let ends = symbol.line_ends(text, lines)
     let laid = symbol.lay_out(text, ends, lines)
     let all = Written { pieces: [], images: [], rows: [], offset: along, room: laid.room.moved(offset), sides: [] }
-    let content = Content { text, parts: parts.clone(), part_of: part_of.clone(), found: found.clone(), stand: [] }
+    let content = Content { text, keys: keys.clone(), parts: parts.clone(), part_of: part_of.clone(), found: found.clone(), stand: [] }
     // The padding also keeps a side away from the place.
     let largest_size = largest(words.size, zoom, feature)
     let padding = if largest_size > 0.0 { 2.0 * words.padding.number_at(zoom, .None) * letters.SIZE / largest_size } else { 0.0 }
@@ -227,7 +250,7 @@ priv fn write(
         if direction == "vertical" {
             // Its lines begin above, the first one on the right.
             let down = symbol.lay_out(below, symbol.line_ends(wide, lines), symbol.Lines { justify: 0.0, ..lines })
-            let standing_content = Content { text: below.clone(), parts: parts.clone(), part_of: part_of.clone(), found: found.clone(), stand: [s.stands for s in standing] }
+            let standing_content = Content { text: below.clone(), keys: below_keys.clone(), parts: parts.clone(), part_of: part_of.clone(), found: found.clone(), stand: [s.stands for s in standing] }
             standing_content.add_form(mut all, down, offset, lying == .AtPoint, mut stock)
             room = down.room.moved(offset)
         } else if choices.len() == 0 || !auto || laid.lines < 2 { content.add_form(mut all, laid, offset, false, mut stock) } else {
@@ -253,6 +276,8 @@ priv fn write(
 /// The letters and images of a text, before they have a place.
 priv struct Content {
     text: Vec<symbol.Letter>,
+    /// For each letter, the number its shape is kept under.
+    keys: Vec<u64>,
     parts: Vec<Part>,
     /// For each letter, which part it is in, and for each image, which it is.
     part_of: Vec<u64>,
@@ -289,8 +314,9 @@ priv fn Content.add_form(content: Content, mut all: Written, laid: symbol.Text, 
             continue
         }
         let part = content.parts[content.part_of[put.letter]].clone()
-        let .Some(spot) = stock.letters.spot(part.fonts, code) else { continue }
-        let .Some(letter) = stock.letters.get(part.fonts, code) else { continue }
+        let key = content.keys[put.letter]
+        let .Some(spot) = stock.letters.spot(part.fonts, key) else { continue }
+        let .Some(letter) = stock.letters.get(part.fonts, key) else { continue }
         row.letters.push(member)
         let border = letters.BORDER.to_f64()
         if stands {

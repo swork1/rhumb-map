@@ -6,6 +6,9 @@ pub struct Letters {
     from: From,
     stacks: Vec<Stack>,
     orders: Vec<Order>,
+    /// The number of each group of letters that are drawn as one, such as a letter with its marks.
+    clusters: std.Map<str, u64>,
+    next_cluster: u64,
     /// Another one after everything that comes, or does not.
     pub version: u64,
     pub atlas: Atlas,
@@ -61,10 +64,12 @@ pub enum Found {
 }
 
 priv const EACH_FILE: u64 = 256
+/// Numbers for groups of letters start here, after all of Unicode.
+priv const CLUSTERS: u64 = 0x110001
 
 pub fn From.nothing() -> From { From { url: .None, everything: .None, ideographs: .None } }
 
-pub fn Letters.new(from: From) -> Letters { Letters { from: from.clone(), stacks: [], orders: [], version: 0, atlas: Atlas.new(), joined: false, told: false } }
+pub fn Letters.new(from: From) -> Letters { Letters { from: from.clone(), stacks: [], orders: [], clusters: std.Map.new(), next_cluster: 0, version: 0, atlas: Atlas.new(), joined: false, told: false } }
 
 /// Lets go of all letters when they come from another address now.
 pub fn Letters.take_from(mut all: Letters, url: Option<str>) {
@@ -104,8 +109,35 @@ pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -
     let .Some(text) = text_of(code) else { return .Nowhere }
     counter += 1
     all.stacks[n].drawings.insert(code, counter)
-    all.orders.push(Order { number: counter, url: "", text, font: font_of(stack, fonts) })
+    all.orders.push(Order { number: counter, url: "", text, font: font_of(stack, fonts, from.everything is .None) })
     .NotYet
+}
+
+/// Finds the number under which a group of letters that are drawn as one is kept, and asks the page to draw it if it is not
+/// here. `base` is the first letter of the group, which says which font draws it.
+pub fn Letters.find_cluster(mut all: Letters, stack: str, text: str, base: u64, mut counter: u64) -> (u64, Found) {
+    if all.number_of(stack) is .None { all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new() }) }
+    let key = all.cluster_key(text)
+    if base < 32 { return (key, .Nowhere) }
+    if is_joined(base) { all.joined = true }
+    let from = all.from.clone()
+    let .Some(n) = all.number_of(stack) else { return (key, .Nowhere) }
+    if all.stacks[n].letters.contains(key) { return (key, .Here) }
+    if all.stacks[n].drawings.contains(key) { return (key, .NotYet) }
+    let fonts = if from.everything is .Some(f) { Option<str>.Some(f.clone()) } else if from.ideographs is .Some(f) && is_ideograph(base) { Option<str>.Some(f.clone()) } else { Option<str>.None }
+    counter += 1
+    all.stacks[n].drawings.insert(key, counter)
+    all.orders.push(Order { number: counter, url: "", text: text.clone(), font: font_of(stack, fonts, from.everything is .None) })
+    (key, .NotYet)
+}
+
+/// The number of a group of letters that are drawn as one, giving it one the first time.
+priv fn Letters.cluster_key(mut all: Letters, text: str) -> u64 {
+    if all.clusters.get_cloned(text.clone()) is .Some(key) { return key }
+    let key = CLUSTERS + all.next_cluster
+    all.next_cluster += 1
+    all.clusters.insert(text.clone(), key)
+    key
 }
 
 pub fn Letters.number_of(all: Letters, stack: str) -> Option<u64> {
@@ -192,13 +224,16 @@ priv fn text_of(code: u64) -> Option<str> {
 priv fn six_bits(code: u64) -> u8 { (128 + code % 64).to_u8() }
 
 /// A font for the page to draw with. The names in a stack often say how heavy the font is, such as "Open Sans Bold".
-priv fn font_of(stack: str, fonts: Option<str>) -> str {
+priv fn font_of(stack: str, fonts: Option<str>, with_stack: bool) -> str {
     let names = stack.split(",")
     let first = if names.len() > 0 { names[0].lower() } else { "" }
     let weight: u64 = 400
     for (word, w) in [("thin", 100u64), ("light", 300u64), ("medium", 500u64), ("bold", 700u64), ("semibold", 600u64), ("black", 900u64)] { if first.contains(word) { weight = w } }
     let style = if first.contains("italic") || first.contains("oblique") { "italic " } else { "" }
-    let families = if fonts is .Some(f) { f.clone() } else { std.text.join([std.json.encode(plain_name(n.trim())) for n in names], ", ") }
+    let own = [std.json.encode(plain_name(n.trim())) for n in names]
+    let families = if fonts is .Some(f) {
+        if with_stack { "${std.text.join(own, ", ")}, ${f}" } else { f.clone() }
+    } else { std.text.join(own, ", ") }
     "$style$weight ${SIZE.to_u64() * DRAWN_RATIO}px $families, sans-serif"
 }
 
