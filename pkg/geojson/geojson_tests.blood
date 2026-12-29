@@ -54,6 +54,15 @@ test "shapes with too few points are left out" {
     ] { assert read(shape(kind, at))?.piece(WORLD).of.len() == 0 }
 }
 
+test "repeated points stay in a line and in a ring" {
+    let options = Options { most_zoom: 0, ..Options.usual() }
+    let line = Data.read(std.bytes.of_str(shape("LineString", "[[0, 0], [0, 0], [45, 0], [45, 0]]")), options.clone())?
+    assert points_in(line.piece(WORLD)) == [(4096, 4096), (4096, 4096), (5120, 4096), (5120, 4096)]
+    let ring = Data.read(std.bytes.of_str(shape("Polygon", "[[[0, 0], [45, 0], [45, 0], [45, 45], [0, 0]]]")), options)?
+    let points = points_in(ring.piece(WORLD))
+    assert points == [(4096, 4096), (5120, 2947), (5120, 4096), (5120, 4096)]
+}
+
 test "a line is cut a little outside of its tile" {
     let data = read(shape("LineString", "[[-170, 0], [170, 0]]"))?
     // A quarter of a tile further than the tile itself, which goes from the middle of the world to 90 degrees east.

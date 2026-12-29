@@ -154,6 +154,8 @@ pub struct Layer {
     pub min_zoom: f64,
     pub max_zoom: f64,
     pub look: Look,
+    /// What the style writes for paint and layout, for query answers.
+    props: LayerProps,
 }
 
 /// How a layer is drawn. A layer that cannot be drawn right is left out, and `Style.unsupported` says so.

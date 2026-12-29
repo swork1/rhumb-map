@@ -30,11 +30,13 @@ priv fn read_line(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let shape = read_shape(layout, at, mut missing, mut style)?
+    let shape = read_shape(layout, at, mut missing, mut style, mut props)?
     let kind = shape.kind()
     let own = read_paint(paint, at, named(LINE), mut missing)?
+    props.add_paint(own)
     let shade = own.get("line-color")
     let gradient = own.get("line-gradient")
     let pattern = own.given("line-pattern")
@@ -76,7 +78,7 @@ priv const ENDS: [(str, Usual, bool); 4] = [
     ("line-round-limit", .Number { n: 1.05, low: 0.0, high: LIMIT_MOST }, EACH),
 ]
 
-priv fn read_shape(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>, mut style: Style) -> Shape fails { BadStyle, std.json.Bad } {
+priv fn read_shape(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>, mut style: Style, mut props: LayerProps) -> Shape fails { BadStyle, std.json.Bad } {
     let own = named(ENDS)
     let varied: Vec<str> = []
     let sort: Option<u64> = .None
@@ -86,11 +88,12 @@ priv fn read_shape(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<st
         while tiles.next_member(mut settings)? is .Some(field) {
             let (key, value) = (field.key.clone(), field.value)
             if key == "visibility" { continue }
-            if key == "line-sort-key" { sort = style.read_sort(value, place, key, mut missing)?; continue }
+            if key == "line-sort-key" { sort = style.read_sort(value, place, key, mut missing, mut props)?; continue }
             own.read_or_miss(value, place, key, mut missing)?
             if own.differs(key) { varied.push("${std.json.encode(key.clone())}:${text_of(value)?}") }
         }
     }
+    props.add_layout(own)
     Shape { cap: own.get("line-cap"), join: own.get("line-join"), miter_limit: own.get("line-miter-limit"), round_limit: own.get("line-round-limit"), varied, sort }
 }
 

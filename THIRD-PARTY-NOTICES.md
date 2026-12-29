@@ -123,6 +123,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/view/symbols/placing.blood`, `projected.blood` | Room and order of labels, and words along lines on tilted maps and hills (`collision_index.ts`, `placement.ts`, `pauseable_placement.ts`, `projection.ts`, `variable_text_anchor.ts`) |
 | `pkg/view/symbols/boxes.blood`, `pkg/view/helps.blood` | The lines that help to find mistakes |
 | `pkg/view/buildings.blood`, `pkg/view/query/building_hit.blood` | Buildings with a pattern, and finding buildings |
+| `pkg/view/query/query.blood`, `pkg/style/setting.blood` | Which paint and layout values a query answer reports, and the order of flat and 3D features (`feature_index.ts`, `style.ts`) |
 | `pkg/view/placed.blood` | When a picture bends instead of tilts |
 | `pkg/geojson/update.blood` | The order of changes (`geojson_source_diff.ts`) |
 | `pkg/camera/eye.blood`, `pkg/gesture/glide.blood`, `web/moves.js` | A camera from two places, and how a drag glides on (`mercator_camera_solver.ts`, `map.ts`, `drag_pan.ts`, `handler_inertia.ts`) |

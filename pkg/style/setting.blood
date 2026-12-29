@@ -1,6 +1,38 @@
 /// A setting of a layer. Its value can change with the zoom, and most can differ by feature.
 namespace style
 
+/// The paint and layout settings that a layer gives, for query answers.
+pub struct LayerProps {
+    paint: Vec<(str, Setting)>,
+    layout: Vec<(str, Setting)>,
+}
+
+pub fn LayerProps.new() -> LayerProps { LayerProps { paint: [], layout: [] } }
+
+pub fn LayerProps.add_paint(mut p: LayerProps, own: Named) {
+    for one in own.query_settings() { p.paint.push(one.clone()) }
+}
+
+pub fn LayerProps.add_layout(mut p: LayerProps, own: Named) {
+    for one in own.query_settings() { p.layout.push(one.clone()) }
+}
+
+/// What a query needs from the features of a layer, including paint and layout the style writes.
+pub fn Layer.query_needs(layer: Layer) -> expression.Needs {
+    let of = match layer.look {
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } => Option<expression.Needs>.None,
+        .Fill { fill: f } => f.by_feature.clone(),
+        .Line { line: l } => l.by_feature.clone(),
+        .Circle { circle: c } => c.by_feature.clone(),
+        .Building { building: b } => b.by_feature.clone(),
+        .Heatmap { heatmap: h } => h.by_feature.clone(),
+    }
+    let all = of ?? expression.Needs.nothing()
+    for (_, s) in layer.props.paint { all.join(s.needs()) }
+    for (_, s) in layer.props.layout { all.join(s.needs()) }
+    all
+}
+
 /// How a style writes it, when that is not only as its type.
 @derive(Copy, Eq)
 priv enum Form {
@@ -292,4 +324,99 @@ priv fn is_places(value: expression.Value) -> bool {
 /// Names of fonts or other words, and not an expression that gives some.
 priv fn are_names(items: Vec<expression.Value>) -> bool {
     items.len() > 0 && items.all({ item => item is .Text { .. } }) && !(items[0].to_text() == "get" || items[0].to_text() == "var")
+}
+
+/// What a query needs to work out for a layer, once.
+pub struct PreparedLayer {
+    whole: Option<str>,
+    prefix: str,
+    between: str,
+    suffix: str,
+    paint: Vec<(str, Setting)>,
+    layout: Vec<(str, Setting)>,
+}
+
+priv struct PreparedProps {
+    fixed: str,
+    dynamic: Vec<(str, Setting)>,
+}
+
+priv fn PreparedProps.new() -> PreparedProps { PreparedProps { fixed: "", dynamic: [] } }
+
+/// Reads the layer's JSON once and works out every setting that does not depend on the feature.
+pub fn Style.prepare_layer(style: Style, layer: Layer, zoom: f64, available: Vec<str>) -> PreparedLayer fails { BadStyle } {
+    try { prepare_layer_text(style, layer, zoom, available)? } catch {
+        BadStyle { at, why } => fail BadStyle { at, why },
+        std.json.Bad { .. } => fail BadStyle { at: "layer \"${layer.id}\"", why: "is not JSON" },
+    }
+}
+
+priv fn prepare_layer_text(style: Style, layer: Layer, zoom: f64, available: Vec<str>) -> PreparedLayer fails { BadStyle, std.json.Bad } {
+    let raw = style.layer_text(layer.id) ?? "{}"
+    let top: Vec<str> = []
+    let paint = PreparedProps.new()
+    let layout = PreparedProps.new()
+    let fields = std.json.Cursor.new(std.bytes.of_str(raw))
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
+        match key {
+            "paint" => { paint = prepare_props(field.value, layer.props.paint, zoom, available)? }
+            "layout" => { layout = prepare_props(field.value, layer.props.layout, zoom, available)? }
+            "id" | "type" | "source" | "source-layer" | "metadata" | "minzoom" | "maxzoom" | "filter" => {
+                top.push("${std.json.encode(key)}:${text_of(field.value)?}")
+            }
+            _ => {}
+        }
+    }
+    let head = std.text.join(top, ",")
+    let top_comma = if head != "" { "," } else { "" }
+    let paint_comma = if paint.fixed != "" && paint.dynamic.len() > 0 { "," } else { "" }
+    let layout_comma = if layout.fixed != "" && layout.dynamic.len() > 0 { "," } else { "" }
+    let prefix = "{$head$top_comma\"paint\":{${paint.fixed}$paint_comma"
+    let between = "},\"layout\":{${layout.fixed}$layout_comma"
+    let suffix = "}}"
+    let whole = if paint.dynamic.len() == 0 && layout.dynamic.len() == 0 { Option<str>.Some("$prefix$between$suffix") } else { Option<str>.None }
+    PreparedLayer { whole, prefix, between, suffix, paint: paint.dynamic, layout: layout.dynamic }
+}
+
+priv fn prepare_props(raw: std.json.Cursor, settings: Vec<(str, Setting)>, zoom: f64, available: Vec<str>) -> PreparedProps fails { BadStyle, std.json.Bad } {
+    let fixed: Vec<str> = []
+    let dynamic: Vec<(str, Setting)> = []
+    let fields = raw
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
+        let value = if setting_at(settings, key) is .Some(i) {
+            let s = settings[i].1
+            if s.needs().feature {
+                dynamic.push(("${std.json.encode(key.clone())}:", s.clone()))
+                continue
+            }
+            s.value(zoom, .None).to_style_json(available)
+        } else { text_of(field.value)? }
+        fixed.push("${std.json.encode(key)}:$value")
+    }
+    PreparedProps { fixed: std.text.join(fixed, ","), dynamic }
+}
+
+priv fn setting_at(settings: Vec<(str, Setting)>, key: str) -> Option<u64> {
+    for i in 0..settings.len() { if settings[i].0 == key { return .Some(i) } }
+    .None
+}
+
+/// The layer as JSON for a query answer, with paint and layout worked out for this feature, its state and the zoom.
+pub fn PreparedLayer.answer(p: view PreparedLayer, zoom: f64, feature: view expression.Feature, available: Vec<str>) -> str {
+    let .Some(text) = p.whole else {
+        let out = p.prefix.clone()
+        let with_paint = if p.paint.len() > 0 { "${out}${dynamic_props(p.paint, zoom, feature, available)}" } else { out }
+        let with_layout = "${with_paint}${p.between}"
+        let with_layout = if p.layout.len() > 0 { "${with_layout}${dynamic_props(p.layout, zoom, feature, available)}" } else { with_layout }
+        return "${with_layout}${p.suffix}"
+    }
+    text.clone()
+}
+
+priv fn dynamic_props(settings: Vec<(str, Setting)>, zoom: f64, feature: view expression.Feature, available: Vec<str>) -> str {
+    let parts: Vec<str> = []
+    for (key, s) in settings { parts.push("$key${s.value(zoom, .Some(feature)).to_style_json(available)}") }
+    std.text.join(parts, ",")
 }

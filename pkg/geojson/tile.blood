@@ -95,12 +95,15 @@ pub fn Maker.add_part(mut m: Maker, spots: Vec<Spot>, role: rhumb_tile.Role, clo
     for s in spots {
         if s.weight < m.off { continue }
         let p = rhumb_tile.Point { x: ((s.x - m.left) * scale + 0.5).floor().to_i64(), y: ((s.y - m.top) * scale + 0.5).floor().to_i64() }
-        let count = m.shapes.points.len()
-        if count == start || m.shapes.points[count - 1] != p { m.shapes.points.push(p) }
+        m.shapes.points.push(p)
     }
     let end = m.shapes.points.len()
     while closed && end > start + 1 && m.shapes.points[end - 1] == m.shapes.points[start] { end -= 1 }
-    if spots.len() > 1 && end - start < (if closed { 3 } else { 2 }) { end = start }
+    if spots.len() > 1 {
+        let different: u64 = if end > start { 1 } else { 0 }
+        for i in start + 1..end { if m.shapes.points[i] != m.shapes.points[i - 1] { different += 1 } }
+        if different < (if closed { 3 } else { 2 }) { end = start }
+    }
     m.shapes.points.truncate(end)
     if end == start { return false }
     m.shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start, end }, closed, role })
