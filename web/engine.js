@@ -72,6 +72,10 @@ export class Engine {
   isActive(name) { return (wasm.map_active(this.#map) & (1 << ["dragPan", "dragRotate", "touchZoomRotate", "touchPitch", "scrollZoom", "doubleClickZoom"].indexOf(name))) !== 0; }
 
   setDragging(drags, taps) { wasm.map_set_dragging(this.#map, drags ? 1 : 0, taps ? 1 : 0); }
+  setGlide({ linearity = 0.3, maxSpeed = 1400, deceleration = 2500, easing } = {}) {
+    const curve = easing ? Array.from({ length: 101 }, (_, i) => easing(i / 100)) : [];
+    memory.lend(curve.length * 8, (at) => { new Float64Array(wasm.memory.buffer, at, curve.length).set(curve); wasm.map_set_glide(this.#map, linearity, maxSpeed, deceleration, at, curve.length); });
+  }
 
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {

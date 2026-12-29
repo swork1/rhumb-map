@@ -53,7 +53,7 @@ export interface MapOptions {
   maxBounds?: LngLatBoundsLike | null; renderWorldCopies?: boolean;
   /** `false` leaves out all that moves the map with the mouse, fingers and keys. */
   interactive?: boolean;
-  dragPan?: boolean; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
+  dragPan?: boolean | DragPanOptions; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
   /** Leaves the wheel and one finger to the page. */
   cooperativeGestures?: boolean;
   pitchWithRotate?: boolean; pitchRotateKey?: "Control" | "Alt" | "Shift" | "Meta"; bearingSnap?: number; clickTolerance?: number;
@@ -119,6 +119,8 @@ export type LayerEvents = PointingEvents & Named<"mouseenter" | "mouseleave", Ma
 /** Something of a map that a page can turn on and off. */
 export interface Switch { enable(): void; disable(): void; isEnabled(): boolean; isActive(): boolean }
 type Around = { around?: "center" };
+export interface DragPanOptions { linearity?: number; easing?: (t: number) => number; maxSpeed?: number; deceleration?: number }
+export interface DragPanSwitch extends Switch { enable(options?: DragPanOptions): void }
 export interface ScrollZoomSwitch extends Switch { enable(options?: Around): void; setZoomRate(rate: number): void; setWheelZoomRate(rate: number): void }
 export interface DragRotateSwitch extends Switch {
   enablePitch(): void; disablePitch(): void; isPitchEnabled(): boolean;
@@ -158,7 +160,7 @@ export class Map extends Evented<MapEvents> {
   addInteraction(id: string, options: Interaction): this;
   removeInteraction(id: string): this;
 
-  readonly dragPan: Switch;
+  readonly dragPan: DragPanSwitch;
   readonly scrollZoom: ScrollZoomSwitch;
   readonly doubleClickZoom: Switch;
   readonly dragRotate: DragRotateSwitch;

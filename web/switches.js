@@ -27,10 +27,16 @@ class TouchZoomRotate extends Switch {
   }
 }
 
+class DragPan extends Switch {
+  #setGlide;
+  constructor(on, setGlide) { super(on); this.#setGlide = setGlide; if (on && typeof on === "object") setGlide(on); }
+  enable(options) { if (options && typeof options === "object") this.#setGlide(options); super.enable(); }
+}
+
 /** The names are those that a page uses, as in `map.dragPan.disable()`. */
 export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true }) {
   const all = {
-    dragPan: new Switch(dragPan), doubleClickZoom: new Switch(doubleClickZoom), scrollZoom: new ScrollZoom(scrollZoom), dragRotate: new Switch(dragRotate),
+    dragPan: new DragPan(dragPan, (opts) => engine.setGlide(opts)), doubleClickZoom: new Switch(doubleClickZoom), scrollZoom: new ScrollZoom(scrollZoom), dragRotate: new Switch(dragRotate),
     touchZoomRotate: new TouchZoomRotate(touchZoomRotate), touchPitch: new Switch(touchPitch),
   };
   for (const [name, one] of Object.entries(all)) one.isActive = () => engine.isActive(name);

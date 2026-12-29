@@ -212,6 +212,13 @@ pub fn map_set_dragging(map: u64, drags: u32, taps: u32) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_dragging(drags != 0, taps != 0) }
 }
 
+/// Sets how a throw glides on after a drag: velocity scale, top speed in px/s, deceleration in px/s², and sampled easing.
+@export("map_set_glide")
+pub fn map_set_glide(map: u64, linearity: f64, max_speed: f64, deceleration: f64, easing: [f64]) {
+    let curve: Vec<f64> = [n for n in easing]
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_glide(.Some(gesture.Glide { linearity, max_speed, deceleration, easing: curve.clone() })) }
+}
+
 /// A finger, or the mouse with its button down: `what` is 0 when a mouse or a pen comes down and 6 when a finger does, 1 when it moves, 2 when it goes up, 3 when
 /// the browser takes it away, 4 when it comes down to turn the map, and 5 when it comes down but does not move the map alone. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
 @export("map_finger")

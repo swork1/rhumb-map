@@ -115,3 +115,41 @@ test("no-op Map options do not warn, unknown ones still do, and failIfMajorPerfo
   assert.ok(got.forMissing.some((w) => w.includes("refreshExpiredTiles")));
   assert.equal(got.caveat, true);
 });
+
+test("dragPan options and dragPan.enable configure throw gliding", async () => {
+  const got = await browser.run(async ({ Map }, style) => {
+    const origSet = Element.prototype.setPointerCapture;
+    const origHas = Element.prototype.hasPointerCapture;
+    Element.prototype.setPointerCapture = () => {};
+    Element.prototype.hasPointerCapture = () => true;
+    try {
+      const container = document.body.appendChild(document.createElement("div"));
+      container.style.cssText = "width: 300px; height: 300px";
+      const map = new Map({ container, style, center: [0, 0], zoom: 2, dragPan: { linearity: 0, maxSpeed: 1000, deceleration: 2000 } });
+      const drag = async () => {
+        const el = map.getCanvas();
+        const r = el.getBoundingClientRect();
+        el.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, pointerType: "mouse", clientX: r.left + 150, clientY: r.top + 150, button: 0, bubbles: true }));
+        for (let i = 1; i <= 5; i++) {
+          el.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, pointerType: "mouse", clientX: r.left + 150 - i * 16, clientY: r.top + 150, buttons: 1, bubbles: true }));
+          await new Promise((res) => setTimeout(res, 10));
+        }
+        el.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, pointerType: "mouse", clientX: r.left + 70, clientY: r.top + 150, button: 0, bubbles: true }));
+        const afterUp = map.getCenter().lng;
+        await new Promise((res) => setTimeout(res, 200));
+        return Math.abs(map.getCenter().lng - afterUp);
+      };
+      const still = await drag();
+      map.dragPan.enable({ linearity: 0.5, maxSpeed: 1400, deceleration: 1000, easing: (t) => t });
+      const glided = await drag();
+      map.remove();
+      return { still, glided };
+    } finally {
+      Element.prototype.setPointerCapture = origSet;
+      Element.prototype.hasPointerCapture = origHas;
+    }
+  }, style);
+
+  assert.equal(got.still, 0);
+  assert.ok(got.glided > 1, `expected glide > 1, got ${got.glided}`);
+});

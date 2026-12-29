@@ -5,6 +5,7 @@ Package {
     caps: []
     deps: [
         Dep { name: "camera", caps: [] }
+        Dep { name: "gesture", caps: [] }
         Dep { name: "graphics", caps: [] }
         Dep { name: "images", caps: [] }
         Dep { name: "letters", caps: [] }
@@ -14,7 +15,7 @@ Package {
     ]
     // A name that is missing here fails only when building, not in `blood check`.
     ffi: Ffi { symbols: [
-        "map_new", "map_remove", "map_jump", "map_put_eye", "map_camera_from_to", "map_pad", "map_limit_zoom", "map_set_turning", "map_limit_pitch", "map_limit_place", "map_set_sight", "map_set_tilting", "map_active", "map_set_dragging", "map_go", "map_stop", "map_fit", "map_finger", "map_wheel", "map_go_on", "map_where", "map_set_style", "map_change", "map_query", "map_query_source", "map_place", "map_on_surface", "map_point", "map_text", "map_image", "map_answer", "map_prepare", "map_draw", "map_calls", "map_news", "map_shape", "map_give", "map_give_picture", "map_give_heights", "map_height", "map_give_letter", "map_choose_fonts", "map_keep_apart", "map_fade", "map_show_helps", "map_fading",
+        "map_new", "map_remove", "map_jump", "map_put_eye", "map_camera_from_to", "map_pad", "map_limit_zoom", "map_set_turning", "map_limit_pitch", "map_limit_place", "map_set_sight", "map_set_tilting", "map_active", "map_set_dragging", "map_set_glide", "map_go", "map_stop", "map_fit", "map_finger", "map_wheel", "map_go_on", "map_where", "map_set_style", "map_change", "map_query", "map_query_source", "map_place", "map_on_surface", "map_point", "map_text", "map_image", "map_answer", "map_prepare", "map_draw", "map_calls", "map_news", "map_shape", "map_give", "map_give_picture", "map_give_heights", "map_height", "map_give_letter", "map_choose_fonts", "map_keep_apart", "map_fade", "map_show_helps", "map_fading",
         "map_order", "map_job", "map_give_job", "map_send_jobs", "job_do", "job_size", "job_answer", "job_shape", "job_order", "job_remove",
         "map_refuse", "map_renew_shapes", "program_text",
     ] }

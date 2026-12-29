@@ -268,3 +268,22 @@ test "a second finger turns a swipe into a pinch, which can be around the middle
     let made = g.moved(3, 300.0, 174.0, 310.0)
     assert near(made.closer, 1.0) && made.zooms_middle && made.in_middle
 }
+
+test "custom glide options scale, cap and ease the throw" {
+    let g = Gesture.new()
+    g.set_glide(.Some(Glide { linearity: 0.5, max_speed: 500.0, deceleration: 1000.0, easing: [0.0, 1.0] }))
+    g.down(1, 0.0, 0.0, 0.0)
+    for i in 1..=10 { let _ = g.moved(1, i.to_f64() * 20.0, 0.0, i.to_f64() * 10.0) }
+    g.up(1, 105.0, false)
+    assert g.is_going_on()
+    // Capped at 500 px/s, dur = 500 / (1000 * 0.5) = 1.0 s, total = 500 * 1.0 / 2 = 250 px.
+    let m = rest(mut g, 105.0)
+    assert near(m.right, 250.0) && m.down == 0.0
+    assert !g.is_going_on()
+    let zero = Gesture.new()
+    zero.set_glide(.Some(Glide { linearity: 0.0, max_speed: 1400.0, deceleration: 2500.0, easing: [] }))
+    zero.down(1, 0.0, 0.0, 0.0)
+    for i in 1..=10 { let _ = zero.moved(1, i.to_f64() * 20.0, 0.0, i.to_f64() * 10.0) }
+    zero.up(1, 105.0, false)
+    assert !zero.is_going_on()
+}
