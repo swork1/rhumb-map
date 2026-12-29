@@ -42,3 +42,10 @@ export class Evented {
     return this;
   }
 }
+
+/** Subscribes `[type, listener]` pairs or `{ type: listener }` to `map`, returning a function that removes them. */
+export function listen(map, handlers) {
+  const pairs = Array.isArray(handlers) ? handlers : Object.entries(handlers);
+  for (const [type, listener] of pairs) map.on(type, listener);
+  return () => { for (const [type, listener] of pairs) map.off(type, listener); };
+}

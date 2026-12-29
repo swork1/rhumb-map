@@ -2,7 +2,7 @@
 
 import { element } from "./element.js";
 import { pageMath } from "./engine.js";
-import { Evented } from "./events.js";
+import { Evented, listen } from "./events.js";
 import { LngLat } from "./lng_lat.js";
 import { ANCHORS, classes, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
@@ -19,7 +19,7 @@ export class Popup extends Evented {
   #tracks = false; // it follows the mouse
   #box = element("div", "mapboxgl-popup");
   #content;
-  #listeners = [];
+  #unlisten;
 
   constructor(options = {}) {
     super();
@@ -36,12 +36,14 @@ export class Popup extends Evented {
     this.remove();
     this.#map = map;
     this.#name(this.#content.querySelector(".mapboxgl-popup-close-button"));
-    this.#listen("remove", () => this.remove());
-    this.#listen("move", () => this.#put());
-    this.#listen("resize", () => this.#put());
-    if (this.#options.closeOnClick) this.#listen("preclick", () => this.remove());
-    if (this.#options.closeOnMove) this.#listen("move", () => this.remove());
-    this.#listen("mousemove", ({ lngLat }) => { if (this.#tracks) this.#go(lngLat); });
+    const put = () => this.#put();
+    const close = () => this.remove();
+    this.#unlisten = listen(map, [
+      ["remove", close], ["move", put], ["resize", put],
+      ...(this.#options.closeOnClick ? [["preclick", close]] : []),
+      ...(this.#options.closeOnMove ? [["move", close]] : []),
+      ["mousemove", ({ lngLat }) => { if (this.#tracks) this.#go(lngLat); }],
+    ]);
     map.getContainer().append(this.#box);
     this.#put();
     if (this.#options.focusAfterOpen) this.#content.querySelector(CAN_FOCUS)?.focus({ preventScroll: true });
@@ -50,8 +52,7 @@ export class Popup extends Evented {
 
   remove() {
     if (!this.#map) return this;
-    for (const [type, listener] of this.#listeners) this.#map.off(type, listener);
-    this.#listeners = [];
+    this.#unlisten();
     this.#map = undefined;
     this.#box.remove();
     return this.fire("close");
@@ -101,11 +102,6 @@ export class Popup extends Evented {
   addClassName(name) { this.#box.classList.add(...classes(name)); return this; }
   removeClassName(name) { this.#box.classList.remove(...classes(name)); return this; }
   toggleClassName(name) { return this.#box.classList.toggle(name); }
-
-  #listen(type, listener) {
-    this.#listeners.push([type, listener]);
-    this.#map.on(type, listener);
-  }
 
   #go(place) {
     this.#place = place;
