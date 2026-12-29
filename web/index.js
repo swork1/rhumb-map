@@ -11,6 +11,7 @@ import { Marker } from "./marker.js";
 import { NavigationControl } from "./navigation_control.js";
 import { Popup } from "./popup.js";
 import { ScaleControl } from "./scale_control.js";
+import { version } from "./version.js";
 
-export { AttributionControl, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl, supported };
-export default { AttributionControl, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl, supported };
+export { AttributionControl, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl, supported, version };
+export default { AttributionControl, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl, supported, version };

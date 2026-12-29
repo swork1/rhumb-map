@@ -19,17 +19,19 @@ export class Moves extends Evented {
   #isRemoved;
   #area = null; // what `setMaxBounds` was given
   #copies = true;
+  #calms; // whether the map moves less for people who ask their computer for that
   #snap; // how close to north is as good as north, in degrees
 
   /** `size` gives the size of the map in pixels of the page, and `changed` gets the names of what happened, and what the page adds to the
    *  events of a movement that starts. */
-  constructor(engine, { size, changed, isRemoved, snap, maxBounds, copies = true }) {
+  constructor(engine, { size, changed, isRemoved, snap, maxBounds, copies = true, calms = true }) {
     super();
     this.#engine = engine;
     this.#size = size;
     this.#changed = changed;
     this.#isRemoved = isRemoved;
     this.#snap = snap;
+    this.#calms = calms;
     this.#area = maxBounds ? copyOf(maxBounds) : null;
     this.#copies = copies;
     this.#limitPlace();
@@ -160,7 +162,7 @@ export class Moves extends Evented {
   }
 
   #go(fly, options, data) {
-    const trip = readTrip(fly, options, this.#edges(), warn);
+    const trip = readTrip(fly, this.#calms ? options : { ...options, essential: true }, this.#edges(), warn);
     // The page hears the end of one movement before the start of the next.
     this.stop();
     if (this.#isRemoved()) return this;

@@ -37,7 +37,7 @@ export class Popup extends Evented {
     this.#listen("remove", () => this.remove());
     this.#listen("move", () => this.#put());
     this.#listen("resize", () => this.#put());
-    if (this.#options.closeOnClick) this.#listen("click", () => this.remove());
+    if (this.#options.closeOnClick) this.#listen("preclick", () => this.remove());
     if (this.#options.closeOnMove) this.#listen("move", () => this.remove());
     this.#listen("mousemove", ({ lngLat }) => { if (this.#tracks) this.#go(lngLat); });
     map.getContainer().append(this.#box);

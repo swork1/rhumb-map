@@ -9,8 +9,9 @@ export class Input {
   #stop = new AbortController();
 
   /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map, and `wheels` whether
-   *  the wheel may zoom it. A press that `takes` says yes to is for something else. While `isGentle` says so, it takes two fingers to move the map. */
-  constructor(holder, { finger, wheel, after, turns, wheels, takes, isGentle }) {
+   *  the wheel may zoom it. A press that `takes` says yes to is for something else. While `isGentle` says so, it takes two fingers to move the map.
+   *  With `turnKey` held down, the left button turns the map as the right one does. */
+  constructor(holder, { finger, wheel, after, turns, wheels, takes, isGentle, turnKey = "Control" }) {
     this.#wheels = wheels;
     this.#turns = turns;
     this.#holder = holder;
@@ -32,7 +33,7 @@ export class Input {
     holder.addEventListener("pointerdown", (event) => {
       if (takes(event)) return;
       const mouse = event.pointerType === "mouse";
-      const turning = mouse && (event.button === 2 || event.button === 0 && event.ctrlKey);
+      const turning = mouse && (event.button === 2 || event.button === 0 && event.getModifierState(turnKey));
       if (turning ? !this.#turns() : mouse && event.button !== 0) return;
       // Hear of it outside the map too. A pointer that is gone already cannot do that.
       try { holder.setPointerCapture(event.pointerId); } catch { return; }
