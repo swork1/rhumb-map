@@ -69,7 +69,7 @@ flat in highp float fine;
 out vec4 result;
 void main() {
   bool exact = sizes.w == 2.0 && tilt.y == 0.0;
-  vec4 found = texture(atlas, (exact ? floor(place) + 0.5 : place) / vec2(textureSize(atlas, 0)));
+  vec4 found = texture(atlas, (exact ? ceil(place) - 0.5 : place) / vec2(textureSize(atlas, 0)));
   if (sizes.w != 1.0) {
     result = parts == 1 ? vec4(0) : found * color.a * strength;
     return;

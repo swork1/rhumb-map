@@ -38,7 +38,9 @@ pub fn add_pieces(mut corners: Vec<f32>, at: Anchor, number: u64, turn: f64, aro
             let beside = piece.at.0 + right * piece.room.0
             let below = piece.at.1 - around + down * piece.room.1
             let (x, y) = (piece.from.0 + right * piece.size.0, piece.from.1 + down * piece.size.1)
-            for n in [at.x, at.y, beside * cos - below * sin, beside * sin + below * cos + around, x, y, (piece.group ?? at.group).to_f64(), number.to_f64()] {
+            // Corners are kept in steps of 1/32, as a map file stores them.
+            let (moved_right, moved_down) = (((beside * cos - below * sin) * 32.0).round() / 32.0, ((beside * sin + below * cos + around) * 32.0).round() / 32.0)
+            for n in [at.x, at.y, moved_right, moved_down, x, y, (piece.group ?? at.group).to_f64(), number.to_f64()] {
                 corners.push(n.to_f32())
             }
         }
