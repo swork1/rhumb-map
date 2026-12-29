@@ -16,7 +16,8 @@ pub struct Hit {
 /// The features in the layers with this name that go through the filter, and that `measure` gives a distance for. It gets their numbers too. The tile is the
 /// one that was found last.
 pub fn Source.hits(
-    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, measure: |rhumb_tile.Layer, rhumb_tile.Feature, u64| -> Option<f64>,
+    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice,
+    measure: |rhumb_tile.Layer, rhumb_tile.Feature, view expression.Feature, u64| -> Option<f64>,
 ) -> Vec<Hit> {
     let found: Vec<Hit> = []
     if s.data is .Some(data) && s.piece is .Some(piece) {
@@ -24,7 +25,7 @@ pub fn Source.hits(
         for i in 0..shapes.features.len() {
             let about = data.features[piece.of[i]]
             if choice.filter is .Some(filter) && !filter.passes(choice.zoom, about) { continue }
-            let .Some(far) = measure(piece.layer, shapes.features[i], i) else { continue }
+            let .Some(far) = measure(piece.layer, shapes.features[i], about, i) else { continue }
             found.push(Hit { number: i, feature: about.clone(), shapes: only_shape(shapes, i), extent: piece.layer.extent, far })
         }
         return found
@@ -39,8 +40,9 @@ pub fn Source.hits(
                 let columns = columns_for(all, tile.words, layer)
                 for i in 0..layer.shapes.features.len() {
                     if chosen[i] is .None { continue }
-                    let .Some(far) = measure(layer, layer.shapes.features[i], before + i) else { continue }
-                    found.push(Hit { number: before + i, feature: feature(tile.words, layer, columns, i), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
+                    let about = feature(tile.words, layer, columns, i)
+                    let .Some(far) = measure(layer, layer.shapes.features[i], about, before + i) else { continue }
+                    found.push(Hit { number: before + i, feature: about, shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
                 }
                 before += layer.shapes.features.len()
             }
@@ -58,8 +60,9 @@ pub fn Source.hits(
             let columns = columns_for(all, map.words, layer)
             for i in 0..layer.shapes.features.len() {
                 if chosen[i] is .None { continue }
-                let .Some(far) = measure(layer, layer.shapes.features[i], before + i) else { continue }
-                found.push(Hit { number: before + i, feature: feature(map.words, layer, columns, i), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
+                let about = feature(map.words, layer, columns, i)
+                let .Some(far) = measure(layer, layer.shapes.features[i], about, before + i) else { continue }
+                found.push(Hit { number: before + i, feature: about, shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
             }
             before += layer.shapes.features.len()
         }

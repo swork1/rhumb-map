@@ -62,10 +62,16 @@ pub struct Frame {
     eye: Camera,
 }
 
+/// The point of the map before it is tilted, from the middle of the screen, for a point of the tile.
+pub fn Frame.place(f: Frame, x: f64, y: f64) -> (f64, f64) {
+    let (right, down) = f.turn(x * f.side, y * f.side)
+    (f.left + right, f.top + down)
+}
+
 /// The point of the screen for a point of the tile, from 0 to 1.
 pub fn Frame.at(f: Frame, x: f64, y: f64) -> (f64, f64) {
-    let (right, down) = f.turn(x * f.side, y * f.side)
-    f.eye.seen(f.left + right, f.top + down, f.higher)
+    let (right, down) = f.place(x, y)
+    f.eye.seen(right, down, f.higher)
 }
 
 /// How large something is there, next to the same thing in the middle of the screen.

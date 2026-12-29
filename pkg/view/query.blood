@@ -29,6 +29,8 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
     let on = view.stands_in(q.box, eye)
     // The place of the layer, and how many were found before it.
     let found: Vec<(u64, u64, str)> = []
+    let buildings: Vec<(u64, source.Hit, camera.Spot)> = []
+    let building_at: std.Map<(u64, str), u64> = std.Map.new()
     for file in 0..view.files.len() {
         if view.files[file].raster is .Some(_) { continue }
         let layers: Vec<u64> = []
@@ -65,7 +67,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     let numbers = std.Set<u64>.new()
                     for n in labels { let _ = numbers.insert(n) }
                     let hits: std.Map<u64, source.Hit> = std.Map.new()
-                    let named = view.files[file].source.hits(number, place, layer.source_layer(), choice) { _, _, n => if numbers.contains(n) { Option<f64>.Some(0.0) } else { Option<f64>.None } }
+                    let named = view.files[file].source.hits(number, place, layer.source_layer(), choice) { _, _, _, n => if numbers.contains(n) { Option<f64>.Some(0.0) } else { Option<f64>.None } }
                     for h in named { hits.insert(h.number, h.clone()) }
                     for n in labels {
                         let .Some(h) = hits.get_view(n) else { continue }
@@ -76,22 +78,47 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     continue
                 }
                 let (right, down) = moved_by(layer, eye)
-                let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, layer.look is .Circle { .. }, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2)
+                let free = layer.look is .Circle { .. } || layer.look is .Building { .. }
+                let target = Target.of(q.box, (right, down), shown, eye, view.ground, on, free, layer.look is .Circle { circle: c } && c.lying(eye.zoom()) >= 2)
                 let .Some(at) = target else { continue }
-                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, _ => at.measure(view.ground, layer, tile, feature, eye.zoom()) }
+                let building = layer.look is .Building { .. }
+                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, about, _ =>
+                    if layer.look is .Building { building: b } {
+                        measure_building(at, view.ground, b, tile.shapes, tile.extent, feature, about, eye.zoom(), eye)
+                    } else {
+                        at.measure(view.ground, layer, tile, feature, eye.zoom())
+                    }
+                }
+                if building { hits.sort_by { a, b => b.far.cmp(a.far) } }
                 // The last one is drawn on top.
                 for k in 0..hits.len() {
                     let h = hits[hits.len() - 1 - k]
                     let far = if layer.look is .Line { line: l } && l.offset.needs().feature {
                         at.offset_distance(view.ground, h, l.offset.number_at(eye.zoom(), .Some(h.feature)) * at.scale)
                     } else { h.far }
-                    if far > reach_of(layer, eye.zoom(), .Some(h.feature)) * at.scale { continue }
+                    if !building && far > reach_of(layer, eye.zoom(), .Some(h.feature)) * at.scale { continue }
                     if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
+                    if building {
+                        let key = expression.Feature.key(h.feature)
+                        let inside = inside_tile(h)
+                        if building_at.lookup((i, key.clone())) is .Some(idx) {
+                            if inside && !inside_tile(buildings[idx].1) { std.mem.replace(mut buildings[idx], (i, h.clone(), shown.from)) }
+                        } else {
+                            building_at.insert((i, key), buildings.len())
+                            buildings.push((i, h.clone(), shown.from))
+                        }
+                        continue
+                    }
                     if !known.insert((i, place.key(), h.number)) { continue }
                     found.push((i, found.len(), describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), shown.from)))
                 }
             }
         }
+    }
+    buildings.sort_by { a, b => b.0.cmp(a.0).then(a.1.far.cmp(b.1.far)) }
+    for (i, h, spot) in buildings {
+        let layer = s.layers[i]
+        found.push((i, found.len(), describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), spot)))
     }
     found.sort_by { a, b => b.0.cmp(a.0).then(a.1.cmp(b.1)) }
     let texts = [one.2.clone() for one in found]
@@ -153,7 +180,7 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
         if !done.insert(place.key()) { continue }
         let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
         let choice = source.Choice { filter: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false, offset: false }
-        let hits = view.files[file].source.hits(number, place, source_layer, choice) { _, _, _ => Option<f64>.Some(0.0) }
+        let hits = view.files[file].source.hits(number, place, source_layer, choice) { _, _, _, _ => Option<f64>.Some(0.0) }
         for h in hits {
             if more is .Some(filter) && !filter.passes(eye.zoom(), h.feature) { continue }
             found.push(describe(h, "", id, source_layer, camera.Spot { world: 0, ..shown.from }))
@@ -381,6 +408,16 @@ priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.
         .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
         .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
     }
+}
+
+/// Whether all of a feature is inside its tile, not cut off at the border.
+priv fn inside_tile(h: source.Hit) -> bool {
+    for part in h.shapes.parts {
+        for p in h.shapes.points_of(part) {
+            if p.x < 0 || p.y < 0 || p.x > h.extent || p.y > h.extent { return false }
+        }
+    }
+    true
 }
 
 /// The feature as GeoJSON, with the JSON of the layer that draws it, if there is one, and where it comes from.

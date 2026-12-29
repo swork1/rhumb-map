@@ -55,6 +55,24 @@ test("the light can change", async () => {
   assert.equal(last, undefined);
 });
 
+test("a building is found where its roof and walls are seen", async () => {
+  const found = await browser.run(async ({ Map }, { data }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 256px; height: 256px";
+    const map = new Map({ container, style: { version: 8, sources: { houses: { type: "geojson", data } }, layers: [
+      { id: "houses", type: "fill-extrusion", source: "houses", paint: { "fill-extrusion-height": ["get", "high"] } }] }, center: [0, 0], zoom: 17, pitch: 60 });
+    await map.once("idle");
+    const at = (x, y) => map.queryRenderedFeatures([x, y], { layers: ["houses"] }).map((f) => f.properties.high);
+    const roof = at(128, 58), wall = at(128, 115), near = at(128, 155), beside = at(10, 250);
+    map.remove();
+    return { roof, wall, near, beside };
+  }, { data });
+  assert.deepEqual(found.roof, [40]);
+  assert.deepEqual(found.wall, [40]);
+  assert.deepEqual(found.near, [10]);
+  assert.deepEqual(found.beside, []);
+});
+
 test("a high building is seen when the ground below it is not", async () => {
   // Its own tile is behind the lower edge of the screen.
   const high = { type: "FeatureCollection", features: [square(-0.001, -0.003, 0.001, -0.0028, { high: 90, color: "#ff0000" })] };
