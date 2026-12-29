@@ -1,22 +1,15 @@
 // The calls of a page that manage images for a map's style. What the atlas knows is worked out in `pkg/images`.
-
 import { loadPicture, pixelsOf } from "./pictures.js";
 import { StyleCalls } from "./style_calls.js";
 
 export class ImageCalls extends StyleCalls {
   #engine;
-  #pictures;
-  #loads;
-  #imageChanged;
-  #isRemoved;
+  #context;
 
-  constructor(engine, { pictures, loads, imageChanged, isRemoved, ...rest }) {
-    super(engine, { isRemoved, ...rest });
+  constructor(engine, context) {
+    super(engine, context);
     this.#engine = engine;
-    this.#pictures = pictures;
-    this.#loads = loads;
-    this.#imageChanged = imageChanged;
-    this.#isRemoved = isRemoved;
+    this.#context = context;
   }
 
   /**
@@ -34,12 +27,12 @@ export class ImageCalls extends StyleCalls {
   /** The pixels of an image and how it is used, or `undefined`. */
   getImage(name) {
     const found = this.#engine.image("get", name);
-    return found ? { data: this.#pictures.part(found), pixelRatio: found.pixelRatio, sdf: found.sdf } : undefined;
+    return found ? { data: this.#context.pictures.part(found), pixelRatio: found.pixelRatio, sdf: found.sdf } : undefined;
   }
 
   /** Downloads a picture for `addImage`. It comes as `data` of what is promised, or in a call of `done(error, picture)`. */
   loadImage(url, done) {
-    const coming = loadPicture(this.#loads, url);
+    const coming = loadPicture(this.#context.loads, url);
     if (!done) return coming;
     coming.then(({ data }) => done(null, data), done);
   }
@@ -47,17 +40,13 @@ export class ImageCalls extends StyleCalls {
   #putImage(what, name, image, options) {
     return this.#tryImage(() => {
       const pixels = pixelsOf(image);
-      const { width, height } = pixels;
-      this.#pictures.add(this.#engine.image(what, name, { ...options, width, height }), pixels);
+      this.#context.pictures.add(this.#engine.image(what, name, { ...options, width: pixels.width, height: pixels.height }), pixels);
     });
   }
 
   #tryImage(use) {
-    if (this.#isRemoved()) return this;
-    try {
-      use();
-      this.#imageChanged();
-    } catch (error) { this.fire("error", { error }); }
+    if (this.#context.isRemoved()) return this;
+    try { use(); this.#context.imageChanged(); } catch (error) { this.fire("error", { error }); }
     this.triggerRepaint();
     return this;
   }
