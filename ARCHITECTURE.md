@@ -48,6 +48,7 @@ pkg/*   one job each: all the real work
 | What a map remembers, how it moves, and what to draw next. Which features are in a place is in `query.blood`, which words and icons show in `symbols/`, the shade and colors of hills in `hills/`, and how the map lies over hills in `ground/` | `pkg/view/` |
 | A function that JavaScript calls | `wasm/exports.blood`, its name in `wasm/package.blood`, and the other side in `web/engine.js` |
 | Something only a browser can do | `web/`, with its test beside it as `<name>.test.js`. A test that needs a real browser gets one from `tests/browser/` |
+| What a page can call, and what it hears | Also in the types beside it, `web/*.d.ts`. `web/types.test.js` compares them with the real ones |
 | How a marker, a popup or a control looks | `web/rhumb-map.css`. Pages change these names in their own styles, so keep them |
 | A new way to draw | A step in `pkg/graphics/calls/steps.blood`, the calls for it beside that, its program in `pkg/graphics/`, and what adds the step in `pkg/view/`. `web/drawing.js` stays as it is |
 | A picture of one of our sample maps, compared with MapLibre's | `tests/samples/run.js` |
