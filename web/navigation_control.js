@@ -34,6 +34,7 @@ export class NavigationControl {
       const show = () => { compass.firstChild.style.transform = `${tilts ? `rotateX(${map.getPitch()}deg) ` : ""}rotate(${-map.getBearing()}deg)`; };
       pairs.push(["rotate", show], ...(tilts ? [["pitch", show]] : []));
     }
+    // Shows how it is now, and again after every event of this type.
     for (const [, show] of pairs) show();
     this.#unlisten = listen(map, pairs);
     this.#box.hidden = !this.#options.showZoom && !this.#options.showCompass;

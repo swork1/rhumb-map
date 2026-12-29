@@ -55,6 +55,7 @@ export class Marker extends Evented {
     if (!this.#box.hasAttribute("aria-label")) this.#box.ariaLabel = map._getUIString("Marker.Title");
     this.#unlisten = listen(map, {
       move: () => this.#put(), resize: () => this.#put(), remove: () => this.remove(), preclick: () => { this.#wasOpen = this.#popup?.isOpen(); },
+      // The popup may have closed because of this click already.
       click: ({ originalEvent }) => { if (this.#box.contains(originalEvent.target) && this.#wasOpen === this.#popup?.isOpen()) this.togglePopup(); },
     });
     map.getCanvasContainer().append(this.#box);
