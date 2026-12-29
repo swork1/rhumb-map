@@ -107,6 +107,9 @@ priv fn read_hillshade(
             if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
         }
     }
+    if shadows.len() > 4 || highlights.len() > 4 || directions.numbers_at(0.0).len() > 4 || altitudes.numbers_at(0.0).len() > 4 {
+        missing.push("more than 4 lights for hillshade")
+    }
     if missing.len() > 0 { return .None }
     .Some(.Hillshade { hillshade: Hillshade {
         source: style.use_source(from, known)?, exaggeration, shadow, shadows, highlight, highlights, accent,
