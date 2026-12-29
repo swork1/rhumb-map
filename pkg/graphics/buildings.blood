@@ -35,8 +35,7 @@ out highp vec4 lit;
 void main() {
   vec4 shade = look(0), sizes = look(1);
   float top = float(int(GROUP) % 2), strong = looks[0].w;
-  // A quarter of a tile on each side of the middle, as `pkg/fill/buildings.blood` packs it.
-  vec2 middle = vec2(mod(beside.y, 4096.0), floor(beside.y / 4096.0)) / 4095.0 * 1.5 - 0.25;
+  vec2 middle = vec2(mod(beside.y, 4096.0), floor(beside.y / 4096.0)) / 4095.0;
   float ground = height_at(middle) * looks[2].x;
   // On a slope, a building begins below the ground on its lower side.
   float below = split > 0.0 && top == 0.0 && sizes.x == 0.0 ? max(ground - height_at(point) * looks[2].x, 0.0) + 5.0 : 0.0;

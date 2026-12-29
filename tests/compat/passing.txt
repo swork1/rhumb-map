@@ -1316,7 +1316,6 @@ symbol-z-order/viewport-y
 terrain/below-sea-level-high-zoom
 terrain/fill-extrusion-multiple
 terrain/fill-extrusion-vertical-gradient
-terrain/fill-extrusion-vertical-gradient-pattern
 terrain/fill-outline
 terrain/fog
 terrain/fog-layer-above-symbol
