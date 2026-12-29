@@ -44,6 +44,42 @@ test "hillshade heights use the tiles beside them" {
     assert steps2[3 + 1 * 6 + 2] == 3.0
 }
 
+test "hillshade tables are made once and again when a neighbor comes" {
+    let style = r#"{"version": 8, "center": [-113.291015625, 35.96022296929668], "zoom": 14, "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["local://tiles/{z}-{x}-{y}.terrain.png"], "maxzoom": 12, "tileSize": 256}
+    }, "layers": [
+        {"id": "background", "type": "background", "paint": {"background-color": "white"}},
+        {"id": "hillshade", "type": "hillshade", "source": "dem"}
+    ]}"#
+    let v = View.new()
+    assert v.set_style(style)?.len() == 0
+    let _ = v.draw(256.0, 256.0)
+    let orders = v.take_news().orders
+    let tile758 = 0u64
+    let tile759 = 0u64
+    for o in orders {
+        if o.url.ends_with("/12-758-1608.terrain.png") { tile758 = o.number }
+        if o.url.ends_with("/12-759-1608.terrain.png") { tile759 = o.number }
+    }
+    assert tile758 != 0 && tile759 != 0
+    let pixels: Vec<u8> = []
+    for i in 0..65536u64 {
+        pixels.push(1)
+        pixels.push(134)
+        pixels.push(160)
+        pixels.push(255)
+    }
+    v.give_heights(tile758, 256, 256, pixels.clone())
+    let with_tile = v.draw(256.0, 256.0)
+    let again = v.draw(256.0, 256.0)
+    let table = 3 + 260 * 260
+    assert with_tile.steps.len() - again.steps.len() == table
+    v.give_heights(tile759, 256, 256, pixels.clone())
+    let after = v.draw(256.0, 256.0)
+    let more = after.steps.len() - again.steps.len()
+    assert more >= table
+}
+
 test "hillshade scales slopes by zoom and latitude" {
     let spot = camera.Spot { z: 12, x: 759, y: 1608, world: 0 }
     let scale = tile_slope_scale(spot, 256)

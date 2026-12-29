@@ -63,7 +63,7 @@ pub fn RasterSource.table_for(mut r: RasterSource, key: u64, mut view: View, mut
     }
     let old = r.tables.get_view(key)
     let number = if old is .Some(t) { t.number } else { view.counter += 1; view.counter }
-    let needs = old is .None || old is .Some(t) && (t.around != around || t.used != view.drawings)
+    let needs = old is .None || old is .Some(t) && t.around != around
     if needs {
         let side = grid.width + 4
         let table: Vec<f32> = Vec.with_capacity(side * side)
