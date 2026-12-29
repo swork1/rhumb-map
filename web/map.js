@@ -13,7 +13,6 @@ import { geojsonSource } from "./geojson_source.js";
 import { Hash } from "./hash.js";
 import { ImageCalls } from "./image_calls.js";
 import { Input } from "./input.js";
-import { Interactions } from "./interactions.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
@@ -63,7 +62,6 @@ export class Map extends ImageCalls {
   #pointing = new AbortController();
   #controls;
   #layerListeners = new LayerListeners(this);
-  #interactions;
   #asked = false; // the page asks for features
   #leaving = false; // the page hears that the map goes
   #removed = false;
@@ -157,11 +155,10 @@ export class Map extends ImageCalls {
   }
 
   addInteraction(id, options) {
-    this.#interactions ??= new Interactions(this);
-    if (this.#interactions.add(id, options)) this.#ask();
+    if (this.#layerListeners.addInteraction(id, options)) this.#ask();
     return this;
   }
-  removeInteraction(id) { this.#interactions?.remove(id); return this; }
+  removeInteraction(id) { this.#layerListeners.removeInteraction(id); return this; }
 
   /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
   on(type, ...rest) {
@@ -371,7 +368,6 @@ export class Map extends ImageCalls {
     this.#turn = undefined;
     this.#pointing.abort();
     this.#layerListeners.stop();
-    this.#interactions?.stop();
     this.#controls.stop();
     this.#input?.stop();
     cancelAnimationFrame(this.#frame);
