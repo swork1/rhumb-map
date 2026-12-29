@@ -61,7 +61,7 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         t.give(NET_POINTS, [steps[at + 5]])
         t.give(NET_PART, steps[at + 6..at + 10])
         if t.depth_picture != 0.0 {
-            for n in [steps[at + 2], steps[at + 3], steps[at + 4], steps[at + 5], steps[at + 9]] { t.depths.push(n) }
+            for n in [steps[at + 2], steps[at + 5], steps[at + 9]] { t.depths.push(n) }
             for i in 10..26 { t.depths.push(steps[at + i]) }
         }
         return at + 26
@@ -136,11 +136,11 @@ pub fn Teller.paint(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         let all = std.mem.replace(mut t.depths, [])
         let i = 0u64
         while i < all.len() {
-            t.draw_how(WITH_DEPTH, DEEP, ALL, 0.0, (all[i], 0.0, many), CORNERS, all[i + 5..i + 21])
+            t.draw_how(WITH_DEPTH, DEEP, ALL, 0.0, (all[i], 0.0, many), CORNERS, all[i + 3..i + 19])
             t.calls[t.start + 6] = order
-            t.give(NET_POINTS, [all[i + 3]])
-            t.give(NET_PART, [0.0, 0.0, 0.0, all[i + 4]])
-            i += 21
+            t.give(NET_POINTS, [all[i + 1]])
+            t.give(NET_PART, [0.0, 0.0, 0.0, all[i + 2]])
+            i += 19
         }
         t.say([TARGET, 0.0, 0.0, t.paper.width, t.paper.height, 0.0])
         t.depth_picture = 0.0

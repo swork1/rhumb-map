@@ -17,6 +17,8 @@ priv const NETS_MOST: u64 = 3
 priv const ZOOM_LATE: f64 = 0.5
 /// How many pictures to paint in one drawing. The others wait for the next one.
 priv const PAINTS_MOST: u64 = 1
+/// While the map turns, the light of a hillshade turns in steps of so many degrees, and settles on the exact one at rest.
+priv const LIGHT_STEP: f64 = 15.0
 
 /// The picture of a tile, and the steps that it was drawn with.
 pub struct GroundPicture {
@@ -145,12 +147,25 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     if !view.motion.moving || !g.behind && late { g.zoom = eye.zoom() }
     let zoom = g.zoom
     let before = steps.len()
-    for i in layers { if s.layers[i].source() is .Some(from) { view.fill_tables_of(mut steps, s.layers[i], shown[from], zoom) } }
+    let bearing = eye.bearing()
+    let turned = if g.bearing is .Some(old) { old != bearing } else { false }
+    g.bearing = .Some(bearing)
+    let needs_bearing = false
+    for i in layers {
+        let layer = s.layers[i]
+        if layer.look is .Hillshade { hillshade: h } && h.anchor.word_at(zoom, .None) != "map" { needs_bearing = true }
+        if layer.look is .Fill { fill: f } && shift_turns(f.translate, zoom) { needs_bearing = true }
+        if layer.look is .Line { line: l } && shift_turns(l.translate, zoom) { needs_bearing = true }
+        if layer.source() is .Some(from) { view.fill_tables_of(mut steps, layer, shown[from], zoom) }
+    }
+    let light = if needs_bearing && turned { (bearing / LIGHT_STEP).round() * LIGHT_STEP } else { bearing }
+    if needs_bearing && turned && light != bearing { view.fading = true }
     // The looks of features can be in any picture.
     if steps.len() > before { g.looks += 1 }
     g.moving = view.motion.moving
     for order in 0..3u64 {
-        if g.orders[order] != 0 || g.moving != (order > 0) { continue }
+        // Circles need all points at any time, to know what is behind hills.
+        if g.orders[order] != 0 || order > 0 && !g.moving { continue }
         view.counter += 1
         g.orders[order] = view.counter
         view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: [0.0], order: order_of_net(order) })
@@ -189,7 +204,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
             }
             // A larger tile can stand in for one that has no picture yet. One with an old picture keeps that for now.
             if painted < most || old == 2 || old == 0 && !g.has_stand_in(area) {
-                match view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom, painted >= most) {
+                match view.draw_picture(mut steps, mut g, s, layers, shown, area, key, zoom, light, painted >= most) {
                     .Painted => { painted += 1 }
                     .Waits => { waits = true }
                     .Same => {}
@@ -253,8 +268,8 @@ priv enum Painting {
 }
 
 /// Draws the picture of a tile again if anything in it changed, unless it has to wait for the next drawing.
-pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, area: camera.Spot, key: u64, zoom: f64, waits: bool) -> Painting {
-    let eye = camera.Camera.over(area, zoom)
+pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, area: camera.Spot, key: u64, zoom: f64, light: f64, waits: bool) -> Painting {
+    let eye = camera.Camera.over(area, zoom).seen_turned(light)
     let ratio = (PICTURE_SIDE / eye.tile_at(area).side).to_f32()
     let list: Vec<f32> = [g.looks.to_f32(), view.stock.images.version.to_f32(), PICTURE_SIDE.to_f32(), ratio]
     let marks = Marks.new()
