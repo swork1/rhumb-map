@@ -56,10 +56,22 @@ const MAPS = {
   "buildings with a pattern": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-pattern": "bricks" } } }),
   "one of 5000 areas after the other in another color": () => ({ zoom: 13, still: true, source: { type: "geojson", data: buildings() }, layer: { type: "fill", paint: { "fill-color": ["case", ["boolean", ["feature-state", "on"], false], "#f00", "#c96"] } } }),
 };
+const drawnOn = () => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 });
+  const pen = canvas.getContext("2d");
+  for (let i = 0; i < 4096; i++) { pen.fillStyle = `hsl(${i * 77 % 360}, 80%, 50%)`; pen.fillRect(i % 64 * 16, (i >> 6) * 16, 16, 16); }
+  return canvas;
+};
+const placed = (coordinates, animate) => ({ zoom: 12, moves: animate, source: { type: "canvas", canvas: drawnOn(), animate: false, coordinates }, layer: { type: "raster" } });
+Object.assign(MAPS, {
+  "a picture on the map": () => placed([[-0.1, 0.1], [0.1, 0.08], [0.12, -0.1], [-0.08, -0.1]]),
+  "a bent picture": () => placed([[-0.1, 0.1], [0.1, 0.08], [0.12, -0.1], [0.003, -0.003]]),
+  "a canvas that changes all the time": () => placed([[-0.1, 0.1], [0.1, 0.08], [0.12, -0.1], [-0.08, -0.1]], true),
+});
 export const names = () => Object.keys(MAPS);
 
 export async function turn({ name, ours }) {
-  const { zoom, pitch = 0, still, source, layer, terrain } = MAPS[name]();
+  const { zoom, pitch = 0, still, moves, source, layer, terrain } = MAPS[name]();
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 800px; height: 600px";
   const style = { version: 8, sources: { s: source }, terrain, layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
@@ -72,6 +84,7 @@ export async function turn({ name, ours }) {
   map.addImage("bricks", { width: 16, height: 16, data: Uint8Array.from({ length: 1024 }, (_, i) => (i % 4 === 3 ? 255 : (i >> 2) % 8 * 20 + 80)) });
   map.triggerRepaint();
   await map.once("idle");
+  if (moves) map.getSource("s").play();
   const gl = map.getCanvas().getContext("webgl2");
   const one = new Uint8Array(4);
   const times = [];

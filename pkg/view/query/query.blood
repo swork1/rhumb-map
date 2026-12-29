@@ -32,7 +32,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
     let buildings: Vec<(u64, u64, source.Hit, camera.Spot)> = []
     let building_at: std.Map<(u64, str), Vec<u64>> = std.Map.new()
     for file in 0..view.files.len() {
-        if view.files[file].raster is .Some(_) { continue }
+        if view.files[file].has_pictures() { continue }
         let layers: Vec<u64> = []
         for i in 0..s.layers.len() {
             let layer = s.layers[i]
@@ -183,7 +183,7 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
     let found: Vec<str> = []
     let file = view.files.len()
     for i in 0..file { if s.sources[i].id == id { file = i } }
-    if file == view.files.len() || view.files[file].raster is .Some(_) { return "[]" }
+    if file == view.files.len() || view.files[file].has_pictures() { return "[]" }
     // GeoJSON has no layers.
     let source_layer = if view.files[file].source.is_geojson() { "" } else { inside }
     let wanted = view.files[file].wanted.clone()

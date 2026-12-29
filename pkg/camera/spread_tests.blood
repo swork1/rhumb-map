@@ -1,0 +1,32 @@
+namespace camera
+
+test "a square is spread out between four corners" {
+    let corners = [(0.1f64, 0.2f64), (0.5, 0.1), (0.6, 0.7), (0.2, 0.5)]
+    let s = Spread.between(corners)
+    let ends = [(0.0f64, 0.0f64), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for i in 0..4u64 {
+        let (x, y) = s.at(ends[i].0, ends[i].1)
+        assert (x - corners[i].0).abs() < 1e-9 && (y - corners[i].1).abs() < 1e-9
+        let (moved, _) = s.moved(2.0).at(ends[i].0, ends[i].1)
+        assert (moved - x - 2.0).abs() < 1e-9
+    }
+    // The lines between opposite corners stay straight, so they still cross in the middle.
+    let (x, y) = s.at(0.5, 0.5)
+    assert ((x - 0.1) * 0.5 - (y - 0.2) * 0.5).abs() < 1e-9
+    let .Some(lean) = s.lean() else { fail std.Malformed { at: 0 } }
+    assert lean > 1.0
+}
+
+test "corners that are no view of a square are told, and those of a parallelogram are even" {
+    assert Spread.between([(0.0, 0.0), (1.0, 0.0), (1.5, 1.0), (0.5, 1.0)]).lean() == .Some(1.0)
+    // One corner is inside the triangle of the others, then two sides cross.
+    assert Spread.between([(0.0, 0.0), (1.0, 0.0), (0.2, 0.2), (0.0, 1.0)]).lean() is .None
+    assert Spread.between([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]).lean() is .None
+}
+
+test "the matrix of a spread square is that of a tile when it lies on one" {
+    let eye = Camera.new(Center { lon: 10.0, lat: 20.0 }, 3.3, 500.0, 400.0).facing(30.0).tilted(50.0)
+    let tile = eye.matrix(Spot { z: 1, x: 1, y: 0, world: 0 })
+    let same = eye.matrix_of_spread(Spread.between([(0.5, 0.0), (1.0, 0.0), (1.0, 0.5), (0.5, 0.5)]))
+    for i in 0..16u64 { assert (tile[i] - same[i]).abs() < 0.0001 }
+}

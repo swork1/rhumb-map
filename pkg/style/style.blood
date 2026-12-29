@@ -61,12 +61,37 @@ pub struct Source {
     pub geojson: Option<GeoJson>,
     /// Nothing unless it is a raster tile source.
     pub raster: Option<tiles.Spec>,
+    /// Nothing unless it is one picture between four places.
+    pub placed: Option<Place>,
     /// Nothing unless it is a vector tile source that is not a `.rhumb` file.
     pub vector: Option<tiles.Spec>,
     /// How the colors of a raster source are heights. Nothing when it has pictures to look at.
     pub heights: Option<heights.Encoding>,
     /// The properties that are the ids of features in tiles, each with the name of its layer, or without one for all layers.
     pub id_from: Vec<(str, str)>,
+}
+
+pub fn Source.empty() -> Source { Source { id: "", change: .All, url: "", credit: "", geojson: .None, raster: .None, placed: .None, vector: .None, heights: .None, id_from: [] } }
+
+/// A picture, a canvas or a video that lies on the map.
+pub struct Place {
+    /// Where it is. Empty when the page has it.
+    pub url: str,
+    pub videos: Vec<str>,
+    /// The longitude and latitude of its corners, clockwise from the top left one of the picture.
+    pub corners: [(f64, f64); 4],
+    pub warp: Warp,
+    /// How often the page asked for another picture.
+    pub turn: u64,
+}
+
+/// How a picture gets between corners that are no parallelogram: like a photo that is seen from the side, or like a piece of rubber.
+/// `Auto` goes from the first to the second as one corner gets close to the line between the two beside it.
+@derive(Copy, Eq)
+pub enum Warp {
+    Auto
+    Perspective
+    Flat
 }
 
 /// Where the heights of the ground come from.

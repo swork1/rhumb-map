@@ -110,6 +110,8 @@ How `pkg/graphics/heatmap.blood` and `pkg/view/heatmap.blood` draw heatmaps foll
 
 How `pkg/geojson/clusters.blood` joins points zoom by zoom, and which points a cluster takes in, follows [Supercluster](https://github.com/mapbox/supercluster), so that the clusters match. No code was copied.
 
+When `pkg/view/placed.blood` bends a picture between four places like rubber instead of tilting it, and by how much, follows MapLibre GL JS. How a picture is tilted is in Paul S. Heckbert, [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf). No code was copied.
+
 How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes from [TinySDF](https://github.com/mapbox/tiny-sdf), and how it finds distances from Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/). No code was copied.
 
 How `web/hillshade.js` and `pkg/view/hillshade.blood` shade hills, scale slopes at low zooms and treat tile borders follows MapLibre GL JS's hillshade and hillshade-prepare shaders and its hillshade drawing, for the formulas, constants and drawing order. No code was copied.

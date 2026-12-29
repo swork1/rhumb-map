@@ -11,7 +11,8 @@ import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
 import { Moves, warn } from "./moves.js";
-import { loadPicture, Pictures, pixelsOf, readPicture } from "./pictures.js";
+import { loadPicture, Pictures, pixelsOf, readPicture, sizeOf } from "./pictures.js";
+import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
 import { Switch } from "./switch.js";
@@ -33,6 +34,7 @@ export class Map extends Moves {
   #turn; // the last call of setStyle
   #downloads;
   #pictures = new Pictures();
+  #placed;
   #uploads;
   #loads; // of `loadImage`
   #frame = 0; // the next drawing that the browser will do
@@ -78,6 +80,7 @@ export class Map extends Moves {
     this.#holder.className = "mapboxgl-canvas-container";
     this.#container.append(this.#holder);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer });
+    this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (event) => event.preventDefault());
     this.#canvas.element.addEventListener("webglcontextrestored", () => {
@@ -180,12 +183,13 @@ export class Map extends Moves {
   async #readStyle(style, turn) {
     try {
       // The page can still add listeners after `new Map(...)`, also when the style is there already.
-      const json = await (typeof style === "string" ? this.#downloads.text(style) : JSON.stringify(style));
+      const json = await (typeof style === "string" ? this.#downloads.text(style) : JSON.stringify(style, withoutElements));
       if (turn !== this.#turn) return;
       const { error, unsupported } = this.#engine.setStyle(json, typeof style === "string" ? style : "");
       if (error) throw new Error(`cannot use this style: ${error}`);
       this.#canvas.forgetShapes();
       this.#uploads.forget();
+      this.#placed.startOver(style.sources);
       unsupported.forEach(warn);
     } catch (error) {
       if (turn === this.#turn) this.fire("error", { error });
@@ -205,6 +209,7 @@ export class Map extends Moves {
   /** What a source is, or `undefined`. GeoJSON can be changed with its `setData`. */
   getSource(id) {
     const source = this.#engine.written("source", id);
+    if (["image", "canvas", "video"].includes(source?.type)) return this.#placed.source(id, source);
     if (source?.type !== "geojson") return source && { id, ...source };
     const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
     return geojsonSource(id, source, (...call) => this.#change(...call), ask);
@@ -238,8 +243,12 @@ export class Map extends Moves {
   /** Forgets what is under this name, or all about the feature, or without an `id` about all of the layer. */
   removeFeatureState(feature, name) { return this.#change("removeFeatureState", feature, name); }
 
-  addSource(id, source) { return this.#change("addSource", id, source); }
-  removeSource(id) { return this.#change("removeSource", id); }
+  addSource(id, source) { this.#placed.take(id, source); return this.#change("addSource", id, source); }
+  removeSource(id) {
+    this.#change("removeSource", id);
+    if (!this.#engine.written("source", id)) this.#placed.forget(id);
+    return this;
+  }
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
   addLayer(layer, before) { return this.#change("addLayer", layer, before); }
   moveLayer(id, before) { return this.#change("moveLayer", id, before); }
@@ -355,6 +364,7 @@ export class Map extends Moves {
     // The page may ask the map something for the last time, also when its popups close.
     this.fire("remove");
     this.#removed = true;
+    this.#placed.startOver();
     this.#downloads.stop();
     this.#loads.stop();
     this.#turn = undefined;
@@ -374,6 +384,7 @@ export class Map extends Moves {
   async #bring({ number, url, start, end, picture, raster, heights, tile, kind }) {
     if (tile && !raster) this.#engine.expectWork();
     try {
+      if (kind === "Page") return await this.#placed.bring(number, url);
       const part = await this.#downloads.part(url, start, end, number, tile, kind);
       if (!part) return;
       if (part.missing) this.#engine.refuse(number, "");
@@ -386,15 +397,11 @@ export class Map extends Moves {
           return;
         }
         const bitmap = await createImageBitmap(new Blob([part.bytes]));
-        const { width, height } = bitmap;
         try {
-          if (this.#removed) return;
-          if (!(width > 0 && height > 0 && width <= 4096 && height <= 4096)) throw new Error(`a tile of ${width} by ${height} pixels cannot be used`);
-          this.#canvas.addRaster(number, bitmap);
+          if (!this.#removed) this.#addRaster(number, bitmap);
         } finally {
           bitmap.close();
         }
-        this.#engine.givePicture(number, { width, height });
       } else {
         const pixels = await readPicture(part.bytes);
         if (this.#removed) return;
@@ -406,6 +413,13 @@ export class Map extends Moves {
       this.#engine.refuse(number, error.message);
     }
     this.triggerRepaint();
+  }
+
+  /** Gives the map a tile, or a picture that lies on it. */
+  #addRaster(number, image) {
+    const size = sizeOf(image);
+    this.#canvas.addRaster(number, image);
+    this.#engine.givePicture(number, size);
   }
 
   async #work({ number, job }) {
@@ -447,7 +461,7 @@ export class Map extends Moves {
     const size = this.#size();
     this.#tell(this.#engine.goOn(time, size));
     if (this.#removed) return;
-    if (this.#moving) this.triggerRepaint();
+    if (this.#placed.follow() || this.#moving) this.triggerRepaint();
     // A map that moves has to keep up with the screen, and shows larger or smaller tiles for a moment.
     if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
@@ -457,7 +471,7 @@ export class Map extends Moves {
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
-    for (const number of gone_pictures) { this.#pictures.drop(number); this.#canvas.dropRaster(number); }
+    for (const number of gone_pictures) { for (const all of [this.#pictures, this.#placed]) all.drop(number); this.#canvas.dropRaster(number); }
     this.#canvas.draw(calls, this.#pictures);
     this.#complete = complete;
     for (const job of jobs) this.#work(job);

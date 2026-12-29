@@ -82,6 +82,7 @@ pub fn View.draw_flat(mut view: View, mut steps: Vec<f32>, mut marks: Marks, lay
                 src.draw_layer(mut steps, r, [s.area for s in shown], eye, clock, view.drawings, mut view.fading)
                 view.files[r.source].raster = .Some(src)
             }
+            if view.files[r.source].placed is .Some(p) { p.draw(mut steps, r, eye, clock, mut view.fading) }
         }
         .Hillshade { hillshade: h } => {
             view.draw_hillshade(mut steps, h, [s.area for s in shown], eye)

@@ -1,0 +1,90 @@
+/// Sources of type `image`, `canvas` and `video`: one picture that lies between four places.
+namespace style
+
+priv fn read_placed_source(source: std.json.Cursor, kind: str, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
+    let corners: Vec<(f64, f64)> = []
+    let place = Place { url: "", videos: [], corners: [(0.0f64, 0.0f64), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)], warp: .Auto, turn: 0 }
+    let credit = ""
+    let ignored: Vec<str> = []
+    let fields = source
+    while fields.next_field()? is .Some(field) {
+        let value = field.value
+        let key = field.key_str()?
+        match key {
+            "type" => {}
+            "coordinates" => { corners = read_corners(value, "$at.coordinates")? }
+            "attribution" => { credit = words(value, "$at.attribution")? }
+            "url" => {
+                if kind != "image" { ignored.push(key); continue }
+                let raw = words(value, "$at.url")?
+                place.url = tiles.resolve_url(base, raw)
+            }
+            "urls" => {
+                if kind != "video" { ignored.push(key); continue }
+                need_kind(value, .Array, "$at.urls", "a list")?
+                let list = value
+                while list.next_elem()? is .Some(one) {
+                    let raw = words(one, "$at.urls")?
+                    place.videos.push(tiles.resolve_url(base, raw))
+                }
+            }
+            // The page follows these.
+            "canvas" | "animate" => { if kind != "canvas" { ignored.push(key) } }
+            _ => { ignored.push(key) }
+        }
+    }
+    if corners.len() != 4 { fail BadStyle { at: at.clone(), why: "has no coordinates" } }
+    if kind == "video" && place.videos.len() == 0 { fail BadStyle { at: at.clone(), why: "has no urls" } }
+    for i in 0..4u64 { place.corners[i] = corners[i] }
+    let url = place.url.clone()
+    KnownSource { source: Source { url, credit, placed: .Some(place), ..Source.empty() }, text: "", missing: "", ignored }
+}
+
+/// Four places, each a longitude and a latitude.
+priv fn read_corners(value: std.json.Cursor, at: str) -> Vec<(f64, f64)> fails { BadStyle, std.json.Bad } {
+    let what = "a list of four places"
+    need_kind(value, .Array, at, what)?
+    let corners: Vec<(f64, f64)> = []
+    let list = value
+    while list.next_elem()? is .Some(one) {
+        need_kind(one, .Array, at, what)?
+        let numbers: Vec<f64> = []
+        let pair = one
+        while pair.next_elem()? is .Some(n) { numbers.push(number(n, at, -1000000.0, 1000000.0)?) }
+        if numbers.len() != 2 { fail BadStyle { at: at.clone(), why: "must be $what" } }
+        corners.push((numbers[0], numbers[1]))
+    }
+    if corners.len() != 4 { fail BadStyle { at: at.clone(), why: "must be $what" } }
+    corners
+}
+
+/// Changes a picture as the object `given` says: its `url`, or with `image` it is one that the page has, its `coordinates`, and its `warp`.
+pub fn Style.set_image(mut style: Style, id: str, given: std.json.Cursor, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    for i in 0..known.len() {
+        if known[i].source.id != id { continue }
+        let .Some(old) = known[i].source.placed else { break }
+        let text = known[i].text.clone()
+        let (warp, turn) = (old.warp, old.turn)
+        if given.get_field("url")? is .Some(url) { text = with_field(text, "url", .Some(text_of(url)?))?; turn += 1 }
+        if given.get_field("image")? is .Some(_) { text = with_field(text, "url", .None)?; turn += 1 }
+        if given.get_field("coordinates")? is .Some(corners) { text = with_field(text, "coordinates", .Some(text_of(corners)?))? }
+        if given.get_field("warp")? is .Some(name) {
+            warp = match words(name, "the warp")? {
+                "auto" => .Auto,
+                "perspective" => .Perspective,
+                "flat" => .Flat,
+                _ => fail BadStyle { at: "the warp", why: "must be \"auto\", \"perspective\" or \"flat\"" },
+            }
+        }
+        known[i] = know_source(id, std.json.Cursor.new(std.bytes.of_str(text)), "")?
+        if known[i].source.placed is .Some(new) { known[i].source.placed = .Some(Place { warp, turn, ..new.clone() }) }
+        for j in 0..style.sources.len() {
+            if style.sources[j].id != id { continue }
+            let before = style.sources[j].change
+            style.sources[j] = known[i].source.clone()
+            style.sources[j].change = if before == .All { .All } else { .Data }
+        }
+        return
+    }
+    fail BadStyle { at: "source \"$id\"", why: "is not a picture between four places" }
+}

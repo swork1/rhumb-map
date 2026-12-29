@@ -1,0 +1,61 @@
+/// A square that is spread out between four places, as a flat picture looks from somewhere. Straight lines in it stay straight.
+/// Paul S. Heckbert, "Fundamentals of Texture Mapping and Image Warping", section 2.2.3: https://www.cs.cmu.edu/~ph/texfund/texfund.pdf
+namespace camera
+
+/// The point (u, v) of the square, from 0 to 1, comes to `(across * u + down * v + start)`, of which the third number divides the others.
+@derive(Copy)
+pub struct Spread {
+    across: (f64, f64, f64),
+    down: (f64, f64, f64),
+    start: (f64, f64),
+}
+
+/// The corners go around, and the first is where the square starts. When it cannot be spread like that, only the first three are right.
+pub fn Spread.between(corners: [(f64, f64); 4]) -> Spread {
+    let (a, b, c, d) = (corners[0], corners[1], corners[2], corners[3])
+    let (left, up) = ((b.0 - c.0, b.1 - c.1), (d.0 - c.0, d.1 - c.1))
+    // Nothing for a parallelogram.
+    let rest = (a.0 - b.0 + c.0 - d.0, a.1 - b.1 + c.1 - d.1)
+    let size = left.0 * up.1 - left.1 * up.0
+    // Less than what numbers lose between 0 and 1 is nothing.
+    let is_even = rest.0.abs() + rest.1.abs() < 1e-12
+    let (g, h) = if is_even || size == 0.0 { (0.0f64, 0.0f64) } else { ((rest.0 * up.1 - rest.1 * up.0) / size, (left.0 * rest.1 - left.1 * rest.0) / size) }
+    Spread { across: (b.0 - a.0 + g * b.0, b.1 - a.1 + g * b.1, g), down: (d.0 - a.0 + h * d.0, d.1 - a.1 + h * d.1, h), start: a }
+}
+
+pub fn Spread.moved(s: Spread, world: f64) -> Spread {
+    let (a, d) = (s.across, s.down)
+    Spread { across: (a.0 + a.2 * world, a.1, a.2), down: (d.0 + d.2 * world, d.1, d.2), start: (s.start.0 + world, s.start.1) }
+}
+
+/// How many times as large the square is at one of its corners as at another: 1 for a parallelogram. Nothing when it cannot be spread like that.
+pub fn Spread.lean(s: Spread) -> Option<f64> {
+    let (g, h) = (s.across.2, s.down.2)
+    let least = std.num.min(std.num.min(1.0, 1.0 + g), std.num.min(1.0 + h, 1.0 + g + h))
+    let most = std.num.max(std.num.max(1.0, 1.0 + g), std.num.max(1.0 + h, 1.0 + g + h))
+    if least > 0.0 { .Some(most / least) } else { .None }
+}
+
+pub fn Spread.at(s: Spread, u: f64, v: f64) -> (f64, f64) {
+    let part = s.across.2 * u + s.down.2 * v + 1.0
+    ((s.across.0 * u + s.down.0 * v + s.start.0) / part, (s.across.1 * u + s.down.1 * v + s.start.1) / part)
+}
+
+/// One column of such a matrix. The third number divides the others.
+priv fn Camera.column_of(c: Camera, to: (f64, f64, f64)) -> [f32; 4] {
+    let (right, down) = c.on_screen((to.0 - c.x * to.2) * c.world(), (to.1 - c.y * to.2) * c.world())
+    let nearer = to.2 - down * c.lean_of()
+    let (aside, above) = c.aside()
+    [(right * 2.0 / c.width + aside * nearer).to_f32(), (-down * c.up * 2.0 / c.height + above * nearer).to_f32(), 0.0, nearer.to_f32()]
+}
+
+/// Moves a point of the square to where WebGL draws it, like [[Camera.matrix]].
+pub fn Camera.matrix_of_spread(c: Camera, s: Spread) -> [f32; 16] {
+    let (across, down, start) = (c.column_of(s.across), c.column_of(s.down), c.column_of((s.start.0, s.start.1, 1.0)))
+    [
+        across[0], across[1], across[2], across[3],
+        down[0], down[1], down[2], down[3],
+        0.0, 0.0, 1.0, 0.0,
+        start[0], start[1], start[2], start[3],
+    ]
+}

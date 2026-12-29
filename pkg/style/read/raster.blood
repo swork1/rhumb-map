@@ -72,7 +72,7 @@ priv fn read_raster_source(source: std.json.Cursor, at: str, base: str) -> Known
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec), vector: .None, heights: .None, id_from: [] },
+        source: Source { url, credit, raster: .Some(spec), ..Source.empty() },
         text: "",
         missing,
         ignored,
@@ -137,6 +137,7 @@ priv fn check_raster_source(from: From, known: Vec<KnownSource>, at: str, mut mi
     for one in known {
         if one.source.id != id { continue }
         if one.missing != "" { missing.push(one.missing.clone()); return }
+        if one.source.placed is .Some(_) { return }
         if one.source.raster is .None || one.source.heights is .Some(_) { fail BadStyle { at: "$at.source", why: "must be a raster source" } }
         return
     }

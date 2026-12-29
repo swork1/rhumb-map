@@ -2,10 +2,18 @@
 
 const MOST = 8192; // pixels on a side
 
+/** How large a picture, a canvas or a video is, if we can use it. */
+export function sizeOf(image) {
+  const width = image.videoWidth ?? image.naturalWidth ?? image.width;
+  const height = image.videoHeight ?? image.naturalHeight ?? image.height;
+  if (!(width > 0 && height > 0 && width <= MOST && height <= MOST)) throw new Error(`a picture of ${width} by ${height} pixels cannot be used`);
+  return { width, height };
+}
+
 /** The pixels of what a page can add: an element, an `ImageBitmap`, an `ImageData`, or an object with a width, height and data. */
 export function pixelsOf(image) {
-  const { width, height, data } = image;
-  if (!(width > 0 && height > 0 && width <= MOST && height <= MOST)) throw new Error(`a picture of ${width} by ${height} pixels cannot be used`);
+  const { width, height } = image.data ? image : sizeOf(image);
+  const { data } = image;
   if (data) {
     if (data.length !== 4 * width * height) throw new Error(`${width} by ${height} pixels need ${4 * width * height} bytes, not ${data.length}`);
     return { width, height, data: new Uint8ClampedArray(data) };

@@ -2,6 +2,7 @@
 // Everything after the start is immediate, because a page may ask a new map something on the next line.
 
 import { Memory } from "./memory.js";
+import { withoutElements } from "./placed.js";
 import { doJob, openWorkshop } from "./workshop.js";
 
 const file = new URL("./rhumb-map.wasm", import.meta.url);
@@ -103,7 +104,7 @@ export class Engine {
 
   /** Changes the style: `call` is the name of one of the page's calls, then what it was given. The answer is like that above. */
   change(...call) {
-    return this.#answer(memory.withText(JSON.stringify(call), (at, size) => wasm.map_change(this.#map, at, size) >>> 0));
+    return this.#answer(memory.withText(JSON.stringify(call, withoutElements), (at, size) => wasm.map_change(this.#map, at, size) >>> 0));
   }
 
   /** The "style", a "layer" or "source" of it with this id, the "credits" of its sources, the "state" that the page gave it, or that of a "feature". `undefined` when it is not there. */

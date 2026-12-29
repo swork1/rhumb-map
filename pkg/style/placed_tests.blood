@@ -1,0 +1,17 @@
+namespace style
+
+test "pictures between four places are read, and what is wrong with them is told" {
+    let layers = r#""layers": [{"id": "it", "type": "raster", "source": "p"}]}"#
+    for (source, why) in [
+        (r#"{"type": "image", "url": "a.png", "coordinates": [[0, 1], [1, 1], [1, 0], [0, 0]]}"#, ""),
+        (r#"{"type": "canvas", "canvas": "c", "animate": false, "coordinates": [[0, 1], [1, 1], [1, 0], [0, 0]]}"#, ""),
+        (r#"{"type": "video", "urls": ["a.mp4"], "coordinates": [[0, 1], [1, 1], [1, 0], [0, 0]]}"#, ""),
+        (r#"{"type": "image", "url": "a.png"}"#, "has no coordinates"),
+        (r#"{"type": "image", "url": "a.png", "coordinates": [[0, 1], [1, 1], [1, 0]]}"#, "must be a list of four places"),
+        (r#"{"type": "image", "url": "a.png", "coordinates": [[0, 1], [1, 1], [1, 0], [0]]}"#, "must be a list of four places"),
+        (r#"{"type": "video", "coordinates": [[0, 1], [1, 1], [1, 0], [0, 0]]}"#, "has no urls"),
+    ] {
+        let said = try { let s = Style.from_json_at("{\"version\": 8, \"sources\": {\"p\": $source}, $layers", "https://example.com/style.json")?; assert s.unsupported.len() == 0; "" } catch { BadStyle { why } => why }
+        assert said == why
+    }
+}

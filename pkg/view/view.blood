@@ -186,6 +186,8 @@ priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {
 
 /// An order for a whole file, or for a part of it.
 pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, letter: "", font: "", kind: if picture { "SpriteImage" } else { "Source" } } }
+/// An order for a picture that lies between four places. Of one without an address, the page has the pixels, and `url` is the id of its source.
+pub fn Order.placed(number: u64, url: str, id: str) -> Order { Order { tile: false, kind: if url == "" { "Page" } else { "Image" }, ..Order.raster(number, if url == "" { id } else { url }) } }
 /// An order for a raster tile picture.
 pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, letter: "", font: "", kind: "Tile" } }
 /// An order for a vector tile.

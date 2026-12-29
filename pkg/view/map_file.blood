@@ -5,6 +5,7 @@ pub struct MapFile {
     url: str,
     source: source.Source,
     raster: Option<RasterSource>,
+    placed: Option<Placed>,
     vector: Option<VectorTiles>,
     /// All that the style makes of a tile, and how often that was worked out.
     wanted: Vec<Making>,
@@ -164,8 +165,11 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
+    MapFile { url: from.url.clone(), source, raster, placed: if from.placed is .Some(place) { .Some(Placed.new(from.id, place)) } else { .None }, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
 }
+
+/// Whether it has pictures, and no shapes.
+pub fn MapFile.has_pictures(file: MapFile) -> bool { file.raster is .Some(_) || file.placed is .Some(_) }
 
 /// Whether its words have to be made again: letters came that it waits for, or all lost their places.
 pub fn Tile.has_old_words(tile: Tile, stock: Stock) -> bool {
@@ -327,6 +331,11 @@ pub fn View.refuse(mut view: View, number: u64, why: str) {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
             let hit = r.refuse(number, why, mut view.news)
             view.files[i].raster = .Some(r)
+            if hit { return }
+        }
+        if std.mem.take(mut view.files[i].placed) is .Some(p) {
+            let hit = p.refuse(number, why, mut view.news)
+            view.files[i].placed = .Some(p)
             if hit { return }
         }
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
