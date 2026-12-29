@@ -1,0 +1,212 @@
+/// Applies a GeoJSON diff in place, and writes features back as GeoJSON when asked.
+namespace geojson
+
+priv const PI: f64 = 3.141592653589793
+
+/// Merges `{ removeAll, remove, add, update }` into `data`.
+pub fn Data.update(mut data: Data, diff: [u8]) fails { BadData } {
+    try { data.apply_diff(std.json.Cursor.new(diff))? } catch {
+        BadData { why } => fail BadData { why },
+        e => fail BadData { why: "is not JSON: ${e.format()}" },
+    }
+}
+
+priv fn Data.apply_diff(mut data: Data, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    if json.kind()? != .Object { fail BadData { why: "diff must be an object" } }
+    let remove_all = false
+    let removes: Vec<expression.Value> = []
+    let adds: Option<std.json.Cursor> = .None
+    let updates: Option<std.json.Cursor> = .None
+    let fields = json
+    while fields.next_field()? is .Some(field) {
+        match field.key_str()? {
+            "removeAll" => { if field.value.kind()? == .Bool { remove_all = field.value.as_bool()? } }
+            "remove" => {
+                if field.value.kind()? != .Array { fail BadData { why: "remove must be a list" } }
+                let list = field.value
+                while list.next_elem()? is .Some(one) { removes.push(data.diff_id(one)?) }
+            }
+            "add" => {
+                if field.value.kind()? != .Array { fail BadData { why: "add must be a list" } }
+                adds = .Some(field.value)
+            }
+            "update" => {
+                if field.value.kind()? != .Array { fail BadData { why: "update must be a list" } }
+                updates = .Some(field.value)
+            }
+            _ => {}
+        }
+    }
+    if data.clusters is .Some(c) {
+        data.features.truncate(c.first)
+        data.shapes.truncate(c.first)
+        data.clusters = .None
+    }
+    let has_ids = data.options.id_from != "" || data.features.any({ f => !(f.id is .Null) })
+    if data.options.numbered && data.options.id_from == "" {
+        fail BadData { why: "cannot use updateData with generateId" }
+    }
+    if !remove_all && data.features.len() > 0 && !has_ids && (removes.len() > 0 || updates is .Some(_)) {
+        fail BadData { why: "has no feature ids (set id on features or promoteId)" }
+    }
+    if remove_all {
+        data.features = []
+        data.shapes = []
+    }
+    if removes.len() > 0 { data.remove_ids(removes) }
+    if adds is .Some(list) {
+        let items = list
+        while items.next_elem()? is .Some(one) {
+            if type_of(one)? != "Feature" { fail BadData { why: "has something else between its features" } }
+            data.add_feature(one, data.features.len())?
+        }
+    }
+    if updates is .Some(list) {
+        let items = list
+        while items.next_elem()? is .Some(one) { data.apply_update(one)? }
+    }
+    data.edited = true
+    if data.options.joining is .Some(how) { data.join_points(how) }
+}
+
+priv fn Data.diff_id(data: Data, value: std.json.Cursor) -> expression.Value fails { std.json.Bad } {
+    if data.options.id_from != "" { return expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?) }
+    read_id(value)?
+}
+
+priv fn Data.remove_ids(mut data: Data, ids: Vec<expression.Value>) {
+    let i: u64 = 0
+    while i < data.features.len() {
+        if ids.contains(data.features[i].id) {
+            let _ = data.features.try_remove(i)
+            let _ = data.shapes.try_remove(i)
+        } else {
+            i += 1
+        }
+    }
+}
+
+priv fn Data.apply_update(mut data: Data, json: std.json.Cursor) fails { BadData, std.json.Bad } {
+    if json.kind()? != .Object { fail BadData { why: "update entry must be an object" } }
+    let .Some(id_json) = json.get_field("id")? else { fail BadData { why: "update entry has no id" } }
+    let target = data.diff_id(id_json)?
+    let new_geom: Option<std.json.Cursor> = .None
+    let clear_props = false
+    let drop_props: Vec<str> = []
+    let set_props: Vec<(str, expression.Value)> = []
+    let fields = json
+    while fields.next_field()? is .Some(field) {
+        match field.key_str()? {
+            "newGeometry" => { if field.value.kind()? != .Null { new_geom = .Some(field.value) } }
+            "removeAllProperties" => { if field.value.kind()? == .Bool { clear_props = field.value.as_bool()? } }
+            "removeProperties" => {
+                if field.value.kind()? != .Array { fail BadData { why: "removeProperties must be a list" } }
+                let list = field.value
+                while list.next_elem()? is .Some(one) { if one.kind()? == .Str { drop_props.push(one.as_str()?) } }
+            }
+            "addOrUpdateProperties" => {
+                if field.value.kind()? != .Array { fail BadData { why: "addOrUpdateProperties must be a list" } }
+                let list = field.value
+                while list.next_elem()? is .Some(one) {
+                    if one.kind()? != .Object { fail BadData { why: "property entry must be an object" } }
+                    let .Some(k) = one.get_field("key")? else { fail BadData { why: "property entry has no key" } }
+                    if k.kind()? != .Str { fail BadData { why: "property key must be text" } }
+                    let val = if one.get_field("value")? is .Some(v) { expression.Value.from_json(std.json.Value.parse_bytes(v.raw()?)?) } else { expression.Value.Null }
+                    set_props.push((k.as_str()?, val))
+                }
+            }
+            _ => {}
+        }
+    }
+    let parsed_shape: Option<(expression.Shape, Shape)> = if new_geom is .Some(g) { read_one_shape(g, data.options.finest())? } else { .None }
+    for i in 0..data.features.len() {
+        if data.features[i].id != target { continue }
+        if clear_props {
+            data.features[i].names = []
+            data.features[i].values = []
+        }
+        for key in drop_props { remove_prop(mut data.features[i], key) }
+        for (key, val) in set_props {
+            set_prop(mut data.features[i], key, val.clone())
+            if data.options.id_from == key { data.features[i].id = val.clone() }
+        }
+        if parsed_shape is .Some((kind, shape)) {
+            data.features[i].shape = kind
+            data.shapes[i] = shape.clone()
+        }
+    }
+}
+
+priv fn remove_prop(mut f: expression.Feature, key: str) {
+    for i in 0..f.names.len() {
+        if f.names[i] == key {
+            let _ = f.names.try_remove(i)
+            let _ = f.values.try_remove(i)
+            return
+        }
+    }
+}
+
+priv fn set_prop(mut f: expression.Feature, key: str, move val: expression.Value) {
+    for i in 0..f.names.len() {
+        if f.names[i] == key { f.values[i] = val; return }
+    }
+    f.names.push(key.clone())
+    f.values.push(val)
+}
+
+priv fn read_one_shape(json: std.json.Cursor, finest: f64) -> Option<(expression.Shape, Shape)> fails { BadData, std.json.Bad } {
+    read_shape_parts(json, finest)?
+}
+
+/// Writes the features (without generated clusters) back as a GeoJSON FeatureCollection.
+pub fn Data.to_geojson(data: Data) -> str {
+    let count = if data.clusters is .Some(c) { c.first } else { data.features.len() }
+    let items: Vec<str> = []
+    for i in 0..count { items.push(feature_json(data.features[i], data.shapes[i])) }
+    "{\"type\":\"FeatureCollection\",\"features\":[${std.text.join(items, ",")}]}"
+}
+
+priv fn feature_json(f: expression.Feature, shape: Shape) -> str {
+    let id = if !(f.id is .Null) { ",\"id\":${f.id.to_json()}" } else { "" }
+    let props: Vec<str> = []
+    for i in 0..f.names.len() { props.push("${std.json.encode(f.names[i].clone())}:${f.values[i].to_json()}") }
+    "{\"type\":\"Feature\"$id,\"properties\":{${std.text.join(props, ",")}},\"geometry\":${geometry_json(f.shape, shape)}}"
+}
+
+priv fn geometry_json(kind: expression.Shape, shape: Shape) -> str {
+    let parts = shape.parts
+    if parts.len() == 0 { return "null" }
+    match kind {
+        .Point => {
+            if parts.len() == 1 { "{\"type\":\"Point\",\"coordinates\":${spot_json(parts[0].spots[0])}}" }
+            else { "{\"type\":\"MultiPoint\",\"coordinates\":[${std.text.join([spot_json(p.spots[0]) for p in parts], ",")}]}" }
+        }
+        .Line => {
+            if parts.len() == 1 { "{\"type\":\"LineString\",\"coordinates\":${ring_json(parts[0].spots, false)}}" }
+            else { "{\"type\":\"MultiLineString\",\"coordinates\":[${std.text.join([ring_json(p.spots, false) for p in parts], ",")}]}" }
+        }
+        .Area => {
+            let polys: Vec<Vec<str>> = []
+            for p in parts {
+                if !p.hole || polys.len() == 0 { polys.push([ring_json(p.spots, true)]) }
+                else { polys[polys.len() - 1].push(ring_json(p.spots, true)) }
+            }
+            if polys.len() == 1 { "{\"type\":\"Polygon\",\"coordinates\":[${std.text.join(polys[0], ",")}]}" }
+            else { "{\"type\":\"MultiPolygon\",\"coordinates\":[${std.text.join(["[${std.text.join(rings, ",")}]" for rings in polys], ",")}]}" }
+        }
+        _ => "null",
+    }
+}
+
+priv fn ring_json(spots: Vec<Spot>, close: bool) -> str {
+    let pts = [spot_json(s) for s in spots]
+    if close && spots.len() > 0 { pts.push(spot_json(spots[0])) }
+    "[${std.text.join(pts, ",")}]"
+}
+
+priv fn spot_json(s: Spot) -> str {
+    let lon = s.x * 360.0 - 180.0
+    let lat = (PI * (1.0 - 2.0 * s.y)).sinh().atan() * 180.0 / PI
+    "[${std.json.encode(lon)},${std.json.encode(lat)}]"
+}

@@ -93,6 +93,17 @@ pub fn Source.read(mut s: Source, text: [u8]) fails { rhumb_tile.Bad } {
     s.pieces = []
 }
 
+/// Merges a GeoJSON diff into the data in place.
+pub fn Source.update_geojson(mut s: Source, diff: [u8]) fails { rhumb_tile.Bad } {
+    let .Some(data) = std.mem.take(mut s.data) else { fail rhumb_tile.Bad { why: "is not loaded yet" } }
+    try { data.update(diff)? } catch {
+        geojson.BadData { why } => { s.data = .Some(data); fail rhumb_tile.Bad { why } }
+    }
+    s.data = .Some(data)
+    s.piece = .None
+    s.pieces = []
+}
+
 /// The first and last zoom with tiles, once the start of the file is here.
 pub fn Source.zooms(s: Source) -> Option<(u64, u64)> {
     if s.data is .Some(data) { return .Some((0, data.most_zoom())) }

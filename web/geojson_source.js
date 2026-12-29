@@ -10,10 +10,15 @@ export function geojsonSource(id, { data, ...rest }, change, ask) {
     return error ? Promise.reject(error) : Promise.resolve(answer);
   };
   // Pages read `_data` too, from before there was `serialize`.
+  let dirty = false;
+  let current = data;
   const own = {
-    id, ...rest, _data: data,
+    id, ...rest,
+    get _data() { if (dirty) { current = ask({ source: id, what: "data" }); dirty = false; } return current; },
+    set _data(next) { current = next; dirty = false; },
     serialize: () => ({ ...rest, data: own._data }),
     setData(data) { change("setData", id, data); own._data = data; return own; },
+    updateData(diff) { change("updateData", id, diff); dirty = true; return own; },
     getClusterOptions: () => ({ cluster: rest.cluster ?? false, clusterMaxZoom: rest.clusterMaxZoom ?? (rest.maxzoom ?? 18) - 1, clusterRadius: rest.clusterRadius ?? 50 }),
     setClusterOptions(options) { change("setClusterOptions", id, options); Object.assign(rest, options); return own; },
     getClusterExpansionZoom: (cluster, tell) => inside({ cluster, what: "zoom" }, tell),

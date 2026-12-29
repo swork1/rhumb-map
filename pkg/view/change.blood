@@ -4,6 +4,7 @@ namespace view
 /// Changes the style, as `Style.change` in `pkg/style/change.blood` says. Returns what cannot be drawn yet.
 pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle } {
     if call.starts_with("[\"setFeatureState\"") || call.starts_with("[\"removeFeatureState\"") { view.change_state(call)?; return [] }
+    if call.starts_with("[\"updateData\"") { view.update_data(call)?; return [] }
     let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
     let done = try s.change(call)
     for i in 0..s.sources.len() {
@@ -148,3 +149,44 @@ priv fn View.with_states(mut view: View, id: str, change: |mut source.States|) {
 }
 
 priv fn View.use_early(mut view: View, id: str, i: u64) { if view.early.remove(id) is .Some(states) { view.files[i].states = states } }
+
+/// Follows `["updateData", id, diff]` directly on the source's GeoJSON data.
+priv fn View.update_data(mut view: View, call: str) fails { style.BadStyle } {
+    let (id, diff_bytes) = try {
+        let list = std.json.Cursor.new(std.bytes.of_str(call))
+        let _ = tiles.next_item(mut list)?
+        let .Some(name) = tiles.next_item(mut list)? else { fail style.BadStyle { at: "the source", why: "is missing" } }
+        let .Some(diff) = tiles.next_item(mut list)? else { fail style.BadStyle { at: "the diff", why: "is missing" } }
+        if tiles.kind_of(name)? != .Str { fail style.BadStyle { at: "the id", why: "must be text" } }
+        (tiles.str_of(name)?, std.slice.to_vec(diff.raw()?))
+    } catch {
+        style.BadStyle { at, why } => fail style.BadStyle { at, why },
+        e => fail style.BadStyle { at: "what was given", why: "is not JSON: ${e.format()}" },
+    }
+    if view.file_of(id) is .Some(i) {
+        if !view.files[i].source.is_geojson() { fail style.BadStyle { at: "source \"$id\"", why: "is not GeoJSON" } }
+        view.files[i].source.update_geojson(diff_bytes) catch { rhumb_tile.Bad { why } => fail style.BadStyle { at: "source \"$id\"", why } }
+        view.files[i].drop_tiles(mut view.news)
+        return
+    }
+    let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
+    if !s.is_geojson(id) {
+        let why = if s.source_text(id) is .Some(_) { "is not GeoJSON" } else { "is not in the style" }
+        view.style = .Some(s)
+        fail style.BadStyle { at: "source \"$id\"", why }
+    }
+    let merged = try {
+        let raw_data = style.field_in(s.source_text(id) ?? "{}", "data")? ?? ""
+        if raw_data == "" || raw_data.starts_with("\"") { fail style.BadStyle { at: "source \"$id\"", why: "is not loaded yet" } }
+        let data = geojson.Data.read(std.bytes.of_str(raw_data), s.geojson_options(id) ?? geojson.Options.usual())?
+        data.update(diff_bytes)?
+        data.to_geojson()
+    } catch {
+        style.BadStyle { at, why } => { view.style = .Some(s); fail style.BadStyle { at, why } }
+        geojson.BadData { why } => { view.style = .Some(s); fail style.BadStyle { at: "source \"$id\"", why } }
+        e => { view.style = .Some(s); fail style.BadStyle { at: "source \"$id\"", why: "is not JSON: ${e.format()}" } }
+    }
+    let done = try s.change("[\"setData\",${std.json.encode(id)},$merged]")
+    view.style = .Some(s)
+    let _ = done?
+}

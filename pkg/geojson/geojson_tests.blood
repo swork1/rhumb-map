@@ -152,3 +152,37 @@ test "each piece of a line knows which part of the whole it is" {
     let ways = bent.piece(rhumb_tile.Place { z: 1, x: 0, y: 0 }).ways
     assert ways.len() == 2 && ways[0].0 == 0.0 && (ways[0].1 - 0.25).abs() < 0.0001 && (ways[1].0 - 0.75).abs() < 0.0001 && (ways[1].1 - 1.0).abs() < 0.0001
 }
+
+test "update merges adds, removes and updates by id or promoteId" {
+    let data = read(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": 1, "properties": {"a": 1, "b": 2}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "id": 2, "properties": {"a": 2}, "geometry": {"type": "Point", "coordinates": [10, 0]}}]}"#)?
+    data.update(std.bytes.of_str(r#"{"remove": [2], "add": [
+        {"type": "Feature", "id": 3, "properties": {"a": 3}, "geometry": {"type": "Point", "coordinates": [20, 0]}}],
+        "update": [{"id": 1, "newGeometry": {"type": "Point", "coordinates": [5, 0]}, "removeProperties": ["b"], "addOrUpdateProperties": [{"key": "a", "value": 10}, {"key": "c", "value": true}]}]}"#))?
+    assert data.edited && data.features.len() == 2
+    assert data.features[0].id == .Number { n: 1.0 }
+    assert data.features[0].names == ["a", "c"]
+    assert data.features[0].values[0] == .Number { n: 10.0 }
+    assert data.features[0].values[1] == .Flag { on: true }
+    assert (data.point(0).0 - Spot.of(5.0, 0.0).x).abs() < 1e-12
+    assert data.features[1].id == .Number { n: 3.0 }
+    let back = read(data.to_geojson())?
+    assert back.features.len() == 2 && back.features[0].names == ["a", "c"]
+    // removeAll clears and re-adds.
+    data.update(std.bytes.of_str(r#"{"removeAll": true, "add": [{"type": "Feature", "id": 9, "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#))?
+    assert data.features.len() == 1 && data.features[0].id == .Number { n: 9.0 }
+    // promoteId matches string ids.
+    let promoted = Data.read(std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"code": "x", "v": 1}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#), Options { id_from: "code", ..Options.usual() })?
+    promoted.update(std.bytes.of_str(r#"{"update": [{"id": "x", "removeAllProperties": true, "addOrUpdateProperties": [{"key": "code", "value": "y"}]}]}"#))?
+    assert promoted.features[0].id == .Text { text: "y" } && promoted.features[0].names == ["code"]
+    // A source without ids rejects remove and update.
+    let no_id = read(r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#)?
+    let why = try { no_id.update(std.bytes.of_str(r#"{"remove": [1]}"#))?; "" } catch { BadData { why } => why }
+    assert why.contains("no feature ids")
+    // generateId is rejected.
+    let gen = Data.read(std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#), Options { numbered: true, ..Options.usual() })?
+    let gen_why = try { gen.update(std.bytes.of_str(r#"{"remove": [0]}"#))?; "" } catch { BadData { why } => why }
+    assert gen_why.contains("generateId")
+}

@@ -131,3 +131,49 @@ test("setProjection, getProjection and projection option keep mercator and warn 
     errors: ["setProjection: projection must be text or an object"],
   });
 });
+
+test("updateData merges GeoJSON diffs, updates _data and serialize, and errors without ids", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const pt = (id, lng, color, code) => ({ type: "Feature", ...(id !== undefined ? { id } : {}), properties: { color, ...(code ? { code } : {}) }, geometry: { type: "Point", coordinates: [lng, 0] } });
+    const map = new Map({ container, preserveDrawingBuffer: true, style: {
+      version: 8,
+      sources: {
+        dots: { type: "geojson", data: { type: "FeatureCollection", features: [pt(1, 0, "#ff0000"), pt(2, 40, "#0000ff")] } },
+        named: { type: "geojson", promoteId: "code", data: { type: "FeatureCollection", features: [pt(undefined, 0, "#ff0000", "a")] } },
+        plain: { type: "geojson", data: { type: "FeatureCollection", features: [pt(undefined, 0, "#ff0000")] } },
+      },
+      layers: [{ id: "dots", type: "circle", source: "dots", paint: { "circle-color": ["get", "color"], "circle-radius": 20 } }],
+    } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    const look = async () => {
+      await map.once("idle");
+      const gl = map.getCanvas().getContext("webgl2");
+      const pixel = new Uint8Array(4);
+      gl.readPixels(32, 32, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return [...pixel.slice(0, 3)].join();
+    };
+    const before = await look();
+    const src = map.getSource("dots");
+    src.updateData({ remove: [2], update: [{ id: 1, addOrUpdateProperties: [{ key: "color", value: "#00ff00" }] }], add: [pt(3, 80, "#ffffff")] });
+    const after = await look();
+    const data = src._data;
+    const fresh = map.getSource("dots").serialize().data;
+    map.getSource("named").updateData({ update: [{ id: "a", addOrUpdateProperties: [{ key: "color", value: "#0000ff" }] }] });
+    const promotedColor = map.getSource("named")._data.features[0].properties.color;
+    map.getSource("plain").updateData({ remove: [1] });
+    map.remove();
+    return { before, after, ids: data.features.map((f) => f.id), freshIds: fresh.features.map((f) => f.id), color: data.features[0].properties.color, promotedColor, errors };
+  });
+  assert.deepEqual(seen, {
+    before: "255,0,0",
+    after: "0,255,0",
+    ids: [1, 3],
+    freshIds: [1, 3],
+    color: "#00ff00",
+    promotedColor: "#0000ff",
+    errors: ['updateData: source "plain" has no feature ids (set id on features or promoteId)'],
+  });
+});

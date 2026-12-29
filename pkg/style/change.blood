@@ -269,6 +269,11 @@ pub fn Style.source_ids(style: Style) -> Vec<str> { [k.source.id.clone() for k i
 
 pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => k.source.id == id && k.source.geojson is .Some(_) }) }
 
+pub fn Style.geojson_options(style: Style, id: str) -> Option<geojson.Options> {
+    for k in style.known { if k.source.id == id && k.source.geojson is .Some(g) { return .Some(g.options.clone()) } }
+    .None
+}
+
 /// The style as JSON, with all changes.
 pub fn Style.to_json(style: Style) -> str {
     let parts = ["${std.json.encode(name.clone())}:$value" for (name, value) in style.rest]

@@ -86,11 +86,25 @@ export interface ClusterOptions { cluster?: boolean; clusterMaxZoom?: number; cl
 export type VectorTileSource = { id: string } & VectorSourceSpecification;
 export type RasterTileSource = { id: string } & RasterSourceSpecification;
 export type RasterDEMTileSource = { id: string } & RasterDEMSourceSpecification;
+export interface GeoJSONFeatureDiff {
+  id: string | number;
+  newGeometry?: AnyGeometry | null;
+  removeAllProperties?: boolean;
+  removeProperties?: string[];
+  addOrUpdateProperties?: { key: string; value: any }[];
+}
+export interface GeoJSONSourceDiff {
+  removeAll?: boolean;
+  remove?: (string | number)[];
+  add?: Feature[];
+  update?: GeoJSONFeatureDiff[];
+}
 export interface GeoJSONSource {
   readonly id: string;
   readonly type: "geojson";
   serialize(): GeoJSONSourceSpecification;
   setData(data: GeoJSONData): this;
+  updateData(diff: GeoJSONSourceDiff): this;
   getClusterOptions(): Required<ClusterOptions>;
   setClusterOptions(options: ClusterOptions): this;
   /** The zoom at which a cluster falls apart. */

@@ -8,13 +8,13 @@ priv fn text_of(value: std.json.Cursor) -> str fails { BadStyle, std.json.Bad } 
 }
 
 /// What the object has under a name, as it is written.
-priv fn field_in(object: str, name: str) -> Option<str> fails { BadStyle, std.json.Bad } {
+pub fn field_in(object: str, name: str) -> Option<str> fails { BadStyle, std.json.Bad } {
     let .Some(value) = tiles.member(std.json.Cursor.new(std.bytes.of_str(object)), name)? else { return .None }
     .Some(text_of(value)?)
 }
 
 /// The object with another value under a name, or without it.
-priv fn with_field(object: str, name: str, value: Option<str>) -> str fails { BadStyle, std.json.Bad } {
+pub fn with_field(object: str, name: str, value: Option<str>) -> str fails { BadStyle, std.json.Bad } {
     let parts: Vec<str> = []
     let fields = std.json.Cursor.new(std.bytes.of_str(object))
     while tiles.next_member(mut fields)? is .Some(field) {
