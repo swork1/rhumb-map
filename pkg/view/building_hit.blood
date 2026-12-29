@@ -8,6 +8,24 @@ priv fn measure_building(
 ) -> Option<f64> {
     if feature.kind != rhumb_tile.AREA { return .None }
     let e = extent.to_f64()
+    let outline = outline_of(shapes, feature)
+    if outline.len() < 3 { return .None }
+    let (height, base) = height_and_base(b, about, zoom)
+    if eye.pitch() == 0.0 { return measure_flat(t, ground, shapes, feature, e) }
+    let (mx, my) = fill.ground_middle(outline, e)
+    let g = ground_height(t, ground, mx, my)
+    let ppm = eye.pixels_of_meter()
+    let z_ground = (g - eye.base()) * eye.rise()
+    let z_base = z_ground + base * ppm
+    let z_top = z_ground + height * ppm
+    let (base_rings, top_rings) = project_rings(eye, t.frame, shapes, feature, e, z_base, z_top)
+    if top_rings.len() == 0 { return .None }
+    let best = best_distance(t, top_rings, base_rings)
+    if best < hit.FAR { .Some(best) } else { .None }
+}
+
+/// The outline ring of a building.
+priv fn outline_of(shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature) -> Vec<rhumb_tile.Point> {
     let outline: Vec<rhumb_tile.Point> = []
     for i in feature.parts.start..feature.parts.end {
         let part = shapes.parts[i]
@@ -16,40 +34,39 @@ priv fn measure_building(
             break
         }
     }
-    if outline.len() < 3 { return .None }
-    let height = if about is .Some(f) { b.height.number_at(zoom, .Some(f)) } else { b.height.number_at(zoom, .None) }
-    let base = if about is .Some(f) { b.base.number_at(zoom, .Some(f)) } else { b.base.number_at(zoom, .None) }
-    // Without tilt, a building covers the same place as its area.
-    if eye.pitch() == 0.0 {
-        let parts: Vec<(Vec<(f64, f64)>, bool)> = []
-        for i in feature.parts.start..feature.parts.end {
-            let part = shapes.parts[i]
-            if part.role == .LeftOut { continue }
-            parts.push(([target_at(t, ground, p.x.to_f64() / e, p.y.to_f64() / e) for p in shapes.points_of(part)], part.role == .Hole))
-        }
-        let far = t.box.to_area([p.0.clone() for p in parts])
-        return if far == 0.0 { .Some(0.0) } else { .None }
+    outline
+}
+
+/// How high a building is and where it starts, in meters.
+priv fn height_and_base(b: style.Building, about: Option<expression.Feature>, zoom: f64) -> (f64, f64) {
+    if about is .Some(f) { (b.height.number_at(zoom, .Some(f)), b.base.number_at(zoom, .Some(f))) }
+    else { (b.height.number_at(zoom, .None), b.base.number_at(zoom, .None)) }
+}
+
+/// Without tilt, a building covers the same place as its area.
+priv fn measure_flat(t: Target, ground: Option<Ground>, shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature, e: f64) -> Option<f64> {
+    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
+    for i in feature.parts.start..feature.parts.end {
+        let part = shapes.parts[i]
+        if part.role == .LeftOut { continue }
+        parts.push(([target_at(t, ground, p.x.to_f64() / e, p.y.to_f64() / e) for p in shapes.points_of(part)], part.role == .Hole))
     }
-    let (mx, my) = ground_middle(outline, e)
-    let g = if ground is .Some(g) {
-        if t.hills is .Some(spot) {
-            let across = (1u64 << spot.z).to_f64()
-            g.meters_at((spot.x.to_f64() + mx) / across, (spot.y.to_f64() + my) / across) ?? g.base
-        } else { 0.0 }
-    } else { 0.0 }
-    let ppm = eye.pixels_of_meter()
-    let z_ground = (g - eye.base()) * eye.rise()
-    let z_base = z_ground + base * ppm
-    let z_top = z_ground + height * ppm
-    let query: Vec<(f64, f64)> = []
-    if t.box.left == t.box.right && t.box.top == t.box.bottom {
-        query.push((t.box.left, t.box.top))
-    } else {
-        query.push((t.box.left, t.box.top))
-        query.push((t.box.right, t.box.top))
-        query.push((t.box.right, t.box.bottom))
-        query.push((t.box.left, t.box.bottom))
-    }
+    let far = t.box.to_area([p.0.clone() for p in parts])
+    if far == 0.0 { .Some(0.0) } else { .None }
+}
+
+/// How high the ground is under a building's middle, in meters.
+priv fn ground_height(t: Target, ground: Option<Ground>, mx: f64, my: f64) -> f64 {
+    let .Some(g) = ground else { return 0.0 }
+    let .Some(spot) = t.hills else { return 0.0 }
+    let across = (1u64 << spot.z).to_f64()
+    g.meters_at((spot.x.to_f64() + mx) / across, (spot.y.to_f64() + my) / across) ?? g.base
+}
+
+/// The rings of a building at its base and at its top, on the screen.
+priv fn project_rings(
+    eye: camera.Camera, frame: camera.Frame, shapes: rhumb_tile.Shapes, feature: rhumb_tile.Feature, e: f64, z_base: f64, z_top: f64,
+) -> (Vec<Vec<(f64, f64, f64)>>, Vec<Vec<(f64, f64, f64)>>) {
     let base_rings: Vec<Vec<(f64, f64, f64)>> = []
     let top_rings: Vec<Vec<(f64, f64, f64)>> = []
     for i in feature.parts.start..feature.parts.end {
@@ -59,19 +76,24 @@ priv fn measure_building(
         let top_ring: Vec<(f64, f64, f64)> = []
         for p in shapes.points_of(part) {
             let (x, y) = (p.x.to_f64() / e, p.y.to_f64() / e)
-            base_ring.push(project_point(eye, t.frame, x, y, z_base))
-            top_ring.push(project_point(eye, t.frame, x, y, z_top))
+            base_ring.push(project_point(eye, frame, x, y, z_base))
+            top_ring.push(project_point(eye, frame, x, y, z_top))
         }
         if base_ring.len() > 0 {
             base_rings.push(base_ring)
             top_rings.push(top_ring)
         }
     }
-    if top_rings.len() == 0 { return .None }
+    (base_rings, top_rings)
+}
+
+/// The nearest face of a building that the box sees, or `hit.FAR`.
+priv fn best_distance(t: Target, top_rings: Vec<Vec<(f64, f64, f64)>>, base_rings: Vec<Vec<(f64, f64, f64)>>) -> f64 {
+    let query = query_polygon(t.box)
+    let best = hit.FAR
     let top_flat: Vec<Vec<(f64, f64)>> = []
     for ring in top_rings { top_flat.push(flat(ring)) }
-    let best = hit.FAR
-    if polygon_meets_multi(query, top_flat) {
+    if t.box.to_area(top_flat) == 0.0 {
         let d = face_distance(query, top_rings[0])
         if d < best { best = d }
     }
@@ -83,13 +105,28 @@ priv fn measure_building(
             let j = (i + 1) % n
             let face: Vec<(f64, f64, f64)> = [top[i], top[j], base[j], base[i]]
             let face_flat: Vec<(f64, f64)> = [flat_point(top[i]), flat_point(top[j]), flat_point(base[j]), flat_point(base[i])]
-            if polygon_meets_polygon(query, face_flat) {
+            let one: Vec<Vec<(f64, f64)>> = [face_flat]
+            if t.box.to_area(one) == 0.0 {
                 let d = face_distance(query, face)
                 if d < best { best = d }
             }
         }
     }
-    if best < hit.FAR { .Some(best) } else { .None }
+    best
+}
+
+/// The point or the four corners of the box.
+priv fn query_polygon(box: hit.Box) -> Vec<(f64, f64)> {
+    let query: Vec<(f64, f64)> = []
+    if box.left == box.right && box.top == box.bottom {
+        query.push((box.left, box.top))
+    } else {
+        query.push((box.left, box.top))
+        query.push((box.right, box.top))
+        query.push((box.right, box.bottom))
+        query.push((box.left, box.bottom))
+    }
+    query
 }
 
 /// The point of the screen for a point of the tile, on hills as high as the ground there.
@@ -152,102 +189,3 @@ priv fn flat(ring: Vec<(f64, f64, f64)>) -> Vec<(f64, f64)> {
 }
 
 priv fn flat_point(p: (f64, f64, f64)) -> (f64, f64) { (p.0, p.1) }
-
-/// Whether a point is inside a ring, by counting how often a line from it crosses the ring.
-priv fn polygon_contains(ring: Vec<(f64, f64)>, p: (f64, f64)) -> bool {
-    let inside = false
-    let n = ring.len()
-    for i in 0..n {
-        let a = ring[i]
-        let b = ring[(i + 1) % n]
-        if (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0 { inside = !inside }
-    }
-    inside
-}
-
-/// Whether a point is inside any of the rings, with holes taking away what they cover.
-priv fn multi_contains(rings: Vec<Vec<(f64, f64)>>, p: (f64, f64)) -> bool {
-    let inside = false
-    for ring in rings {
-        let n = ring.len()
-        for i in 0..n {
-            let a = ring[i]
-            let b = ring[(i + 1) % n]
-            if (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0 { inside = !inside }
-        }
-    }
-    inside
-}
-
-priv fn is_ccw(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> bool {
-    (c.1 - a.1) * (b.0 - a.0) > (b.1 - a.1) * (c.0 - a.0)
-}
-
-priv fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
-    is_ccw(a, c, d) != is_ccw(b, c, d) && is_ccw(a, b, c) != is_ccw(a, b, d)
-}
-
-/// Whether two closed rings cross.
-priv fn rings_cross(a: Vec<(f64, f64)>, b: Vec<(f64, f64)>) -> bool {
-    if a.len() == 0 || b.len() == 0 { return false }
-    for i in 0..a.len() {
-        let a0 = a[i]
-        let a1 = a[(i + 1) % a.len()]
-        for j in 0..b.len() {
-            let b0 = b[j]
-            let b1 = b[(j + 1) % b.len()]
-            if segments_cross(a0, a1, b0, b1) { return true }
-        }
-    }
-    false
-}
-
-/// Whether two closed polygons meet.
-priv fn polygon_meets_polygon(a: Vec<(f64, f64)>, b: Vec<(f64, f64)>) -> bool {
-    for p in a { if polygon_contains(b, p) { return true } }
-    for p in b { if polygon_contains(a, p) { return true } }
-    rings_cross(a, b)
-}
-
-/// Whether a closed polygon meets any of the rings.
-priv fn polygon_meets_multi(a: Vec<(f64, f64)>, rings: Vec<Vec<(f64, f64)>>) -> bool {
-    if a.len() == 1 { return multi_contains(rings, a[0]) }
-    for ring in rings {
-        for p in ring { if polygon_contains(a, p) { return true } }
-    }
-    for p in a { if multi_contains(rings, p) { return true } }
-    for ring in rings { if rings_cross(a, ring) { return true } }
-    false
-}
-
-/// The middle of a building's outline, in the tile from 0 to 1.
-priv fn ground_middle(ring: [rhumb_tile.Point], extent: f64) -> (f64, f64) {
-    let (left, right) = ends_of([p.x.to_f64() / extent for p in ring])
-    let (top, bottom) = ends_of([p.y.to_f64() / extent for p in ring])
-    let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0)
-    if left < 0.0 && right > 0.0 || left < 1.0 && right > 1.0 {
-        x = if left < 0.0 { 0.0 } else { 1.0 }
-        y = middle_on_border([(p.x.to_f64() / extent - x, p.y.to_f64() / extent) for p in ring])
-    }
-    if top < 0.0 && bottom > 0.0 || top < 1.0 && bottom > 1.0 {
-        y = if top < 0.0 { 0.0 } else { 1.0 }
-        x = middle_on_border([(p.y.to_f64() / extent - y, p.x.to_f64() / extent) for p in ring])
-    }
-    (x, y)
-}
-
-priv fn ends_of(all: Vec<f64>) -> (f64, f64) {
-    let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
-    for n in all { low = std.num.min(low, n); high = std.num.max(high, n) }
-    (low, high)
-}
-
-priv fn middle_on_border(ring: Vec<(f64, f64)>) -> f64 {
-    let all: Vec<f64> = []
-    for i in 0..ring.len() {
-        let (p, q) = (ring[i], ring[(i + 1) % ring.len()])
-        if (p.0 < 0.0) != (q.0 < 0.0) { all.push(p.1 + (q.1 - p.1) * p.0 / (p.0 - q.0)) }
-    }
-    let (low, high) = ends_of(all)
-    if all.len() == 0 { 0.0 } else { (low + high) / 2.0 }
-}

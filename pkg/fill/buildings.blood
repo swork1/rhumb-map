@@ -123,7 +123,7 @@ priv fn facing(east: i64, south: i64) -> f32 {
 }
 
 /// The lowest and the highest of these.
-priv fn ends_of(all: Vec<f64>) -> (f64, f64) {
+pub fn ends_of(all: Vec<f64>) -> (f64, f64) {
     let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
     for n in all { low = std.num.min(low, n); high = std.num.max(high, n) }
     (low, high)
@@ -134,9 +134,9 @@ priv fn is_outside(ring: [rhumb_tile.Point], extent: i64) -> bool {
     ring.all({ p => p.x <= 0 }) || ring.all({ p => p.y <= 0 }) || ring.all({ p => p.x >= extent }) || ring.all({ p => p.y >= extent })
 }
 
-/// The place on the ground that says how high a building stands: the middle of it. One that is also in the next tile has to stand as high
-/// there, so then it is the middle of where it goes over the border.
-priv fn ground_of(ring: [rhumb_tile.Point], extent: f64) -> f32 {
+/// The middle of a building's outline, in the tile from 0 to 1. One that is also in the next tile has to stand as high there, so then it
+/// is the middle of where it goes over the border.
+pub fn ground_middle(ring: [rhumb_tile.Point], extent: f64) -> (f64, f64) {
     let (left, right) = ends_of([p.x.to_f64() / extent for p in ring])
     let (top, bottom) = ends_of([p.y.to_f64() / extent for p in ring])
     let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0)
@@ -148,11 +148,17 @@ priv fn ground_of(ring: [rhumb_tile.Point], extent: f64) -> f32 {
         y = if top < 0.0 { 0.0 } else { 1.0 }
         x = middle_on_border([(p.y.to_f64() / extent - y, p.x.to_f64() / extent) for p in ring])
     }
+    (x, y)
+}
+
+/// The place on the ground that says how high a building stands: the middle of it.
+priv fn ground_of(ring: [rhumb_tile.Point], extent: f64) -> f32 {
+    let (x, y) = ground_middle(ring, extent)
     (step_at(y) * STEPS + step_at(x)).to_f32()
 }
 
 /// The middle of the part of a border that is in a ring. For each of its points: how far it is on one side, and where along the border.
-priv fn middle_on_border(ring: Vec<(f64, f64)>) -> f64 {
+pub fn middle_on_border(ring: Vec<(f64, f64)>) -> f64 {
     let all: Vec<f64> = []
     for i in 0..ring.len() {
         let (p, q) = (ring[i], ring[(i + 1) % ring.len()])
