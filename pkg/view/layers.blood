@@ -68,28 +68,28 @@ pub fn View.let_go_of_gradients(mut view: View, which: |Gradient| -> bool) {
 }
 
 /// Pictures that came just now fade in, as `clock` says.
-pub fn View.draw_flat(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera) {
+pub fn View.draw_flat(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera, bearing: f64, in_picture: bool) {
     let (opacity, way) = layer.blend_at(eye.zoom())
     if opacity <= 0.0 { return }
-    if opacity == 1.0 && way == 0 { view.draw_alone(mut steps, mut marks, layer, shown, clock, eye); return }
+    if opacity == 1.0 && way == 0 { view.draw_alone(mut steps, mut marks, layer, shown, clock, eye, bearing, in_picture); return }
     steps.push(graphics.LAYER)
     let before = steps.len()
     // Its picture has marks of its own.
     let own = Marks.new()
-    view.draw_alone(mut steps, mut own, layer, shown, clock, eye)
+    view.draw_alone(mut steps, mut own, layer, shown, clock, eye, bearing, in_picture)
     if steps.len() == before { steps.truncate(before - 1); return }
     for n in [graphics.LAYER_DONE, opacity.to_f32(), way.to_f32()] { steps.push(n) }
 }
 
-priv fn View.draw_alone(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera) {
+priv fn View.draw_alone(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera, bearing: f64, in_picture: bool) {
     match layer.look {
         .Fill { fill: f } => {
-            if f.pattern is .Some(p) { add_fill_pattern(mut steps, mut marks, view.files[f.source], shown, f, p, layer.number, eye, mut view.stock) }
-            else { add_fill(mut steps, mut marks, view.files[f.source], shown, f, layer.number, eye) }
+            if f.pattern is .Some(p) { add_fill_pattern(mut steps, mut marks, view.files[f.source], shown, f, p, layer.number, eye, mut view.stock, bearing, in_picture) }
+            else { add_fill(mut steps, mut marks, view.files[f.source], shown, f, layer.number, eye, bearing, in_picture) }
         }
         .Line { line: l } => {
-            if l.pattern is .Some(p) { add_line_pattern(mut steps, mut marks, view.files[l.source], shown, l, p, layer.number, eye, mut view.stock) }
-            else { add_line(mut steps, mut marks, view.files[l.source], shown, l, layer.number, view.gradients, eye) }
+            if l.pattern is .Some(p) { add_line_pattern(mut steps, mut marks, view.files[l.source], shown, l, p, layer.number, eye, mut view.stock, bearing, in_picture) }
+            else { add_line(mut steps, mut marks, view.files[l.source], shown, l, layer.number, view.gradients, eye, bearing, in_picture) }
         }
         .Raster { raster: r } => {
             if std.mem.take(mut view.files[r.source].raster) is .Some(src) {
@@ -98,7 +98,7 @@ priv fn View.draw_alone(mut view: View, mut steps: Vec<f32>, mut marks: Marks, l
             }
             if view.files[r.source].placed is .Some(p) { p.draw(mut steps, r, eye, clock, mut view.fading) }
         }
-        .Hillshade { hillshade: h } => { view.draw_hillshade(mut steps, h, [s.area for s in shown], eye) }
+        .Hillshade { hillshade: h } => { view.draw_hillshade(mut steps, h, [s.area for s in shown], eye, bearing) }
         .Relief { relief: r } => { view.draw_relief(mut steps, r, layer.number, [s.area for s in shown], eye) }
         _ => {}
     }

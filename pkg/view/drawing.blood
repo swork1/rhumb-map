@@ -141,7 +141,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 view.fill_tables_of(mut d.steps, s.layers[i], shown[from], eye.zoom())
                 // While the map moves, pictures stay exactly under the lines. At rest they are sharp.
                 let is_picture = !(s.layers[i].look is .Fill { .. } || s.layers[i].look is .Line { .. })
-                view.draw_flat(mut d.steps, mut marks, s.layers[i], shown[from], view.clock, if is_picture && !view.motion.moving { eye.on_pixels() } else { eye })
+                view.draw_flat(mut d.steps, mut marks, s.layers[i], shown[from], view.clock, if is_picture && !view.motion.moving { eye.on_pixels() } else { eye }, eye.bearing(), false)
             }
         }
     }
@@ -378,11 +378,11 @@ priv fn ready(
     }
 }
 
-priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, layer: u64, eye: camera.Camera) {
+priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, layer: u64, eye: camera.Camera, bearing: f64, in_picture: bool) {
     let inside = f.color_at(eye.zoom(), .None)
     let outline = f.edges_at(eye.zoom(), .None)
     let differs = f.by_feature is .Some(_)
-    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_in(f.translate, eye, bearing, in_picture), eye) { mut list, r =>
         let held = r.held
         if differs {
             if held.triangles > 0 { add_points_by(mut list, graphics.TRIANGLES_BY, r, 0, held.triangles, layer) }
@@ -396,7 +396,7 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     }
 }
 
-priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, gradients: Vec<Gradient>, eye: camera.Camera) {
+priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, gradients: Vec<Gradient>, eye: camera.Camera, bearing: f64, in_picture: bool) {
     let zoom = eye.zoom()
     let own = l.has_own_dashes()
     let dashes: Option<line.Dashes> = if own { .None } else { dashes_at(l, zoom, .None) }
@@ -408,7 +408,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let shifted = l.has_offset()
     let picture = [g.picture.to_f32() for g in gradients if g.layer == layer]
     if l.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
+        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_in(l.translate, eye, bearing, in_picture), eye) { mut list, r =>
             if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
             if dashed { add_dashed(mut list, r, own, zoom) }
             if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
@@ -420,7 +420,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     if shade.a <= 0.0 { return }
     let sizes = sizes_of(l, zoom, .None)
     let offset = l.offset.number_at(zoom, .None).to_f32()
-    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_in(l.translate, eye, bearing, in_picture), eye) { mut list, r =>
         if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
         if dashed { add_dashed(mut list, r, own, zoom) }
         if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }

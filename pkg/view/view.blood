@@ -215,6 +215,23 @@ priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {
     if shift.anchor.word_at(eye.zoom(), .None) == "viewport" { (right, down) } else { eye.on_screen(right, down) }
 }
 
+/// Whether a shift keeps to the screen, and moves something, at this zoom.
+priv fn shift_turns(shift: style.Shift, zoom: f64) -> bool {
+    if shift.anchor.word_at(zoom, .None) != "viewport" { return false }
+    let (right, down) = shift.by.pair_at(zoom, .None)
+    right != 0.0 || down != 0.0
+}
+
+/// How far to move something in a north-up picture of the ground, when the map is turned by `bearing`.
+priv fn shift_in(shift: style.Shift, eye: camera.Camera, bearing: f64, in_picture: bool) -> (f64, f64) {
+    if !in_picture { return shift_of(shift, eye) }
+    let zoom = eye.zoom()
+    let (right, down) = shift.by.pair_at(zoom, .None)
+    if shift.anchor.word_at(zoom, .None) != "viewport" { return (right, down) }
+    let angle = bearing * std.f64.PI / 180.0
+    (right * angle.cos() - down * angle.sin(), right * angle.sin() + down * angle.cos())
+}
+
 /// An order for a whole file, or for a part of it.
 pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, z: 0, x: 0, y: 0, letter: "", font: "", kind: if picture { "SpriteImage" } else { "Source" }, source: "" } }
 /// An order for a picture that lies between four places. Of one without an address, the page has the pixels, and `url` is the id of its source.

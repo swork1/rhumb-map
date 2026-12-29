@@ -81,3 +81,43 @@ test("a hillshade on the terrain's source is seen on the hills", async () => {
   assert.deepEqual(seen.terrain, { source: "dem", exaggeration: 1 });
   assert.ok(seen.dark + seen.light > 100, `dark ${seen.dark}, light ${seen.light}`);
 });
+
+test("the light of a hillshade on 3D ground turns with the map", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 128px; height: 128px";
+    const picture = document.createElement("canvas");
+    picture.width = picture.height = 64;
+    const drawing = picture.getContext("2d");
+    const gradient = drawing.createLinearGradient(0, 0, 64, 0);
+    gradient.addColorStop(0, "rgb(0, 0, 0)");
+    gradient.addColorStop(1, "rgb(255, 0, 0)");
+    drawing.fillStyle = gradient;
+    drawing.fillRect(0, 0, 64, 64);
+    const source = { type: "raster-dem", tiles: [picture.toDataURL()], maxzoom: 0, encoding: "custom", redFactor: 1000, greenFactor: 0, blueFactor: 0, baseShift: 0 };
+    const map = new Map({ container, attributionControl: false, interactive: false, preserveDrawingBuffer: true, fadeDuration: 0, zoom: 2, center: [10, 10], pitch: 60,
+      style: { version: 8, sources: { dem: source }, layers: [
+        { id: "back", type: "background", paint: { "background-color": "white" } },
+        { id: "hills", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": 1, "hillshade-shadow-color": "#000", "hillshade-highlight-color": "#fff" } },
+      ] } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    map.setTerrain({ source: "dem", exaggeration: 1 });
+    await map.once("idle");
+    const gl = map.getCanvas().getContext("webgl2");
+    const middle = () => { const pixel = new Uint8Array(4); gl.readPixels(64, 64, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return pixel[0]; };
+    const north = middle();
+    map.setBearing(180);
+    await map.once("idle");
+    const south = middle();
+    map.setBearing(0);
+    await map.once("idle");
+    const back = middle();
+    map.remove();
+    return { north, south, back, errors };
+  });
+  assert.deepEqual(seen.errors, []);
+  assert.ok(Math.abs(seen.north - seen.south) > 20, `bearing 0 ${seen.north}, bearing 180 ${seen.south}`);
+  assert.ok(Math.abs(seen.north - seen.back) <= 2, `back ${seen.back}, first ${seen.north}`);
+});
