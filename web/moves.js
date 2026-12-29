@@ -120,7 +120,7 @@ export class Moves extends Evented {
 
   /** The map stays where it is now. */
   stop() {
-    if (!this.#isRemoved()) this.#changed(this.#engine.stop());
+    if (!this.#isRemoved()) this.#changed(this.#engine.events("map_stop"));
     return this;
   }
 
@@ -155,7 +155,9 @@ export class Moves extends Evented {
   setFreeCameraOptions({ position, orientation }, data) {
     if (this.#isRemoved()) return this;
     const [pitch, bearing] = orientation ? anglesOf(orientation) : [this.getPitch(), this.getBearing()];
-    const events = this.#engine.putEye(position ?? this.#eye(), bearing, pitch, this.#size());
+    const { x, y, z } = position ?? this.#eye();
+    const { width, height } = this.#size();
+    const events = this.#engine.events("map_put_eye", x, y, z, bearing, pitch, width, height);
     this.triggerRepaint();
     this.#changed(events, data);
     return this;
@@ -180,12 +182,13 @@ export class Moves extends Evented {
 
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
-    const [x, y] = this.#engine.point(LngLat.convert(place), this.#size());
+    const { lng, lat } = LngLat.convert(place);
+    const [x, y] = this.#engine.doubles("map_point", 2, lng, lat, this.#size().width, this.#size().height);
     return { x, y };
   }
 
   /** The place on the earth at a point of the map. */
-  unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
+  unproject(point) { return new LngLat(...this.#engine.doubles("map_place", 2, ...pointOf(point), this.#size().width, this.#size().height)); }
   /** Whether a point of the screen shows ground and not sky. */
   isPointOnSurface(point) { return !this.#isRemoved() && this.#engine.call("map_on_surface", ...pointOf(point), this.#size().width, this.#size().height) === 1; }
 
@@ -219,7 +222,8 @@ export class Moves extends Evented {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
     if (padding !== undefined) this.#engine.call("map_pad", ...readPadding(padding, this.#edges()));
-    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch);
+    const place = center && LngLat.convert(center);
+    const events = this.#engine.events("map_jump", place?.lng ?? NaN, place?.lat ?? NaN, zoom ?? NaN, bearing ?? NaN, pitch ?? NaN);
     this.triggerRepaint();
     this.#changed(events, data);
     return this;

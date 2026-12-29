@@ -51,18 +51,15 @@ export class Engine {
     this.#map = undefined;
   }
 
-  /** Calls a `wasm` function on this map handle directly. */
+  /** Calls a `wasm` function on this map handle directly, or decodes event bits / passes text or bytes / reads doubles. */
   call(name, ...args) { return wasm[name](this.#map, ...args); }
+  events(name, ...args) { return events(wasm[name](this.#map, ...args)); }
+  doubles(name, count, ...args) { return memory.doubles(count, (at, size) => wasm[name](this.#map, ...args, at, size)); }
+  withBytes(name, bytes, ...args) { return memory.withBytes(bytes, (at, size) => wasm[name](this.#map, ...args, at, size)); }
+  withText(name, text, ...args) { return memory.withText(text, (at, size) => wasm[name](this.#map, ...args, at, size)); }
 
-  /** Goes to a place and a zoom, with a direction on top and tilted by so much. Without one of them, it stays as it is, or as the style says. Returns the events. */
-  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN, pitch = NaN) {
-    return events(wasm.map_jump(this.#map, lng, lat, zoom, bearing, pitch));
-  }
-
-  /** Puts the eye at a place on the square map of the world. */
-  putEye({ x, y, z }, bearing, pitch, { width, height }) { return events(wasm.map_put_eye(this.#map, x, y, z, bearing, pitch, width, height)); }
   cameraFromTo(from, fh, to, th, { width, height }) {
-    return memory.lend(40, (at) => wasm.map_camera_from_to(this.#map, from.lng, from.lat, fh, to.lng, to.lat, th, width, height, at, 5) === 1 ? [...new Float64Array(wasm.memory.buffer, at, 5)] : undefined);
+    return callDoubles([], 5, (_at, _len, out, outLen) => wasm.map_camera_from_to(this.#map, from.lng, from.lat, fh, to.lng, to.lat, th, width, height, out, outLen));
   }
 
   setGlide({ linearity = 0.3, maxSpeed = 1400, deceleration = 2500, easing } = {}) {
@@ -72,11 +69,8 @@ export class Engine {
 
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {
-    return events(this.#text(JSON.stringify(trip), (m, at, size) => wasm.map_go(m, at, size, width, height)));
+    return events(memory.withText(JSON.stringify(trip), (at, size) => wasm.map_go(this.#map, at, size, width, height)));
   }
-
-  /** Stops all movements. Returns the events. */
-  stop() { return events(wasm.map_stop(this.#map)); }
 
   /** `[longitude, latitude, zoom]` to see an area: what `readFit` gives. `undefined` when there is no room for it. */
   fit(given, { width, height }) {
@@ -111,7 +105,7 @@ export class Engine {
   /** The "style", a "layer" or "source" of it with this id, the "credits" of its sources, the "state" that the page gave it, or that of a "feature". `undefined` when it is not there. */
   written(what, id = "") {
     if (this.#map === undefined) return undefined; // The map is gone, but pages may still ask while they clean up.
-    const length = this.#text(id, (m, at, size) => wasm.map_text(m, ["style", "layer", "source", "credits", "state", "feature", "waiting", "sources"].indexOf(what), at, size)) >>> 0;
+    const length = this.withText("map_text", id, ["style", "layer", "source", "credits", "state", "feature", "waiting", "sources"].indexOf(what)) >>> 0;
     return length > 0 ? this.#answer(length) : undefined;
   }
 
@@ -127,16 +121,6 @@ export class Engine {
 
   /** The same for all that is in a source: `{ source, sourceLayer, filter }`. */
   querySource(question, { width, height }) { return this.#ask(question, (m, at, size) => wasm.map_query_source(m, at, size, width, height)); }
-
-  /** `[longitude, latitude]` of a point of the screen. */
-  place(x, y, { width, height }) {
-    return memory.doubles(2, (at, size) => wasm.map_place(this.#map, x, y, width, height, at, size));
-  }
-
-  /** `[x, y]` of a place on the earth. */
-  point({ lng, lat }, { width, height }) {
-    return memory.doubles(2, (at, size) => wasm.map_point(this.#map, lng, lat, width, height, at, size));
-  }
 
   /** Makes shapes for at most about so many milliseconds. Returns whether there may be more to make. */
   prepare({ width, height }, time) {
@@ -173,40 +157,19 @@ export class Engine {
     }
   }
 
-  /** Says that the shapes of a job are on the graphics card. Returns false when nobody needs them any more. */
-  giveJob(number, answer) {
-    return this.#text(answer, (m, at, size) => wasm.map_give_job(m, BigInt(number), at, size)) === 1;
-  }
-
   /** Says that there will soon be shapes to make. */
   expectWork() {
     try { openWorkshop(module); } catch { /* `work` finds out, and does without. */ }
   }
 
   /** Brings the bytes of a download, and whether they are the whole file. */
-  give(download, whole, bytes) {
-    memory.withBytes(bytes, (at, size) => wasm.map_give(this.#map, BigInt(download), whole ? 1 : 0, at, size));
-  }
-
-  /** Brings the pixels of a picture of heights. */
-  giveHeights(download, { width, height, data }) {
-    memory.withBytes(data, (at, size) => wasm.map_give_heights(this.#map, BigInt(download), width, height, at, size));
-  }
+  give(download, whole, bytes) { this.withBytes("map_give", bytes, BigInt(download), whole ? 1 : 0); }
 
   /** Brings a letter that was drawn: what `drawLetter` gives. */
   giveLetter(number, { filled, width, height, left, top, advance }) {
-    memory.withBytes(filled, (at, size) => wasm.map_give_letter(this.#map, BigInt(number), width, height, left, top, advance, at, size));
+    this.withBytes("map_give_letter", filled, BigInt(number), width, height, left, top, advance);
   }
 
-  /** Which fonts of the device to use for all letters, and for Chinese, Japanese and Korean. "" for none. The next style gets them. */
-  chooseFonts(everything, ideographs) { this.#text(JSON.stringify([everything, ideographs]), wasm.map_choose_fonts); }
-
-  /** Says why a download did not come. */
-  refuse(download, why) {
-    this.#text(why, (m, at, size) => wasm.map_refuse(m, BigInt(download), at, size));
-  }
-
-  #text(text, use) { return memory.withText(text, (at, size) => use(this.#map, at, size)); }
-  #ask(value, use, replacer) { return this.#answer(this.#text(JSON.stringify(value, replacer), use) >>> 0); }
+  #ask(value, use, replacer) { return this.#answer(memory.withText(JSON.stringify(value, replacer), (at, size) => use(this.#map, at, size)) >>> 0); }
   #answer(length) { return JSON.parse(memory.text(length, (at, size) => wasm.map_answer(this.#map, at, size))); }
 }

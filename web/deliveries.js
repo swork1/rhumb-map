@@ -12,11 +12,11 @@ export async function deliver({ number, url, start, end, picture, raster, height
     }
     const part = await downloads.part(url, start, end, number, tile, kind);
     if (!part) return false;
-    if (part.missing) engine.refuse(number, "");
+    if (part.missing) engine.withText("map_refuse", "", BigInt(number));
     else if (!picture || (raster && part.bytes.length === 0)) engine.give(number, part.whole, part.bytes);
     else if (heights) {
       const pixels = await readPicture(part.bytes, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-      if (!isRemoved()) engine.giveHeights(number, pixels);
+      if (!isRemoved()) engine.withBytes("map_give_heights", pixels.data, BigInt(number), pixels.width, pixels.height);
     } else if (raster) {
       const bitmap = await createImageBitmap(new Blob([part.bytes]));
       try {
@@ -31,7 +31,7 @@ export async function deliver({ number, url, start, end, picture, raster, height
       engine.givePicture(number, pixels);
     }
   } catch (error) {
-    if (!isRemoved()) engine.refuse(number, error.message);
+    if (!isRemoved()) engine.withText("map_refuse", error.message, BigInt(number));
   }
   return !isRemoved();
 }

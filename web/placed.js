@@ -32,7 +32,7 @@ export class Placed {
   /** Gives the map the pixels that it asked for. Without any, the map goes on without them. */
   async bring(number, id) {
     const own = this.#find(id);
-    if (!own.element) return this.#engine.refuse(number, "");
+    if (!own.element) return this.#engine.withText("map_refuse", "", BigInt(number));
     if (own.element.readyState < 2) await new Promise((done, fail) => {
       own.element.addEventListener("loadeddata", done, { once: true });
       own.element.lastElementChild.addEventListener("error", () => fail(new Error("no video can be played")));

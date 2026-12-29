@@ -91,10 +91,10 @@ export class Map extends ImageCalls {
     const start = center && LngLat.convert(center);
     this.#engine.call("map_limit_zoom", minZoom ?? NaN, maxZoom ?? NaN);
     this.#engine.call("map_limit_pitch", minPitch ?? NaN, maxPitch ?? NaN);
-    this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
+    this.#engine.withText("map_choose_fonts", JSON.stringify([localFontFamily || "", localIdeographFontFamily || ""]));
     this.#engine.call("map_keep_apart", crossSourceCollisions ? 0 : 1);
     this.setFadeDuration(fadeDuration);
-    this.#engine.jump(start, zoom, bearing, pitch);
+    this.#engine.events("map_jump", start?.lng ?? NaN, start?.lat ?? NaN, zoom ?? NaN, bearing ?? NaN, pitch ?? NaN);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = document.createElement("div");
@@ -102,7 +102,7 @@ export class Map extends ImageCalls {
     this.#container.append(this.#holder);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
-    this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
+    this.#uploads = new Uploads(this.#canvas, (number, answer) => this.#engine.withText("map_give_job", answer, BigInt(number)) === 1);
     this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {
       originalEvent.preventDefault();
       if (!this.#removed) this.fire("webglcontextlost", { originalEvent });
