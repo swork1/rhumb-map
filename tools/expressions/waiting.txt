@@ -2,7 +2,6 @@
 collator
 distance
 distance-from-camera
-elevation
 equal/collator-value
 filter/bearing
 filter/distance-from-camera

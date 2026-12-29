@@ -73,7 +73,7 @@ priv fn Style.text_of_rest(style: Style, name: str) -> Option<str> {
 
 /// These have nothing in between, or shapes would have to be made again for it.
 priv fn can_go_softly(key: str) -> bool {
-    !(["line-offset", "line-dasharray", "line-gradient", "heatmap-color", "heatmap-weight", "raster-fade-duration"].any({ k => k == key }) || key.ends_with("-pattern") || key.ends_with("-anchor"))
+    !(["line-offset", "line-dasharray", "line-gradient", "heatmap-color", "color-relief-color", "heatmap-weight", "raster-fade-duration"].any({ k => k == key }) || key.ends_with("-pattern") || key.ends_with("-anchor"))
 }
 
 /// What a setting is when a layer does not say it.

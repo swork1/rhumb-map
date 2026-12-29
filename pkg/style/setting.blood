@@ -25,7 +25,7 @@ pub struct Setting {
     form: Form,
     /// The only words that it can be, or empty.
     words: Vec<str>,
-    /// What only this setting knows: `heatmap-density`, `line-progress` or nothing.
+    /// What only this setting knows: `heatmap-density`, `line-progress`, `elevation` or nothing.
     own: str,
 }
 
@@ -50,6 +50,9 @@ pub fn Setting.heatmap_color() -> Setting {
     let e = expression.Expression.read(expression.Value.from_json(parsed), .Color) catch { expression.Wrong { .. } | expression.NotYet { .. } => expression.Expression.constant(fallback) }
     Setting { expression: e, otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: [], own: "heatmap-density" }
 }
+
+/// The colors of heights.
+pub fn Setting.relief() -> Setting { Setting { own: "elevation", ..Setting.clear().for_all() } }
 
 /// The colors along a line.
 pub fn Setting.gradient() -> Setting { Setting { own: "line-progress", ..Setting.clear().for_all() } }

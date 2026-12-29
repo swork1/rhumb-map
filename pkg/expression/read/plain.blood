@@ -25,6 +25,7 @@ priv fn signature(name: str, count: u64) -> Option<Signature> {
     match name {
         "zoom" => takes(.Zoom, [], .Number),
         "heatmap-density" => takes(.Own { word: "heatmap-density" }, [], .Number),
+        "elevation" => takes(.Own { word: "elevation" }, [], .Number),
         "line-progress" => takes(.Own { word: "line-progress" }, [], .Number),
         "accumulated" => takes(.Own { word: "accumulated" }, [], .Any),
         "get" => takes(.Get, if count == 2 { [.Text, .Object] } else { [.Text] }, .Any),

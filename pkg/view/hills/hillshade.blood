@@ -1,0 +1,96 @@
+/// Drawing shadows and light on hills.
+namespace view
+
+priv const PI: f64 = 3.141592653589793
+
+/// How much a height difference across one pixel counts as slope, for a tile of this width and zoom.
+priv fn tile_slope_scale(spot: camera.Spot, width: u64) -> f32 {
+    let z = spot.z.to_f64()
+    let factor = if z < 2.0 { 0.4 } else if z < 4.5 { 0.35 } else { 0.3 }
+    let exaggeration = if z < 15.0 { (z - 15.0) * factor } else { 0.0 }
+    let across = std.f64.pow(2.0, z)
+    (across * width.to_f64() / (40075016.6855785 * std.f64.pow(2.0, exaggeration))).to_f32()
+}
+
+/// The latitudes of the top and bottom of a tile, in radians.
+priv fn tile_latitudes(spot: camera.Spot) -> (f32, f32) {
+    let across = (1u64 << spot.z).to_f64()
+    let top = camera.place_in_world(0.0, spot.y.to_f64() / across).lat * PI / 180.0
+    let bottom = camera.place_in_world(0.0, (spot.y + 1).to_f64() / across).lat * PI / 180.0
+    (top.to_f32(), bottom.to_f32())
+}
+
+priv fn number_at(numbers: Vec<f64>, i: u64) -> f64 {
+    let n = numbers.len()
+    numbers[if i < n { i } else { n - 1 }]
+}
+
+priv fn color_at(colors: Vec<color.Color>, i: u64) -> color.Color {
+    let n = colors.len()
+    colors[if i < n { i } else { n - 1 }]
+}
+
+/// Draws a hillshade layer over the tiles that can be seen.
+pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillshade, spots: Vec<camera.Spot>, eye: camera.Camera) {
+    let zoom = eye.zoom()
+    let exag = h.exaggeration.number_at(zoom, .None)
+    let directions = h.directions_at(zoom)
+    let altitudes = h.altitudes_at(zoom)
+    let shadows = h.shadows_at(zoom)
+    let highlights = h.highlights_at(zoom)
+    let accent = h.accent.color_at(zoom, .None)
+    let method = match h.method.word_at(zoom, .None) {
+        "basic" => 1.0f32,
+        "combined" => 2.0,
+        "igor" => 3.0,
+        "multidirectional" => 4.0,
+        _ => 0.0,
+    }
+    let count = directions.len()
+    if altitudes.len() > count { count = altitudes.len() }
+    if shadows.len() > count { count = shadows.len() }
+    if highlights.len() > count { count = highlights.len() }
+    if count > 4 { count = 4 }
+    let bearing = if h.anchor.word_at(zoom, .None) == "map" { 0.0 } else { eye.bearing() * PI / 180.0 }
+    let shade: [f32; 60] = [0.0; 60]
+    shade[0] = method
+    shade[1] = exag.to_f32()
+    shade[2] = count.to_f32()
+    shade[3] = if h.resampling.word_at(zoom, .None) == "nearest" { 1.0 } else { 0.0 }
+    let base = 1.875 - exag * 1.75
+    shade[6] = base.to_f32()
+    shade[7] = std.f64.pow(base, PI / 2.0).to_f32()
+    shade[8] = accent.r
+    shade[9] = accent.g
+    shade[10] = accent.b
+    shade[11] = accent.a
+    for i in 0..4u64 {
+        let az = number_at(directions, i) * PI / 180.0 + bearing
+        let alt = number_at(altitudes, i) * PI / 180.0
+        let at = 12 + 12 * i
+        shade[at] = alt.cos().to_f32()
+        shade[at + 1] = alt.sin().to_f32()
+        shade[at + 2] = (-az.cos()).to_f32()
+        shade[at + 3] = (-az.sin()).to_f32()
+        let s = color_at(shadows, i)
+        shade[at + 4] = s.r
+        shade[at + 5] = s.g
+        shade[at + 6] = s.b
+        shade[at + 7] = s.a
+        let l = color_at(highlights, i)
+        shade[at + 8] = l.r
+        shade[at + 9] = l.g
+        shade[at + 10] = l.b
+        shade[at + 11] = l.a
+    }
+    for part in view.height_parts(h.source, spots) {
+        if part.table.slopes == 0 { continue }
+        let (top, bottom) = tile_latitudes(part.from)
+        shade[4] = top
+        shade[5] = bottom
+        for n in [graphics.HILLSHADE, part.table.slopes.to_f32()] { steps.push(n) }
+        for n in shade { steps.push(n) }
+        for n in uv_rect(part.area, part.from) { steps.push(n) }
+        for n in eye.matrix(part.area) { steps.push(n) }
+    }
+}

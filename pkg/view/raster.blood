@@ -189,7 +189,7 @@ pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cance
         if r.tiles.remove(key) is .Some(tile) { gone.push(tile.texture) }
     }
     for key in r.tables.keys() {
-        if r.tables.remove(key) is .Some(table) { gone.push(table.number) }
+        if r.tables.remove(key) is .Some(table) { for n in table.numbers() { gone.push(n) } }
     }
     r.grids = std.Map.new()
     r.used = std.Map.new()
@@ -303,7 +303,7 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
     for i in 0..drop_count {
         let key = unused[i].1
         if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }
-        if r.tables.remove(key) is .Some(table) { news.gone_pictures.push(table.number) }
+        if r.tables.remove(key) is .Some(table) { for n in table.numbers() { news.gone_pictures.push(n) } }
         let _ = r.grids.remove(key)
         let _ = r.used.remove(key)
     }

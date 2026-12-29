@@ -47,7 +47,7 @@ pub struct View {
     gradients: Vec<Gradient>,
     /// Counts the drawings.
     drawings: u64,
-    /// How many hillshade tables were made in this drawing.
+    /// How many height tables were made in this drawing.
     tables_made: u64,
     /// Whether a picture of hills still waits for its table.
     tables_wait: bool,

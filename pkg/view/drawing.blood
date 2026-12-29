@@ -68,7 +68,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     view.find_slopes(mut d.steps, shown, tiles, eye.zoom())
     view.place_symbols(mut d.steps, shown, tiles, eye)
     if changes { view.fading = true }
-    view.find_hillshade_slopes(mut d.steps, s, shown, eye.zoom())
+    view.make_height_tables(mut d.steps, s, shown, eye.zoom())
     if view.last_layers.len() > 0 { for n in [graphics.TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks.new()
     let clear = true
@@ -134,17 +134,12 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
             }
-            .Hillshade { hillshade: h } => {
-                clear = false
-                let spots = [s.area for s in shown[h.source]]
-                view.draw_hillshade(mut d.steps, h, spots, if !view.motion.moving { eye.on_pixels() } else { eye })
-            }
-            .Fill { .. } | .Line { .. } | .Raster { .. } => {
+            .Fill { .. } | .Line { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => {
                 clear = false
                 let .Some(from) = s.layers[i].source() else { continue }
                 view.fill_tables_of(mut d.steps, s.layers[i], shown[from], eye.zoom())
                 // While the map moves, pictures stay exactly under the lines. At rest they are sharp.
-                let is_picture = s.layers[i].look is .Raster { .. }
+                let is_picture = !(s.layers[i].look is .Fill { .. } || s.layers[i].look is .Line { .. })
                 view.draw_flat(mut d.steps, mut marks, s.layers[i], shown[from], view.clock, if is_picture && !view.motion.moving { eye.on_pixels() } else { eye })
             }
         }
@@ -270,7 +265,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
     if view.style is .Some(s) {
         for layer in s.layers {
             let (from, wanted, looks, measured, offset) = match layer.look {
-                .Background { .. } | .Raster { .. } | .Hillshade { .. } => { continue }
+                .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => { continue }
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),

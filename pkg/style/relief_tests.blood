@@ -1,0 +1,25 @@
+namespace style
+
+priv fn with_relief(paint: str) -> Style fails { BadStyle } {
+    Style.from_json("{\"version\": 8, \"sources\": {\"s\": {\"type\": \"raster-dem\", \"tiles\": [\"/{z}/{x}/{y}.png\"]}}, \"layers\": [{\"id\": \"a\", \"type\": \"color-relief\", \"source\": \"s\", \"paint\": $paint}]}")?
+}
+
+test "colors by height have their stops in meters" {
+    let s = with_relief(r#"{"color-relief-color": ["interpolate", ["linear"], ["elevation"], -400, "blue", 0, "lime", 2000, "red"], "color-relief-opacity": 0.5, "resampling": "nearest"}"#)?
+    assert s.unsupported.len() == 0
+    let .Relief { relief: r } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert [one.place for one in r.stops] == [-400.0, 0.0, 2000.0]
+    assert r.stops[0].color.b == 1.0 && r.stops[2].color.r == 1.0
+    assert r.opacity.number_at(3.0, .None) == 0.5 && r.resampling.word_at(3.0, .None) == "nearest"
+}
+
+test "without colors nothing is seen, and one color is for every height" {
+    let .Relief { relief: none } = with_relief("{}")?.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert none.stops.len() == 1 && none.stops[0].color.a == 0.0
+    let .Relief { relief: one } = with_relief(r#"{"color-relief-color": "red"}"#)?.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert one.stops.len() == 1 && one.stops[0].color.r == 1.0
+}
+
+test "colors by height cannot use the zoom" {
+    assert (try with_relief(r#"{"color-relief-color": ["step", ["zoom"], "red", 5, "blue"]}"#)).is_err()
+}

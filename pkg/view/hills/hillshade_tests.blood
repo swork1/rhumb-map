@@ -64,7 +64,7 @@ test "hillshade tables are made once and again when a neighbor comes" {
     v.give_heights(tile758, 256, 256, pixels.clone())
     let with_tile = v.draw(256.0, 256.0)
     let again = v.draw(256.0, 256.0)
-    let table = 4 + 260 * 260
+    let table = 5 + 260 * 260
     assert with_tile.steps.len() - again.steps.len() == table
     v.give_heights(tile759, 256, 256, pixels.clone())
     let after = v.draw(256.0, 256.0)

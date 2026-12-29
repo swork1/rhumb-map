@@ -88,18 +88,7 @@ out vec4 result;
 #endif
 #ifdef GRADIENT
   in float part; // how far along the whole line, from 0 to 1
-  uniform highp sampler2D stops; // each has two places: where it is and how many there are, then its color
-  vec4 stop(int i) { return texelFetch(stops, ivec2(i % ROW, i / ROW), 0); }
-  vec4 gradient() {
-    int low = 0, high = int(stop(0).y) - 1;
-    while (high - low > 1) {
-      int middle = (low + high) / 2;
-      if (stop(2 * middle).x <= part) low = middle; else high = middle;
-    }
-    float from = stop(2 * low).x, to = stop(2 * high).x;
-    vec4 shade = mix(stop(2 * low + 1), stop(2 * high + 1), clamp((part - from) / max(to - from, 1e-9), 0.0, 1.0));
-    return vec4(shade.rgb * shade.a, shade.a);
-  }
+  #include stops
 #endif
 #ifdef DASH
   in float along;
@@ -128,7 +117,7 @@ void main() {
   float v = (0.5 - away.y / width) * (rect.w + 0.5) - 0.25; // a little past both edges of the image
   result = samplePat(rect, vec2(clamp(u, 0.5, rect.z - 0.5), clamp(v, 0.5, rect.w - 0.5))) * color.a * alpha;
 #elif defined(GRADIENT)
-  result = gradient() * color.a * alpha;
+  result = color_along(part) * color.a * alpha;
 #else
   result = color * alpha;
 #endif

@@ -1,0 +1,47 @@
+/// Layers of type `color-relief`: the ground in colors that say how high it is.
+namespace style
+
+/// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
+priv fn read_relief(
+    paint: Option<std.json.Cursor>,
+    layout: Option<std.json.Cursor>,
+    from: From,
+    known: Vec<KnownSource>,
+    at: str,
+    mut missing: Vec<str>,
+    mut style: Style,
+) -> Option<Look> fails { BadStyle, std.json.Bad } {
+    check_heights_source(from, known, at, mut missing)?
+    if from.filter is .Some(_) { missing.push("filter for color-relief") }
+    let shade = Setting.relief()
+    let opacity = Setting.number(1.0, 0.0, 1.0).for_all()
+    let resampling = Setting.word(["linear", "nearest"]).for_all()
+    let place = "$at.paint"
+    if paint is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let value = field.value
+            let key = field.key_str()?
+            match key {
+                "color-relief-color" => shade.read(value, place, key, mut missing)?,
+                "color-relief-opacity" => opacity.read(value, place, key, mut missing)?,
+                "resampling" => resampling.read(value, place, key, mut missing)?,
+                // How fast a later change shows. A new style shows at once.
+                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+            }
+        }
+    }
+    if layout is .Some(object) {
+        let settings = object
+        while settings.next_field()? is .Some(field) {
+            let key = field.key_str()?
+            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        }
+    }
+    if missing.len() > 0 { return .None }
+    let places = shade.expression.places()
+    let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
+    for place in places { low = std.num.min(low, place); high = std.num.max(high, place) }
+    if places.len() == 0 { low = 0.0; high = 0.0 }
+    .Some(.Relief { relief: Relief { source: style.use_source(from, known)?, stops: stops_of(shade, low, high), opacity, resampling } })
+}

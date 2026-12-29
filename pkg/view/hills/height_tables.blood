@@ -1,0 +1,138 @@
+/// The heights and slopes of tiles on the graphics card, for the layers that draw hills.
+namespace view
+
+/// How many tiles get them in one drawing.
+priv const TABLES_MOST: u64 = 2
+
+/// Those of a tile: the numbers of the pictures with its slopes and its heights, or 0 for one that no layer needs, and which of the
+/// tiles around it were here.
+@derive(Copy)
+pub struct HeightTable {
+    slopes: u64,
+    heights: u64,
+    pub around: u64,
+}
+
+pub fn HeightTable.numbers(t: HeightTable) -> Vec<u64> { [n for n in [t.slopes, t.heights] if n != 0] }
+
+/// Takes the pixels of a picture of heights for a source that draws hillshade. Returns false when nobody waits for it.
+pub fn RasterSource.give_heights(mut r: RasterSource, number: u64, width: u64, height: u64, pixels: [u8], now: f64, mut news: News) -> bool {
+    let .Some(key) = r.place_of_order(number) else { return false }
+    let .Some(enc) = r.encoding else { return r.refuse(number, "a picture of heights for a source that has none", mut news) }
+    let .Some(grid) = heights.Grid.read(width, height, pixels, enc) else { return r.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
+    r.grids.insert(key, grid)
+    r.give_picture(number, now)
+}
+
+/// The height of a pixel of a tile, which can be one beside the tile. If the next tile is not here, that is as high as the last one in this.
+pub fn RasterSource.pixel_of(r: RasterSource, grid: heights.Grid, z: u64, x: u64, y: u64, px: i64, py: i64) -> f64 {
+    let (width, height) = (grid.width.to_i64(), grid.height.to_i64())
+    if px >= 0 && px < width && py >= 0 && py < height { return grid.at(px, py) }
+    let across = (1u64 << z).to_i64()
+    let over = if px < 0 { -1i64 } else if px >= width { 1 } else { 0 }
+    let under = y.to_i64() + (if py < 0 { -1i64 } else if py >= height { 1 } else { 0 })
+    if under < 0 || under >= across { return grid.at(px, py) }
+    let next = (x.to_i64() + over + across) % across
+    let .Some(other) = r.grids.get_view(tiles.tile_key(z, next.to_u64(), under.to_u64())) else { return grid.at(px, py) }
+    if other.width != grid.width || other.height != grid.height { return grid.at(px, py) }
+    other.at((px + width) % width, (py + height) % height)
+}
+
+/// Adds the heights of a tile with two pixels around it, which are those of the tiles beside it.
+pub fn RasterSource.add_heights(r: RasterSource, grid: heights.Grid, spot: camera.Spot, mut to: Vec<f32>) {
+    let (width, height) = (grid.width.to_i64(), grid.height.to_i64())
+    for y in -2..height + 2 {
+        let is_inside = y >= 0 && y < height
+        for x in -2..if is_inside { 0i64 } else { width + 2 } { to.push(r.pixel_of(grid, spot.z, spot.x, spot.y, x, y).to_f32()) }
+        if !is_inside { continue }
+        grid.add_row(y.to_u64(), mut to)
+        for x in width..width + 2 { to.push(r.pixel_of(grid, spot.z, spot.x, spot.y, x, y).to_f32()) }
+    }
+}
+
+/// Which of the tiles around this one are here.
+priv fn RasterSource.around_of(r: RasterSource, key: u64) -> u64 {
+    let spot = tiles.key_spot(key)
+    let across = 1u64 << spot.z
+    let around: u64 = 0
+    for i in 0..9u64 {
+        let (column, row) = ((spot.x + across + i % 3 - 1) % across, spot.y + i / 3)
+        if row > 0 && row <= across && r.grids.contains(tiles.tile_key(spot.z, column, row - 1)) { around = around | (1u64 << i) }
+    }
+    around
+}
+
+/// Gives the heights of a tile to the graphics card, which finds the slopes. The numbers are new ones, so that pictures of the ground with the old one are painted again.
+priv fn RasterSource.make_table(mut r: RasterSource, key: u64, around: u64, needs: (bool, bool), mut steps: Vec<f32>, mut view: View) {
+    let .Some(grid) = r.grids.get_view(key) else { return }
+    if r.tables.get_view(key) is .Some(old) { for n in old.numbers() { view.news.gone_pictures.push(n) } }
+    let table = HeightTable { slopes: 0, heights: 0, around }
+    if needs.0 { view.counter += 1; table.slopes = view.counter }
+    if needs.1 { view.counter += 1; table.heights = view.counter }
+    let spot = tiles.key_spot(key)
+    for n in [graphics.SLOPES, table.slopes.to_f32(), (grid.width + 4).to_f32(), tile_slope_scale(spot, grid.width), table.heights.to_f32()] { steps.push(n) }
+    r.add_heights(grid, spot, mut steps)
+    r.tables.insert(key, table)
+    r.used.insert(key, view.drawings)
+    view.tables_made += 1
+}
+
+/// Gives the graphics card what the layers need that draw hills, for at most two tiles a drawing.
+pub fn View.make_height_tables(mut view: View, mut steps: Vec<f32>, s: style.Style, shown: Vec<Vec<Shown>>, zoom: f64) {
+    for source in 0..view.files.len() {
+        // Slopes, and heights.
+        let needs = (false, false)
+        for layer in s.layers {
+            if layer.source() != .Some(source) || !layer.shows(zoom) { continue }
+            if layer.look is .Hillshade { .. } { needs.0 = true }
+            if layer.look is .Relief { .. } { needs.1 = true }
+        }
+        if needs == (false, false) { continue }
+        let .Some(r) = std.mem.take(mut view.files[source].raster) else { continue }
+        let keys: Vec<u64> = []
+        for one in shown[source] {
+            let from = if r.tiles.contains(tiles.tile_key(one.area.z, one.area.x, one.area.y)) { [one.area].to_vec() } else { [part.1 for part in r.instead_of(one.area)] }
+            for spot in from {
+                let key = tiles.tile_key(spot.z, spot.x, spot.y)
+                // A picture that is not square never gets a table, so nothing waits for it.
+                if r.grids.get_view(key) is .Some(g) && g.width == g.height && !keys.contains(key) { keys.push(key) }
+            }
+        }
+        // First those that have none yet, then those that have new tiles beside them.
+        for is_new in [true, false] {
+            for key in keys {
+                let around = r.around_of(key)
+                let old = r.tables.get_view(key)
+                let lacks = if old is .Some(t) { needs.0 && t.slopes == 0 || needs.1 && t.heights == 0 } else { true }
+                if is_new != lacks || !lacks && old is .Some(t) && t.around == around { continue }
+                if view.tables_made < TABLES_MOST { r.make_table(key, around, needs, mut steps, mut view) } else { view.tables_wait = true; view.fading = true }
+            }
+        }
+        view.files[source].raster = .Some(r)
+    }
+}
+
+/// A part of a tile that is seen, and the tile whose heights are there.
+pub struct HeightPart {
+    table: HeightTable,
+    area: camera.Spot,
+    from: camera.Spot,
+}
+
+/// Where the tables of a source go on these tiles.
+pub fn View.height_parts(mut view: View, source: u64, spots: Vec<camera.Spot>) -> Vec<HeightPart> {
+    let all: Vec<HeightPart> = []
+    let .Some(r) = std.mem.take(mut view.files[source].raster) else { return all }
+    for spot in spots {
+        let key = tiles.tile_key(spot.z, spot.x, spot.y)
+        if r.tiles.contains(key) { r.used.insert(key, view.drawings) }
+        let parts = if r.tables.contains(key) { [(spot, spot)].to_vec() } else if r.blank.contains(key) { continue } else { r.instead_of(spot) }
+        for (area, from) in parts {
+            let key = tiles.tile_key(from.z, from.x, from.y)
+            r.used.insert(key, view.drawings)
+            if r.tables.get_cloned(key) is .Some(table) { all.push(HeightPart { table, area, from }) }
+        }
+    }
+    view.files[source].raster = .Some(r)
+    all
+}

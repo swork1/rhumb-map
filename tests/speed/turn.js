@@ -48,6 +48,7 @@ const dem = () => ({ type: "raster-dem", encoding: "terrarium", tileSize: side, 
 /** What is drawn, and from where. */
 const MAPS = {
   hillshade: () => ({ zoom: 12, source: dem(), layer: { type: "hillshade" } }),
+  "colors by height": () => ({ zoom: 12, source: dem(), layer: { type: "color-relief", paint: { "color-relief-color": ["interpolate", ["linear"], ["elevation"], ...Array.from({ length: 20 }, (_, i) => [1000 + i * 50, `hsl(${i * 77 % 360}, 80%, 50%)`]).flat()] } } }),
   "hillshade on 3D ground": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "hillshade" }, terrain: { source: "s", exaggeration: 1 } }),
   "3D ground alone": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "background", source: undefined, paint: { "background-color": "#9c6" } }, terrain: { source: "s", exaggeration: 1 } }),
   heatmap: () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "heatmap", paint: { "heatmap-weight": ["get", "weight"] } } }),

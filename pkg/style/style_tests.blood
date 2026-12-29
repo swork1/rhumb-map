@@ -30,7 +30,7 @@ test "what cannot be drawn yet is left out, and named" {
     let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}, "t": {"type": "raster-dem", "url": "/t.json"}}, "zoom": 3,
         "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {}, "layers": [
         {"id": "b", "type": "background", "paint": {"background-opacity": ["pitch"], "background-pattern": "p"}},
-        {"id": "c", "type": "color-relief", "source": "s"},
+        {"id": "c", "type": "model", "source": "s"},
         {"id": "d", "type": "line", "source": "s", "source-layer": "x", "layout": {"visibility": "none"}},
         {"id": "e", "ref": "c"},
         {"id": "f", "type": "background", "layout": {"visibility": ["pitch"]}}]}"#)?
@@ -40,7 +40,7 @@ test "what cannot be drawn yet is left out, and named" {
     std.test.assert_eq("said", said, std.text.join([
         "projection", "fog",
         "layer \"b\": the expression \"pitch\" for background-opacity",
-        "layer \"c\": type \"color-relief\"",
+        "layer \"c\": type \"model\"",
         "layer \"e\", which has no type",
         "layer \"f\": the expression \"pitch\" for visibility",
     ], "\n"))

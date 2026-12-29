@@ -101,7 +101,8 @@ pub const SEEN_THROUGH: f32 = 36.0
 pub const BUILDINGS_PAT: f32 = 37.0
 /// Draws the shade of a tile: the number of its slopes, the 60 numbers that `hillshade.blood` explains, which part to show, then the matrix.
 pub const HILLSHADE: f32 = 39.0
-/// Finds the slopes of one tile: the number of their table, how many heights there are on a side, how much a meter counts, and the heights.
+/// Gives the heights of one tile: the number of the picture for its slopes or 0, how many heights there are on a side, how much a meter counts
+/// for slopes, the number of the picture that keeps the heights or 0, and the heights.
 pub const SLOPES: f32 = 40.0
 /// Starts a heatmap: clears its picture, which is smaller than the screen.
 pub const HEATMAP_BEGIN: f32 = 43.0
@@ -123,3 +124,5 @@ pub const GRADIENT_STOPS: f32 = 49.0
 pub const LAYER: f32 = 50.0
 /// Draws that picture over what is below: how much is seen of it, and the way to blend, as a place in `style.BLENDS`.
 pub const LAYER_DONE: f32 = 51.0
+/// Colors a tile by its heights: the numbers of those and of the picture of the stops, the opacity, 1 if the heights are not smoothed, which part to show, then the matrix.
+pub const RELIEF: f32 = 52.0

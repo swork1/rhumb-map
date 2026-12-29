@@ -86,6 +86,13 @@ circle-translate-anchor/viewport
 circle-translate/default
 circle-translate/function
 circle-translate/literal
+color-relief/custom-encoding-all-zero-factors
+color-relief/custom-encoding-zero-factor
+color-relief/hillshade
+color-relief/low-zoom
+color-relief/opacity
+color-relief/rainbow
+color-relief/transparency
 combinations/background-opaque--background-opaque
 combinations/background-opaque--background-translucent
 combinations/background-opaque--circle-translucent
@@ -119,6 +126,9 @@ combinations/circle-translucent--hillshade-translucent
 combinations/circle-translucent--line-translucent
 combinations/circle-translucent--raster-translucent
 combinations/circle-translucent--symbol-translucent
+combinations/color-relief--hillshade--color-relief--hillshade
+combinations/color-relief--hillshade--vector-fill--color-relief--hillshade
+combinations/color-relief-translucent--hillshade-translucent-low-zoom
 combinations/fill-extrusion--fill-opaque
 combinations/fill-extrusion--fill-translucent
 combinations/fill-extrusion-translucent--background-opaque
@@ -990,6 +1000,9 @@ regressions/maplibre-native#4851
 remove-feature-state/composite-expression
 remove-feature-state/data-expression
 remove-feature-state/vector-source
+resampling/color-relief/default
+resampling/color-relief/function
+resampling/color-relief/literal
 resampling/hillshade/default
 resampling/hillshade/function
 resampling/hillshade/literal
@@ -1226,6 +1239,7 @@ symbol-z-order/disabled
 symbol-z-order/icon-with-text
 symbol-z-order/pitched
 symbol-z-order/viewport-y
+terrain/below-sea-level-high-zoom
 terrain/fill-extrusion-multiple
 terrain/fill-extrusion-vertical-gradient
 terrain/fill-outline
@@ -1457,6 +1471,7 @@ visibility/background/visible
 visibility/circle/none
 visibility/circle/visible
 visibility/color-relief/none
+visibility/color-relief/visible
 visibility/fill-extrusion/none
 visibility/fill-extrusion/visible
 visibility/fill/none
