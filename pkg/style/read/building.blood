@@ -17,6 +17,8 @@ priv fn read_building(
     let height = Setting.number(0.0, 0.0, std.f64.INFINITY)
     let base = Setting.number(0.0, 0.0, std.f64.INFINITY)
     let darker = Setting.flag(true)
+    let pattern = Setting.image()
+    let patterned = false
     let translate = Shift.none()
     let place = "$at.paint"
     if paint is .Some(object) {
@@ -30,6 +32,10 @@ priv fn read_building(
                 "fill-extrusion-height" => height.read(value, place, key, mut missing)?,
                 "fill-extrusion-base" => base.read(value, place, key, mut missing)?,
                 "fill-extrusion-vertical-gradient" => darker.read(value, place, key, mut missing)?,
+                "fill-extrusion-pattern" => {
+                    patterned = value.kind()? != .Null
+                    pattern.read(value, place, key, mut missing)?
+                }
                 "fill-extrusion-translate" => translate.by.read(value, place, key, mut missing)?,
                 "fill-extrusion-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
@@ -45,9 +51,9 @@ priv fn read_building(
         }
     }
     if missing.len() > 0 { return .None }
-    let by_feature = needs_of([shade, opacity, height, base])
+    let by_feature = needs_of(if patterned { [shade, opacity, height, base, pattern] } else { [shade, opacity, height, base] })
     .Some(.Building { building: Building {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        color: shade, opacity, height, base, darker, by_feature, translate,
+        color: shade, opacity, height, base, darker, pattern: if patterned { .Some(pattern) } else { .None }, by_feature, translate,
     } })
 }

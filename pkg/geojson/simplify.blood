@@ -80,3 +80,14 @@ priv fn area_of(ring: Vec<Spot>) -> f64 {
     }
     (sum / 2.0).abs()
 }
+
+/// Turns a ring around so that an outline goes clockwise on the screen and a hole the other way, as in vector tiles.
+/// The first point stays first, as the ring of a tile starts where the file's ring did.
+priv fn rewind(mut spots: Vec<Spot>, hole: bool) {
+    let sum = 0.0
+    let from = spots[spots.len() - 1]
+    for to in spots { sum += (to.x - from.x) * (from.y + to.y); from = to }
+    // South is more, so a ring that goes clockwise on the screen has a negative sum here.
+    // The ring is closed, so turning it around keeps its first point first.
+    if (sum > 0.0) != hole { spots.reverse() }
+}

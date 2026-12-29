@@ -245,6 +245,8 @@ pub struct Building {
     pub base: Setting,
     /// Whether walls get darker at the bottom.
     pub darker: Setting,
+    /// The image that covers it, if any.
+    pub pattern: Option<Setting>,
     /// What all these need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
@@ -271,6 +273,7 @@ pub fn Heatmap.color_at(h: Heatmap, density: f64) -> color.Color {
     let at = std.num.clamp((density * 255.0).round(), 0.0, 255.0).to_u64()
     h.colors[at]
 }
+
 
 /// Circles at points. Lengths are in pixels of the page.
 pub struct Circle {

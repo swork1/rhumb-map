@@ -1,24 +1,40 @@
 namespace graphics
 
 /// The corners of buildings. `pkg/fill/buildings.blood` says what the numbers of a point are, and `pkg/view/buildings.blood` those of a layer.
+/// With `PAT`, they have a pattern.
 pub const BUILDING_PLACE: str = r#"
 uniform mat4 matrix;
 #include height_at
 uniform vec4 looks[3]; // where the light is and how strong, its color and whether walls get darker, and how high the ground is drawn
 in vec2 point;
 in vec2 beside; // which way it looks, and the middle of the building
-in vec2 group;
+#ifdef PAT
+  in vec2 around; // the group, and how far along its ring a point is
+  #define GROUP around.x
+  #define STEP 5
+#else
+  in vec2 group;
+  #define GROUP group.x
+  #define STEP 2
+#endif
 #ifdef BY
   uniform highp sampler2D table;
-  vec4 look(int i) { int at = int(group.x) / 2 * 2 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
+  vec4 look(int i) { int at = int(GROUP) / 2 * STEP + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
 #else
-  uniform vec4 color, sizes;
-  vec4 look(int i) { return i == 0 ? color : sizes; }
+  uniform vec4 color, sizes, pat[3];
+  vec4 look(int i) { return i == 0 ? color : i == 1 ? sizes : pat[i - 2]; }
 #endif
 out highp vec4 lit;
+#ifdef PAT
+  out highp vec2 patAt;
+  flat out highp vec4 outRect, outTint;
+  flat out highp vec4 outLook;
+  out highp float outDark;
+  flat out highp vec3 outLight;
+#endif
 void main() {
   vec4 shade = look(0), sizes = look(1);
-  float top = float(int(group.x) % 2), strong = looks[0].w;
+  float top = float(int(GROUP) % 2), strong = looks[0].w;
   vec2 middle = vec2(mod(beside.y, 4096.0), floor(beside.y / 4096.0)) / 4095.0;
   float ground = height_at(middle) * looks[2].x;
   // On a slope, a building begins below the ground on its lower side.
@@ -29,24 +45,61 @@ void main() {
   float faces = clamp(dot(roof ? vec3(0, 0, 1) : vec3(cos(turn), sin(turn), 0), looks[0].xyz), 0.0, 1.0);
   // The stronger the light, the darker is what it does not reach. Dark colors get more than their own brightness.
   float bright = mix(1.0 - strong, max(1.0 + strong - dot(shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0), faces);
+  float dark = 1.0;
   // Other maps leave out walls that look exactly west, so the same is done here.
   if (!roof && beside.x != 0.5 && looks[1].w > 0.0) {
     float least = 0.98 - 0.28 * strong, most = sqrt(sizes.y / 150.0);
-    float dark = clamp((top + (split > 0.0 ? 0.0 : sizes.x)) * most, least, 1.0);
+    dark = clamp((top + (split > 0.0 ? 0.0 : sizes.x)) * most, least, 1.0);
     // What is below the ground goes on as above it.
-    bright *= dark - (clamp(most, least, 1.0) - dark) * below / max(sizes.y, 1.0);
+    dark -= (clamp(most, least, 1.0) - dark) * below / max(sizes.y, 1.0);
   }
   // Even black is a little bright, and so is what a colored light has nothing of.
   // One that is clear does not hide others.
   if (sizes.z <= 0.0) gl_Position = vec4(0, 0, -2, 1);
-  lit = vec4(clamp((shade.rgb + 0.03) * bright * looks[1].rgb, 0.3 * (1.0 - looks[1].rgb), vec3(1)), 1) * sizes.z;
+  lit = vec4(clamp((shade.rgb + 0.03) * bright * dark * looks[1].rgb, 0.3 * (1.0 - looks[1].rgb), vec3(1)), 1) * sizes.z;
+#ifdef PAT
+  vec4 rect = look(2), place = look(3), tint = look(4);
+  float ratio = abs(place.z), elevation = ground + (top > 0.0 ? sizes.y : sizes.x - (split > 0.0 && sizes.x == 0.0 ? 10.0 : 0.0));
+  patAt = (roof ? place.xy + point * sizes.w : vec2(place.x + around.y * sizes.w, place.y - elevation * place.w)) * ratio;
+  outRect = rect;
+  outTint = tint;
+  outLook = vec4(place.z, looks[0].w, faces, sizes.z);
+  outDark = dark;
+  outLight = looks[1].rgb;
+#endif
 }
 "#
 
-/// Their color.
+/// Their color or pattern.
 pub const BUILDING_PAINT: str = r#"
-precision mediump float;
+#ifdef PAT
+  precision highp float;
+#else
+  precision mediump float;
+#endif
 in highp vec4 lit;
 out vec4 result;
-void main() { result = lit; }
+#ifdef PAT
+  #include sample
+  in highp vec2 patAt;
+  flat in highp vec4 outRect, outTint;
+  flat in highp vec4 outLook;
+  in highp float outDark;
+  flat in highp vec3 outLight;
+#endif
+void main() {
+#ifdef PAT
+  if (outRect.z <= 0.0) {
+    result = vec4(0);
+    return;
+  }
+  vec4 found = samplePat(outRect, patAt);
+  float alpha = outLook.x < 0.0 ? smoothstep(-0.84 / max(-outLook.x, 1e-6), 0.84 / max(-outLook.x, 1e-6), (found.a - 0.75) * 8.0) * outTint.a : found.a;
+  vec3 color = outLook.x < 0.0 ? outTint.rgb / max(outTint.a, 1e-6) : found.rgb / max(found.a, 1e-6);
+  float bright = mix(1.0 - outLook.y, max(0.5 + outLook.y, 1.0), outLook.z) * outDark;
+  result = vec4(color * clamp(bright * outLight, 0.3 * (1.0 - outLight), vec3(1)), 1.0) * alpha * outLook.w;
+#else
+  result = lit;
+#endif
+}
 "#

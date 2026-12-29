@@ -104,6 +104,8 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 
 How `pkg/graphics/` softens edges and circles, how it draws letters and icons that can have any color, how `pkg/symbol/lines.blood` breaks text into lines, where `pkg/line/line.blood` changes from one kind of turn to another, and how both draw dashes, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
+How `pkg/view/building_hit.blood` finds buildings under a point or box, how `pkg/view/buildings.blood` draws patterned buildings in two passes, and how `web/buildings.js` lights patterns follow what MapLibre GL JS does, so that the pictures and answers match. No code was copied.
+
 How `web/heatmap.js` and `pkg/view/heatmap.blood` draw heatmaps follows MapLibre GL JS's heatmap shaders and drawing: the Gaussian kernel, the size of its square, the quarter-size picture, and the color ramp. No code was copied.
 
 How `pkg/letters/drawn.blood` treats pixels that a letter fills in part comes from [TinySDF](https://github.com/mapbox/tiny-sdf), and how it finds distances from Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/). No code was copied.

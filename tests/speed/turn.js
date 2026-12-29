@@ -44,6 +44,7 @@ const MAPS = {
   "3D ground alone": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "background", source: undefined, paint: { "background-color": "#9c6" } }, terrain: { source: "s", exaggeration: 1 } }),
   heatmap: () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "heatmap", paint: { "heatmap-weight": ["get", "weight"] } } }),
   buildings: () => ({ zoom: 14, pitch: 60, source: { type: "geojson", data: buildings() }, layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" } } }),
+  "buildings with a pattern": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-pattern": "bricks" } } }),
 };
 export const names = () => Object.keys(MAPS);
 
@@ -55,6 +56,9 @@ export async function turn({ name, ours }) {
   const map = new (ours ? rhumb : maplibre).Map({ container, style, zoom, pitch, center: [0, 0], fadeDuration: 0, interactive: false, attributionControl: false });
   const errors = [];
   map.on("error", ({ error }) => errors.push(error.message));
+  await map.once("idle");
+  map.addImage("bricks", { width: 16, height: 16, data: Uint8Array.from({ length: 1024 }, (_, i) => (i % 4 === 3 ? 255 : (i >> 2) % 8 * 20 + 80)) });
+  map.triggerRepaint();
   await map.once("idle");
   const gl = map.getCanvas().getContext("webgl2");
   const one = new Uint8Array(4);
@@ -74,8 +78,15 @@ export async function turn({ name, ours }) {
     await new Promise((done) => real.call(window, done));
   }
   window.requestAnimationFrame = real;
+  // How long it takes to find what is under the mouse.
+  const taps = [];
+  for (let i = 0; i < STEPS; i++) {
+    const start = performance.now();
+    map.queryRenderedFeatures([(i * 173) % 800, (i * 311) % 600]);
+    taps.push(performance.now() - start);
+  }
   const card = gl.getExtension("WEBGL_debug_renderer_info");
-  const told = { times, errors, card: card && gl.getParameter(card.UNMASKED_RENDERER_WEBGL) };
+  const told = { times, taps, errors, card: card && gl.getParameter(card.UNMASKED_RENDERER_WEBGL) };
   map.remove();
   container.remove();
   return told;

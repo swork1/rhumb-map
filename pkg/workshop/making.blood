@@ -44,7 +44,7 @@ pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kin
         }
         .Buildings => {
             let buildings = from.buildings(number, place, name, choice, mut groups)
-            Points { each: fill.BUILDING_EACH, triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles }
+            Points { each: buildings.each(), triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles }
         }
         .Lines { kind: k } => {
             let lines = from.lines(number, place, name, k, choice, mut groups)

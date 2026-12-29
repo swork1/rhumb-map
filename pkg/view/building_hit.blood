@@ -1,0 +1,117 @@
+/// Finding buildings under a point or a box on the screen.
+namespace view
+
+/// What is nearer to the eye than this is not drawn.
+priv const NEAR_EYE: f64 = 0.01
+
+/// How far a building is from the eye where the box sees it, or `.None` when it is not hit. None of them is higher than `tall`. `make`
+/// makes the feature, which takes long.
+priv fn measure_building(
+    t: Target, ground: Option<Ground>, b: style.Building, tall: f64, shapes: rhumb_tile.Shapes, extent: i64,
+    feature: rhumb_tile.Feature, make: || -> expression.Feature, zoom: f64, eye: camera.Camera,
+) -> Option<f64> {
+    if feature.kind != rhumb_tile.AREA { return .None }
+    let e = extent.to_f64()
+    let parts = [shapes.parts[i] for i in feature.parts.start..feature.parts.end if shapes.parts[i].role != .LeftOut]
+    if parts.len() == 0 { return .None }
+    // Without tilt, a building covers the same place as its area.
+    if eye.pitch() == 0.0 {
+        let rings = [[t.at(ground, p.x.to_f64() / e, p.y.to_f64() / e) for p in shapes.points_of(part)] for part in parts]
+        return if t.box.to_area(rings) == 0.0 { .Some(0.0) } else { .None }
+    }
+    // The outline comes first, and holes are inside of it.
+    let outline = shapes.points_of(parts[0])
+    let stands = -eye.base() * eye.rise()
+    if t.hills is .Some(_) {
+        let (x, y) = fill.ground_middle(outline, e)
+        stands = (ground_height(t, ground, x, y) - eye.base()) * eye.rise()
+    }
+    if is_beside(t, eye, outline, e, stands, stands + tall * eye.pixels_of_meter()) { return .None }
+    let (base, height) = if b.base.needs().feature || b.height.needs().feature {
+        let one = made(make)
+        (b.base.number_at(zoom, .Some(one)), b.height.number_at(zoom, .Some(one)))
+    } else { (b.base.number_at(zoom, .None), b.height.number_at(zoom, .None)) }
+    let (low, high) = (stands + base * eye.pixels_of_meter(), stands + height * eye.pixels_of_meter())
+    let rings = [[t.frame.place(p.x.to_f64() / e, p.y.to_f64() / e) for p in shapes.points_of(part)] for part in parts]
+    let roof = [seen_face(eye, [(p.0, p.1, high) for p in ring]) for ring in rings]
+    let best = if t.box.to_area([flat(ring) for ring in roof]) == 0.0 { distance_of(t.box, roof[0]) } else { hit.FAR }
+    for ring in rings {
+        for i in 0..ring.len() {
+            let (p, q) = (ring[i], ring[(i + 1) % ring.len()])
+            let wall = seen_face(eye, [(p.0, p.1, high), (q.0, q.1, high), (q.0, q.1, low), (p.0, p.1, low)])
+            if t.box.to_area([flat(wall)]) == 0.0 { best = std.num.min(best, distance_of(t.box, wall)) }
+        }
+    }
+    if best < hit.FAR { .Some(best) } else { .None }
+}
+
+/// Asks for the feature.
+priv fn made(make: || -> expression.Feature) -> expression.Feature { make() }
+
+/// How high the ground is under a place of the tile, in meters.
+priv fn ground_height(t: Target, ground: Option<Ground>, x: f64, y: f64) -> f64 {
+    let .Some(g) = ground else { return 0.0 }
+    let .Some(spot) = t.hills else { return 0.0 }
+    let across = (1u64 << spot.z).to_f64()
+    g.meters_at((spot.x.to_f64() + x) / across, (spot.y.to_f64() + y) / across) ?? g.base
+}
+
+/// Whether a building is surely not in the box. Most are not, and this takes much less time than to look at each wall.
+priv fn is_beside(t: Target, eye: camera.Camera, outline: [rhumb_tile.Point], extent: f64, low: f64, high: f64) -> bool {
+    let (left, top, right, bottom) = (hit.FAR, hit.FAR, -hit.FAR, -hit.FAR)
+    for p in outline {
+        let (across, down) = t.frame.place(p.x.to_f64() / extent, p.y.to_f64() / extent)
+        for z in [low, high] {
+            if near_of(eye, (across, down, z)) <= 0.0 { return false }
+            let (x, y) = eye.seen(across, down, z)
+            left = std.num.min(left, x)
+            right = std.num.max(right, x)
+            top = std.num.min(top, y)
+            bottom = std.num.max(bottom, y)
+        }
+    }
+    left > t.box.right || right < t.box.left || top > t.box.bottom || bottom < t.box.top
+}
+
+/// The corners of a face on the screen, and how far each is from the eye. What is too near to the eye is cut off.
+priv fn seen_face(eye: camera.Camera, face: Vec<(f64, f64, f64)>) -> Vec<(f64, f64, f64)> {
+    let out: Vec<(f64, f64, f64)> = []
+    for i in 0..face.len() {
+        let (a, b) = (face[i], face[(i + 1) % face.len()])
+        let (from, to) = (near_of(eye, a), near_of(eye, b))
+        if from > 0.0 { out.push(seen_at(eye, a)) }
+        if (from > 0.0) != (to > 0.0) {
+            let part = from / (from - to)
+            out.push(seen_at(eye, (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part, a.2 + (b.2 - a.2) * part)))
+        }
+    }
+    out
+}
+
+priv fn seen_at(eye: camera.Camera, p: (f64, f64, f64)) -> (f64, f64, f64) {
+    let (x, y) = eye.seen(p.0, p.1, p.2)
+    (x, y, eye.distance(p.1, p.2))
+}
+
+/// More than 0 for what is not too near to the eye.
+priv fn near_of(eye: camera.Camera, p: (f64, f64, f64)) -> f64 { 1.0 - p.1 * eye.lean_of() - p.2 * eye.nearer_up() - NEAR_EYE }
+
+priv fn flat(face: Vec<(f64, f64, f64)>) -> Vec<(f64, f64)> { [(p.0, p.1) for p in face] }
+
+/// How far a face is from the eye where the box sees it: for a point exactly there, and otherwise its nearest corner.
+priv fn distance_of(box: hit.Box, face: Vec<(f64, f64, f64)>) -> f64 {
+    if face.len() < 3 { return hit.FAR }
+    if box.left != box.right || box.top != box.bottom {
+        let least = hit.FAR
+        for p in face { least = std.num.min(least, p.2) }
+        return least
+    }
+    // From the distances of three of its corners, by how near the point is to each.
+    let (a, b, c) = (face[0], face[1], face[2])
+    let (ab, ac, ap) = ((b.0 - a.0, b.1 - a.1), (c.0 - a.0, c.1 - a.1), (box.left - a.0, box.top - a.1))
+    let whole = ab.0 * ac.1 - ab.1 * ac.0
+    if whole == 0.0 { return hit.FAR }
+    let v = (ap.0 * ac.1 - ap.1 * ac.0) / whole
+    let w = (ab.0 * ap.1 - ab.1 * ap.0) / whole
+    a.2 * (1.0 - v - w) + b.2 * v + c.2 * w
+}

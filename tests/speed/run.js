@@ -12,19 +12,21 @@ const browser = await openBrowser({ card: true, folders: { "/library/": resolve(
 const at = (times, part) => times.toSorted((a, b) => a - b)[Math.floor(part * (times.length - 1))].toFixed(1).padStart(7);
 try {
   const names = await browser.run(async () => (await import("/speed/turn.js")).names());
-  console.log("Milliseconds for a picture:         usual  1 in 20    worst");
+  console.log("Milliseconds for a picture:         usual  1 in 20    worst  one tap");
   for (const name of names.filter((name) => name.includes(text))) {
     const all = { ours: [], MapLibre: [] };
+    const taps = { ours: [], MapLibre: [] };
     let card;
     for (let round = 0; round < ROUNDS; round++) {
       for (const who of Object.keys(all)) {
         const told = await browser.run(async (_, given) => (await import("/speed/turn.js")).turn(given), { name, ours: who === "ours" });
         if (told.errors.length) throw new Error(`${name}, ${who}: ${told.errors[0]}`);
         all[who].push(...told.times);
+        taps[who].push(...told.taps);
         card = told.card;
       }
     }
     if (name === names[0]) console.log(`(${card})`);
-    for (const [who, times] of Object.entries(all)) console.log(`${name.padEnd(23)} ${who.padEnd(9)} ${at(times, 0.5)}  ${at(times, 0.95)}  ${at(times, 1)}`);
+    for (const [who, times] of Object.entries(all)) console.log(`${name.padEnd(23)} ${who.padEnd(9)} ${at(times, 0.5)}  ${at(times, 0.95)}  ${at(times, 1)}  ${at(taps[who], 0.5)}`);
   }
 } finally { await browser.close(); }

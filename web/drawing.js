@@ -5,7 +5,7 @@ import { Ground, sharpen } from "./ground.js";
 import { Heatmap } from "./heatmap.js";
 import { INPUTS, makeProgram, ROW } from "./programs.js";
 import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, HILLSHADE, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN, SLOPES,
+  ATLAS, BUILDINGS, BUILDINGS_BY, BUILDINGS_BY_PAT, BUILDINGS_PAT, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, HILLSHADE, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN, SLOPES,
   PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY,
 } from "./steps.js";
 import { giveSky } from "./sky.js";
@@ -177,14 +177,18 @@ export class Drawing {
         const [shape, first, count, mark] = take(4);
         this.#stayInside(mark);
         this.#draw(step, this.#shapes.get(shape), gl.TRIANGLES, first, count, { looks: take(12), matrix: take(16) });
-      } else if (step === BUILDINGS) {
+      } else if (step === BUILDINGS || step === BUILDINGS_PAT) {
         const [number, count, layer] = take(3);
         const shape = this.#shapes.get(number);
         if (layer) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
-        const all = layer ? {} : { color: take(4), sizes: take(4) };
+        const pat = step === BUILDINGS_PAT;
+        const all = layer ? {} : { color: take(4), sizes: take(4), ...(pat ? { pat: take(12) } : {}) };
         gl.enable(gl.DEPTH_TEST);
+        gl.enable(gl.CULL_FACE);
         if (!once) gl.disable(gl.STENCIL_TEST);
-        this.#draw(layer ? BUILDINGS_BY : BUILDINGS, shape, gl.TRIANGLES, 0, count, { ...all, looks: take(12), matrix: take(16) });
+        const which = pat ? (layer ? BUILDINGS_BY_PAT : BUILDINGS_PAT) : (layer ? BUILDINGS_BY : BUILDINGS);
+        this.#draw(which, shape, gl.TRIANGLES, 0, count, { ...all, looks: take(12), matrix: take(16), patAtlas: pat });
+        gl.disable(gl.CULL_FACE);
         gl.disable(gl.DEPTH_TEST);
       } else if (step === SEEN_THROUGH) {
         const [pass] = take(1);
@@ -346,10 +350,10 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, shade, slopeTable }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, shade, slopeTable, pat }) {
     const gl = this.#gl;
-    const pat = linePat !== undefined;
-    const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
+    const linePattern = linePat !== undefined;
+    const { program, places } = this.#program(step, measure !== undefined && !linePattern, offset !== undefined, linePattern);
     gl.useProgram(program);
     gl.bindVertexArray(list);
     gl.uniformMatrix4fv(places.matrix, false, matrix);
@@ -366,7 +370,7 @@ export class Drawing {
     // What is behind a mountain is hidden.
     const deep = this.#stand[1] > 0 && (step === CIRCLES || step === CIRCLES_BY);
     if (deep) { gl.enable(gl.DEPTH_TEST); gl.depthMask(false); }
-    if (patAtlas || pat) {
+    if (patAtlas || linePattern) {
       this.#atlases[0].bind();
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(places.atlas, 1);
@@ -399,14 +403,15 @@ export class Drawing {
     }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
+    if (pat) gl.uniform4fv(places.pat, pat);
     if (slopeTable !== undefined) gl.uniform1i(places.slopeTable, slopeTable);
     if (shade) gl.uniform4fv(places.shade, shade);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
-    if (measure !== undefined && !pat) {
+    if (measure !== undefined && !linePattern) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);
       if (this.#dashes.ends.length) gl.uniform2fv(places.dashes, this.#dashes.ends);
     }
-    if (pat && typeof linePat !== "boolean") gl.uniform4fv(places.rect, linePat.subarray(0, 4));
+    if (linePattern && typeof linePat !== "boolean") gl.uniform4fv(places.rect, linePat.subarray(0, 4));
     if (typeof offset === "number") gl.uniform1f(places.offset, offset);
     if (turns) gl.drawElements(kind, count, wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, first * (wide ? 4 : 2));
     else gl.drawArrays(kind, first, count);

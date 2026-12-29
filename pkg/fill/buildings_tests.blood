@@ -7,7 +7,7 @@ test "a building has a roof and four walls that look away from it" {
         shapes.triangles = [rhumb_tile.Triangle { a: at(10, 20), b: at(50, 20), c: at(50, 60) }, rhumb_tile.Triangle { a: at(10, 20), b: at(50, 60), c: at(10, 60) }]
         shapes.parts = [rhumb_tile.Part { points: run(0, 4), closed: true, role: .Outline }]
         shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 1), triangles: run(0, 2), parent: .None }]
-        let b = Buildings.new()
+        let b = Buildings.new(false)
         b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(3)])
         // Four points of the roof, and four for each wall.
         assert b.points.len() == 20 * BUILDING_EACH && b.triangles.len() == 3 * (2 + 2 * 4)
@@ -29,11 +29,64 @@ test "walls outside of the tile are left out, and so are lines" {
         rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 1), triangles: run(0, 0), parent: .None },
         rhumb_tile.Feature { kind: 2, parts: run(0, 1), triangles: run(0, 0), parent: .None },
     ]
-    let b = Buildings.new()
+    let b = Buildings.new(false)
     b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0), .Some(0)])
     assert b.points.len() == (4 + 4 * 3) * BUILDING_EACH && b.triangles.len() == 3 * 2 * 3
     // It stands where it goes over the border.
     assert b.points[3] == 1638.0 * 4096.0
+}
+
+/// Every roof triangle turns counterclockwise from above, and every wall triangle counterclockwise from outside.
+priv fn check_turns(b: Buildings) {
+    for i in 0..b.triangles.len() / 3 {
+        let a = b.triangles[i * 3].to_u64()
+        let c = b.triangles[i * 3 + 1].to_u64()
+        let d = b.triangles[i * 3 + 2].to_u64()
+        let pa = b.points[a * BUILDING_EACH..(a + 1) * BUILDING_EACH]
+        let pb = b.points[c * BUILDING_EACH..(c + 1) * BUILDING_EACH]
+        let pc = b.points[d * BUILDING_EACH..(d + 1) * BUILDING_EACH]
+        if pa[2] == ROOF {
+            let cross = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0])
+            assert cross < 0.0
+        } else {
+            assert pa[2] == pb[2] && pa[2] == pc[2]
+            let turn = pa[2].to_f64() * 6.283185307179586
+            let (nx, ny) = (turn.cos(), turn.sin())
+            let ax = pa[0].to_f64() * ny - pa[1].to_f64() * nx
+            let bx = pb[0].to_f64() * ny - pb[1].to_f64() * nx
+            let cx = pc[0].to_f64() * ny - pc[1].to_f64() * nx
+            let ay = (pa[4] % 2.0).to_f64()
+            let by = (pb[4] % 2.0).to_f64()
+            let cy = (pc[4] % 2.0).to_f64()
+            assert (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0.0
+        }
+    }
+}
+
+test "roofs and walls turn the same way seen from outside" {
+    for (turned, hole_turned) in [(false, false), (false, true), (true, false), (true, true)] {
+        let outer = if turned { [at(10, 60), at(50, 60), at(50, 20), at(10, 20)] } else { [at(10, 20), at(50, 20), at(50, 60), at(10, 60)] }
+        let inner = if hole_turned { [at(20, 30), at(30, 30), at(30, 50), at(20, 50)] } else { [at(20, 30), at(20, 50), at(30, 50), at(30, 30)] }
+        let shapes = rhumb_tile.Shapes.new()
+        let points: Vec<rhumb_tile.Point> = []
+        for p in outer { points.push(p) }
+        for p in inner { points.push(p) }
+        shapes.points = points
+        shapes.triangles = [
+            rhumb_tile.Triangle { a: at(10, 20), b: at(50, 20), c: at(50, 60) },
+            rhumb_tile.Triangle { a: at(10, 20), b: at(10, 60), c: at(50, 60) },
+        ]
+        shapes.parts = [
+            rhumb_tile.Part { points: run(0, 4), closed: true, role: .Outline },
+            rhumb_tile.Part { points: run(4, 8), closed: true, role: .Hole },
+        ]
+        shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 2), triangles: run(0, 2), parent: .None }]
+        let b = Buildings.new(false)
+        b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+        // Two roof triangles and two for each of the eight walls.
+        assert b.triangles.len() == 3 * (2 + 2 * 8)
+        check_turns(b)
+    }
 }
 
 test "a building beside the tile is left out with its roof" {
@@ -42,7 +95,8 @@ test "a building beside the tile is left out with its roof" {
     shapes.triangles = [rhumb_tile.Triangle { a: at(-10, 20), b: at(-1, 20), c: at(-1, 60) }]
     shapes.parts = [rhumb_tile.Part { points: run(0, 3), closed: true, role: .Outline }]
     shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 1), triangles: run(0, 1), parent: .None }]
-    let b = Buildings.new()
+    let b = Buildings.new(false)
     b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
     assert b.points.len() == 0 && b.triangles.len() == 0
 }
+
