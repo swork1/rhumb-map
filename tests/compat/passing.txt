@@ -1316,6 +1316,7 @@ text-field/formatted-images-mixed
 text-field/formatted-images-multiline
 text-field/formatted-images-variable-anchors-justification
 text-field/formatted-images-zoom-dependent-size
+text-field/formatted-line
 text-field/formatted-text-color
 text-field/formatted-text-color-overrides
 text-field/formatted-text-color-overrides-nested-expression
@@ -1347,7 +1348,10 @@ text-justify/auto
 text-justify/left
 text-justify/property-function
 text-justify/right
+text-keep-upright/line-placement-false
+text-keep-upright/line-placement-true
 text-keep-upright/line-placement-true-offset
+text-keep-upright/line-placement-true-rotated
 text-keep-upright/line-placement-true-text-anchor
 text-keep-upright/point-placement-align-map-false
 text-keep-upright/point-placement-align-map-true
@@ -1361,6 +1365,7 @@ text-letter-spacing/zoom-and-property-function
 text-line-height/literal
 text-local-glyphs/no-glyphs
 text-max-angle/line-center
+text-max-angle/literal
 text-max-width/force-double-newline
 text-max-width/force-newline
 text-max-width/force-newline-line
