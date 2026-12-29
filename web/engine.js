@@ -43,6 +43,9 @@ export class Engine {
     return events(wasm.map_jump(this.#map, lng, lat, zoom, bearing, pitch));
   }
 
+  /** Puts the eye at a place on the square map of the world. */
+  putEye({ x, y, z }, bearing, pitch, { width, height }) { return events(wasm.map_put_eye(this.#map, x, y, z, bearing, pitch, width, height)); }
+
   /** Keeps `[top, right, bottom, left]` pixels free. The next `jump` tells the events. */
   pad(edges) { wasm.map_pad(this.#map, ...edges); }
 
@@ -102,7 +105,7 @@ export class Engine {
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
   where({ width, height }) {
     if (this.#map === undefined) return this.#last;
-    return memory.doubles(15, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return memory.doubles(18, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */

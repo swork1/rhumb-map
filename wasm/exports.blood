@@ -98,6 +98,12 @@ pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f6
     }
 }
 
+/// Puts the eye at a place, as `pkg/camera/eye.blood` says, with this bearing and pitch. Returns what happened, like `map_jump`.
+@export("map_put_eye")
+pub fn map_put_eye(map: u64, x: f64, y: f64, z: f64, bearing: f64, pitch: f64, width: f64, height: f64) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held => held.view.put_eye(camera.Eye { x, y, z }, bearing, pitch, width, height); held.view.tell() }
+}
+
 /// Keeps so many pixels free at the edges of the screen. The page hears of it after the next `map_jump`.
 @export("map_pad")
 pub fn map_pad(map: u64, top: f64, right: f64, bottom: f64, left: f64) {
@@ -233,12 +239,13 @@ pub fn map_go_on(map: u64, time: f64, width: f64, height: f64) -> u32 {
 pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
     let center = eye.center()
+    let at = eye.eye()
     let (least, most) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
     let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
     let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle()]
-    for i in 0..std.num.min(out.len(), 15) { out[i] = parts[i] }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z]
+    for i in 0..std.num.min(out.len(), 18) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. `state` is a JSON object with the page's values for the whole style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

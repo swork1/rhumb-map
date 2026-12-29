@@ -2,6 +2,7 @@
 
 import { AttributionControl } from "./attribution_control.js";
 import { supported } from "./canvas.js";
+import { FreeCameraOptions, MercatorCoordinate } from "./free_camera.js";
 import { FullscreenControl } from "./fullscreen_control.js";
 import { GeolocateControl } from "./geolocate_control.js";
 import { LngLat } from "./lng_lat.js";
@@ -13,5 +14,5 @@ import { Popup } from "./popup.js";
 import { ScaleControl } from "./scale_control.js";
 import { version } from "./version.js";
 
-export { AttributionControl, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl, supported, version };
-export default { AttributionControl, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl, supported, version };
+export { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, supported, version };
+export default { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, supported, version };

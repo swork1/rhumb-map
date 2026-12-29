@@ -1,0 +1,40 @@
+/// Where the eye is that sees the map. A page can put it at a place above the ground.
+namespace camera
+
+/// How far east, south and up the eye is, from 0 to 1 across the world.
+@derive(Copy, Eq, Show)
+pub struct Eye {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+pub fn Camera.eye(c: Camera) -> Eye {
+    let far = c.height * c.away / c.world()
+    let (east, south) = c.on_map(0.0, far * c.lean)
+    Eye { x: c.x + east, y: c.y + south, z: far * c.up + part_of_world(c.relief.base * c.relief.times, c.y) }
+}
+
+/// The camera that sees the map from there, with the same bearing and pitch. The ground is `ground` meters high at the place that it looks at. `.None` when
+/// the eye is not above that.
+pub fn Camera.from_eye(c: Camera, eye: Eye, ground: |Center| -> f64) -> Option<Camera> {
+    let new = c
+    // The height is only known where it looks at, and that depends on the height.
+    let higher = 0.0f64
+    for _ in 0..HEIGHT_TURNS {
+        let far = (eye.z - higher) / c.up
+        if !(far > 0.0 && c.height > 0.0) { return .None }
+        let (east, south) = c.on_map(0.0, far * c.lean)
+        new.x = eye.x - east
+        new.y = eye.y - south
+        new.zoom = (c.height * c.away / (far * TILE)).log2()
+        higher = part_of_world(ground(place_in_world(new.x, new.y)), new.y)
+    }
+    if new.zoom.is_finite() { .Some(new) } else { .None }
+}
+
+/// So often [[Camera.from_eye]] looks how high the ground is.
+priv const HEIGHT_TURNS: u64 = 5
+
+/// How long so many meters are at a place, as a part of the width of the world.
+priv fn part_of_world(meters: f64, y: f64) -> f64 { meters / AROUND * (PI * (1.0 - 2.0 * y)).cosh() }
