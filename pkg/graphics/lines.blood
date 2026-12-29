@@ -132,9 +132,11 @@ void main() {
   float alpha = clamp(min(from - inner + soft, outer - from) / soft, 0.0, 1.0);
 #ifdef PAT
   float width = max(2.0 * sizes.x, 1e-6);
-  float u = mod(along / (width * rect.z / max(rect.w, 1.0)), 1.0) * (rect.z + 2.0) - 1.0;
-  float v = (0.5 - away.y / width) * (rect.w + 0.5) - 0.25; // a little past both edges of the image
-  result = samplePat(rect, vec2(clamp(u, 0.5, rect.z - 0.5), clamp(v, 0.5, rect.w - 0.5))) * color.a * alpha;
+  float u = mod(along / (width * rect.z / max(rect.w, 1.0)), 1.0);
+  float v = 0.5 - away.y / (2.0 * (sizes.x + 0.5 / ratio));
+  // One pixel around the image repeats its far side, so its edge stays soft.
+  vec2 q = clamp(vec2(u * (rect.z + 2.0) - 1.0, v * (rect.w + 2.0) - 1.0), vec2(-0.5), rect.zw + 0.5);
+  result = samplePat(rect, q) * color.a * alpha;
 #elif defined(GRADIENT)
   result = color_along(part) * color.a * alpha;
 #else
