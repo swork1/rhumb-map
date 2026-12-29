@@ -6,7 +6,11 @@ pub enum Kind {
     Areas
     Lines { kind: line.Kind }
     Circles
+    Buildings
 }
+
+/// Whether it needs the triangles of areas.
+pub fn Kind.is_folded(kind: Kind) -> bool { kind == .Areas || kind == .Buildings }
 
 /// Numbers for the graphics card. `pkg/fill`, `pkg/line` and `pkg/circle` say what they are.
 pub struct Points {
@@ -37,6 +41,10 @@ pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kin
             let order = areas.triangles.clone()
             order.append_cloned(areas.edges)
             Points { each: areas.each(), numbers: areas.points, order, triangles }
+        }
+        .Buildings => {
+            let buildings = from.buildings(number, place, name, choice, mut groups)
+            Points { each: fill.BUILDING_EACH, triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles }
         }
         .Lines { kind: k } => {
             let lines = from.lines(number, place, name, k, choice, mut groups)

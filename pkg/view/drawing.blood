@@ -132,6 +132,21 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 }
                 add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, number, view.ground, eye)
             }
+            .Building { building: b } => {
+                clear = false
+                // Fog comes later, where no building is. But the sky has to be behind what is seen through.
+                if !has_sky && !b.opacity.is_always(1.0) { has_sky = true; add_sky(mut d.steps, s, eye, true) }
+                let tall = view.files[b.source].tall
+                if b.by_feature is .Some(needs) {
+                    view.files[b.source].fill_tables(mut d.steps, shown[b.source], wanted_buildings(b), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
+                        let looks = looks_of_buildings(b, eye.zoom(), .Some(one))
+                        tall = std.num.max(tall, looks[5].to_f64())
+                        for n in looks { list.push(n) }
+                    }
+                }
+                if tall > view.files[b.source].tall { view.files[b.source].tall = tall; view.fading = true }
+                add_buildings(mut d.steps, mut marks, view.files[b.source], shown[b.source], b, number, s.light, view.ground, eye)
+            }
             .Symbol { symbol } => {
                 clear = false
                 if !has_sky { has_sky = true; add_sky(mut d.steps, s, eye, true) }
@@ -197,6 +212,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
             }
             continue
         }
+        view.files[i].tall = std.num.max(view.files[i].tall, height_of_buildings(s, i, eye.zoom()))
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
             let settled = r.load(eye, view.ratio, mut by.news, mut by.counter)
             view.files[i].raster = .Some(r)
@@ -206,7 +222,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         }
         let wanted = std.mem.take(mut view.files[i].wanted)
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
-            let (v_settled, spots) = v.load(eye, view.files[i].source, mut by.news, mut by.counter)
+            let (v_settled, spots) = v.load(view.files[i].eye(eye), view.files[i].source, mut by.news, mut by.counter)
             view.files[i].vector = .Some(v)
             view.files[i].make_room(spots, view.asked)
             let here = true
@@ -262,6 +278,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),
+                .Building { building: b } => (b.source, wanted_buildings(b), b.by_feature.clone(), false, false),
                 .Symbol { symbol } => {
                     if symbol.source != source { continue }
                     let layout = s.layouts[symbol.layout]

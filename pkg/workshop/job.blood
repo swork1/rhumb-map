@@ -101,7 +101,7 @@ pub fn do_job(bytes: [u8]) -> Done {
         let question = source.Question { layer: w.source_layer.clone(), needs: expression.Needs.nothing() }
         let found = from.find(place, [question].to_vec()) catch { rhumb_tile.Bad { why } => { done.problem = why; continue } }
         let .Tile { number } = found else { continue }
-        if w.kind == .Areas { from.fold_layer(w.source_layer) }
+        if w.kind.is_folded() { from.fold_layer(w.source_layer) }
         let filter = if w.filter == "" { Option<expression.Expression>.None } else {
             let .Some(read) = read_filter(w.filter) else { continue }
             Option<expression.Expression>.Some(read)

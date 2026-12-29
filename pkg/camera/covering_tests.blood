@@ -13,3 +13,10 @@ test "photos over hills have one zoom until the map is tilted far, and then stay
     // What is near stays as it is.
     assert [s for s in sharp if s.z > 11].len() == [s for s in plain if s.z > 11].len()
 }
+
+test "tiles in front of the screen are taken for what stands high in them" {
+    let eye = Camera.new(Center { lon: 0.0, lat: -0.001 }, 17.0, 256.0, 256.0).tilted(60.0)
+    let (low, high) = (eye.spots(0, 17), eye.with_tall(200.0).spots(0, 17))
+    assert high.len() > low.len() && low.all({ spot => high.contains(spot) })
+    assert eye.with_tall(200.0).tilted(0.0).spots(0, 17).len() >= eye.tilted(0.0).spots(0, 17).len()
+}

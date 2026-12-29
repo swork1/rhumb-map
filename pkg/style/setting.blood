@@ -55,6 +55,9 @@ pub fn Setting.some(words: Vec<str>) -> Setting { Setting { words: words.clone()
 /// Two numbers: to the right and down.
 pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
 
+/// Three numbers.
+pub fn Setting.three(a: f64, b: f64, c: f64) -> Setting { Setting.of(.List { items: [.Number { n: a }, .Number { n: b }, .Number { n: c }] }, -std.f64.INFINITY, 0.0) }
+
 /// One of these words. The first counts when the style says nothing.
 pub fn Setting.word(words: Vec<str>) -> Setting { Setting { words: words.clone(), ..Setting.of(.Text { text: words[0].clone() }, 0.0, 0.0) } }
 
@@ -196,19 +199,19 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
         s.expression = expression.Expression.constant(given)
         return
     }
-    let pair = s.otherwise is .List { items } && items.len() == 2
+    let few: u64 = if s.otherwise is .List { items } && (items.len() == 2 || items.len() == 3) { items.len() } else { 0 }
     // A list of numbers is no expression.
     if lists && !fonts && given is .List { items } && !(items.len() > 0 && items[0] is .Text { .. }) {
         for i in 0..items.len() {
             if !(items[i] is .Number { n } && n >= s.low) { fail BadStyle { at: "$at[$i]", why: if s.low == 0.0 { "must be a number of at least 0" } else { "must be a number" } } }
         }
-        if pair && items.len() != 2 { fail BadStyle { at, why: "must be two numbers" } }
+        if few > 0 && items.len() != few { fail BadStyle { at, why: if few == 2 { "must be two numbers" } else { "must be three numbers" } } }
         if s.otherwise is .List { items: sides } && sides.len() == 4 && items.len() != 4 { fail BadStyle { at, why: "must be four numbers" } }
         s.expression = expression.Expression.constant(given)
         return
     }
     let read = try {
-        let want = if s.form != .Plain { expression.Type.Any } else if fonts { expression.Type.list(.Text) } else if lists && !pair { expression.Type.list(.Number) } else { s.otherwise.type_of() }
+        let want = if s.form != .Plain { expression.Type.Any } else if fonts { expression.Type.list(.Text) } else if lists && few == 0 { expression.Type.list(.Number) } else { s.otherwise.type_of() }
         let e = if want == .Image || want == .Formatted { expression.Expression.read_with_tokens(given, want)? } else { expression.Expression.read(given, want)? }
         if given is .List { .. } { e.check_zoom()? }
         e

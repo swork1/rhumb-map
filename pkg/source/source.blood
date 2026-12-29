@@ -163,6 +163,13 @@ pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, 
     areas
 }
 
+/// The buildings in the layers with this name, in a tile that was found. They need the same as [[Source.areas]].
+pub fn Source.buildings(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Buildings {
+    let buildings = fill.Buildings.new()
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => buildings.add(layer, chosen) }
+    buildings
+}
+
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
 pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice, mut groups: Groups) -> line.Lines {
     let lines = line.Lines.new(kind, if choice.offset { .Offset } else if choice.measured { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })

@@ -1,7 +1,7 @@
 /// The sky above the horizon of a tilted map, and the fog on the ground in front of it.
 namespace view
 
-/// Draws the sky: whether it lies over a flat map, with its fog, or behind hills, which get theirs when they are drawn. Then the colors
+/// Draws the sky: whether it lies over a flat map but not over buildings, with its fog, or behind hills, which get theirs when they are drawn. Then the colors
 /// of the sky, of the horizon and of the fog. Then where the colors of the sky begin and where the ground ends, both in pixels of the
 /// page above the middle of the screen, how high the sky changes its color, and how thick the fog is. Last where the fog begins, and
 /// where it takes the color of the horizon: 0 is the middle of the screen, and 1 the end of the ground. The last

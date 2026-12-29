@@ -43,6 +43,8 @@ pub struct Camera {
     up: f64,
     lean: f64,
     relief: Relief,
+    /// How high something may stand on the ground, in meters. It can be seen when the ground below it is not on the screen.
+    tall: f64,
 }
 
 /// Where a tile is on the screen. Its top left corner is from the middle of the screen, on the map before it is tilted.
@@ -113,7 +115,7 @@ pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera 
 
 /// The same with room left free at the edges. What it looks at is in the middle of the rest.
 pub fn Camera.beside(center: Center, zoom: f64, width: f64, height: f64, padding: Padding) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT }
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0 }
     c.stay_in_world()
     c
 }

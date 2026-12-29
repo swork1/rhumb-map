@@ -25,6 +25,8 @@ pub struct MapFile {
     /// The tiles of which the last drawing had icons and words, and what it had of those that are not here any more.
     last: Vec<camera.Spot>,
     lost: Vec<Lost>,
+    /// The highest of its buildings that was drawn so far, in meters.
+    tall: f64,
 }
 
 @derive(Copy)
@@ -67,6 +69,7 @@ pub enum Kind {
     Areas
     Lines { kind: line.Kind }
     Circles
+    Buildings
     /// With one of the layouts of the style.
     Icons { layout: u64 }
     Words { layout: u64 }
@@ -141,7 +144,7 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [] }
+    MapFile { url: from.url.clone(), source, raster, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
 }
 
 /// Whether its words have to be made again: letters came that it waits for, or all lost their places.
@@ -231,11 +234,14 @@ pub fn View.renew_shapes(mut view: View) {
     view.stock.letters.renew()
 }
 
+/// The camera for its tiles. High buildings can be seen when their ground is not on the screen.
+pub fn MapFile.eye(file: MapFile, eye: camera.Camera) -> camera.Camera { eye.with_tall(file.tall) }
+
 /// The tiles of the file that can be seen. None before its start is here.
 pub fn MapFile.spots(file: MapFile, eye: camera.Camera) -> Vec<camera.Spot> {
-    if file.vector is .Some(v) { return v.spots(eye) }
+    if file.vector is .Some(v) { return v.spots(file.eye(eye)) }
     let .Some((min, max)) = file.source.zooms() else { return [] }
-    eye.spots(min, max)
+    file.eye(eye).spots(min, max)
 }
 
 /// Whether more of the file is on its way.

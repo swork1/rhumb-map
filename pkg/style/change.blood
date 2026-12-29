@@ -29,6 +29,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     if what == "addLayer" { return style.add_layer(text_of(given[1])?, text_at(given, 2)?, mut known)? }
     if what == "setTerrain" { return style.set_terrain(json_at(given, 1)?, known)? }
     if what == "setSky" { return style.set_sky(json_at(given, 1)?)? }
+    if what == "setLight" { return style.set_light(json_at(given, 1)?)? }
     let id = words(given[1], "the id")?
     match what {
         "addSource" => {

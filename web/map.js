@@ -220,6 +220,10 @@ export class Map extends Moves {
   setSky(sky) { return this.#change("setSky", sky); }
   getSky() { return this.getStyle()?.sky; }
 
+  /** The light that falls on buildings: `light` of a style, or nothing for the usual one. */
+  setLight(light) { return this.#change("setLight", light); }
+  getLight() { return this.getStyle()?.light; }
+
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
   queryTerrainElevation(place, { exaggerated = true } = {}) {
     const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);
