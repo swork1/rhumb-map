@@ -127,6 +127,8 @@ priv struct Paint {
     with_map: bool,
     /// Whether they lie on a tilted map.
     lies: bool,
+    /// Whether their size changes with distance.
+    perspective: bool,
     /// The number of the layer if its looks are in a table.
     layer: Option<u64>,
     looks: [f32; 12],
@@ -136,7 +138,9 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
     let (right, down) = shift_of(shade.translate, eye)
     let sorted: Vec<(f64, Vec<f32>)> = []
     let (cos, up) = if paint.with_map { eye.on_screen(1.0, 0.0) } else { (1.0f64, 0.0f64) }
-    let turn = [cos.to_f32(), (-up).to_f32(), if paint.lies { 1.0f32 } else { 0.0 }]
+    // The shader reads bit 1 as lying on the map and bit 2 as size changing with distance.
+    let mode: f32 = (if paint.lies { 1.0 } else { 0.0 }) + (if paint.perspective { 2.0 } else { 0.0 })
+    let turn = [cos.to_f32(), (-up).to_f32(), mode]
     for tile in shown {
         let place = place_of(tile.from)
         let .Some(held) = file.held(place, wanted) else { continue }

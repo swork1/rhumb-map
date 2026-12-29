@@ -99,11 +99,13 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         let rooms = decided[same ?? decided.len() - 1].rooms
         if rooms.shown { view.rooms.push((layer.number, rooms.words.clone())); view.rooms.push((layer.number, rooms.icons.clone())) }
         let results = decided[same ?? decided.len() - 1].results
+        let icon_by = shift_of(symbol.icons.translate, eye)
+        let words_by = if symbol.words is .Some(shade) { shift_of(shade.translate, eye) } else { (0.0f64, 0.0f64) }
         for j in 0..groups.len() {
             let (from, table) = (groups[j].tile.from, table_of(layer.number, groups[j].tile.from.world))
-            view.files[symbol.source].tell_what_shows(mut steps, from, icons.aged(groups[j].old), table, results[j].0, layout, slopes_of(view.ground, from), eye)
-            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_words(symbol).aged(groups[j].old), table, results[j].1, layout, slopes_of(view.ground, from), eye)
-            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_word_images(symbol).aged(groups[j].old), table, results[j].1, layout, slopes_of(view.ground, from), eye)
+            view.files[symbol.source].tell_what_shows(mut steps, from, icons.aged(groups[j].old), table, results[j].0, layout, slopes_of(view.ground, from), eye, icon_by)
+            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_words(symbol).aged(groups[j].old), table, results[j].1, layout, slopes_of(view.ground, from), eye, words_by)
+            view.files[symbol.source].tell_what_shows(mut steps, from, wanted_word_images(symbol).aged(groups[j].old), table, results[j].1, layout, slopes_of(view.ground, from), eye, words_by)
         }
     }
     view.last_layers = layers
@@ -250,6 +252,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     let leans = (leans(layout, false, eye), leans(layout, true, eye))
     // When a new tile or shape arrives without the camera moving, forget old anchor sides so arrival order does not stick.
     let keep_side = moved || !groups.any({ g => !g.old && (g.icons.count > 0 && !g.icons.known || g.words.count > 0 && !g.words.known) })
+    let varies = layout.words is .Some(w) && w.has_sides()
     let frames = [(eye.tile_at(g.tile.from).moved(icon_by), eye.tile_at(g.tile.from).moved(words_by)) for g in groups]
     for (_, g, i) in order {
         let group = groups[g]
@@ -266,20 +269,22 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             if i < group.words.count { results[g].1[i] = clock.next(before[g].1[i], false, 0, bends, at_once) }
             continue
         }
-        let icon = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), if layout.icons_turn(eye.zoom()) { -eye.bearing() } else { 0.0 })
-        let bent = file.bent_area(group.words, i, layout, eye, frame.1)
-        let words = if bent is .Some((area, _)) { [area.clone()].to_vec() } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), if layout.words_turn(eye.zoom()) { -eye.bearing() } else { 0.0 }) }
+        let (icon_boxes, icon_near) = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), layout.icons_turn(eye.zoom()), eye, varies)
+        let (bent, words_near) = file.bent_area(group.words, i, layout, eye, frame.1, slopes)
+        let (word_boxes, box_near) = if bent is .Some((area, _)) { ([area.clone()].to_vec(), words_near) } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), layout.words_turn(eye.zoom()), eye, varies) }
+        let icon = if icon_near { icon_boxes } else { [] }
+        let words = if box_near { word_boxes } else { [] }
         let now = if keep_side && i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
         // Its icon can keep words along a line from showing that have room.
-        let free = rooms.shown && bent is .Some(_) && crowd.has_room(words[0], words_manners.touch)
+        let free = rooms.shown && box_near && bent is .Some(_) && crowd.has_room(words[0], words_manners.touch)
         let found = crowd.place(icon, layout.manners, words, words_manners, now) { is_behind_hills(ground, frame.0, x, y, eye) }
         if rooms.shown {
-            if icon.len() > 0 { add_room(mut rooms.icons, icon[if icon.len() > 1 { found.side } else { 0 }], found.icon, false, rooms.ratio) }
-            if words.len() > 1 && !found.words && made_of(file, group.words) is .Some(made) { add_room(mut rooms.words, in_the_middle(words[0], (frame.1).at(made.spots[i].x, made.spots[i].y)), false, true, rooms.ratio) }
-            else if words.len() > 0 { add_room(mut rooms.words, words[found.side], found.words || free, false, rooms.ratio) }
+            if icon_boxes.len() > 0 { add_room(mut rooms.icons, icon_boxes[if icon_boxes.len() > 1 { found.side } else { 0 }], icon_near && found.icon, false, rooms.ratio) }
+            if word_boxes.len() > 1 && !(box_near && found.words) && made_of(file, group.words) is .Some(made) { add_room(mut rooms.words, in_the_middle(word_boxes[0], (frame.1).at(made.spots[i].x, made.spots[i].y)), false, true, rooms.ratio) }
+            else if word_boxes.len() > 0 { add_room(mut rooms.words, word_boxes[found.side], box_near && (found.words || free), false, rooms.ratio) }
         }
-        if icon.len() > 0 { results[g].0[i] = clock.next(before[g].0[i], found.icon, if icon.len() > 1 { found.side } else { 0 }, if leans.0 { file.lies_at(group.icons, i, frame.0, flips) } else { flips }, at_once) }
-        if words.len() > 0 { results[g].1[i] = clock.next(before[g].1[i], found.words, if bent is .Some((_, way)) { way } else { found.side }, if bent is .Some(_) && !eye.is_even() || leans.1 { file.lies_at(group.words, i, frame.1, bends) } else { bends }, at_once) }
+        if icon_boxes.len() > 0 { results[g].0[i] = clock.next(before[g].0[i], icon_near && found.icon, if icon_boxes.len() > 1 { found.side } else { 0 }, if leans.0 { file.lies_at(group.icons, i, frame.0, flips) } else { flips }, at_once) }
+        if word_boxes.len() > 0 { results[g].1[i] = clock.next(before[g].1[i], box_near && found.words, if bent is .Some((_, way)) { way } else { found.side }, if bent is .Some(_) && !eye.is_even() || leans.1 { file.lies_at(group.words, i, frame.1, bends) } else { bends }, at_once) }
     }
     for one in lost {
         let .Some((g, i)) = one.at else { continue }
@@ -289,10 +294,8 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     results
 }
 
-/// Icons and words get only half as much smaller further away as the map itself, so that they can still be read.
-priv fn size_at(frame: camera.Frame, spot: Spot) -> f64 { std.num.min(0.5 + 0.5 * frame.scale_at(spot.x, spot.y), SIZE_MOST) }
-/// Next to the eye they get no larger than this.
-priv const SIZE_MOST: f64 = 4.0
+/// The perspective ratio is 1 in the middle and falls towards the horizon. A label with less than this is left out.
+priv const PERSPECTIVE_LEAST: f64 = 0.6
 
 /// Letters along a line lie in another way everywhere on a tilted map. This says where they are, next to `seen`.
 priv fn MapFile.lies_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, seen: (f64, f64)) -> (f64, f64) {
@@ -302,14 +305,17 @@ priv fn MapFile.lies_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, 
 }
 
 /// The boxes on the screen that an icon or words can have, turned around their place.
-priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turn: f64) -> Vec<symbol.Area> {
-    if i >= half.count { return [] }
-    let .Some(made) = made_of(file, half) else { return [] }
+/// The second value is false when the place is too far away to show.
+priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turns: bool, eye: camera.Camera, varies: bool) -> (Vec<symbol.Area>, bool) {
+    if i >= half.count { return ([], true) }
+    let .Some(made) = made_of(file, half) else { return ([], true) }
     let spot = made.spots[i]
     let at = frame.at(spot.x, spot.y)
-    let size = size_on(frame, spot, lying)
-    let boxes = [c.box.turned(spot.turn + turn).shrunk(1.0 / size) for c in made.choices[spot.group]]
-    [symbol.Area.of(if lying { on_screen(b, spot, frame) } else { b.moved(at) }) for b in boxes]
+    let near = perspective_at(frame, spot) >= PERSPECTIVE_LEAST
+    let turn = if turns { -eye.bearing() + if !lying && !eye.is_even() { leaning(spot, frame, eye) } else { 0.0 } } else { 0.0 }
+    let size = if lying && varies { 1.0 } else { size_on(frame, spot, lying) }
+    let areas = [symbol.Area.of(if lying { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { c.box.turned(spot.turn + turn).shrunk(1.0 / size).moved(at) }) for c in made.choices[spot.group]]
+    (areas, near)
 }
 
 /// Whether icons, or words, face the screen and turn with the map or their line, which goes another way there than on the map.
@@ -327,24 +333,15 @@ priv fn leaning(spot: Spot, frame: camera.Frame, eye: camera.Camera) -> f64 {
     turn - 360.0 * (turn / 360.0).round()
 }
 
-/// The box on the screen around one that lies on the map at a place.
-priv fn on_screen(box: symbol.Box, spot: Spot, frame: camera.Frame) -> symbol.Box {
-    let (left, top) = frame.beside(spot.x, spot.y, box.left, box.top)
-    let (right, _) = frame.beside(spot.x, spot.y, box.right, box.top)
-    let (low_left, bottom) = frame.beside(spot.x, spot.y, box.left, box.bottom)
-    let (low_right, _) = frame.beside(spot.x, spot.y, box.right, box.bottom)
-    symbol.Box { left: std.num.min(left, low_left), top, right: std.num.max(right, low_right), bottom }
-}
-
 /// Fills the table of a shape, unless the graphics card has the same already. Each form of an icon or
 /// words, or each letter that follows a line, has four numbers: the first is when it began to come, or below 0 when it began to go, then how far it moves to the right and down,
 /// before it gets its size, and how far it turns, in degrees.
-priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: camera.Spot, wanted: Wanted, table: f64, shows: Vec<Shows>, layout: style.Layout, slopes: Option<view Slopes>, eye: camera.Camera) {
+priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: camera.Spot, wanted: Wanted, table: f64, shows: Vec<Shows>, layout: style.Layout, slopes: Option<view Slopes>, eye: camera.Camera, by: (f64, f64)) {
     let key = place_of(from).key()
     let .Some(old) = file.tiles.get_view(key) else { return }
     let .Some(at) = place_in(old.made, wanted) else { return }
     let lying = layout.words_lie(eye.zoom())
-    let flat = eye.tile_at(from)
+    let flat = eye.tile_at(from).moved(by)
     let leans = leans(layout, !(wanted.kind is .Icons { .. }), eye)
     let flips = wanted.kind is .Icons { .. } && layout.follows(eye.zoom()) && layout.upright.flag_at(eye.zoom())
     let name = (-table).to_u64()
@@ -357,20 +354,33 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
         let bent_forms = made.bent[spot.group].view_of()
         for form in 0..bent_forms.len() {
             let bent = bent_forms[form]
-            let scale = if shows[i].since > 0.0 && form == shows[i].choice / 2 { scale_of(made, spot, layout, eye.zoom()) * size_on(frame, spot, lying) } else { 0.0 }
-            let lies = if scale > 0.0 { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) } else { [] }
+            let perspective = 1.0
+            let scale = 0.0
+            if shows[i].since > 0.0 && form == shows[i].choice / 2 {
+                perspective = perspective_at(frame, spot)
+                scale = line_scale(scale_of(made, spot, layout, eye.zoom()), perspective, lying)
+            }
+            let lies = if scale == 0.0 { [] } else if !lying && !eye.is_even() {
+                let reach = (std.num.max(bent.start.abs(), bent.end.abs()) + bent.offset.0.abs()) * scale + 2.0
+                let (line, on) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
+                bent.lies(line, on, scale, shows[i].choice % 2 == 1)
+            } else { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) }
             if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
+            // The shader makes this as large as its distance again.
+            let squish = if lying { 1.0 / (perspective * perspective) } else { 1.0 }
             for lie in lies {
-                for n in [shows[i].mark(), lie.x / scale, lie.y / scale, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
+                for n in [shows[i].mark(), lie.x / scale * squish, lie.y / scale * squish, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
             }
         }
         if bent_forms.len() > 0 { continue }
         let choices = made.choices[spot.group].view_of()
         let forms = (if i + 1 < made.spots.len() { made.spots[i + 1].first } else { made.numbers }) - spot.first
+        let feature = if spot.group < made.groups.len() { Option<view expression.Feature>.Some(made.groups[spot.group]) } else { Option<view expression.Feature>.None }
+        let along = if wanted.kind is .Icons { icon_along_shift(layout, spot, feature, frame, eye.zoom()) } else { (0.0f64, 0.0f64) }
         for form in 0..forms {
             let on = shows[i].since > 0.0 && choices[shows[i].choice].form == form
-            let (right, down) = if on { choices[shows[i].choice].shift } else { (0.0f64, 0.0f64) }
+            let (right, down) = if on { let (r, d) = choices[shows[i].choice].shift; (r + along.0, d + along.1) } else { (0.0f64, 0.0f64) }
             let more = if leans { leaning(spot, frame, eye) } else { 0.0 }
             let over = (more + if flips && is_upside_down(spot.way - eye.bearing() + more) { 180.0 } else { 0.0 }).to_f32()
             for n in [if on { shows[i].mark().to_f32() } else { 0.0 }, right.to_f32(), down.to_f32(), over] { steps.push(n) }
@@ -381,47 +391,59 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
     file.tiles.insert(key, tile)
 }
 
-/// The size of letters along a line in pixels of what their line is in: the map before it is tilted when they lie on it, or else the screen.
-priv fn size_on(frame: camera.Frame, spot: Spot, lying: bool) -> f64 { if lying { size_at(frame, spot) / frame.scale_at(spot.x, spot.y) } else { size_at(frame, spot) } }
-
-priv fn place_on_line(spot: Spot, frame: camera.Frame, lying: bool) -> symbol.Spot {
-    let (east, south) = (frame.turn(1.0, 0.0), frame.turn(0.0, 1.0))
-    let (right, down) = if lying { ((east.0, south.0), (east.1, south.1)) } else { frame.slopes_at(spot.x, spot.y) }
-    symbol.Spot { at: (spot.x, spot.y), after: spot.after, side: frame.side, right, down }
-}
-
-/// The form of a text along a line times 2, and 1 more when it goes against the line.
-priv fn number_of(course: symbol.Course) -> u64 { (if course.down { 2u64 } else { 0 }) + if course.back { 1u64 } else { 0 } }
-
 /// The room that words along a line need, and which way they go. `.None` for other words.
-priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layout, eye: camera.Camera, frame: camera.Frame) -> Option<(symbol.Area, u64)> {
-    if i >= half.count { return .None }
-    let .Some(made) = made_of(file, half) else { return .None }
-    let .Some(words) = layout.words else { return .None }
+/// The second value is false when the place is too far away to show.
+priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layout, eye: camera.Camera, frame: camera.Frame, slopes: Option<view Slopes>) -> (Option<(symbol.Area, u64)>, bool) {
+    if i >= half.count { return (.None, true) }
+    let .Some(made) = made_of(file, half) else { return (.None, true) }
+    let .Some(words) = layout.words else { return (.None, true) }
     let spot = made.spots[i]
     let forms = made.bent[spot.group].view_of()
-    if forms.len() == 0 { return .None }
-    let none = Option<(symbol.Area, u64)>.Some((symbol.Area { boxes: [], round: true }, 0))
+    if forms.len() == 0 { return (.None, true) }
+    let none = (Option<(symbol.Area, u64)>.Some((symbol.Area { boxes: [], round: true }, 0)), true)
+    let factor = frame.scale_at(spot.x, spot.y)
+    let perspective = 0.5 + 0.5 * factor
+    if perspective < PERSPECTIVE_LEAST { return (none.0, false) }
     let lying = layout.words_lie(eye.zoom())
-    let scale = scale_of(made, spot, layout, eye.zoom()) * size_on(frame, spot, lying)
+    let zoom_scale = scale_of(made, spot, layout, eye.zoom())
+    let scale = line_scale(zoom_scale, perspective, lying)
     let own = forms[0]
     // How much larger it is on the screen.
-    let larger = if lying { frame.scale_at(spot.x, spot.y) } else { 1.0 }
-    let radius = own.high * scale * larger / 2.0 + words.padding.number_at(eye.zoom(), .None)
+    let larger = if lying { factor } else { 1.0 }
+    let radius = own.high * zoom_scale * perspective / 2.0 + words.padding.number_at(eye.zoom(), .None)
     let (x, y) = frame.at(spot.x, spot.y)
     // No letter is further from the place than this.
     let reach = (forms[forms.len() - 1].end - forms[forms.len() - 1].start + own.end - own.start + own.offset.0.abs() + own.offset.1.abs()) * scale * larger * 1.5 + radius + symbol.AROUND
     if x < -reach || y < -reach || x > eye.width + reach || y > eye.height + reach { return none }
-    let on = place_on_line(spot, frame, lying)
     let standing = if forms.len() > 1 { Option<view symbol.Bent>.Some(forms[1]) } else { Option<view symbol.Bent>.None }
-    let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, words.upright.flag_at(eye.zoom())) else { return none }
+    let upright = words.upright.flag_at(eye.zoom())
     let boxes: Vec<symbol.Box> = []
+    if !lying && !eye.is_even() {
+        let need = std.num.max(own.start.abs(), own.end.abs())
+        if standing is .Some(other) { need = std.num.max(need, std.num.max(other.start.abs(), other.end.abs())) }
+        let reach = (need + own.offset.0.abs()) * scale + 2.0
+        let (line, on) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
+        let .Some(course) = own.way(standing, line, on, scale, upright) else { return none }
+        let form: u64 = if course.down { 1 } else { 0 }
+        for (right, down) in forms[form].circles(line, on, scale, false, radius / larger) {
+            boxes.push(symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius })
+        }
+        return (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
+    }
+    let on = place_on_line(spot, frame, lying)
+    let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, upright) else { return none }
     let form: u64 = if course.down { 1 } else { 0 }
-    for (right, down) in forms[form].circles(made.lines[spot.line], on, scale, course.back, radius / larger) {
+    if lying && !eye.is_even() {
+        for (right, down) in forms[form].circles_on_screen(made.lines[spot.line], on, scale, radius, { right, down => on_map_screen(frame, slopes, spot, right, down) }) {
+            boxes.push(symbol.Box { left: x + right - radius, top: y + down - radius, right: x + right + radius, bottom: y + down + radius })
+        }
+        return (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
+    }
+    for (right, down) in forms[form].circles(made.lines[spot.line], on, scale, false, radius / larger) {
         let (a, b) = if lying { frame.beside(spot.x, spot.y, right, down) } else { (x + right, y + down) }
         boxes.push(symbol.Box { left: a - radius, top: b - radius, right: a + radius, bottom: b + radius })
     }
-    .Some((symbol.Area { boxes, round: true }, number_of(course)))
+    (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
 }
 
 /// How many times as large as with a `text-size` of 24 the words at a place are.
@@ -446,9 +468,10 @@ pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: styl
         let ranks: Vec<(u64, u64)> = []
         for i in 0..half.count {
             if !half.before[i].on { continue }
-            let frame = standing_at(flat, slopes_of(ground, from), made.spots[i].x, made.spots[i].y)
-            let found = if words && file.bent_area(half, i, layout, eye, frame) is .Some((area, _)) { area.is_in(inside) } else {
-                let areas = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, if words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()) { -eye.bearing() } else { 0.0 })
+            let slopes = slopes_of(ground, from)
+            let frame = standing_at(flat, slopes, made.spots[i].x, made.spots[i].y)
+            let found = if words && file.bent_area(half, i, layout, eye, frame, slopes).0 is .Some((area, _)) { area.is_in(inside) } else {
+                let (areas, _) = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()), eye, layout.words is .Some(w) && w.has_sides())
                 half.before[i].choice < areas.len() && areas[half.before[i].choice].is_in(inside)
             }
             if found { ranks.push((i, made.spots[i].feature)) }
