@@ -46,8 +46,7 @@ void main() {
   // The stronger the light, the darker is what it does not reach. Dark colors get more than their own brightness.
   float bright = mix(1.0 - strong, max(1.0 + strong - dot(shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0), faces);
   float dark = 1.0;
-  // Other maps leave out walls that look exactly west, so the same is done here.
-  if (!roof && beside.x != 0.5 && looks[1].w > 0.0) {
+  if (!roof && looks[1].w > 0.0) {
     float least = 0.98 - 0.28 * strong, most = sqrt(sizes.y / 150.0);
     dark = clamp((top + (split > 0.0 ? 0.0 : sizes.x)) * most, least, 1.0);
     // What is below the ground goes on as above it.

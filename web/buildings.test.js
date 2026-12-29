@@ -55,6 +55,13 @@ test("the light can change", async () => {
   assert.equal(last, undefined);
 });
 
+test("a wall that looks west is shaded like the others", async () => {
+  const points = [[128, 115]];
+  const { seen: [[wall], [dark]] } = await browser.run(draw, { data, camera: { pitch: 60, bearing: 90 }, points, changes: [["setLight", { intensity: 1 }]] });
+  assert.ok(wall[0] > 185 && wall[0] < 205, `${wall}`);
+  assert.ok(dark[0] > 155 && dark[0] < 175, `${dark}`);
+});
+
 test("a building is found where its roof and walls are seen", async () => {
   const found = await browser.run(async ({ Map }, { data }) => {
     const container = document.body.appendChild(document.createElement("div"));
