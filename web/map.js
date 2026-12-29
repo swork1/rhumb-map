@@ -197,7 +197,14 @@ export class Map extends ImageCalls {
   getCanvasContainer() { return this.#holder; }
   getContainer() { return this.#container; }
   getPixelRatio() { return this.#canvas.ratio; }
-  setPixelRatio(ratio) { this.#canvas.setRatio(ratio); this.#fit(); this.triggerRepaint(); return this; }
+  setPixelRatio(ratio) {
+    if (this.#removed) return this;
+    this.#canvas.setRatio(ratio);
+    this.#fit();
+    // Changing the canvas size clears it, so draw before the browser shows it.
+    this.#draw();
+    return this;
+  }
   redraw() { if (!this.#removed) this.#draw(); return this; }
   setTransformRequest(fn) { this.#downloads.setTransform(fn); this.#loads.setTransform(fn); return this; }
   /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */

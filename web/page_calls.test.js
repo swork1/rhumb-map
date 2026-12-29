@@ -16,8 +16,13 @@ test("horizontal FOV, pixel ratio, redraw, transformRequest, and target elevatio
     map.resize();
     const wide = map.getHorizontalFieldOfView();
     const ratios = [map.getPixelRatio()];
+    map.setStyle({ version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#ff0000" } }] });
+    await map.once("style.load");
     map.setPixelRatio(1.5);
-    ratios.push(map.getPixelRatio(), map.getCanvas().width);
+    const gl = map.getCanvas().getContext("webgl2");
+    const pixel = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    ratios.push(map.getPixelRatio(), map.getCanvas().width, [...pixel]);
     map.setPixelRatio(0);
     ratios.push(map.getPixelRatio() === (window.devicePixelRatio || 1));
 
@@ -39,7 +44,7 @@ test("horizontal FOV, pixel ratio, redraw, transformRequest, and target elevatio
 
   assert.ok(Math.abs(got.square[0] - got.square[1]) < 1e-6);
   assert.ok(got.wide > got.square[1]);
-  assert.deepEqual(got.ratios, [2, 1.5, 600, true]);
+  assert.deepEqual(got.ratios, [2, 1.5, 600, [255, 0, 0, 255], true]);
   assert.equal(got.drewNow, 1);
   assert.equal(got.elevation, 0);
   assert.deepEqual(got.seen, [["/orig.json", "Style"]]);
