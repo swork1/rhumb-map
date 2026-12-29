@@ -905,6 +905,8 @@ raster-opacity/function
 raster-opacity/literal
 raster-resampling-fallback/case1-raster-nearest
 raster-resampling-fallback/case2-raster-linear
+raster-resampling-fallback/case3-resampling-nearest
+raster-resampling-fallback/case4-resampling-linear
 raster-resampling/default
 raster-resampling/function
 raster-resampling/literal
@@ -1034,6 +1036,8 @@ resampling/hillshade/function
 resampling/hillshade/literal
 resampling/hillshade/tile-boundaries
 resampling/raster/default
+resampling/raster/function
+resampling/raster/literal
 retina-raster/default
 runtime-styling/filter-default-to-false
 runtime-styling/filter-default-to-true

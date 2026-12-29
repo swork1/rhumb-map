@@ -70,6 +70,10 @@ pub enum Op {
     Concat
     Upper
     Lower
+    /// A number as text, as `read/amount.blood` says.
+    Amount
+    /// Whether all letters of a text can be drawn one by one.
+    Drawable
 
     TypeOf
     ToText

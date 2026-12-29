@@ -1,0 +1,187 @@
+/// Writes numbers as people do, in the way of `Intl.NumberFormat` of browsers. Currencies and units are written in English.
+namespace expression
+
+/// What a language puts into its numbers.
+@derive(Copy)
+priv struct Marks {
+    /// Between groups of digits, and before the fraction.
+    group: view str,
+    point: view str,
+    minus: view str,
+    /// How many digits there must be before the last group, to have groups at all.
+    least: u64,
+    /// How many digits each group but the last has. That has three.
+    size: u64,
+}
+
+priv fn language(locale: str) -> str { locale.replace("_", "-").split("-")[0].lower() }
+
+/// `.None` for a language that is not here yet, some of which have digits of their own.
+priv fn Marks.of(locale: str) -> Option<Marks> {
+    let usual = Marks { group: ",", point: ".", minus: "-", least: 1, size: 3 }
+    let dots = Marks { group: ".", point: ",", ..usual }
+    let spaces = Marks { group: "\u{a0}", point: ",", ..usual }
+    match locale.replace("_", "-").lower() {
+        "en-in" => { return .Some(Marks { size: 2, ..usual }) }
+        "en-za" | "de-at" | "fr-ca" => { return .Some(spaces) }
+        "de-ch" => { return .Some(Marks { group: "’", ..usual }) }
+        "fr-ch" => { return .Some(Marks { group: "’", point: ",", ..usual }) }
+        "it-ch" => { return .Some(Marks { group: "’", least: 2, ..usual }) }
+        "es-mx" | "es-us" => { return .Some(usual) }
+        "es-ar" => { return .Some(dots) }
+        "pt-pt" => { return .Some(Marks { least: 2, ..spaces }) }
+        _ => {}
+    }
+    match language(locale) {
+        "en" | "ja" | "zh" | "ko" | "th" | "ms" | "ga" | "cy" | "sw" | "mn" => .Some(usual),
+        "hi" | "ta" | "te" => .Some(Marks { size: 2, ..usual }),
+        "de" | "pt" | "nl" | "da" | "is" | "ro" | "el" | "tr" | "sr" | "ca" | "gl" | "id" | "vi" | "az" => .Some(dots),
+        "hr" | "eu" => .Some(Marks { minus: "−", ..dots }),
+        "sl" => .Some(Marks { minus: "−", least: 2, ..dots }),
+        "es" | "it" => .Some(Marks { least: 2, ..dots }),
+        "fr" => .Some(Marks { group: "\u{202f}", ..spaces }),
+        "cs" | "sk" | "uk" | "ru" | "af" | "kk" | "uz" => .Some(spaces),
+        "sv" | "nb" | "nn" | "no" | "fi" | "lt" => .Some(Marks { minus: "−", ..spaces }),
+        "pl" | "hu" | "bg" | "be" | "lv" | "ka" | "hy" => .Some(Marks { least: 2, ..spaces }),
+        "et" => .Some(Marks { minus: "−", least: 2, ..spaces }),
+        _ => .None,
+    }
+}
+
+priv fn is_language(locale: str) -> bool {
+    let _ = Marks.of(locale) ?? (return false)
+    true
+}
+
+/// `values` are the number, and what `AMOUNT_OPTIONS` says.
+priv fn amount(values: Vec<Value>) -> str fails { NoValue } {
+    let n = number_in(values[0])?
+    let marks = Marks.of(if values[1] is .Null { "en" } else { text(values[1])? }) ?? (fail NoValue { why: "has a locale that is not known" })
+    let currency = if values[2] is .Null { "" } else { text(values[2])?.upper() }
+    if currency != "" && (currency.len() != 3 || !std.bytes.of_str(currency).all({ b => b >= 65 && b <= 90 })) { fail NoValue { why: "has \"$currency\", which is not a currency" } }
+    let (least, most) = fraction(values, if currency == "" { .None } else { .Some(cents(currency)) })?
+    if !n.is_finite() { return if n.is_nan() { "NaN" } else if n > 0.0 { "∞" } else { "${marks.minus}∞" } }
+    let digits = marks.write(n.abs(), least, most)
+    let minus = if n < 0.0 { marks.minus.to_owned() } else { "" }
+    if currency != "" { return "$minus${sign(currency)}$digits" }
+    if values[3] is .Null { return "$minus$digits" }
+    let unit = text(values[3])?
+    let short = unit_sign(unit) ?? (fail NoValue { why: "has \"$unit\", which is not a unit" })
+    let many = if (short == "day" || short == "mth" || short == "wk" || short == "yr") && digits != "1" { "s" } else { "" }
+    "$minus$digits${if short == "%" || short.starts_with("°") { "" } else { " " }}$short$many"
+}
+
+/// How many digits the fraction has at least and at most.
+priv fn fraction(values: Vec<Value>, cents: Option<u64>) -> (u64, u64) fails { NoValue } {
+    let given: Vec<Option<u64>> = []
+    for value in values[4..6] {
+        if value is .Null { given.push(.None); continue }
+        let n = number_in(value)?
+        if !(n >= 0.0 && n <= 100.0) { fail NoValue { why: "can have 0 to 100 digits in the fraction" } }
+        given.push(.Some(n.to_u64()))
+    }
+    let usual = if cents is .Some(n) { (n, n) } else { (0u64, 3u64) }
+    match (given[0], given[1]) {
+        (.Some(least), .Some(most)) => {
+            if least > most { fail NoValue { why: "has more digits at least than at most" } }
+            (least, most)
+        }
+        (.Some(least), .None) => (least, std.num.max(least, usual.1)),
+        (.None, .Some(most)) => (std.num.min(usual.0, most), most),
+        (.None, .None) => usual,
+    }
+}
+
+/// Rounds what the number looks like, as browsers do: 1.005 becomes 1.01, although the number itself is a little less.
+priv fn Marks.write(marks: Marks, n: f64, least: u64, most: u64) -> str {
+    let (digits, point) = digits_of(n)
+    let keep = point + most.to_i64()
+    let up = keep >= 0 && keep < digits.len().to_i64() && digits[keep.to_u64()] >= 5
+    // All digits from the first to the last that is kept, with zeros around those that there are.
+    let before = std.num.max(point, 1)
+    let all: Vec<u8> = [0]
+    for i in (point - before)..std.num.max(keep, point - before) { all.push(if i >= 0 && i < digits.len().to_i64() { digits[i.to_u64()] } else { 0u8 }) }
+    // The zero in front is for when 9 becomes 10.
+    let whole = 1 + before.to_u64()
+    if up {
+        let i = all.len() - 1
+        while all[i] == 9 { all[i] = 0; i -= 1 }
+        all[i] += 1
+    }
+    while all.len() > whole + least && all[all.len() - 1] == 0 { all.truncate(all.len() - 1) }
+    let out = ""
+    let (first, long) = if all[0] == 0 { (1u64, whole - 1) } else { (0u64, whole) }
+    for i in first..whole {
+        let left = whole - i
+        if i > first && long >= 3 + marks.least && left >= 3 && (left - 3) % marks.size == 0 { out.push(marks.group) }
+        out.push("${all[i]}")
+    }
+    if all.len() > whole { out.push(marks.point) }
+    for i in whole..all.len() { out.push("${all[i]}") }
+    out
+}
+
+/// The digits of a number that is not below 0, and how many of them are before the point. That can be less than none, or more than there are.
+priv fn digits_of(n: f64) -> (Vec<u8>, i64) {
+    let digits: Vec<u8> = []
+    let (point, power, below, passed) = (0i64, 0i64, false, false)
+    let after_e = false
+    for b in std.bytes.of_str("$n") {
+        if b == 101 || b == 69 { after_e = true }
+        else if b == 45 { below = true }
+        else if b == 46 { passed = true }
+        else if b >= 48 && b <= 57 {
+            if after_e { power = power * 10 + (b - 48).to_i64() } else {
+                digits.push(b - 48)
+                if !passed { point += 1 }
+            }
+        }
+    }
+    (digits, point + if below { -power } else { power })
+}
+
+/// How many digits the fraction of a currency has.
+priv fn cents(currency: str) -> u64 {
+    match currency {
+        "BIF" | "CLP" | "DJF" | "GNF" | "HUF" | "IDR" | "ISK" | "JPY" | "KMF" | "KRW" | "PYG" | "RWF" | "UGX" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+        "BHD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+        _ => 2,
+    }
+}
+
+/// What stands before an amount. Most currencies have only their three letters.
+priv fn sign(currency: str) -> str {
+    match currency {
+        "USD" => "$",
+        "EUR" => "€",
+        "GBP" => "£",
+        "JPY" => "¥",
+        "CNY" => "CN¥",
+        "KRW" => "₩",
+        "INR" => "₹",
+        "AUD" => "A$",
+        "CAD" => "CA$",
+        "NZD" => "NZ$",
+        "MXN" => "MX$",
+        "BRL" => "R$",
+        "ILS" => "₪",
+        "VND" => "₫",
+        "PHP" => "₱",
+        "HKD" => "HK$",
+        "TWD" => "NT$",
+        _ => "$currency\u{a0}",
+    }
+}
+
+priv fn unit_sign(unit: str) -> Option<str> {
+    let short = match unit {
+        "acre" => "ac", "bit" => "bit", "byte" => "byte", "day" => "day", "celsius" => "°C", "centimeter" => "cm", "degree" => "deg", "fahrenheit" => "°F", "fluid-ounce" => "fl oz",
+        "foot" => "ft", "gallon" => "gal", "gigabit" => "Gb", "gigabyte" => "GB", "gram" => "g", "hectare" => "ha", "hour" => "hr", "inch" => "in",
+        "kilobit" => "kb", "kilobyte" => "kB", "kilogram" => "kg", "kilometer" => "km", "liter" => "L", "megabit" => "Mb", "megabyte" => "MB", "meter" => "m",
+        "microsecond" => "μs", "mile" => "mi", "mile-scandinavian" => "smi", "milliliter" => "mL", "millimeter" => "mm", "millisecond" => "ms", "minute" => "min",
+        "month" => "mth", "nanosecond" => "ns", "ounce" => "oz", "percent" => "%", "petabyte" => "PB", "pound" => "lb", "second" => "sec", "stone" => "st",
+        "terabit" => "Tb", "terabyte" => "TB", "week" => "wk", "yard" => "yd", "year" => "yr",
+        _ => { return .None }
+    }
+    .Some(short.clone())
+}

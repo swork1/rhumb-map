@@ -1,0 +1,24 @@
+/// `number-format`: a number as people write it.
+namespace expression
+
+/// The arguments after the number, in this order. `null` is for those that the style does not give.
+priv const AMOUNT_OPTIONS: [str; 5] = ["locale", "currency", "unit", "min-fraction-digits", "max-fraction-digits"]
+
+priv fn number_format(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
+    need_count(c, 2, 2)?
+    let .Object { names, values } = c.items[2] else { fail wrong(c, "needs an object with options") }
+    let args: Vec<Node> = [arg(c, 1, .Number, .Check, mut scope)?]
+    for i in 0..AMOUNT_OPTIONS.len() {
+        let name = AMOUNT_OPTIONS[i]
+        let given = setting(names, values, name)
+        if given is .Null { args.push(Node.constant(.Null)); continue }
+        args.push(read_node(given, if i < 3 { Type.Text } else { Type.Number }, .Check, mut scope, "${c.at}[2].$name")?)
+    }
+    let (has_currency, has_unit) = (!(setting(names, values, "currency") is .Null), !(setting(names, values, "unit") is .Null))
+    if has_currency && has_unit { fail wrong(c, "cannot have both a \"currency\" and a \"unit\"") }
+    if setting(names, values, "locale") is .Text { text } {
+        if !is_language(text) { fail NotYet { what: "the locale \"$text\" for \"number-format\"" } }
+        if (has_currency || has_unit) && language(text) != "en" { fail NotYet { what: "a currency or a unit in the locale \"$text\" for \"number-format\"" } }
+    }
+    Node { type: .Text, op: .Amount, args }
+}

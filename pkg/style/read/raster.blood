@@ -116,7 +116,7 @@ priv fn read_raster(
                 "raster-brightness-max" => r.brightness_max.read(value, place, key, mut missing)?,
                 "raster-saturation" => r.saturation.read(value, place, key, mut missing)?,
                 "raster-contrast" => r.contrast.read(value, place, key, mut missing)?,
-                "raster-resampling" => r.resampling.read(value, place, key, mut missing)?,
+                "raster-resampling" | "resampling" => r.resampling.read(value, place, key, mut missing)?,
                 "raster-fade-duration" => r.fade_duration.read(value, place, key, mut missing)?,
                 _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
             }
