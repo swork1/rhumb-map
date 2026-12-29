@@ -4,6 +4,18 @@ import { Drawing } from "./drawing.js";
 
 const MOST = 8192; // pixels on a side. Browsers draw larger canvases with fewer pixels, without a word.
 
+let can;
+
+/** Whether this browser can draw maps. */
+export function supported() {
+  if (can === undefined) {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    can = Boolean(gl);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext(); // Browsers have room for only a few of these.
+  }
+  return can;
+}
+
 export class Canvas {
   #gl;
   #drawing;

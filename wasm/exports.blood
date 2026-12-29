@@ -59,6 +59,8 @@ priv struct Download {
     /// If this is not empty, there is nothing to download. The page draws it in this font, and calls `map_give_letter`.
     letter: str,
     font: str,
+    /// What it is for, as `Order` in `pkg/view/view.blood` says.
+    kind: str,
 }
 
 @derive(Copy, std.Json)
@@ -156,6 +158,12 @@ pub fn map_set_tilting(map: u64, fingers: u32, mouse: u32) {
 @export("map_set_turning")
 pub fn map_set_turning(map: u64, snap: f64, twists: u32) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_turning(snap, twists != 0) }
+}
+
+/// Whether one finger or the mouse may drag the map, and whether two quick taps zoom in: 1, or 0.
+@export("map_set_dragging")
+pub fn map_set_dragging(map: u64, drags: u32, taps: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_dragging(drags != 0, taps != 0) }
 }
 
 /// A finger, or the mouse with its button down: `what` is 0 when it comes down, 1 when it moves, 2 when it goes up, 3 when
@@ -327,7 +335,7 @@ pub fn map_news(map: u64) -> u32 {
         let news = held.view.take_news()
         if news.orders.len() == 0 && news.jobs.len() == 0 && news.shapes.len() == 0 && news.gone.len() == 0 && news.gone_pictures.len() == 0 && news.cancel.len() == 0 && news.missing_images.len() == 0 && news.unsupported.len() == 0 && news.problems.len() == 0 { return 0 }
         held.answer = std.json.encode(News {
-            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, heights: o.heights, tile: o.tile, letter: o.letter.clone(), font: o.font.clone() } for o in news.orders],
+            downloads: [Download { number: o.number, url: o.url.clone(), start: o.start, end: o.end, picture: o.picture, raster: o.raster, heights: o.heights, tile: o.tile, letter: o.letter.clone(), font: o.font.clone(), kind: o.kind.clone() } for o in news.orders],
             jobs: [NewJob { number: j.number, length: j.bytes.len() } for j in news.jobs],
             shapes: [NewShape { number: s.number, each: s.each, length: s.numbers.len(), order: s.order.len() } for s in news.shapes],
             gone: news.gone.clone(),

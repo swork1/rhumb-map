@@ -5,10 +5,13 @@ export class Input {
   #finger;
   #held = new Set();
   #turns;
+  #wheels;
   #stop = new AbortController();
 
-  /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map. */
-  constructor(holder, { finger, wheel, after, turns }) {
+  /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map, and `wheels` whether
+   *  the wheel may zoom it. */
+  constructor(holder, { finger, wheel, after, turns, wheels }) {
+    this.#wheels = wheels;
     this.#turns = turns;
     this.#holder = holder;
     this.#finger = finger;
@@ -43,6 +46,7 @@ export class Input {
       holder.addEventListener(type, (event) => { this.#held.delete(event.pointerId); ended(event); }, { signal });
     }
     holder.addEventListener("wheel", (event) => {
+      if (!this.#wheels()) return;
       event.preventDefault();
       // Browsers tell a pinch on a touchpad as a wheel with the control key.
       wheel(...place(event), event.deltaY, event.deltaMode, event.ctrlKey);

@@ -34,11 +34,9 @@ export LC_ALL=C
 names_in() { { grep -v '^#' "$1" || true; } | sed 's/ .*//' | sort -u; }
 count() { grep -c . <<<"$1" || true; }
 
-# The list only grows, so a passing test cannot quietly break. The maintainer agreed to move these to the tests that differ on purpose.
-# Take them out of here once that is on main.
-agreed=$(comm -12 <(printf '%s\n' terrain/field-of-view terrain/low-zoom terrain/symbol) <(names_in "$chosen"))
+# The list only grows, so a passing test cannot quietly break.
 if git cat-file -e "origin/main:$list" 2>/dev/null; then
-  gone=$(comm -23 <(git show "origin/main:$list" | names_in /dev/stdin) <(names_in "$list") | comm -23 - <(printf '%s\n' "$agreed"))
+  gone=$(comm -23 <(git show "origin/main:$list" | names_in /dev/stdin) <(names_in "$list"))
   if [ -n "$gone" ]; then printf 'compat: these tests may not leave %s:\n%s\n' "$list" "$gone"; exit 1; fi
 fi
 both=$(comm -12 <(names_in "$list") <(names_in "$chosen"))

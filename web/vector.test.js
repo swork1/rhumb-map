@@ -195,3 +195,44 @@ test("loads style by URL with relative sprite, glyphs, ArcGIS source, ?f=json, c
     arcServer.close();
   }
 });
+
+test("a page can change the addresses of all downloads", async () => {
+  const seen = await browser.run(async ({ Map, supported }, center) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 256px; height: 256px";
+    const real = globalThis.fetch;
+    const [fetched, asked, errors] = [[], {}, []];
+    globalThis.fetch = (url, options) => { fetched.push([url, options.headers["x-pass"]]); return real(url, options); };
+    const style = {
+      version: 8, sprite: "https://nowhere.example/sprite", glyphs: "https://nowhere.example/{fontstack}/{range}.pbf",
+      sources: { s: { type: "vector", url: "/hidden/tiles.json" } },
+      layers: [
+        { id: "roads", type: "line", source: "s", "source-layer": "transportation" },
+        { id: "names", type: "symbol", source: "s", "source-layer": "transportation_name", layout: { "text-field": ["get", "name"] } },
+      ],
+    };
+    const map = new Map({
+      container, center, zoom: 13.4, attributionControl: false, accessToken: "none",
+      style: "/hidden/style.json",
+      transformRequest: (url, kind) => {
+        (asked[kind] ??= []).push(url);
+        if (kind === "Style") return { url: `data:application/json,${encodeURIComponent(JSON.stringify(style))}` };
+        if (kind === "Image") return undefined;
+        if (url.includes("nowhere")) return Promise.resolve({ url: "/none" });
+        return { url: url.replace("/hidden/", "/streets/"), headers: { "x-pass": "yes" } };
+      },
+    });
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("idle");
+    await map.loadImage("/none.png").catch(() => {});
+    const roads = map.queryRenderedFeatures({ layers: ["roads"] }).length;
+    const tiles = fetched.filter(([url]) => url.endsWith(".mvt"));
+    globalThis.fetch = real;
+    map.remove();
+    return { supported: supported(), kinds: Object.keys(asked).sort(), roads, tiles: tiles.length > 0 && tiles.every(([url, pass]) => url.startsWith("/streets/") && pass === "yes"),
+      away: fetched.some(([url]) => url.startsWith("https://nowhere")), tile: asked.Tile[0].startsWith("/hidden/"), image: asked.Image };
+  }, CENTER);
+  assert.ok(seen.roads > 0);
+  delete seen.roads;
+  assert.deepEqual(seen, { supported: true, kinds: ["Glyphs", "Image", "Source", "SpriteImage", "SpriteJSON", "Style", "Tile"], tiles: true, away: false, tile: true, image: ["/none.png"] });
+});

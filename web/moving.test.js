@@ -56,6 +56,15 @@ test("a drag moves the map with the finger", async () => {
   assert.deepEqual(seen.heard, ["movestart", "dragstart", "move", "drag", "move", "drag", "dragend", "moveend"]);
 });
 
+test("a page can turn off dragging, the wheel and the zoom of two taps", async () => {
+  const taps = [["pointerdown", 200, 150], ["pointerup", 200, 150], ["pointerdown", 200, 150], ["pointerup", 200, 150], ["frame"]];
+  const steps = [...drag, ["wheel", 200, 150, { deltaY: -300 }], ...taps];
+  const seen = await browser.run(use, { options: { dragPan: false, scrollZoom: false, doubleClickZoom: false }, steps });
+  assert.deepEqual([seen.lng, seen.zoom, seen.heard, seen.kept], [10, 4, [], true]);
+  const zoomed = await browser.run(use, { steps: taps });
+  assert.ok(Math.abs(zoomed.zoom - 5) < 1e-9, `${zoomed.zoom}`);
+});
+
 test("the wheel zooms around the mouse, and the page does not scroll", async () => {
   const seen = await browser.run(use, { steps: [["wheel", 200, 150, { deltaY: -300 }]] });
   assert.ok(Math.abs(seen.zoom - 5) < 1e-6, `${seen.zoom}`);
