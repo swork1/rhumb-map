@@ -15,6 +15,11 @@ const memory = new Memory(wasm);
 // In the order of `pkg/view/motion.blood`.
 const EVENTS = ["movestart", "zoomstart", "rotatestart", "pitchstart", "dragstart", "move", "zoom", "rotate", "pitch", "drag", "dragend", "zoomend", "rotateend", "pitchend", "moveend"];
 const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
+const lazyFeature = (line) => {
+  let parsed;
+  const get = () => (parsed ??= JSON.parse(line));
+  return new Proxy({}, { get: (_, key) => (key === "toJSON" ? undefined : get()[key]), ownKeys: () => Object.keys(get()), getOwnPropertyDescriptor: (_, key) => (key in get() ? { value: get()[key], enumerable: true, configurable: true } : undefined), has: (_, key) => key in get() });
+};
 
 /** The two texts of a program of the graphics card, for the corners and for the pixels, and the names of what programs take. */
 export function programText(number) {
@@ -123,7 +128,12 @@ export class Engine {
   }
 
   /** What is drawn in a place, as `pkg/view/query/query.blood` says: a list, or a text that says what is wrong with the question. */
-  query(question, { width, height }) { return this.#ask("map_query", question, width, height); }
+  query(question, { width, height }) {
+    const text = this.#text(memory.withText(JSON.stringify(question, withoutElements), (at, size) => wasm.map_query(this.#map, at, size, width, height)) >>> 0);
+    if (!text) return [];
+    if (text[0] === '"') return JSON.parse(text);
+    return text.split("\n").map(lazyFeature);
+  }
 
   /** The same for all that is in a source: `{ source, sourceLayer, filter }`. */
   querySource(question, { width, height }) { return this.#ask("map_query_source", question, width, height); }
@@ -219,5 +229,6 @@ export class Engine {
   #withBytes(name, bytes, ...args) { return memory.withBytes(bytes, (at, size) => wasm[name](this.#map, ...args, at, size)); }
   #withText(name, text, ...args) { return memory.withText(text, (at, size) => wasm[name](this.#map, ...args, at, size)); }
   #ask(name, value, ...args) { return this.#answer(memory.withText(JSON.stringify(value, withoutElements), (at, size) => wasm[name](this.#map, at, size, ...args)) >>> 0); }
-  #answer(length) { return JSON.parse(memory.text(length, (at, size) => wasm.map_answer(this.#map, at, size))); }
+  #answer(length) { return JSON.parse(this.#text(length)); }
+  #text(length) { return memory.text(length, (at, size) => wasm.map_answer(this.#map, at, size)); }
 }

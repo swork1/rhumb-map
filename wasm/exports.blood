@@ -315,7 +315,7 @@ pub fn map_change(map: u64, call: [u8]) -> u32 {
 @export("map_query")
 pub fn map_query(map: u64, question: [u8], width: f64, height: f64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
-        held.answer = try { held.view.query(std.text.from_utf8_slice(question)?, width, height)? } catch {
+        held.answer = try { held.view.query_lines(std.text.from_utf8_slice(question)?, width, height)? } catch {
             std.Malformed { .. } => std.json.encode("what was given is not UTF-8"),
             style.BadStyle { at, why } => std.json.encode("$at $why"),
         }

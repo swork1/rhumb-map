@@ -40,6 +40,13 @@ test "a property of the wrong type gives nothing" {
     assert at_ten(r#"["number", ["get", "name"], 4]"#, .Number)? == "4"
 }
 
+test "numbers have at most nine places after the point" {
+    assert Value.Number { n: 10.01953125 }.to_json() == "10.01953125"
+    assert Value.Number { n: 0.000000001 }.to_json() == "0.000000001"
+    assert Value.Number { n: 1.0 / 3.0 }.to_json() == "0.333333333"
+    assert Value.Number { n: -0.5 }.to_json() == "-0.5"
+}
+
 test "it says what it needs" {
     let e = read(r#"["case", ["has", "a"], ["get", "b"], ["get", "a"]]"#, .Any)?
     assert e.needs.names == ["a", "b"] && e.needs.feature && !e.needs.zoom && !e.needs.id && !e.needs.all

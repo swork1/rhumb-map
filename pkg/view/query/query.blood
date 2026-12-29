@@ -15,10 +15,15 @@ priv struct Question {
 /// Answers a question in JSON with a list of GeoJSON features, also in JSON: what is on top comes first. A feature in several
 /// tiles can be there more than once. The first question also makes the map get what map files say beyond what is drawn, so
 /// for those the first answer can lack properties. Only tiles that were drawn are looked at.
-pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } { view.query_by(text, width, height, true)? }
+pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } { view.query_where(text, width, height, true, false)? }
+
+/// The same, with one feature on each line and no brackets, so the page can read each only when it needs it.
+pub fn View.query_lines(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } { view.query_where(text, width, height, true, true)? }
 
 /// The same. Without `quick` it measures every feature, also those that [[Target.near]] would leave out. Tests compare the two.
-pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: bool) -> str fails { style.BadStyle } {
+pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: bool) -> str fails { style.BadStyle } { view.query_where(text, width, height, quick, false)? }
+
+priv fn View.query_where(mut view: View, text: str, width: f64, height: f64, quick: bool, lines: bool) -> str fails { style.BadStyle } {
     view.asked = true
     let q = try { read_question(text, width, height)? } catch {
         style.BadStyle { at, why } => fail style.BadStyle { at, why },
@@ -31,8 +36,9 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
     let eye = view.camera(width, height)
     let available = view.stock.images.names()
     let on = view.stands_in(q.box, eye)
-    // The place of the layer, and how many were found before it.
-    let found: Vec<(u64, str)> = []
+    // The place of the layer, and where its feature is in `body`.
+    let body = std.bytes.Bytes.with_capacity(1024)
+    let found: Vec<(u64, u64, u64)> = []
     let buildings: Vec<(u64, u64, source.Hit, camera.Spot)> = []
     let building_at: std.Map<(u64, str), Vec<u64>> = std.Map.new()
     let answers: std.Map<u64, style.PreparedLayer> = std.Map.new()
@@ -52,6 +58,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
         let known: std.Set<(u64, u64, u64)> = std.Set.new()
         // From the top left, wherever the middle of the screen is.
         let tiles = view.files[file].shown(eye)
+        let single_tile = tiles.len() == 1
         let keys: Vec<f64> = []
         for t in tiles { for n in [t.area.z.to_f64(), t.area.world.to_f64(), t.area.y.to_f64(), t.area.x.to_f64()] { keys.push(n) } }
         for n in sorting.order_of(keys, 4) {
@@ -91,30 +98,24 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                         let .Some(h) = hits.get_view(n) else { continue }
                         if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                         if !known.insert((i, place.key(), n)) { continue }
-                        found.push((i, describe(h, layer_answer(s, layer, i, mut answers, eye.zoom(), h.feature, available)?, s.source_id(layer), layer.source_layer(), shown.from)))
+                        add_found(mut body, mut found, s, layer, i, mut answers, eye.zoom(), h.feature, h.shapes, 0, h.extent, available, s.source_id(layer), layer.source_layer(), shown.from)?
                     }
                     continue
                 }
                 let .Some(at) = target else { continue }
                 let building = layer.look is .Building { .. }
                 let tall = view.files[file].tall
-                let hits = view.files[file].source.hits(found_tile, place, layer.source_layer(), choice, view.files[file].states, near) { tile, feature, make, _ =>
-                    if layer.look is .Building { building: b } {
-                        measure_building(at, view.ground, b, tall, tile.shapes, tile.extent, feature, make, eye.zoom(), eye)
-                    } else {
-                        at.measure(view.ground, layer, tile, feature, eye.zoom())
+                if building {
+                    let hits = view.files[file].source.hits(found_tile, place, layer.source_layer(), choice, view.files[file].states, near) { tile, feature, make, _ =>
+                        if layer.look is .Building { building: b } {
+                            measure_building(at, view.ground, b, tall, tile.shapes, tile.extent, feature, make, eye.zoom(), eye)
+                        } else { Option<f64>.None }
                     }
-                }
-                // The last one is drawn on top, and of buildings the nearest one.
-                let order = sorting.order_of([if building { -h.far } else { 0.0 } for h in hits], 1)
-                for k in 0..hits.len() {
-                    let h = hits[order[hits.len() - 1 - k]]
-                    let far = if layer.look is .Line { line: l } && l.offset.needs().feature {
-                        at.offset_distance(view.ground, h, l.offset.number_at(eye.zoom(), .Some(h.feature)) * at.scale)
-                    } else { h.far }
-                    if !building && far > reach_of(layer, eye.zoom(), .Some(h.feature)) * at.scale { continue }
-                    if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
-                    if building {
+                    // The nearest one is drawn on top.
+                    let order = sorting.order_of([-h.far for h in hits], 1)
+                    for k in 0..hits.len() {
+                        let h = hits[order[hits.len() - 1 - k]]
+                        if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                         let key = if h.feature.id != .Null { "i:${h.feature.id.to_json()}" } else { "k:${expression.Feature.key(h.feature)}" }
                         let list = building_at.get_cloned((i, key.clone())) ?? []
                         let inside = inside_tile(h)
@@ -132,41 +133,87 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                             buildings.push((i, place.key(), h.clone(), shown.from))
                             building_at.insert((i, key), list)
                         }
-                        continue
                     }
-                    if !known.insert((i, place.key(), h.number)) { continue }
-                    found.push((i, describe(h, layer_answer(s, layer, i, mut answers, eye.zoom(), h.feature, available)?, s.source_id(layer), layer.source_layer(), shown.from)))
+                } else {
+                    if answers.get_view(i) is .None {
+                        let p = s.prepare_layer(layer, eye.zoom(), available)?
+                        answers.insert(i, p)
+                    }
+                    let place_key = place.key()
+                    let far_limit = farthest(layer, eye.zoom()) * at.scale
+                    let fixed_reach = if reach_is_fixed(layer, eye.zoom()) { Option<f64>.Some(reach_of(layer, eye.zoom(), .None) * at.scale) } else { Option<f64>.None }
+                    view.files[file].source.hits_each(found_tile, place, layer.source_layer(), choice, view.files[file].states, near,
+                        { tile, feature, _ => at.measure(view.ground, layer, tile, feature, eye.zoom(), far_limit) },
+                        { _tile, feature, shapes, shape_at, extent, far0, number =>
+                            let far = if layer.look is .Line { line: l } && l.offset.needs().feature {
+                                at.offset_distance(view.ground, shapes, shape_at, extent, l.offset.number_at(eye.zoom(), .Some(feature)) * at.scale)
+                            } else { far0 }
+                            let reach = if fixed_reach is .Some(r) { r } else { reach_of(layer, eye.zoom(), .Some(feature)) * at.scale }
+                            let passes = if q.filter is .Some(more) { more.passes(eye.zoom(), feature) } else { true }
+                            if far <= reach && passes {
+                                if (single_tile || known.insert((i, place_key, number))) && answers.get_view(i) is .Some(p) {
+                                    let start = body.len()
+                                    push_feature(mut body, feature, shapes, shape_at, extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), shown.from)
+                                    found.push((i, start, body.len() - start))
+                                }
+                            }
+                        })
                 }
             }
         }
     }
     // Flat features stay in their layer; buildings go where their depth puts them, at the lowest layer before them.
-    let built: Vec<(u64, f64, str)> = []
-    for (i, _, h, spot) in buildings {
-        let layer = s.layers[i]
-        built.push((i, h.far, describe(h, layer_answer(s, layer, i, mut answers, eye.zoom(), h.feature, available)?, s.source_id(layer), layer.source_layer(), spot)))
-    }
-    let entries: Vec<(u64, f64, str)> = []
+    let entries: Vec<(u64, f64, u64, u64)> = []
     let low = s.layers.len()
-    for n in sorting.order_of([far for (_, far, _) in built], 1) {
-        let (i, far, text) = built[n]
-        low = std.num.min(low, i)
-        entries.push((low, far, text.clone()))
+    if buildings.len() > 0 {
+        let order_b: Vec<f64> = []
+        for (_, _, h, _) in buildings { order_b.push(h.far) }
+        for n in sorting.order_of(order_b, 1) {
+            let (i, _, h, spot) = buildings[n]
+            let layer = s.layers[i]
+            low = std.num.min(low, i)
+            let start = body.len()
+            if answers.get_view(i) is .Some(p) {
+                push_feature(mut body, h.feature, h.shapes, 0, h.extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), spot)
+            } else {
+                let p = s.prepare_layer(layer, eye.zoom(), available)?
+                push_feature(mut body, h.feature, h.shapes, 0, h.extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), spot)
+                answers.insert(i, p)
+            }
+            entries.push((low, h.far, start, body.len() - start))
+        }
     }
-    for (i, text) in found { entries.push((i, 0.0, text.clone())) }
+    for (i, start, len) in found { entries.push((i, 0.0, start, len)) }
     let keys: Vec<f64> = []
-    for (layer, depth, _) in entries { keys.push(-layer.to_f64()); keys.push(depth) }
-    let texts = [entries[n].2.clone() for n in sorting.order_of(keys, 2)]
-    "[${std.text.join(texts, ",")}]"
+    for (layer, depth, _, _) in entries { keys.push(-layer.to_f64()); keys.push(depth) }
+    let order = sorting.order_of(keys, 2)
+    let out = std.bytes.Bytes.with_capacity(body.len() + 2)
+    if !lines { out.push_byte('[') }
+    let bytes = body.view_of()
+    for k in 0..order.len() {
+        if k > 0 { out.push_byte(if lines { 10 } else { ',' }) }
+        let (_, _, start, len) = entries[order[k]]
+        out.push_bytes(bytes[start..start + len])
+    }
+    if !lines { out.push_byte(']') }
+    out.into_str() catch { std.Malformed { .. } => "[]" }
 }
 
-/// Prepares a layer once for this query, then works out its answer for each feature.
-priv fn layer_answer(s: style.Style, layer: style.Layer, i: u64, mut answers: std.Map<u64, style.PreparedLayer>, zoom: f64, feature: view expression.Feature, available: Vec<str>) -> str fails { style.BadStyle } {
-    if answers.get_view(i) is .Some(p) { return p.answer(zoom, feature, available) }
-    let p = s.prepare_layer(layer, zoom, available)?
-    let text = p.answer(zoom, feature, available)
-    answers.insert(i, p)
-    text
+/// Prepares a layer once for this query, then writes a feature with its layer into `body`.
+priv fn add_found(
+    mut body: std.bytes.Bytes, mut found: Vec<(u64, u64, u64)>, s: style.Style, layer: style.Layer, i: u64,
+    mut answers: std.Map<u64, style.PreparedLayer>, zoom: f64, feature: expression.Feature, shapes: rhumb_tile.Shapes,
+    shape_at: u64, extent: i64, available: Vec<str>, source_id: str, source_layer: str, spot: camera.Spot,
+) fails { style.BadStyle } {
+    let start = body.len()
+    if answers.get_view(i) is .Some(p) {
+        push_feature(mut body, feature, shapes, shape_at, extent, p, zoom, available, source_id, source_layer, spot)
+    } else {
+        let p = s.prepare_layer(layer, zoom, available)?
+        push_feature(mut body, feature, shapes, shape_at, extent, p, zoom, available, source_id, source_layer, spot)
+        answers.insert(i, p)
+    }
+    found.push((i, start, body.len() - start))
 }
 
 priv fn read_question(text: str, width: f64, height: f64) -> Question fails { style.BadStyle, std.json.Bad } {
@@ -214,7 +261,9 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
     }
     let .Some(s) = view.style else { return "[]" }
     let eye = view.camera(width, height)
-    let found: Vec<str> = []
+    let out = std.bytes.Bytes.with_capacity(256)
+    out.push_byte('[')
+    let first = true
     let file = view.files.len()
     for i in 0..file { if s.sources[i].id == id { file = i } }
     if file == view.files.len() || view.files[file].has_pictures() { return "[]" }
@@ -231,10 +280,13 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
         let hits = view.files[file].source.hits(number, place, source_layer, choice, view.files[file].states, .None) { _, _, _, _ => Option<f64>.Some(0.0) }
         for h in hits {
             if more is .Some(filter) && !filter.passes(eye.zoom(), h.feature) { continue }
-            found.push(describe(h, "", id, source_layer, camera.Spot { world: 0, ..shown.from }))
+            if !first { out.push_byte(',') }
+            first = false
+            push_plain_feature(mut out, h.feature, h.shapes, 0, h.extent, id, source_layer, camera.Spot { world: 0, ..shown.from })
         }
     }
-    "[${std.text.join(found, ",")}]"
+    out.push_byte(']')
+    out.into_str() catch { std.Malformed { .. } => "[]" }
 }
 
 priv fn read_source_question(text: str) -> (str, str, Option<expression.Expression>) fails { style.BadStyle, std.json.Bad } {
@@ -294,50 +346,4 @@ priv fn inside_tile(h: source.Hit) -> bool {
     true
 }
 
-/// The feature as GeoJSON, with the JSON of the layer that draws it, if there is one, and where it comes from.
-priv fn describe(h: source.Hit, layer: str, source_id: str, source_layer: str, spot: camera.Spot) -> str {
-    let f = h.feature
-    let parts: Vec<str> = []
-    let area = h.shapes.features[0].kind == rhumb_tile.AREA
-    let extent = h.extent.to_f64()
-    for part in h.shapes.parts {
-        let at: Vec<str> = []
-        let points = h.shapes.points_of(part)
-        let count = points.len()
-        // An outline goes around clockwise and a hole the other way, as in the tiles of other maps. On the screen, down is more.
-        let twice: f64 = 0.0
-        for i in 0..count { let (a, b) = (points[i], points[(i + 1) % count]); twice += a.x.to_f64() * b.y.to_f64() - b.x.to_f64() * a.y.to_f64() }
-        let turn = area && (twice > 0.0) == (part.role == .Hole)
-        for i in 0..count + (if area { 1 } else { 0 }) {
-            let p = points[(if turn { count * 2 - i } else { i }) % count]
-            let place = spot.place_at(p.x.to_f64() / extent, p.y.to_f64() / extent)
-            at.push("[${place.lon},${place.lat}]")
-        }
-        parts.push(std.text.join(at, ","))
-    }
-    let (kind, coordinates) = match h.shapes.features[0].kind {
-        1 => shape_text("Point", parts),
-        2 => shape_text("LineString", ["[$p]" for p in parts]),
-        _ => {
-            // Each outline starts a polygon, and its holes come after it.
-            let polygons: Vec<str> = []
-            for i in 0..parts.len() {
-                let ring = "[${parts[i]}]"
-                if h.shapes.parts[i].role == .Hole && polygons.len() > 0 { let last = polygons.len() - 1; polygons[last] = "${polygons[last]},$ring" } else { polygons.push(ring) }
-            }
-            shape_text("Polygon", ["[$p]" for p in polygons])
-        }
-    }
-    let id = if f.id is .Null { "" } else { "\"id\":${f.id.to_json()}," }
-    let properties = expression.Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()
-    let source = std.json.encode(source_id)
-    let state = if f.state is .Null { "{}" } else { f.state.to_json() }
-    let from = if source_layer == "" { "" } else { ",\"sourceLayer\":${std.json.encode(source_layer)}" }
-    let drawn = if layer == "" { "" } else { ",\"layer\":$layer" }
-    "{\"type\":\"Feature\",$id\"properties\":$properties,\"geometry\":{\"type\":\"$kind\",\"coordinates\":$coordinates}$drawn,\"source\":$source$from,\"state\":$state}"
-}
 
-/// One part is a shape of its own, and more are a list.
-priv fn shape_text(kind: str, parts: Vec<str>) -> (str, str) {
-    if parts.len() == 1 { (kind.clone(), parts[0].clone()) } else { ("Multi$kind", "[${std.text.join(parts, ",")}]") }
-}

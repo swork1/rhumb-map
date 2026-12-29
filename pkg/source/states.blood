@@ -15,6 +15,9 @@ pub struct States {
 
 pub fn States.new() -> States { States { layers: std.Map.new(), version: 0, changes: [] } }
 
+/// Whether the page has said nothing about any feature.
+pub fn States.is_empty(s: States) -> bool { s.layers.len() == 0 }
+
 /// What is said about the feature with this id: an object, or `.Null` for nothing.
 pub fn States.about(s: States, layer: str, id: str) -> expression.Value {
     let .Some(ids) = s.layers.get_view(layer) else { return .Null }
