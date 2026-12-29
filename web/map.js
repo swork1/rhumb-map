@@ -11,6 +11,7 @@ import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
 import { geojsonSource } from "./geojson_source.js";
 import { Hash } from "./hash.js";
+import { ImageCalls } from "./image_calls.js";
 import { Input } from "./input.js";
 import { Interactions } from "./interactions.js";
 import { LayerListeners } from "./layer_listeners.js";
@@ -18,11 +19,10 @@ import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
 import { Keyboard } from "./keyboard.js";
 import { warn } from "./moves.js";
-import { loadPicture, Pictures, pixelsOf, sizeOf } from "./pictures.js";
+import { Pictures, sizeOf } from "./pictures.js";
 import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
-import { StyleCalls } from "./style_calls.js";
 import { makeSwitches } from "./switches.js";
 import { Uploads } from "./uploads.js";
 import { version } from "./version.js";
@@ -35,7 +35,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "failIfMajorPerformanceCaveat",
   "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
-export class Map extends StyleCalls {
+export class Map extends ImageCalls {
   #engine;
   #data;
   #canvas;
@@ -44,7 +44,7 @@ export class Map extends StyleCalls {
   #room; // the size of the map, in pixels of the page
   #turn; // the last call of setStyle
   #downloads;
-  #pictures = new Pictures();
+  #pictures;
   #placed;
   #uploads;
   #loads; // of `loadImage`
@@ -70,9 +70,17 @@ export class Map extends StyleCalls {
 
   constructor(options) {
     const engine = new Engine();
-    super(engine, { size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed, snap: options.bearingSnap ?? 7,
-      maxBounds: options.maxBounds, copies: options.renderWorldCopies, calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call) });
+    const pictures = new Pictures();
+    const loads = new Downloads(options.transformRequest);
+    super(engine, {
+      pictures, loads, imageChanged: () => this.#data.styleChanged("image"),
+      size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed,
+      snap: options.bearingSnap ?? 7, maxBounds: options.maxBounds, copies: options.renderWorldCopies,
+      calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call),
+    });
     this.#engine = engine;
+    this.#pictures = pictures;
+    this.#loads = loads;
     this.#data = new DataEvents(this, engine, () => this.#removed);
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
@@ -83,7 +91,6 @@ export class Map extends StyleCalls {
     this.#globalState = globalState;
     this.#words = { ...WORDS, ...locale };
     this.#downloads = new Downloads(transformRequest);
-    this.#loads = new Downloads(transformRequest);
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
@@ -152,14 +159,20 @@ export class Map extends StyleCalls {
     if (style) this.setStyle(style);
   }
 
-  /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
   addInteraction(id, options) {
-    this.#interactions ??= new Interactions(this, (point, layers, filters) => this.#removed || !this.#styled ? { features: [], matches: [] } : this.#found("addInteraction", this.#engine.query({ box: [point.x, point.y, point.x, point.y], layers, filters }, this.#size())));
+    this.#interactions ??= new Interactions(this, (point, layers, filters) => this.#queryFiltered(point, layers, filters));
     if (this.#interactions.add(id, options)) this.#ask();
     return this;
   }
   removeInteraction(id) { this.#interactions?.remove(id); return this; }
 
+  #queryFiltered(point, layers, filters) {
+    if (this.#removed || !this.#styled) return { features: [], matches: [] };
+    const box = [point.x, point.y, point.x, point.y];
+    return this.#found("addInteraction", this.#engine.query({ box, layers, filters }, this.#size()));
+  }
+
+  /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
   on(type, ...rest) {
     if (rest.length < 2) return super.on(type, ...rest);
     this.#layerListeners.on(type, ...rest);
@@ -187,29 +200,41 @@ export class Map extends StyleCalls {
   setPixelRatio(ratio) { this.#canvas.setRatio(ratio); this.#fit(); this.triggerRepaint(); return this; }
   redraw() { if (!this.#removed) this.#draw(); return this; }
   setTransformRequest(fn) { this.#downloads.setTransform(fn); this.#loads.setTransform(fn); return this; }
+  /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */
   _getUIString(name) { return this.#words[name] ?? name; }
   getCooperativeGestures() { return this.cooperativeGestures?.isEnabled() ?? false; }
   setCooperativeGestures(on) { this.cooperativeGestures?.[on ? "enable" : "disable"](); return this; }
   get version() { return version; }
+  /** Whether the map draws again and again, also when nothing changes. */
   get repaint() { return this.#repaints; }
   set repaint(on) { this.#repaints = Boolean(on); this.triggerRepaint(); }
+  /** Lines that help to make a page: where the padding ends, how much room icons and words take, and where the tiles are. */
   get showPadding() { return this.#helps.showPadding; }
   set showPadding(on) { this.#help("showPadding", on); }
   get showCollisionBoxes() { return this.#helps.showCollisionBoxes; }
   set showCollisionBoxes(on) { this.#help("showCollisionBoxes", on); }
   get showTileBoundaries() { return this.#helps.showTileBoundaries; }
   set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
-  #help(name, on) { this.#helps[name] = Boolean(on); this.#engine.showHelps(...Object.values(this.#helps)); this.triggerRepaint(); }
+  #help(name, on) {
+    this.#helps[name] = Boolean(on);
+    this.#engine.showHelps(...Object.values(this.#helps));
+    this.triggerRepaint();
+  }
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration() { return this.#fades; }
   setFadeDuration(duration) { this.#fades = duration; this.#engine.fade(duration); return this; }
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
   isRotating() { return this.#rotating; }
+
+  /** Puts a control in a corner of the map, such as "top-right". */
   addControl(control, corner) { this.#controls.add(control, corner); return this; }
   removeControl(control) { this.#controls.remove(control); return this; }
   hasControl(control) { return this.#controls.has(control); }
+
+  /** The credits that the style and its map files want to be shown, as HTML that nobody checked. */
   getCredits() { return this.#engine.written("credits") ?? []; }
+
   isStyleLoaded() { return this.#styled; }
   /** Whether all of a source that can be seen is here, or cannot be had. */
   isSourceLoaded(id) {
@@ -272,48 +297,6 @@ export class Map extends StyleCalls {
   removeSource(id) {
     this.#change("removeSource", id);
     if (!this.#engine.written("source", id)) this.#placed.forget(id);
-    return this;
-  }
-  /**
-   * Adds an image for layers to use: an element, an `ImageBitmap`, an `ImageData`, or an object with a width, height and data. The
-   * options are those of an image in the sheet of a style, such as `pixelRatio` and `sdf`. The images go when the map gets another style.
-   */
-  addImage(name, image, options) { return this.#putImage("add", name, image, options); }
-  /** Gives an image other pixels, but no other size. */
-  updateImage(name, image) { return this.#putImage("update", name, image); }
-  removeImage(name) { return this.#tryImage(() => this.#engine.image("remove", name)); }
-  hasImage(name) { return this.#engine.image("get", name) !== null; }
-  /** The names of all images, also those of the style. */
-  listImages() { return this.#engine.image("names"); }
-
-  /** The pixels of an image and how it is used, or `undefined`. */
-  getImage(name) {
-    const found = this.#engine.image("get", name);
-    return found ? { data: this.#pictures.part(found), pixelRatio: found.pixelRatio, sdf: found.sdf } : undefined;
-  }
-
-  /** Downloads a picture for `addImage`. It comes as `data` of what is promised, or in a call of `done(error, picture)`. */
-  loadImage(url, done) {
-    const coming = loadPicture(this.#loads, url);
-    if (!done) return coming;
-    coming.then(({ data }) => done(null, data), done);
-  }
-
-  #putImage(what, name, image, options) {
-    return this.#tryImage(() => {
-      const pixels = pixelsOf(image);
-      const { width, height } = pixels;
-      this.#pictures.add(this.#engine.image(what, name, { ...options, width, height }), pixels);
-    });
-  }
-
-  #tryImage(use) {
-    if (this.#removed) return this;
-    try {
-      use();
-      this.#data.styleChanged("image");
-    } catch (error) { this.fire("error", { error }); }
-    this.triggerRepaint();
     return this;
   }
 
@@ -488,10 +471,17 @@ export class Map extends StyleCalls {
       if (!this.listens("styleimagemissing") && !this.hasImage(id)) console.warn(`Rhumb Map: there is no image "${id}". The page can add it with addImage.`);
     }
     for (const what of unsupported) warn(what);
-    for (const [i, problem] of problems.entries()) { const t = tile_errors.find((e) => e.at === i); this.fire("error", { error: new Error(problem), ...(t && { sourceId: t.source, tile: { tileID: { canonical: { z: t.z, x: t.x, y: t.y } } } }) }); }
+    for (const [i, problem] of problems.entries()) {
+      const about = tile_errors.find((entry) => entry.at === i);
+      const tile = about && { tileID: { canonical: { z: about.z, x: about.x, y: about.y } } };
+      this.fire("error", { error: new Error(problem), ...(about && { sourceId: about.source, tile }) });
+    }
     this.#data.drawn();
     if (!this.#styled || !this.#complete || this.#removed) return;
-    if (!this.#loaded) { this.#loaded = true; this.fire("load"); }
+    if (!this.#loaded) {
+      this.#loaded = true;
+      this.fire("load");
+    }
     if (this.#frame === 0) this.fire("idle");
   }
 }
