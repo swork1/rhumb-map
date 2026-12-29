@@ -261,6 +261,7 @@ export class Map extends Evented<MapEvents> {
   /** `before` is the id of the layer that comes on top of it. Its source can be written in the layer. */
   addLayer(layer: LayerSpecification | (Omit<SourceLayerSpecification, "source"> & { source: SourceSpecification }), before?: string): this;
   getLayer(id: string): LayerSpecification | undefined;
+  getLayersOrder(): string[];
   moveLayer(id: string, before?: string): this;
   removeLayer(id: string): this;
   setLayerZoomRange(id: string, least: number, most: number): this;

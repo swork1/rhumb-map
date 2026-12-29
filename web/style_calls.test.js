@@ -80,3 +80,22 @@ test("setTransition and getTransition read, merge and validate the style transit
     errors: ["setTransition: transition.duration must be from 0 to 100000000"],
   });
 });
+
+test("getLayersOrder lists layer ids from bottom to top", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const map = new Map({ container });
+    const empty = map.getLayersOrder();
+    map.setStyle({ version: 8, sources: {}, layers: [{ id: "a", type: "background" }, { id: "b", type: "background" }] });
+    await map.once("load");
+    const start = map.getLayersOrder();
+    map.addLayer({ id: "c", type: "background" }, "b").moveLayer("a");
+    const moved = map.getLayersOrder();
+    map.removeLayer("c");
+    const after = map.getLayersOrder();
+    map.remove();
+    return { empty, start, moved, after };
+  });
+  assert.deepEqual(seen, { empty: [], start: ["a", "b"], moved: ["c", "b", "a"], after: ["b", "a"] });
+});
