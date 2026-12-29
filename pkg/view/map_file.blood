@@ -146,11 +146,14 @@ priv struct Made {
 priv struct TableFor {
     /// Of the layer.
     version: u64,
-    zoom: f64,
+    /// The zoom that the looks depend on, if any.
+    zoom: Option<f64>,
     /// As in [[MapFile.fill_tables]].
     rest: u64,
-    /// Of what the page says about features.
-    states: u64,
+    /// Of what the page says about features, if they depend on it.
+    states: Option<u64>,
+    /// The largest reach of any feature group in this tile, in pixels of the page.
+    reach: f64,
 }
 
 pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {

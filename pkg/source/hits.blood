@@ -29,13 +29,45 @@ pub fn Source.hits(
     measure: |rhumb_tile.Layer, rhumb_tile.Feature, || -> expression.Feature, u64| -> Option<f64>,
 ) -> Vec<Hit> {
     let found: Vec<Hit> = []
+    s.hits_each(number, place, name, choice, states, near, measure, { _tile, feature, shapes, shape_at, extent, far, number =>
+        found.push(Hit { number, feature: feature.clone(), shapes: only_shape(shapes, shape_at), extent, far })
+    })
+    found.reverse()
+    found
+}
+
+/// The same as [[Source.hits]], from the last feature to the first, handing each to `use` while the tile and its shapes are still at hand. Nothing is copied out of them.
+pub fn Source.hits_each(
+    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, states: States, near: Option<Part>,
+    measure: |rhumb_tile.Layer, rhumb_tile.Feature, || -> expression.Feature, u64| -> Option<f64>,
+    use: |rhumb_tile.Layer, expression.Feature, rhumb_tile.Shapes, u64, i64, f64, u64|,
+) {
     let all = expression.Needs.everything()
     if choice.looks is .Some(more) { all.join(more) }
     if choice.filter is .Some(filter) { all.join(filter.needs) }
+    let near_all = if near is .Some(part) { part.left <= 0.0 && part.top <= 0.0 && part.right >= 1.0 && part.bottom >= 1.0 } else { false }
     if s.data is .Some(data) && s.piece is .Some(piece) {
         let areas = areas_on(all, place)
-        add_hits(mut found, piece.layer, 0, choice, near, { i => told(states, "", expression.Feature { inside: inside_of(areas, piece.layer, i), ..data.features[piece.of[i]].clone() }) }, measure)
-        return found
+        let layer = piece.layer
+        let shapes = layer.shapes
+        let extent = layer.extent
+        let count = shapes.features.len()
+        let clean = areas.len() == 0 && states.is_empty()
+        for k in 0..count {
+            let i = count - 1 - k
+            if near is .Some(part) && !near_all && !reaches(shapes, shapes.features[i], extent.to_f64(), part) { continue }
+            let .Some(far) = measure(layer, shapes.features[i], { => told(states, "", expression.Feature { inside: inside_of(areas, layer, i), ..data.features[piece.of[i]].clone() }) }, i) else { continue }
+            if clean {
+                let one = data.features[piece.of[i]]
+                if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
+                use(layer, one, shapes, i, extent, far, i)
+            } else {
+                let one = told(states, "", expression.Feature { inside: inside_of(areas, layer, i), ..data.features[piece.of[i]].clone() })
+                if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
+                use(layer, one, shapes, i, extent, far, i)
+            }
+        }
+        return
     }
     let before: u64 = 0
     if s.mvt is .Some(m) {
@@ -43,37 +75,41 @@ pub fn Source.hits(
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
                 let columns = columns_for(all, place, s.id_of(name), tile.words, layer)
-                add_hits(mut found, layer, before, choice, near, { i => told(states, name, feature(tile.words, layer, columns, i)) }, measure)
-                before += layer.shapes.features.len()
+                let shapes = layer.shapes
+                let extent = layer.extent
+                let count = shapes.features.len()
+                for k in 0..count {
+                    let i = count - 1 - k
+                    if near is .Some(part) && !near_all && !reaches(shapes, shapes.features[i], extent.to_f64(), part) { continue }
+                    let .Some(far) = measure(layer, shapes.features[i], { => told(states, name, feature(tile.words, layer, columns, i)) }, before + i) else { continue }
+                    let one = told(states, name, feature(tile.words, layer, columns, i))
+                    if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
+                    use(layer, one, shapes, i, extent, far, before + i)
+                }
+                before += count
             }
         }
-        return found
+        return
     }
-    let .Some(map) = s.map else { return found }
+    let .Some(map) = s.map else { return }
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
             let columns = columns_for(all, place, s.id_of(name), map.words, layer)
-            add_hits(mut found, layer, before, choice, near, { i => told(states, name, feature(map.words, layer, columns, i)) }, measure)
-            before += layer.shapes.features.len()
+            let shapes = layer.shapes
+            let extent = layer.extent
+            let count = shapes.features.len()
+            for k in 0..count {
+                let i = count - 1 - k
+                if near is .Some(part) && !near_all && !reaches(shapes, shapes.features[i], extent.to_f64(), part) { continue }
+                let .Some(far) = measure(layer, shapes.features[i], { => told(states, name, feature(map.words, layer, columns, i)) }, before + i) else { continue }
+                let one = told(states, name, feature(map.words, layer, columns, i))
+                if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
+                use(layer, one, shapes, i, extent, far, before + i)
+            }
+            before += count
         }
-    }
-    found
-}
-
-/// The hits in one layer. Most features are far away, so what is known about one is only put together when it is needed.
-priv fn add_hits(
-    mut found: Vec<Hit>, layer: rhumb_tile.Layer, before: u64, choice: Choice, near: Option<Part>, about: |u64| -> expression.Feature,
-    measure: |rhumb_tile.Layer, rhumb_tile.Feature, || -> expression.Feature, u64| -> Option<f64>,
-) {
-    let shapes = layer.shapes
-    for i in 0..shapes.features.len() {
-        if near is .Some(part) && !reaches(shapes, shapes.features[i], layer.extent.to_f64(), part) { continue }
-        let .Some(far) = measure(layer, shapes.features[i], { => about(i) }, before + i) else { continue }
-        let one = about(i)
-        if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
-        found.push(Hit { number: before + i, feature: one, shapes: only_shape(shapes, i), extent: layer.extent, far })
     }
 }
 

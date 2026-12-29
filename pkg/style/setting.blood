@@ -140,7 +140,7 @@ priv fn Setting.value(s: Setting, zoom: f64, feature: Option<view expression.Fea
 
 /// Without a feature, it is the value for one that nothing is known about.
 pub fn Setting.number_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> f64 {
-    let n = if s.value(zoom, feature) is .Number { n } { n } else { s.low }
+    let n = if s.expression.always() is .Some(.Number { n }) { n } else if s.value(zoom, feature) is .Number { n } { n } else { s.low }
     if n != n { return if s.otherwise is .Number { n: usual } { usual } else { s.low } }
     if n >= s.high { s.high } else if n > s.low { n } else { s.low }
 }
@@ -405,18 +405,28 @@ priv fn setting_at(settings: Vec<(str, Setting)>, key: str) -> Option<u64> {
 
 /// The layer as JSON for a query answer, with paint and layout worked out for this feature, its state and the zoom.
 pub fn PreparedLayer.answer(p: view PreparedLayer, zoom: f64, feature: view expression.Feature, available: Vec<str>) -> str {
-    let .Some(text) = p.whole else {
-        let out = p.prefix.clone()
-        let with_paint = if p.paint.len() > 0 { "${out}${dynamic_props(p.paint, zoom, feature, available)}" } else { out }
-        let with_layout = "${with_paint}${p.between}"
-        let with_layout = if p.layout.len() > 0 { "${with_layout}${dynamic_props(p.layout, zoom, feature, available)}" } else { with_layout }
-        return "${with_layout}${p.suffix}"
-    }
-    text.clone()
+    let b = std.bytes.Bytes.with_capacity(128)
+    p.push_answer(mut b, zoom, feature, available)
+    b.into_str() catch { std.Malformed { .. } => "{}" }
 }
 
-priv fn dynamic_props(settings: Vec<(str, Setting)>, zoom: f64, feature: view expression.Feature, available: Vec<str>) -> str {
-    let parts: Vec<str> = []
-    for (key, s) in settings { parts.push("$key${s.value(zoom, .Some(feature)).to_style_json(available)}") }
-    std.text.join(parts, ",")
+/// The same as [[PreparedLayer.answer]], written into `b`.
+pub fn PreparedLayer.push_answer(p: view PreparedLayer, mut b: std.bytes.Bytes, zoom: f64, feature: view expression.Feature, available: Vec<str>) {
+    let .Some(text) = p.whole else {
+        b.push_str(p.prefix)
+        if p.paint.len() > 0 { push_dynamic(mut b, p.paint, zoom, feature, available) }
+        b.push_str(p.between)
+        if p.layout.len() > 0 { push_dynamic(mut b, p.layout, zoom, feature, available) }
+        b.push_str(p.suffix)
+        return
+    }
+    b.push_str(text)
+}
+
+priv fn push_dynamic(mut b: std.bytes.Bytes, settings: Vec<(str, Setting)>, zoom: f64, feature: view expression.Feature, available: Vec<str>) {
+    for i in 0..settings.len() {
+        if i > 0 { b.push_byte(',') }
+        b.push_str(settings[i].0)
+        settings[i].1.value(zoom, .Some(feature)).push_style_json(mut b, available)
+    }
 }
