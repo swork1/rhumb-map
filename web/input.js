@@ -9,8 +9,8 @@ export class Input {
   #stop = new AbortController();
 
   /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map, and `wheels` whether
-   *  the wheel may zoom it. */
-  constructor(holder, { finger, wheel, after, turns, wheels }) {
+   *  the wheel may zoom it. A press that `takes` says yes to is for something else. */
+  constructor(holder, { finger, wheel, after, turns, wheels, takes }) {
     this.#wheels = wheels;
     this.#turns = turns;
     this.#holder = holder;
@@ -29,6 +29,7 @@ export class Input {
     const down = tell("down");
     const turn = tell("turn");
     holder.addEventListener("pointerdown", (event) => {
+      if (takes(event)) return;
       const mouse = event.pointerType === "mouse";
       const turning = mouse && (event.button === 2 || event.button === 0 && event.ctrlKey);
       if (turning ? !this.#turns() : mouse && event.button !== 0) return;

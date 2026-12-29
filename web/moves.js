@@ -4,7 +4,7 @@ import { Evented } from "./events.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
 import { pointOf } from "./point.js";
-import { readFit, readPadding, readTrip } from "./trip.js";
+import { readBox, readFit, readPadding, readTrip } from "./trip.js";
 
 /** Names something that is not supported yet. */
 export const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
@@ -72,6 +72,13 @@ export class Moves extends Evented {
   fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, pitch, ...rest } = {}, data) {
     const camera = this.cameraForBounds(area, { padding, offset, maxZoom, bearing });
     return camera ? this.#go(!linear, { ...rest, pitch, ...camera }, data) : this;
+  }
+
+  /** The same for a box on the screen, with two of its corners. */
+  fitScreenCoordinates(from, to, bearing, { linear = false, padding, offset, maxZoom, ...rest } = {}, data) {
+    const [a, b] = [from, to].map((point) => this.unproject(point));
+    const found = this.#engine.fit(readBox(a, b, { padding, offset, maxZoom, bearing }), this.#size());
+    return found ? this.#go(!linear, { ...rest, center: [found[0], found[1]], zoom: found[2], bearing }, data) : this;
   }
 
   /** The `{ center, zoom, bearing }` to see all of an area, or `undefined` when the padding leaves no room for it. */

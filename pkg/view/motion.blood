@@ -69,10 +69,10 @@ pub fn View.limit_zoom(mut view: View, least: f64, most: f64) {
     if most == most { view.motion.zoom_most = most }
 }
 
-/// Says how close to north is as good as north, in degrees, and whether two fingers may turn the map.
-pub fn View.set_turning(mut view: View, snap: f64, twists: bool) {
+/// Says how close to north is as good as north, in degrees, and whether two fingers may turn and zoom the map.
+pub fn View.set_turning(mut view: View, snap: f64, twists: bool, pinches: bool) {
     if snap == snap { view.motion.snap = snap }
-    view.motion.gesture.let_twist(twists)
+    view.motion.gesture.let_twist(twists, pinches)
 }
 
 /// Says whether two fingers may tilt the map, and whether the mouse does while it turns it.

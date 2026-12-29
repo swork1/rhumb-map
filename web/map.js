@@ -1,6 +1,7 @@
 // The `Map` that a page makes. It passes what the page asks to the WebAssembly, and what comes of it back to the page.
 
 import { AttributionControl } from "./attribution_control.js";
+import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
 import { Downloads } from "./downloads.js";
@@ -10,16 +11,17 @@ import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
+import { Keyboard } from "./keyboard.js";
 import { Moves, warn } from "./moves.js";
 import { loadPicture, Pictures, pixelsOf, readPicture, sizeOf } from "./pictures.js";
 import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
-import { Switch } from "./switch.js";
+import { makeSwitches } from "./switches.js";
 import { Uploads } from "./uploads.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "minPitch", "maxPitch", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
-  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "touchZoomRotate", "touchPitch", "pitchWithRotate",
+  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
   "globalState", "accessToken"]; // Nothing here needs one, but pages may give it.
@@ -60,7 +62,7 @@ export class Map extends Moves {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
-      interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
+      interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState } = options;
     this.#globalState = globalState;
     this.#downloads = new Downloads(transformRequest);
@@ -105,16 +107,9 @@ export class Map extends Moves {
       if (event.type === "wheel") event.stopImmediatePropagation();
       else if (["mousedown", "touchstart", "dblclick"].includes(event.type)) this.#input?.letGo();
     } });
-    this.dragRotate = new Switch(dragRotate);
-    this.scrollZoom = new Switch(scrollZoom);
-    const touch = () => this.#engine.setDragging(this.dragPan?.isEnabled() ?? dragPan, this.doubleClickZoom?.isEnabled() ?? doubleClickZoom);
-    this.dragPan = new Switch(dragPan, touch);
-    this.doubleClickZoom = new Switch(doubleClickZoom, touch);
-    const fingers = new Switch(touchZoomRotate, (on) => this.#engine.setTurning(bearingSnap, on));
-    this.touchZoomRotate = { enableRotation: () => fingers.enable(), disableRotation: () => fingers.disable(),
-      // A double tap that goes on as a drag does not zoom yet. Pages turn that off by this name.
-      _tapDragZoom: new Switch(false) };
-    this.touchPitch = new Switch(touchPitch, (on) => this.#engine.setTilting(on, pitchWithRotate));
+    Object.assign(this, makeSwitches(this.#engine, options));
+    this.keyboard = new Keyboard(interactive && keyboard, this, this.#canvas.element, this.#pointing.signal);
+    this.boxZoom = new BoxZoom(interactive && boxZoom, this, this.#holder, clickTolerance, this.#pointing.signal);
     if (interactive) {
       this.#input = new Input(this.#holder, {
         finger: (...given) => this.#engine.finger(...given, this.#size()),
@@ -122,6 +117,7 @@ export class Map extends Moves {
         after: () => this.triggerRepaint(),
         turns: () => this.dragRotate.isEnabled(),
         wheels: () => this.scrollZoom.isEnabled(),
+        takes: (event) => this.boxZoom.begin(event),
       });
       this.on("dragstart", () => this.#input.showDrag(true));
       this.on("dragend", () => this.#input.showDrag(false));
