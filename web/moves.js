@@ -131,6 +131,10 @@ export class Moves extends Evented {
 
   /** How many degrees the map shows from top to bottom, between 0.1 and 150. It only matters when the map is tilted. */
   getVerticalFieldOfView() { return this.#engine.where(this.#size())[14]; }
+  /** How many degrees the map shows from left to right. */
+  getHorizontalFieldOfView() { const { width, height } = this.#size(); return height > 0 ? Math.atan(Math.tan(this.getVerticalFieldOfView() * Math.PI / 360) * width / height) * 360 / Math.PI : 0; }
+  /** How high the ground is where the camera looks, in meters as it is drawn. */
+  getCameraTargetElevation() { return this.#engine.where(this.#size())[18]; }
   setVerticalFieldOfView(angle, data) {
     if (this.#isRemoved()) return this;
     const before = this.getVerticalFieldOfView();

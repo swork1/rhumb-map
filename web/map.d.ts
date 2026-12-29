@@ -174,6 +174,10 @@ export class Map extends Evented<MapEvents> {
   getCanvas(): HTMLCanvasElement;
   getCanvasContainer(): HTMLElement;
   getContainer(): HTMLElement;
+  getPixelRatio(): number;
+  setPixelRatio(ratio?: number | null): this;
+  redraw(): this;
+  setTransformRequest(fn?: RequestTransformFunction): this;
   addControl(control: IControl, corner?: ControlPosition): this;
   removeControl(control: IControl): this;
   hasControl(control: IControl): boolean;
@@ -229,7 +233,11 @@ export class Map extends Evented<MapEvents> {
   setRenderWorldCopies(copies?: boolean | null): this;
   /** How many degrees the map shows from top to bottom. */
   getVerticalFieldOfView(): number;
+  /** How many degrees the map shows from left to right. */
+  getHorizontalFieldOfView(): number;
   setVerticalFieldOfView(angle?: number | null, data?: EventData): this;
+  /** How high the ground is where the camera looks, in meters as it is drawn. */
+  getCameraTargetElevation(): number;
   getFreeCameraOptions(): FreeCameraOptions;
   setFreeCameraOptions(camera: FreeCameraOptions, data?: EventData): this;
 

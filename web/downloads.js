@@ -9,6 +9,7 @@ export class Downloads {
 
   /** `transform(url, kind)` of the page may return `{ url }` to use another address, and more of what `fetch` takes, such as `headers`. */
   constructor(transform) { this.#transform = transform; }
+  setTransform(transform) { this.#transform = transform; }
 
   /** Stops what is on its way. Nothing is heard of it any more. */
   stop() {

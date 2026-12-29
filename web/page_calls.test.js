@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { openBrowser } from "../tests/browser/open_browser.js";
+
+const style = { version: 8, sources: {}, layers: [] };
+const browser = await openBrowser({ files: { "/alt.json": JSON.stringify(style) } });
+after(() => browser.close());
+
+test("horizontal FOV, pixel ratio, redraw, transformRequest, and target elevation", async () => {
+  const got = await browser.run(async ({ Map }, style) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 200px; height: 200px";
+    const map = new Map({ container, style, pixelRatio: 2 });
+    const square = [map.getVerticalFieldOfView(), map.getHorizontalFieldOfView()];
+    container.style.width = "400px";
+    map.resize();
+    const wide = map.getHorizontalFieldOfView();
+    const ratios = [map.getPixelRatio()];
+    map.setPixelRatio(1.5);
+    ratios.push(map.getPixelRatio(), map.getCanvas().width);
+    map.setPixelRatio(0);
+    ratios.push(map.getPixelRatio() === (window.devicePixelRatio || 1));
+
+    let renders = 0;
+    map.on("render", () => { renders += 1; });
+    map.redraw();
+    const drewNow = renders;
+
+    const elevation = map.getCameraTargetElevation();
+    const seen = [];
+    map.setTransformRequest((url, kind) => { seen.push([url, kind]); return { url: "/alt.json" }; });
+    map.setStyle("/orig.json");
+    await map.once("style.load");
+
+    map.remove();
+    map.redraw();
+    return { square, wide, ratios, drewNow, rendersAfterRemove: renders, elevation, seen };
+  }, style);
+
+  assert.ok(Math.abs(got.square[0] - got.square[1]) < 1e-6);
+  assert.ok(got.wide > got.square[1]);
+  assert.deepEqual(got.ratios, [2, 1.5, 600, true]);
+  assert.equal(got.drewNow, 1);
+  assert.equal(got.elevation, 0);
+  assert.deepEqual(got.seen, [["/orig.json", "Style"]]);
+});

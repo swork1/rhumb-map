@@ -246,8 +246,8 @@ pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
     let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z]
-    for i in 0..std.num.min(out.len(), 18) { out[i] = parts[i] }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z, eye.base() * eye.times()]
+    for i in 0..std.num.min(out.len(), 19) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. `state` is a JSON object with the page's values for the whole style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

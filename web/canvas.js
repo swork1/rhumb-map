@@ -56,6 +56,7 @@ export class Canvas {
   }
 
   get ratio() { return this.#ratio; }
+  setRatio(ratio) { this.#fixedRatio = ratio > 0 ? ratio : undefined; }
   addShape(shape) { this.#drawing.add(shape); }
   openShape(shape) { this.#drawing.open(shape); }
   fillShape(number, from, part) { this.#drawing.fill(number, from, part); }

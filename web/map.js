@@ -182,25 +182,23 @@ export class Map extends StyleCalls {
   getCanvas() { return this.#canvas.element; }
   getCanvasContainer() { return this.#holder; }
   getContainer() { return this.#container; }
+  getPixelRatio() { return this.#canvas.ratio; }
+  setPixelRatio(ratio) { this.#canvas.setRatio(ratio); this.#fit(); this.triggerRepaint(); return this; }
+  redraw() { if (!this.#removed) this.#draw(); return this; }
+  setTransformRequest(fn) { this.#downloads.setTransform(fn); this.#loads.setTransform(fn); return this; }
   _getUIString(name) { return this.#words[name] ?? name; }
   getCooperativeGestures() { return this.cooperativeGestures?.isEnabled() ?? false; }
   setCooperativeGestures(on) { this.cooperativeGestures?.[on ? "enable" : "disable"](); return this; }
   get version() { return version; }
-  /** Whether the map draws again and again, also when nothing changes. */
   get repaint() { return this.#repaints; }
   set repaint(on) { this.#repaints = Boolean(on); this.triggerRepaint(); }
-  /** Lines that help to make a page: where the padding ends, how much room icons and words take, and where the tiles are. */
   get showPadding() { return this.#helps.showPadding; }
   set showPadding(on) { this.#help("showPadding", on); }
   get showCollisionBoxes() { return this.#helps.showCollisionBoxes; }
   set showCollisionBoxes(on) { this.#help("showCollisionBoxes", on); }
   get showTileBoundaries() { return this.#helps.showTileBoundaries; }
   set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
-  #help(name, on) {
-    this.#helps[name] = Boolean(on);
-    this.#engine.showHelps(...Object.values(this.#helps));
-    this.triggerRepaint();
-  }
+  #help(name, on) { this.#helps[name] = Boolean(on); this.#engine.showHelps(...Object.values(this.#helps)); this.triggerRepaint(); }
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration() { return this.#fades; }
   setFadeDuration(duration) { this.#fades = duration; this.#engine.fade(duration); return this; }

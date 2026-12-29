@@ -105,7 +105,7 @@ export class Engine {
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
   where({ width, height }) {
     if (this.#map === undefined) return this.#last;
-    return memory.doubles(18, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return memory.doubles(19, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
