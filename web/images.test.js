@@ -104,3 +104,36 @@ test("a page adds, changes and removes images", async () => {
     ],
   });
 });
+
+test("setSprite, getSprite, addSprite and removeSprite keep page-added images", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const map = new Map({ container, pixelRatio: 1, style: { version: 8, sprite: "/icons", sources: {}, layers: [] } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    map.addImage("own", new ImageData(1, 1));
+    const start = { sprite: map.getSprite(), images: map.listImages().sort() };
+    map.addSprite("more", "/icons?v=2");
+    await map.once("idle");
+    const added = { sprite: map.getSprite(), images: map.listImages().sort() };
+    map.removeSprite("default");
+    await map.once("idle");
+    const removed = { sprite: map.getSprite(), images: map.listImages().sort() };
+    map.setSprite(null);
+    await map.once("idle");
+    const cleared = { sprite: map.getSprite(), images: map.listImages().sort() };
+    map.addSprite("more", "/icons").removeSprite("nope").setSprite(5);
+    map.remove();
+    return { start, added, removed, cleared, errors };
+  });
+  assert.deepEqual(seen, {
+    start: { sprite: [{ id: "default", url: "/icons" }], images: ["end", "own", "red"] },
+    added: { sprite: [{ id: "default", url: "/icons" }, { id: "more", url: "/icons?v=2" }], images: ["end", "more:end", "more:red", "own", "red"] },
+    removed: { sprite: [{ id: "more", url: "/icons?v=2" }], images: ["more:end", "more:red", "own"] },
+    cleared: { sprite: [], images: ["own"] },
+    errors: [
+      "setSprite: sprite must be an address or a list",
+    ],
+  });
+});

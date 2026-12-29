@@ -14,3 +14,25 @@ test "a sky has the usual colors, and can change" {
     let refused = try { let _ = s.change(r#"["setSky", 5]"#)?; "" } catch { BadStyle { at, .. } => at }
     assert refused == "sky"
 }
+
+test "fog turns into sky, warns for unsupported parts, and yields to sky" {
+    let s = Style.from_json(r##"{"version": 8, "sources": {}, "layers": [], "fog": {"color": "#ff0000", "high-color": "#0000ff", "horizon-blend": 0.25, "range": [0, 1], "star-intensity": 0.5, "space-color": "#000", "vertical-range": [0, 10]}}"##)?
+    let .Some(sky) = s.sky else { fail std.Malformed { at: 0 } }
+    assert sky.fog.color_at(0.0, .None).r == 1.0 && sky.horizon.color_at(0.0, .None).r == 1.0
+    assert sky.color.color_at(0.0, .None).b == 1.0 && sky.blend.number_at(0.0, .None) == 0.25
+    assert s.unsupported == ["range of fog", "star-intensity of fog", "space-color of fog", "vertical-range of fog"]
+    // When both sky and fog are present, sky wins regardless of key order.
+    let both = Style.from_json(r##"{"version": 8, "sources": {}, "layers": [], "sky": {"sky-color": "#00ff00"}, "fog": {"high-color": "#0000ff"}}"##)?
+    let .Some(won) = both.sky else { fail std.Malformed { at: 0 } }
+    assert won.color.color_at(0.0, .None).g == 1.0 && won.color.color_at(0.0, .None).b == 0.0
+    // Removing sky lets fog take over.
+    let _ = both.change(r#"["setSky", null]"#)?
+    let .Some(after) = both.sky else { fail std.Malformed { at: 0 } }
+    assert after.color.color_at(0.0, .None).b == 1.0
+    // Invalid fog fails.
+    let bad = try { let _ = both.change(r#"["setFog", 5]"#)?; "" } catch { BadStyle { at, .. } => at }
+    assert bad == "fog"
+    // Clearing fog clears sky when there is no sky.
+    let _ = both.change(r#"["setFog", null]"#)?
+    assert both.sky is .None && !both.to_json().contains("\"fog\"")
+}

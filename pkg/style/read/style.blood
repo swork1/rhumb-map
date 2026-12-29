@@ -15,6 +15,7 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
     let sources: Option<std.json.Cursor> = .None
     let layers: Option<std.json.Cursor> = .None
     let terrain: Option<std.json.Cursor> = .None
+    let fog: Option<str> = .None
     let fields = root
     while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
@@ -44,6 +45,7 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
             "sky" => {
                 style.put_sky(raw_rest)?
             }
+            "fog" => { fog = .Some(raw_rest.clone()) }
             "light" => {
                 style.put_light(raw_rest)?
             }
@@ -67,6 +69,7 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
         }
         if key != "sources" && key != "layers" { style.rest.push((key.clone(), raw_rest)) }
     }
+    if fog is .Some(raw_fog) { style.apply_fog(raw_fog)? }
     if !version { fail BadStyle { at: "version", why: "is missing" } }
     let .Some(files) = sources else { fail BadStyle { at: "sources", why: "is missing" } }
     let known = read_sources(files, base)?
@@ -96,7 +99,20 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
 }
 
 priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.Bad } {
-    need_kind(value, .Object, "projection", "an object")?
-    let .Some(kind) = tiles.member(value, "type")? else { return true }
-    tiles.kind_of(kind)? == .Str && tiles.str_of(kind)? == "mercator"
+    match tiles.kind_of(value)? {
+        .Null => true,
+        .Str => tiles.str_of(value)? == "mercator",
+        .Object => {
+            let found = tiles.member(value, "type")?
+            if found is .None { found = tiles.member(value, "name")? }
+            let .Some(kind) = found else { return true }
+            tiles.kind_of(kind)? == .Str && tiles.str_of(kind)? == "mercator"
+        }
+        _ => fail BadStyle { at: "projection", why: "must be text or an object" },
+    }
+}
+
+pub fn Style.set_projection(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
+    if json is .Some(text) && !is_mercator(std.json.Cursor.new(std.bytes.of_str(text)))? { style.unsupported.push("projection") }
+    style.put_rest("projection", json)
 }

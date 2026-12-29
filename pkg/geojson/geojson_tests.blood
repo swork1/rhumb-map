@@ -152,3 +152,95 @@ test "each piece of a line knows which part of the whole it is" {
     let ways = bent.piece(rhumb_tile.Place { z: 1, x: 0, y: 0 }).ways
     assert ways.len() == 2 && ways[0].0 == 0.0 && (ways[0].1 - 0.25).abs() < 0.0001 && (ways[1].0 - 0.75).abs() < 0.0001 && (ways[1].1 - 1.0).abs() < 0.0001
 }
+
+test "update merges adds, removes and updates by id or promoteId" {
+    let data = read(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": 1, "properties": {"a": 1, "b": 2}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "id": 2, "properties": {"a": 2}, "geometry": {"type": "Point", "coordinates": [10, 0]}}]}"#)?
+    data.update(std.bytes.of_str(r#"{"remove": [2], "add": [
+        {"type": "Feature", "id": 3, "properties": {"a": 3}, "geometry": {"type": "Point", "coordinates": [20, 0]}}],
+        "update": [{"id": 1, "newGeometry": {"type": "Point", "coordinates": [5, 0]}, "removeProperties": ["b"], "addOrUpdateProperties": [{"key": "a", "value": 10}, {"key": "c", "value": true}]}]}"#))?
+    assert data.edited && data.features.len() == 2
+    assert data.features[0].id == .Number { n: 1.0 }
+    assert data.features[0].names == ["a", "c"]
+    assert data.features[0].values[0] == .Number { n: 10.0 }
+    assert data.features[0].values[1] == .Flag { on: true }
+    assert (data.point(0).0 - Spot.of(5.0, 0.0).x).abs() < 1e-12
+    assert data.features[1].id == .Number { n: 3.0 }
+    let back = read(data.to_geojson())?
+    assert back.features.len() == 2 && back.features[0].names == ["a", "c"]
+    // removeAll clears and re-adds.
+    data.update(std.bytes.of_str(r#"{"removeAll": true, "add": [{"type": "Feature", "id": 9, "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#))?
+    assert data.features.len() == 1 && data.features[0].id == .Number { n: 9.0 }
+    // promoteId matches string ids.
+    let promoted = Data.read(std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"code": "x", "v": 1}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#), Options { id_from: "code", ..Options.usual() })?
+    promoted.update(std.bytes.of_str(r#"{"update": [{"id": "x", "removeAllProperties": true, "addOrUpdateProperties": [{"key": "code", "value": "y"}]}]}"#))?
+    assert promoted.features[0].id == .Text { text: "y" } && promoted.features[0].names == ["code"]
+    // A source without ids rejects remove and update.
+    let no_id = read(r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#)?
+    let why = try { no_id.update(std.bytes.of_str(r#"{"remove": [1]}"#))?; "" } catch { BadData { why } => why }
+    assert why.contains("no ids")
+    // generateId is rejected.
+    let gen = Data.read(std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#), Options { numbered: true, ..Options.usual() })?
+    let gen_why = try { gen.update(std.bytes.of_str(r#"{"remove": [0]}"#))?; "" } catch { BadData { why } => why }
+    assert gen_why.contains("generateId")
+    // A source with a filter is rejected.
+    let filtered = Data.read(std.bytes.of_str(r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "id": 1, "properties": {"a": 1}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#), Options { filter: "[\"==\", \"a\", 1]", ..Options.usual() })?
+    let flt_why = try { filtered.update(std.bytes.of_str(r#"{"remove": [1]}"#))?; "" } catch { BadData { why } => why }
+    assert flt_why.contains("filter")
+}
+
+test "update is all or nothing, replaces on add, handles GeometryCollection and round-trips coordinates" {
+    let data = read(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": 1, "properties": {"k": "a"}, "geometry": {"type": "GeometryCollection", "geometries": [
+            {"type": "Point", "coordinates": [1, 2]}, {"type": "LineString", "coordinates": [[0, 0], [3, 4]]}]}},
+        {"type": "Feature", "id": 2, "properties": {"k": "b"}, "geometry": {"type": "Point", "coordinates": [12.3456789, -45.6789012]}}]}"#)?
+    assert data.features.len() == 3
+    // An error in a later update leaves the data untouched.
+    let before = data.to_geojson()
+    let failed = try {
+        data.update(std.bytes.of_str(r#"{"remove": [2], "update": [
+            {"id": 1, "addOrUpdateProperties": [{"key": "k", "value": "changed"}]},
+            {"id": 99, "newGeometry": {"type": "Dot", "coordinates": [0, 0]}}]}"#))?
+        false
+    } catch { BadData { .. } => true }
+    assert failed && !data.edited && data.features.len() == 3 && data.to_geojson() == before
+    // add with an existing id replaces instead of duplicating; newGeometry replaces all GeometryCollection parts with one shape.
+    data.update(std.bytes.of_str(r#"{"add": [
+        {"type": "Feature", "id": 2, "properties": {"k": "replaced"}, "geometry": {"type": "Point", "coordinates": [12.3456789, -45.6789012]}}],
+        "update": [{"id": 1, "newGeometry": {"type": "Point", "coordinates": [9.5, 10.25]}, "addOrUpdateProperties": [{"key": "k", "value": "one"}]}]}"#))?
+    assert data.features.len() == 2
+    assert data.features[0].id == .Number { n: 1.0 } && data.features[0].shape == .Point && data.features[0].values[0] == .Text { text: "one" }
+    assert data.features[1].id == .Number { n: 2.0 } && data.features[1].values[0] == .Text { text: "replaced" }
+    // newGeometry can itself be a GeometryCollection.
+    data.update(std.bytes.of_str(r#"{"update": [{"id": 1, "newGeometry": {"type": "GeometryCollection", "geometries": [
+        {"type": "Point", "coordinates": [1, 1]}, {"type": "Point", "coordinates": [2, 2]}]}}]}"#))?
+    assert data.features.len() == 3 && data.features[0].id == .Number { n: 1.0 } && data.features[1].id == .Number { n: 1.0 }
+    // Coordinates survive to_geojson -> Data.read within 1e-9 degrees.
+    let parsed = std.json.Value.parse_bytes(std.bytes.of_str(data.to_geojson()))?
+    let back = expression.Value.from_json(parsed)
+    let .Object { names, values } = back else { fail std.Malformed { at: 0 } }
+    let .Some(.List { items }) = expression.find(names, values, "features") else { fail std.Malformed { at: 0 } }
+    let .Object { names: fn2, values: fv2 } = items[2] else { fail std.Malformed { at: 0 } }
+    let .Some(.Object { names: gn, values: gv }) = expression.find(fn2, fv2, "geometry") else { fail std.Malformed { at: 0 } }
+    let .Some(.List { items: coords }) = expression.find(gn, gv, "coordinates") else { fail std.Malformed { at: 0 } }
+    let (.Number { n: lon }, .Number { n: lat }) = (coords[0].clone(), coords[1].clone()) else { fail std.Malformed { at: 0 } }
+    assert (lon - 12.3456789).abs() < 1e-9 && (lat - -45.6789012).abs() < 1e-9
+}
+
+test "an update follows removing, adding and changing in this order" {
+    let data = read(r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": 1, "properties": {"k": "a"}, "geometry": {"type": "Point", "coordinates": [1, 1]}},
+        {"type": "Feature", "id": 2, "properties": {"k": "b"}, "geometry": {"type": "Point", "coordinates": [2, 2]}},
+        {"type": "Feature", "id": 3, "properties": {"k": "c"}, "geometry": {"type": "Point", "coordinates": [3, 3]}}]}"#)?
+    // 1 goes and comes back at the end, 2 is replaced where it is by the last one with its id, and two edits of 3 both count.
+    data.update(std.bytes.of_str(r#"{"remove": [1], "add": [
+        {"type": "Feature", "id": 2, "properties": {"k": "no"}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "id": 1, "properties": {"k": "again"}, "geometry": {"type": "Point", "coordinates": [5, 5]}},
+        {"type": "Feature", "id": 2, "properties": {"k": "new"}, "geometry": {"type": "Point", "coordinates": [6, 6]}}],
+        "update": [{"id": 3, "addOrUpdateProperties": [{"key": "k", "value": "d"}]}, {"id": "3", "addOrUpdateProperties": [{"key": "more", "value": 1}]},
+            {"id": 1, "addOrUpdateProperties": [{"key": "k", "value": "changed"}]}, {"id": 7, "removeAllProperties": true}]}"#))?
+    assert [f.values[0].to_text() for f in data.features] == ["new", "d", "changed"]
+    assert data.features[1].names == ["k", "more"]
+}

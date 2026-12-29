@@ -15,9 +15,19 @@ export class StyleCalls extends Moves {
 
   getStyle() { return this.#engine.written("style"); }
   getLayer(id) { return this.#engine.written("layer", id); }
+  getLayersOrder() { return this.getStyle()?.layers.map((l) => l.id) ?? []; }
   getFilter(id) { return this.getLayer(id)?.filter; }
   getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
   getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }
+  getLayerProperty(id, name) {
+    const layer = this.getLayer(id);
+    if (!layer) return undefined;
+    if (layer.paint && name in layer.paint) return this.getPaintProperty(id, name);
+    if (layer.layout && name in layer.layout) return this.getLayoutProperty(id, name);
+    return ["minzoom", "maxzoom", "filter", "source", "source-layer"].includes(name) ? layer[name] : undefined;
+  }
+  /** Changes a paint or layout setting, or `minzoom`, `maxzoom`, `filter`, `source` or `source-layer`. */
+  setLayerProperty(id, name, value) { return this.#change("setLayerProperty", id, name, value); }
 
   /** Where the heights of the ground come from: `{ source, exaggeration }`, or nothing for flat ground. */
   setTerrain(terrain) { return this.#change("setTerrain", terrain); }
@@ -27,9 +37,21 @@ export class StyleCalls extends Moves {
   setSky(sky) { return this.#change("setSky", sky); }
   getSky() { return this.getStyle()?.sky; }
 
+  /** Fog above the horizon and over far ground, drawn as `sky`: `fog` of a style, or nothing. */
+  setFog(fog) { return this.#change("setFog", fog); }
+  getFog() { return this.getStyle()?.fog ?? null; }
+
   /** The light that falls on buildings: `light` of a style, or nothing for the usual one. */
   setLight(light) { return this.#change("setLight", light); }
   getLight() { return this.getStyle()?.light; }
+
+  /** How long paint changes wait and last (`{ duration, delay }`). Left out parts keep their value. */
+  setTransition(transition) { return this.#change("setTransition", transition); }
+  getTransition() { const s = this.getStyle(); return s ? { duration: s.transition?.duration ?? 300, delay: s.transition?.delay ?? 0 } : null; }
+
+  /** Only `mercator` is drawn; any other projection warns and the map stays flat. */
+  setProjection(projection) { return this.#change("setProjection", projection); }
+  getProjection() { return { name: "mercator", type: "mercator" }; }
 
   /** Values for all of the style, which its layers use with `["global-state", name]`. `null` is the default that the style has. */
   setGlobalStateProperty(name, value) { return this.#change("setGlobalStateProperty", name, value); }
@@ -49,6 +71,13 @@ export class StyleCalls extends Moves {
   getGlyphsUrl() { return this.getStyle()?.glyphs ?? null; }
   setGlyphs(url) { return this.setGlyphsUrl(url); }
   getGlyphs() { return this.getGlyphsUrl(); }
+
+  /** Replaces the style's sprite sheet or sheets (`null` removes all). Images added by the page stay. */
+  setSprite(url) { return this.#change("setSprite", url); }
+  getSprite() { const s = this.getStyle()?.sprite; return !s ? [] : typeof s === "string" ? [{ id: "default", url: s }] : s; }
+  /** Adds a named sprite sheet to the style. Its icons get the prefix `id:` unless `id` is `"default"`. */
+  addSprite(id, url) { return this.#change("setSprite", [...this.getSprite(), { id, url }]); }
+  removeSprite(id) { return this.#change("setSprite", this.getSprite().filter((one) => one.id !== id)); }
 
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
   addLayer(layer, before) { return this.#change("addLayer", layer, before); }

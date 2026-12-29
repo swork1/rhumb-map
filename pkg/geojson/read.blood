@@ -8,8 +8,9 @@ pub struct BadData { pub why: str }
 /// Degrees beyond this are a mistake. Up to there, places come around the world again.
 priv const DEGREES_MOST: f64 = 100000.0
 
+@inline(never)
 pub fn Data.read(text: [u8], options: Options) -> Data fails { BadData } {
-    let data = Data { features: [], shapes: [], options: options.clone(), filter: read_filter(options.filter), clusters: .None }
+    let data = Data { features: [], shapes: [], options: options.clone(), filter: read_filter(options.filter), clusters: .None, edited: false }
     try {
         let whole = std.json.Cursor.new(text)
         whole.skip_value()?
@@ -54,6 +55,7 @@ priv fn type_of(json: std.json.Cursor) -> str fails { BadData, std.json.Bad } {
     kind.as_str()?
 }
 
+@inline(never)
 pub fn Data.add_feature(mut data: Data, json: std.json.Cursor, number: u64) fails { BadData, std.json.Bad } {
     let about = expression.Feature { shape: .Unknown, id: .Null, names: [], values: [], state: .Null, inside: [] }
     let geometry: Option<std.json.Cursor> = .None
@@ -95,8 +97,17 @@ pub fn Data.add_shape(mut data: Data, json: std.json.Cursor, about: expression.F
         while list.next_elem()? is .Some(one) { data.add_shape(one, about)? }
         return
     }
+    let .Some((shape, made)) = read_shape_parts(json, data.options.finest())? else { return }
+    let feature = expression.Feature { shape, id: about.id.clone(), names: about.names.clone(), values: about.values.clone(), state: .Null, inside: [] }
+    if data.filter is .Some(filter) && !filter.passes(0.0, feature) { return }
+    data.features.push(feature)
+    data.shapes.push(made)
+}
+
+priv fn read_shape_parts(json: std.json.Cursor, finest: f64) -> Option<(expression.Shape, Shape)> fails { BadData, std.json.Bad } {
+    let kind = type_of(json)?
     let .Some(at) = json.get_field("coordinates")? else { fail BadData { why: "has a $kind without coordinates" } }
-    let reader = Reader { parts: [], finest: data.options.finest() }
+    let reader = Reader { parts: [], finest }
     let shape = expression.Shape.Point
     match kind {
         "Point" => reader.add_point(at)?,
@@ -107,11 +118,8 @@ pub fn Data.add_shape(mut data: Data, json: std.json.Cursor, about: expression.F
         "MultiPolygon" => { shape = .Area; reader.add_polygons(at)? }
         _ => fail BadData { why: "has a shape of type \"$kind\"" },
     }
-    if reader.parts.len() == 0 { return }
-    let feature = expression.Feature { shape, id: about.id.clone(), names: about.names.clone(), values: about.values.clone(), state: .Null, inside: [] }
-    if data.filter is .Some(filter) && !filter.passes(0.0, feature) { return }
-    data.features.push(feature)
-    data.shapes.push(Shape { bounds: Bounds.around(reader.parts), parts: reader.parts })
+    if reader.parts.len() == 0 { return .None }
+    .Some((shape, Shape { bounds: Bounds.around(reader.parts), parts: reader.parts }))
 }
 
 priv struct Reader {

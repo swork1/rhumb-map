@@ -33,6 +33,8 @@ pub struct Data {
     /// The same as in its options.
     filter: Option<expression.Expression>,
     clusters: Option<Clusters>,
+    /// True after `update` changed the features in place.
+    pub edited: bool,
 }
 
 pub fn Data.most_zoom(data: Data) -> u64 { data.options.most_zoom }

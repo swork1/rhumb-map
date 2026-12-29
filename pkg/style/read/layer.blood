@@ -90,6 +90,16 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
     (name.clone(), .Some(Layer { id: name, number: style.layer_count, version: style.layer_count, min_zoom, max_zoom, look: l }))
 }
 
+/// Whether a setting of a layer is in its `"layout"`. All others are in `"paint"`.
+priv fn is_layout(name: str) -> bool {
+    name == "visibility" || name.ends_with("-sort-key") || has_rule(ENDS, name) || has_rule(LAYOUT, name)
+}
+
+priv fn has_rule(rules: [(str, Usual, bool)], key: str) -> bool {
+    for i in 0..rules.len() { if rules[i].0 == key { return true } }
+    false
+}
+
 priv fn is_layer_type(kind: str) -> bool {
     match kind {
         "background" | "fill" | "line" | "symbol" | "circle" | "heatmap" => true,

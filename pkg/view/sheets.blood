@@ -3,6 +3,7 @@ namespace view
 
 /// A sheet on its way.
 pub struct Sheet {
+    id: str,
     prefix: str,
     /// Its address, as the style has it.
     url: str,
@@ -22,7 +23,7 @@ priv enum Coming {
 }
 
 pub fn Sheet.new(from: style.Sprite) -> Sheet {
-    Sheet { prefix: from.prefix.clone(), url: from.url.clone(), json: .Wanted, picture: .Wanted, text: [], size: (0, 0) }
+    Sheet { id: from.id(), prefix: from.prefix.clone(), url: from.url.clone(), json: .Wanted, picture: .Wanted, text: [], size: (0, 0) }
 }
 
 /// Asks for the sheets. Returns whether they are all here, or cannot be had.
@@ -100,7 +101,7 @@ pub fn View.finish_sheet(mut view: View, i: u64) {
     if !(view.sheets[i].json is .Here { .. }) { return }
     let .Here { number } = view.sheets[i].picture else { return }
     let .Some(sheet) = view.sheets.try_remove(i) else { return }
-    try { view.stock.images.add_sheet(number, images.read_sheet(sheet.text, sheet.prefix, number, sheet.size.0, sheet.size.1)?) } catch {
+    try { view.stock.images.add_sheet(number, sheet.id, images.read_sheet(sheet.text, sheet.prefix, number, sheet.size.0, sheet.size.1)?) } catch {
         images.BadImage { why } => {
             view.news.problems.push("the icons at ${sheet.url}: the sheet $why")
             view.news.gone_pictures.push(number)
@@ -136,4 +137,28 @@ pub fn View.tell_missing(mut view: View) {
     for name in std.mem.take(mut view.stock.missing) {
         if view.stock.images.find(name) is .None && view.told.insert(name.clone()) { view.news.missing_images.push(name.clone()) }
     }
+}
+
+/// Drops removed sprite sheets (keeping page-added images) and queues new ones.
+pub fn View.sync_sprites(mut view: View, before: Vec<style.Sprite>, after: Vec<style.Sprite>) {
+    for old in before {
+        if after.contains(old) { continue }
+        let id = old.id()
+        let keep: Vec<Sheet> = []
+        for sheet in std.mem.take(mut view.sheets) {
+            if sheet.id == id && sheet.url == old.url {
+                if sheet.json is .Ordered { number } { view.news.cancel.push(number) }
+                if sheet.picture is .Ordered { number } { view.news.cancel.push(number) }
+                if sheet.picture is .Here { number } { view.news.gone_pictures.push(number) }
+            } else {
+                keep.push(sheet.clone())
+            }
+        }
+        view.sheets = keep
+        view.stock.images.remove_sheet(id)
+    }
+    for next in after {
+        if !before.contains(next) { view.sheets.push(Sheet.new(next)) }
+    }
+    view.told = std.Set.new()
 }

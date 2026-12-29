@@ -71,6 +71,22 @@ priv fn Style.text_of_rest(style: Style, name: str) -> Option<str> {
     .None
 }
 
+/// Changes the style's `transition`. Left out parts keep their value. `null` resets to the defaults.
+pub fn Style.set_transition(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
+    let .Some(given) = json else { style.put_rest("transition", .None); return }
+    let obj = std.json.Cursor.new(std.bytes.of_str(given))
+    need_kind(obj, .Object, "transition", "an object")?
+    let merged = style.text_of_rest("transition") ?? "{}"
+    if merged == "null" { merged = "{}" }
+    for name in ["duration", "delay"] {
+        if tiles.member(obj, name)? is .Some(v) && tiles.kind_of(v)? != .Null {
+            let _ = number(v, "transition.$name", 0.0, LONGEST)?
+            merged = with_field(merged, name, .Some(text_of(v)?))?
+        }
+    }
+    style.put_rest("transition", .Some(merged))
+}
+
 /// These have nothing in between, or shapes would have to be made again for it.
 priv fn can_go_softly(key: str) -> bool {
     !(["line-offset", "line-dasharray", "line-gradient", "heatmap-color", "color-relief-color", "heatmap-weight", "raster-fade-duration"].any({ k => k == key }) || key.ends_with("-pattern") || key.ends_with("-anchor"))

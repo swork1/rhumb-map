@@ -1,0 +1,204 @@
+/// Changes some features of GeoJSON, and writes them all back as text.
+namespace geojson
+
+priv const PI: f64 = 3.141592653589793
+
+/// The id of a feature without one, as JSON.
+priv const NO_ID: str = "null"
+
+/// What changes in the features with one id.
+priv struct Edit {
+    /// As the page gave it.
+    told: expression.Value,
+    /// Features with the new geometry.
+    shapes: Option<Data>,
+    /// The new geometry is there. What is left of a collection, which is several features, then goes.
+    placed: bool,
+}
+
+/// The new list of features, and the edits that they go through on the way there.
+priv struct Rewrite {
+    features: Vec<expression.Feature>,
+    shapes: Vec<Shape>,
+    edits: Vec<Edit>,
+    /// Which edits an id has, in the order given.
+    by_id: std.Map<str, Vec<u64>>,
+    id_from: str,
+}
+
+/// Follows `{ removeAll, remove, add, update }`, in this order. All that can fail comes first, so an error changes nothing.
+@inline(never)
+pub fn Data.update(mut data: Data, diff: [u8]) fails { BadData } {
+    if data.options.numbered && data.options.id_from == "" { fail BadData { why: "cannot be updated with generateId" } }
+    // What a filter left out is gone, so it could not come back.
+    if data.options.filter != "" { fail BadData { why: "cannot be updated with a filter" } }
+    let told = try { expression.Value.from_json(std.json.Value.parse_bytes(diff)?) } catch { e => fail BadData { why: "is not JSON: ${e.format()}" } }
+    let plain = Options { joining: .None, ..data.options.clone() }
+    let list = part_of(told, "add").to_json()
+    let added = Data.read(std.bytes.of_str("{\"type\":\"FeatureCollection\",\"features\":${if list == "null" { "[]" } else { list }}}"), plain)?
+    let next = Rewrite { features: [], shapes: [], edits: [], by_id: std.Map.new(), id_from: data.options.id_from.clone() }
+    for one in parts_of(told, "update") { next.expect(one, plain)? }
+    let gone: std.Set<str> = std.Set.new()
+    for one in parts_of(told, "remove") { let _ = gone.insert(key_of(one, next.id_from)) }
+    let count = if part_of(told, "removeAll") == (.Flag { on: true }) { 0 } else if data.clusters is .Some(c) { c.first } else { data.features.len() }
+    if count > 0 && next.edits.len() + gone.len() > 0 && data.features[0..count].all({ f => f.id is .Null }) { fail BadData { why: "has no ids to find features by" } }
+
+    // Where an added feature starts. It takes the place of the one with its id, and the last one with an id counts.
+    let starts: std.Map<str, u64> = std.Map.new()
+    let keys = [f.id.to_json() for f in added.features]
+    for i in 0..keys.len() { if keys[i] != NO_ID && (i == 0 || keys[i] != keys[i - 1]) { starts.insert(keys[i].clone(), i) } }
+    let used: std.Set<str> = std.Set.new()
+    for i in 0..count {
+        let key = data.features[i].id.to_json()
+        if gone.contains(key) { continue }
+        let .Some(start) = starts.get_view(key) else { next.add(data.features[i], data.shapes[i], key); continue }
+        if !used.insert(key.clone()) { continue }
+        let at = start
+        while at < keys.len() && keys[at] == key { next.add(added.features[at], added.shapes[at], key); at += 1 }
+    }
+    for i in 0..keys.len() {
+        if !used.contains(keys[i]) && i >= (starts.get(keys[i]) ?? 0) { next.add(added.features[i], added.shapes[i], keys[i]) }
+    }
+    data.features = next.features
+    data.shapes = next.shapes
+    data.clusters = .None
+    data.edited = true
+    if data.options.joining is .Some(how) { data.join_points(how) }
+}
+
+/// Remembers one of `update`.
+priv fn Rewrite.expect(mut next: Rewrite, told: expression.Value, plain: Options) fails { BadData } {
+    let geometry = part_of(told, "newGeometry").to_json()
+    let shapes = if geometry == "null" { Option<Data>.None } else { Option<Data>.Some(Data.read(std.bytes.of_str(geometry), plain)?) }
+    let key = key_of(part_of(told, "id"), next.id_from)
+    let all = next.by_id.get(key) ?? []
+    all.push(next.edits.len())
+    next.by_id.insert(key, all)
+    next.edits.push(Edit { told: told.clone(), shapes, placed: false })
+}
+
+/// Adds a feature with the edits of its id.
+priv fn Rewrite.add(mut next: Rewrite, feature: expression.Feature, shape: Shape, key: str) {
+    let made = feature.clone()
+    let from: Option<u64> = .None
+    if key != NO_ID && next.by_id.get_view(key) is .Some(all) {
+        for at in all {
+            change_properties(mut made, next.edits[at].told, next.id_from)
+            if next.edits[at].shapes is .Some(_) { from = .Some(at) }
+        }
+    }
+    let .Some(at) = from else { next.features.push(made); next.shapes.push(shape.clone()); return }
+    if next.edits[at].placed { return }
+    next.edits[at].placed = true
+    let .Some(new) = next.edits[at].shapes else { return }
+    for i in 0..new.features.len() {
+        made.shape = new.features[i].shape
+        next.features.push(made.clone())
+        next.shapes.push(new.shapes[i].clone())
+    }
+}
+
+priv fn change_properties(mut feature: expression.Feature, told: expression.Value, id_from: str) {
+    if part_of(told, "removeAllProperties") == (.Flag { on: true }) { feature.names = []; feature.values = [] }
+    for name in parts_of(told, "removeProperties") { set_property(mut feature, name.to_text(), .None) }
+    for one in parts_of(told, "addOrUpdateProperties") {
+        let (name, value) = (part_of(one, "key").to_text(), part_of(one, "value"))
+        if name == id_from && id_from != "" { feature.id = value.clone() }
+        set_property(mut feature, name, .Some(value))
+    }
+}
+
+priv fn set_property(mut feature: expression.Feature, name: str, value: Option<expression.Value>) {
+    let at = feature.names.len()
+    for i in 0..feature.names.len() { if feature.names[i] == name { at = i } }
+    let known = at < feature.names.len()
+    if value is .Some(v) {
+        if known { feature.values[at] = v.clone() } else { feature.names.push(name.clone()); feature.values.push(v.clone()) }
+    } else if known {
+        let _ = feature.names.try_remove(at)
+        let _ = feature.values.try_remove(at)
+    }
+}
+
+/// The id that a page gives, as features have it in JSON.
+priv fn key_of(id: expression.Value, id_from: str) -> str {
+    if id_from != "" { return id.to_json() }
+    let n = std.num.parse_f64(id.to_text()) catch { std.Malformed { .. } => { return NO_ID } }
+    if n.is_finite() { expression.Value.Number { n: n.trunc() }.to_json() } else { NO_ID }
+}
+
+/// A field of an object, or null.
+priv fn part_of(object: expression.Value, name: str) -> expression.Value {
+    if object is .Object { names, values } && expression.find(names, values, name) is .Some(v) { v.to_owned() } else { .Null }
+}
+
+priv fn parts_of(object: expression.Value, name: str) -> Vec<expression.Value> {
+    if part_of(object, name) is .List { items } { items.clone() } else { [] }
+}
+
+/// Writes features (without generated clusters) back as a GeoJSON FeatureCollection.
+/// Heights (3rd coordinates) and unknown GeoJSON members are not kept; GeometryCollections stay split into separate features.
+@inline(never)
+pub fn Data.to_geojson(data: Data) -> str {
+    let count = if data.clusters is .Some(c) { c.first } else { data.features.len() }
+    let items: Vec<str> = []
+    for i in 0..count { items.push(feature_json(data.features[i], data.shapes[i])) }
+    "{\"type\":\"FeatureCollection\",\"features\":[${std.text.join(items, ",")}]}"
+}
+
+priv fn feature_json(f: expression.Feature, shape: Shape) -> str {
+    let id = if !(f.id is .Null) { ",\"id\":${f.id.to_json()}" } else { "" }
+    let props = expression.Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()
+    "{\"type\":\"Feature\"$id,\"properties\":$props,\"geometry\":${geometry_json(f.shape, shape)}}"
+}
+
+priv fn geometry_json(kind: expression.Shape, shape: Shape) -> str {
+    let parts = shape.parts
+    if parts.len() == 0 { return "null" }
+    let (gtype, coords) = match kind {
+        .Point => if parts.len() == 1 { ("Point", spot_json(parts[0].spots[0])) }
+            else { ("MultiPoint", join_spots(parts)) },
+        .Line => if parts.len() == 1 { ("LineString", ring_json(parts[0].spots, false)) }
+            else { ("MultiLineString", join_rings(parts, false)) },
+        .Area => {
+            let polys: Vec<str> = []
+            let rings: Vec<str> = []
+            for p in parts {
+                if !p.hole && rings.len() > 0 {
+                    polys.push("[${std.text.join(std.mem.take(mut rings), ",")}]")
+                }
+                rings.push(ring_json(p.spots, true))
+            }
+            if rings.len() > 0 { polys.push("[${std.text.join(rings, ",")}]") }
+            if polys.len() == 1 { ("Polygon", polys[0].clone()) }
+            else { ("MultiPolygon", "[${std.text.join(polys, ",")}]") }
+        }
+        _ => { return "null" }
+    }
+    "{\"type\":\"$gtype\",\"coordinates\":$coords}"
+}
+
+priv fn join_spots(parts: Vec<Part>) -> str {
+    let pts: Vec<str> = []
+    for p in parts { pts.push(spot_json(p.spots[0])) }
+    "[${std.text.join(pts, ",")}]"
+}
+
+priv fn join_rings(parts: Vec<Part>, close: bool) -> str {
+    let rings: Vec<str> = []
+    for p in parts { rings.push(ring_json(p.spots, close)) }
+    "[${std.text.join(rings, ",")}]"
+}
+
+priv fn ring_json(spots: Vec<Spot>, close: bool) -> str {
+    let pts: Vec<str> = []
+    for s in spots { pts.push(spot_json(s)) }
+    if close && spots.len() > 0 { pts.push(spot_json(spots[0])) }
+    "[${std.text.join(pts, ",")}]"
+}
+
+priv fn spot_json(s: Spot) -> str {
+    let lon = s.x * 360.0 - 180.0
+    let lat = (PI * (1.0 - 2.0 * s.y)).sinh().atan() * 180.0 / PI
+    "[${expression.Value.Number { n: lon }.to_text()},${expression.Value.Number { n: lat }.to_text()}]"
+}

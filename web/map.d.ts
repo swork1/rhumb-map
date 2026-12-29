@@ -4,7 +4,7 @@ import type { AttributionControlOptions, ControlPosition, IControl } from "./con
 import { Evented } from "./events.js";
 import type { FreeCameraOptions, LngLat, LngLatBounds, LngLatBoundsLike, LngLatLike, Point, PointLike } from "./places.js";
 import type {
-  ExpressionSpecification, FeatureIdentifier, FilterSpecification, GeoJSONFeature, LayerSpecification, LightSpecification, SkySpecification, Source, SourceLayerSpecification, SourceSpecification,
+  ExpressionSpecification, FeatureIdentifier, FilterSpecification, FogSpecification, GeoJSONFeature, LayerSpecification, LightSpecification, SkySpecification, Source, SourceLayerSpecification, SourceSpecification,
   StyleSpecification, TerrainSpecification,
 } from "./style.js";
 
@@ -64,6 +64,7 @@ export interface MapOptions {
   locale?: { [name: string]: string };
   localFontFamily?: string; localIdeographFontFamily?: string; crossSourceCollisions?: boolean; fadeDuration?: number;
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
+  projection?: string | { type?: string; name?: string } | null;
   antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; failIfMajorPerformanceCaveat?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
   /** `false` is what we do already; `true` warns. */
   refreshExpiredTiles?: boolean;
@@ -285,6 +286,7 @@ export class Map extends Evented<MapEvents> {
   /** `before` is the id of the layer that comes on top of it. Its source can be written in the layer. */
   addLayer(layer: LayerSpecification | (Omit<SourceLayerSpecification, "source"> & { source: SourceSpecification }), before?: string): this;
   getLayer(id: string): LayerSpecification | undefined;
+  getLayersOrder(): string[];
   moveLayer(id: string, before?: string): this;
   removeLayer(id: string): this;
   setLayerZoomRange(id: string, least: number, most: number): this;
@@ -294,6 +296,8 @@ export class Map extends Evented<MapEvents> {
   setPaintProperty(id: string, name: string, value: ExpressionSpecification | any): this;
   getLayoutProperty(id: string, name: string): any;
   setLayoutProperty(id: string, name: string, value: ExpressionSpecification | any): this;
+  getLayerProperty(id: string, name: string): any;
+  setLayerProperty(id: string, name: string, value: ExpressionSpecification | any): this;
   /** Where the heights of the ground come from, or nothing for flat ground. */
   setTerrain(terrain?: TerrainSpecification | null): this;
   getTerrain(): TerrainSpecification | null;
@@ -301,8 +305,14 @@ export class Map extends Evented<MapEvents> {
   queryTerrainElevation(place: LngLatLike, options?: { exaggerated?: boolean }): number | null;
   setSky(sky?: SkySpecification | null): this;
   getSky(): SkySpecification | undefined;
+  setFog(fog?: FogSpecification | null): this;
+  getFog(): FogSpecification | null;
   setLight(light?: LightSpecification | null): this;
   getLight(): LightSpecification | undefined;
+  setTransition(transition?: { duration?: number; delay?: number } | null): this;
+  getTransition(): { duration: number; delay: number } | null;
+  setProjection(projection?: string | { type?: string; name?: string } | null): this;
+  getProjection(): { name: string; type: string };
   setGlobalStateProperty(name: string, value: any): this;
   getGlobalState(): { [name: string]: any };
   /** What the page says about one feature, which paint settings use with `["feature-state", name]`. */
@@ -315,6 +325,10 @@ export class Map extends Evented<MapEvents> {
   getGlyphsUrl(): string | null;
   setGlyphs(url?: string | null): this;
   getGlyphs(): string | null;
+  setSprite(url?: string | { id: string; url: string }[] | null): this;
+  getSprite(): { id: string; url: string }[];
+  addSprite(id: string, url: string): this;
+  removeSprite(id: string): this;
 
   addImage(name: string, image: ImageLike, options?: StyleImageMetadata): this;
   /** Gives an image other pixels, but no other size. */

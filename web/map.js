@@ -32,7 +32,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
-  "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "failIfMajorPerformanceCaveat",
+  "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "projection", "failIfMajorPerformanceCaveat",
   "refreshExpiredTiles", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
 const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
@@ -83,7 +83,8 @@ export class Map extends ImageCalls {
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
-      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, cooperativeGestures = false, locale, hash = false } = options;
+      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, projection, cooperativeGestures = false, locale, hash = false } = options;
+    if (projection && ((typeof projection === "string" ? projection : projection.type ?? projection.name) ?? "mercator") !== "mercator") warn("projection");
     this.#globalState = globalState;
     this.#words = { ...WORDS, ...locale };
     this.#downloads = new Downloads(transformRequest);
@@ -281,7 +282,7 @@ export class Map extends ImageCalls {
     if (["image", "canvas", "video"].includes(source?.type)) return this.#placed.source(id, source);
     if (source?.type !== "geojson") return source && { id, ...source };
     const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
-    return geojsonSource(id, source, (...call) => this.#change(...call), ask);
+    return geojsonSource(id, source, (...call) => this.#change(...call), ask, () => this.#engine.written("source", id)?.data);
   }
 
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */

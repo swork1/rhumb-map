@@ -65,13 +65,14 @@ export type LayerSpecification = BackgroundLayerSpecification | SourceLayerSpeci
 
 export interface TerrainSpecification { source: string; exaggeration?: number }
 export interface SkySpecification { [name: string]: any }
+export interface FogSpecification { [name: string]: any }
 export interface LightSpecification { anchor?: "map" | "viewport"; color?: any; intensity?: any; position?: any }
 
 export interface StyleSpecification {
   version: 8; name?: string; metadata?: unknown; center?: [number, number]; zoom?: number; bearing?: number; pitch?: number;
   sources: { [id: string]: SourceSpecification }; layers: LayerSpecification[];
   sprite?: string | { id: string; url: string }[]; glyphs?: string;
-  terrain?: TerrainSpecification; sky?: SkySpecification; light?: LightSpecification; transition?: { duration?: number; delay?: number };
+  terrain?: TerrainSpecification; sky?: SkySpecification; fog?: FogSpecification; light?: LightSpecification; transition?: { duration?: number; delay?: number };
   state?: { [name: string]: { default: any } };
   /** What a style has besides may be left out. The map names it in a warning. */
   [other: string]: unknown;
@@ -86,11 +87,26 @@ export interface ClusterOptions { cluster?: boolean; clusterMaxZoom?: number; cl
 export type VectorTileSource = { id: string } & VectorSourceSpecification;
 export type RasterTileSource = { id: string } & RasterSourceSpecification;
 export type RasterDEMTileSource = { id: string } & RasterDEMSourceSpecification;
+export interface GeoJSONFeatureDiff {
+  id: string | number;
+  newGeometry?: AnyGeometry | null;
+  removeAllProperties?: boolean;
+  removeProperties?: string[];
+  addOrUpdateProperties?: { key: string; value: any }[];
+}
+export interface GeoJSONSourceDiff {
+  removeAll?: boolean;
+  remove?: (string | number)[];
+  add?: Feature[];
+  update?: GeoJSONFeatureDiff[];
+}
 export interface GeoJSONSource {
   readonly id: string;
   readonly type: "geojson";
   serialize(): GeoJSONSourceSpecification;
   setData(data: GeoJSONData): this;
+  /** Applies `{ removeAll, remove, add, update }` by feature id or `promoteId`. Refused with `generateId` or a source `filter`. */
+  updateData(diff: GeoJSONSourceDiff): this;
   getClusterOptions(): Required<ClusterOptions>;
   setClusterOptions(options: ClusterOptions): this;
   /** The zoom at which a cluster falls apart. */

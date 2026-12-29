@@ -97,3 +97,37 @@ test "a change says what cannot be drawn yet" {
     assert s.change(r#"["setPaintProperty", "a", "line-gradient", null]"#)?.len() == 0
     assert drawn_ids(s) == "a b"
 }
+
+test "setLayerProperty sends each name to the right place" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {
+        "s1": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}},
+        "s2": {"type": "geojson", "data": {"type": "Point", "coordinates": [1, 1]}}
+    }, "layers": [{"id": "l", "type": "line", "source": "s1"}]}"#)?
+    assert s.change(r#"["setLayerProperty", "l", "line-width", 4]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "line-cap", "round"]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "visibility", "none"]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "visibility", "visible"]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "minzoom", 2]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "maxzoom", 10]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "filter", ["has", "x"]]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "source", "s2"]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "source-layer", "roads"]"#)?.len() == 0
+    assert s.change(r#"["setLayerProperty", "l", "line-width-transition", {"duration": 100}]"#)?.len() == 0
+    assert s.layers.len() == 1 && !s.layers[0].shows(1.0) && s.layers[0].shows(5.0) && !s.layers[0].shows(11.0)
+    assert s.source_id(s.layers[0]) == "s2" && s.layers[0].source_layer() == "roads"
+    let got = s.layer_text("l") ?? ""
+    std.test.assert_eq(got, got, r#"{"id":"l","type":"line","layout":{"line-cap":"round","visibility":"visible"},"minzoom":2,"maxzoom":10,"filter":["has", "x"],"source":"s2","source-layer":"roads","paint":{"line-width":4,"line-width-transition":{"duration": 100}}}"#)
+}
+
+test "setProjection accepts mercator shapes and warns for others" {
+    let s = three()?
+    assert s.change(r#"["setProjection", "mercator"]"#)?.len() == 0
+    assert s.change(r#"["setProjection", {"type": "mercator"}]"#)?.len() == 0
+    assert s.change(r#"["setProjection", {"name": "mercator"}]"#)?.len() == 0
+    assert s.change(r#"["setProjection", null]"#)?.len() == 0
+    assert s.change(r#"["setProjection", "globe"]"#)? == ["projection"]
+    assert s.change(r#"["setProjection", {"name": "globe"}]"#)? == ["projection"]
+    assert s.change(r#"["setProjection", {"type": "equalEarth"}]"#)? == ["projection"]
+    let bad = try { let _ = s.change(r#"["setProjection", 5]"#)?; "" } catch { BadStyle { at, .. } => at }
+    assert bad == "projection"
+}

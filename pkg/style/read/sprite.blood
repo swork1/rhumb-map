@@ -10,6 +10,11 @@ pub struct Sprite {
     pub url: str,
 }
 
+/// The id of a sheet: `"default"` when it has no prefix.
+pub fn Sprite.id(s: Sprite) -> str {
+    if s.prefix == "" { "default" } else { s.prefix[0..s.prefix.len() - 1].clone() }
+}
+
 /// One address, or a list of sheets that each have an id. The names of the icons in the one called "default" stay as they are.
 /// Returns the resolved sprites and, when resolution changed any URL, the rewritten JSON text for `getStyle()`.
 priv fn read_sprites(value: std.json.Cursor, base: str) -> (Vec<Sprite>, Option<str>) fails { BadStyle, std.json.Bad } {

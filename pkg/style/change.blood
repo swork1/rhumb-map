@@ -29,11 +29,20 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     if what == "addLayer" { return style.add_layer(text_of(given[1])?, text_at(given, 2)?, mut known)? }
     if what == "setTerrain" { return style.set_terrain(json_at(given, 1)?, known)? }
     if what == "setSky" { return style.set_sky(json_at(given, 1)?)? }
+    if what == "setFog" { return style.set_fog(json_at(given, 1)?)? }
     if what == "setLight" { return style.set_light(json_at(given, 1)?)? }
+    if what == "setTransition" { return style.set_transition(json_at(given, 1)?)? }
+    if what == "setProjection" { return style.set_projection(json_at(given, 1)?)? }
+    if what == "setSprite" {
+        let json = json_at(given, 1)?
+        let (sprites, _) = read_sprites(std.json.Cursor.new(std.bytes.of_str(json ?? "null")), "")?
+        style.sprites = sprites
+        style.put_rest("sprite", json)
+        return
+    }
     if what == "setGlyphs" {
         style.glyphs = if given[1].kind()? == .Null { .None } else { .Some(words(given[1], "glyphs")?) }
-        style.rest.retain({ (part: (str, str)) -> bool => part.0 != "glyphs" })
-        if style.glyphs is .Some(url) { style.rest.push(("glyphs", std.json.encode(url.clone()))) }
+        style.put_rest("glyphs", if style.glyphs is .Some(url) { .Some(std.json.encode(url.clone())) } else { .None })
         return
     }
     let id = words(given[1], "the id")?
@@ -72,18 +81,27 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
         }
         "setFilter" => style.edit(id, "filter", json_at(given, 2)?, known)?,
         "setLayerZoomRange" => {
-            let old = style.written[style.place_of(id)?].text.clone()
-            let new = with_field(with_field(old, "minzoom", json_at(given, 2)?)?, "maxzoom", json_at(given, 3)?)?
-            style.read_again(id, new, known)?
+            style.set_zoom_range(id, json_at(given, 2)?, json_at(given, 3)?, known)?
         }
         "setPaintProperty" | "setLayoutProperty" => {
             if given.len() < 3 { fail BadStyle { at: "the property", why: "is missing" } }
             let part = if what == "setPaintProperty" { "paint" } else { "layout" }
-            let old = field_in(style.written[style.place_of(id)?].text, part)? ?? "{}"
-            let new = with_field(old, words(given[2], "the property")?, json_at(given, 3)?)?
-            let before = style.fill_in(style.written[style.place_of(id)?].text)?
-            style.edit(id, part, .Some(new), known)?
-            if part == "paint" { style.go_softly(id, before)? }
+            style.set_property(id, part, words(given[2], "the property")?, json_at(given, 3)?, known)?
+        }
+        "setLayerProperty" => {
+            if given.len() < 3 { fail BadStyle { at: "the property", why: "is missing" } }
+            let name = words(given[2], "the property")?
+            let value = json_at(given, 3)?
+            let old = style.written[style.place_of(id)?].text.clone()
+            match name {
+                "minzoom" => style.set_zoom_range(id, value, field_in(old, "maxzoom")?, known)?,
+                "maxzoom" => style.set_zoom_range(id, field_in(old, "minzoom")?, value, known)?,
+                "filter" | "source" | "source-layer" => style.edit(id, name, value, known)?,
+                _ => {
+                    let part = if is_layout(name) { "layout" } else { "paint" }
+                    style.set_property(id, part, name, value, known)?
+                }
+            }
         }
         _ => fail BadStyle { at: what, why: "is not a change of a style" },
     }
@@ -181,6 +199,20 @@ pub fn Style.put_layer(mut style: Style, layer: Written, drawn: Option<Layer>, b
     style.written.insert(at, layer.clone()) catch { std.NotFound { .. } => fail BadStyle { at: "layer \"${layer.id}\"", why: "has no place" } }
 }
 
+priv fn Style.set_zoom_range(mut style: Style, id: str, min: Option<str>, max: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let old = style.written[style.place_of(id)?].text.clone()
+    let new = with_field(with_field(old, "minzoom", min)?, "maxzoom", max)?
+    style.read_again(id, new, known)?
+}
+
+priv fn Style.set_property(mut style: Style, id: str, part: str, name: str, value: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let old = field_in(style.written[style.place_of(id)?].text, part)? ?? "{}"
+    let new = with_field(old, name, value)?
+    let before = style.fill_in(style.written[style.place_of(id)?].text)?
+    style.edit(id, part, .Some(new), known)?
+    if part == "paint" { style.go_softly(id, before)? }
+}
+
 /// Changes one part of a layer.
 pub fn Style.edit(mut style: Style, id: str, part: str, value: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     let new = with_field(style.written[style.place_of(id)?].text, part, value)?
@@ -242,6 +274,31 @@ pub fn Style.source_text(style: Style, id: str) -> Option<str> {
 pub fn Style.source_ids(style: Style) -> Vec<str> { [k.source.id.clone() for k in style.known] }
 
 pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => k.source.id == id && k.source.geojson is .Some(_) }) }
+
+/// The data of a source that no layer uses yet.
+pub fn Style.read_data(style: Style, id: str) -> geojson.Data fails { geojson.BadData } {
+    for k in style.known {
+        if k.source.id != id { continue }
+        let source = k.with_data() catch { BadStyle { why, .. } => fail geojson.BadData { why }, e => fail geojson.BadData { why: e.format() } }
+        let .Some(g) = source.geojson else { fail geojson.BadData { why: "is not GeoJSON" } }
+        if g.text == "" { fail geojson.BadData { why: "is not loaded yet" } }
+        return geojson.Data.read(std.bytes.of_str(g.text), g.options)?
+    }
+    fail geojson.BadData { why: "is not in the style" }
+}
+
+/// Puts other data in the text of a source, and changes nothing else.
+pub fn Style.keep_data(mut style: Style, id: str, data: str) {
+    for i in 0..style.known.len() {
+        if style.known[i].source.id == id { style.known[i].text = with_field(style.known[i].text, "data", .Some(data.clone())) catch { BadStyle { .. } | std.json.Bad { .. } => { return } } }
+    }
+}
+
+/// Replaces or removes a top-level field in `style.rest`.
+pub fn Style.put_rest(mut style: Style, name: str, value: Option<str>) {
+    style.rest.retain({ (part: (str, str)) -> bool => part.0 != name })
+    if value is .Some(text) { style.rest.push((name.clone(), text.clone())) }
+}
 
 /// The style as JSON, with all changes.
 pub fn Style.to_json(style: Style) -> str {
