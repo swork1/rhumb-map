@@ -131,6 +131,10 @@ export class Moves extends Evented {
 
   /** How many degrees the map shows from top to bottom, between 0.1 and 150. It only matters when the map is tilted. */
   getVerticalFieldOfView() { return this.#engine.where(this.#size())[14]; }
+  /** How many degrees the map shows from left to right. */
+  getHorizontalFieldOfView() { const { width, height } = this.#size(); return height > 0 ? Math.atan(Math.tan(this.getVerticalFieldOfView() * Math.PI / 360) * width / height) * 360 / Math.PI : 0; }
+  /** How high the ground is where the camera looks, in meters as it is drawn. */
+  getCameraTargetElevation() { return this.#engine.where(this.#size())[18]; }
   setVerticalFieldOfView(angle, data) {
     if (this.#isRemoved()) return this;
     const before = this.getVerticalFieldOfView();
@@ -156,6 +160,12 @@ export class Moves extends Evented {
     this.#changed(events, data);
     return this;
   }
+  /** The center, zoom, bearing and pitch of a camera at one place looking at another. */
+  calculateCameraOptionsFromTo(from, fromHeight, to, toHeight) {
+    const found = this.#engine.cameraFromTo(LngLat.convert(from), fromHeight, LngLat.convert(to), toHeight, this.#size());
+    if (!found) throw new Error("cannot calculate camera options when from and to are the same point");
+    return { center: new LngLat(found[0], found[1]), zoom: found[2], bearing: found[3], pitch: found[4] };
+  }
   #eye() { return new MercatorCoordinate(...this.#engine.where(this.#size()).slice(15)); }
 
   /** Room that stays free at the edges, for what the page puts there: one number, or `{ top, right, bottom, left }`. The place that the map looks at
@@ -176,6 +186,8 @@ export class Moves extends Evented {
 
   /** The place on the earth at a point of the map. */
   unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
+  /** Whether a point of the screen shows ground and not sky. */
+  isPointOnSurface(point) { return !this.#isRemoved() && this.#engine.onSurface(...pointOf(point), this.#size()); }
 
   #limitPlace(size) { this.#engine.limitPlace(this.#area?.toArray().flat(), this.#copies, size); }
 

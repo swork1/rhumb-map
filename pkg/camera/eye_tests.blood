@@ -15,3 +15,18 @@ test "a camera is found back from its eye, also above hills" {
     assert (same.center().lon - 10.0).abs() < 1e-9 && (same.center().lat - 40.0).abs() < 1e-9 && (same.zoom() - 12.0).abs() < 1e-9
     assert c.from_eye(Eye { x: 0.5, y: 0.5, z: 0.0 }) { _ => 750.0 } is .None
 }
+
+test "camera options from one place to another match eye and reject the same point" {
+    let c = Camera.new(Center { lon: 10.0, lat: 40.0 }, 12.0, 600.0, 400.0).facing(35.0).tilted(50.0)
+    let eye = c.eye()
+    let from = place_in_world(eye.x, eye.y)
+    let from_h = eye.z * AROUND / (PI * (1.0 - 2.0 * eye.y)).cosh()
+    let .Some((to, zoom, bearing, pitch)) = c.from_to(from, from_h, c.center(), 0.0) else { fail std.NotFound {} }
+    assert (to.lon - 10.0).abs() < 1e-9 && (to.lat - 40.0).abs() < 1e-9
+    assert (zoom - 12.0).abs() < 1e-6 && (bearing - 35.0).abs() < 1e-6 && (pitch - 50.0).abs() < 1e-6
+    let .Some((_, _, east, level)) = c.from_to(Center { lon: 0.0, lat: 0.0 }, 0.0, Center { lon: 1.0, lat: 0.0 }, 0.0) else { fail std.NotFound {} }
+    assert (east - 90.0).abs() < 1e-9 && (level - 90.0).abs() < 1e-9
+    let .Some((_, _, _, down)) = c.from_to(Center { lon: 0.0, lat: 0.0 }, 1000.0, Center { lon: 0.0, lat: 0.0 }, 0.0) else { fail std.NotFound {} }
+    assert down.abs() < 1e-9
+    assert c.from_to(Center { lon: 1.0, lat: 2.0 }, 5.0, Center { lon: 1.0, lat: 2.0 }, 5.0) is .None
+}

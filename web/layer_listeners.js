@@ -1,7 +1,7 @@
 // Lets a page listen to the mouse and fingers on some layers only. The events then have the `features` that were met.
 
-const ENTERS = ["mouseenter", "mouseover"];
-const LEAVES = ["mouseleave", "mouseout"];
+export const ENTERS = ["mouseenter", "mouseover"];
+export const LEAVES = ["mouseleave", "mouseout"];
 
 export class LayerListeners {
   #map;
@@ -61,8 +61,8 @@ export class LayerListeners {
 const keyOf = (ids) => JSON.stringify([...ids].sort());
 
 /** The event as one of these layers tells it. Stopping it stops the event of the whole map. */
-const about = (event, type, features) => ({
-  ...event, type, ...(features && { features }),
+export const about = (event, type, features, more) => ({
+  ...event, type, ...(features && { features }), ...more,
   preventDefault: () => event.preventDefault(),
   get defaultPrevented() { return event.defaultPrevented; },
 });

@@ -53,7 +53,7 @@ export interface MapOptions {
   maxBounds?: LngLatBoundsLike | null; renderWorldCopies?: boolean;
   /** `false` leaves out all that moves the map with the mouse, fingers and keys. */
   interactive?: boolean;
-  dragPan?: boolean; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
+  dragPan?: boolean | DragPanOptions; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
   /** Leaves the wheel and one finger to the page. */
   cooperativeGestures?: boolean;
   pitchWithRotate?: boolean; pitchRotateKey?: "Control" | "Alt" | "Shift" | "Meta"; bearingSnap?: number; clickTolerance?: number;
@@ -65,14 +65,22 @@ export interface MapOptions {
   localFontFamily?: string; localIdeographFontFamily?: string; crossSourceCollisions?: boolean; fadeDuration?: number;
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
   projection?: string | { type?: string; name?: string } | null;
-  antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
-  /** Nothing here needs one. */
-  accessToken?: string;
+  antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; failIfMajorPerformanceCaveat?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
+  /** `false` is what we do already; `true` warns. */
+  refreshExpiredTiles?: boolean;
+  /** No key, no logo, and no timing, metrics or test mode here. */
+  accessToken?: string; logoPosition?: ControlPosition; collectResourceTiming?: boolean; performanceMetricsCollection?: boolean; testMode?: boolean;
 }
 
 export type ImageLike = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas | ImageBitmap | ImageData | { width: number; height: number; data: Uint8Array | Uint8ClampedArray };
 export interface StyleImageMetadata { pixelRatio?: number; sdf?: boolean; stretchX?: [number, number][]; stretchY?: [number, number][]; content?: [number, number, number, number] }
 export interface QueryRenderedFeaturesOptions { layers?: string[]; filter?: FilterSpecification }
+export interface Interaction {
+  type: keyof LayerEvents;
+  target?: { layerId: string | string[] };
+  filter?: FilterSpecification;
+  handler: (event: any) => boolean | void;
+}
 
 export interface MapEvent<Original = undefined> { type: string; target: Map; originalEvent: Original }
 interface Pointing<Original> extends MapEvent<Original> {
@@ -93,9 +101,10 @@ export interface MapBoxZoomEvent extends MapEvent<Event> {}
 export interface MapStyleDataEvent extends MapEvent { dataType: "style" }
 export interface MapSourceDataEvent extends MapEvent {
   dataType: "source"; sourceId: string; readonly source: SourceSpecification; isSourceLoaded: boolean; sourceDataType?: "metadata" | "content" | "idle";
+  tile?: { tileID: { canonical: { z: number; x: number; y: number } } };
 }
 export type MapDataEvent = MapStyleDataEvent | MapSourceDataEvent;
-export interface ErrorEvent extends MapEvent { error: Error }
+export interface ErrorEvent extends MapEvent { error: Error; sourceId?: string; tile?: { tileID: { canonical: { z: number; x: number; y: number } } } }
 
 type Named<Names extends string, Told> = { [name in Names]: Told };
 type PointingEvents = Named<"mousedown" | "mouseup" | "preclick" | "click" | "dblclick" | "mousemove" | "mouseover" | "mouseout" | "contextmenu", MapMouseEvent>
@@ -104,7 +113,7 @@ type PointingEvents = Named<"mousedown" | "mouseup" | "preclick" | "click" | "db
 export type MapEvents = PointingEvents
   & Named<"movestart" | "move" | "moveend" | "zoomstart" | "zoom" | "zoomend" | "rotatestart" | "rotate" | "rotateend" | "pitchstart" | "pitch" | "pitchend" | "dragstart" | "drag" | "dragend", MapMoveEvent>
   & Named<"boxzoomstart" | "boxzoomend" | "boxzoomcancel", MapBoxZoomEvent>
-  & Named<"load" | "idle" | "render" | "resize" | "remove" | "style.load" | "webglcontextrestored", MapEvent>
+  & Named<"load" | "idle" | "renderstart" | "render" | "resize" | "remove" | "style.load" | "webglcontextrestored", MapEvent>
   & Named<"styledata" | "styledataloading", MapStyleDataEvent> & Named<"sourcedata" | "sourcedataloading", MapSourceDataEvent> & Named<"data" | "dataloading", MapDataEvent>
   & { error: ErrorEvent; styleimagemissing: MapEvent & { id: string }; webglcontextlost: MapEvent<WebGLContextEvent>;
     cooperativegestureprevented: MapEvent<WheelEvent | TouchEvent> & { gestureType: string } };
@@ -114,6 +123,8 @@ export type LayerEvents = PointingEvents & Named<"mouseenter" | "mouseleave", Ma
 /** Something of a map that a page can turn on and off. */
 export interface Switch { enable(): void; disable(): void; isEnabled(): boolean; isActive(): boolean }
 type Around = { around?: "center" };
+export interface DragPanOptions { linearity?: number; easing?: (t: number) => number; maxSpeed?: number; deceleration?: number }
+export interface DragPanSwitch extends Switch { enable(options?: DragPanOptions): void }
 export interface ScrollZoomSwitch extends Switch { enable(options?: Around): void; setZoomRate(rate: number): void; setWheelZoomRate(rate: number): void }
 export interface DragRotateSwitch extends Switch {
   enablePitch(): void; disablePitch(): void; isPitchEnabled(): boolean;
@@ -150,8 +161,10 @@ export class Map extends Evented<MapEvents> {
   off<Name extends keyof LayerEvents>(type: Name, layers: string | string[], listener: (this: this, event: LayerEvents[Name]) => void): this;
   off<Name extends keyof MapEvents>(type: Name, listener: (this: this, event: MapEvents[Name]) => void): this;
   off(type: string, listener: (this: this, event: any) => void): this;
+  addInteraction(id: string, options: Interaction): this;
+  removeInteraction(id: string): this;
 
-  readonly dragPan: Switch;
+  readonly dragPan: DragPanSwitch;
   readonly scrollZoom: ScrollZoomSwitch;
   readonly doubleClickZoom: Switch;
   readonly dragRotate: DragRotateSwitch;
@@ -167,6 +180,10 @@ export class Map extends Evented<MapEvents> {
   getCanvas(): HTMLCanvasElement;
   getCanvasContainer(): HTMLElement;
   getContainer(): HTMLElement;
+  getPixelRatio(): number;
+  setPixelRatio(ratio?: number | null): this;
+  redraw(): this;
+  setTransformRequest(fn?: RequestTransformFunction): this;
   addControl(control: IControl, corner?: ControlPosition): this;
   removeControl(control: IControl): this;
   hasControl(control: IControl): boolean;
@@ -222,9 +239,14 @@ export class Map extends Evented<MapEvents> {
   setRenderWorldCopies(copies?: boolean | null): this;
   /** How many degrees the map shows from top to bottom. */
   getVerticalFieldOfView(): number;
+  /** How many degrees the map shows from left to right. */
+  getHorizontalFieldOfView(): number;
   setVerticalFieldOfView(angle?: number | null, data?: EventData): this;
+  /** How high the ground is where the camera looks, in meters as it is drawn. */
+  getCameraTargetElevation(): number;
   getFreeCameraOptions(): FreeCameraOptions;
   setFreeCameraOptions(camera: FreeCameraOptions, data?: EventData): this;
+  calculateCameraOptionsFromTo(from: LngLatLike, fromHeight: number, to: LngLatLike, toHeight: number): { center: LngLat; zoom: number; bearing: number; pitch: number };
 
   jumpTo(options: CameraOptions, data?: EventData): this;
   easeTo(options: EaseToOptions, data?: EventData): this;
@@ -251,6 +273,8 @@ export class Map extends Evented<MapEvents> {
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place: LngLatLike): Point;
   unproject(point: PointLike): LngLat;
+  /** Whether a point of the screen shows ground and not sky. */
+  isPointOnSurface(point: PointLike): boolean;
 
   /** `globalState` has values for `["global-state", name]`. */
   setStyle(style: string | StyleSpecification, options?: { globalState?: { [name: string]: any } }): this;

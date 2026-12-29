@@ -42,13 +42,13 @@ export class DataEvents {
   }
 
   /** A download for a source starts. */
-  orders(id) {
+  orders(id, tile) {
     if (!this.#coming.has(id)) this.#coming.set(id, false);
-    this.#fireSource(id, "loading");
+    this.#fireSource(id, "loading", tile && { tile });
   }
 
   /** And it is here, or cannot be had. */
-  came(id) { this.#fireSource(id, ""); }
+  came(id, tile) { this.#fireSource(id, "", tile && { tile }); }
 
   /** After each drawing: only then is it known what is still on its way. */
   drawn() {

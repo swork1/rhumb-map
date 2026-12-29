@@ -50,7 +50,7 @@ test("the types name all that a page can use, and nothing else", async () => {
     assert.deepEqual([...described(name)].sort(), made.sort(), name);
     assert.deepEqual([...described(name, true)].sort(), own.sort(), name);
   }
-  const switches = { dragPan: "Switch", scrollZoom: "ScrollZoomSwitch", dragRotate: "DragRotateSwitch", touchZoomRotate: "TouchZoomRotateSwitch", keyboard: "KeyboardSwitch" };
+  const switches = { dragPan: "DragPanSwitch", scrollZoom: "ScrollZoomSwitch", dragRotate: "DragRotateSwitch", touchZoomRotate: "TouchZoomRotateSwitch", keyboard: "KeyboardSwitch" };
   for (const [name, kind] of Object.entries(switches)) {
     // These are for the map itself.
     const real = seen.parts[name].filter((one) => !["listen", "withParts", "rates", "isInMiddle"].includes(one));

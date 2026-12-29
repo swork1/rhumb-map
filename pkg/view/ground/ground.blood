@@ -51,6 +51,7 @@ pub struct Ground {
 
 pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
+    source.id = from.source.clone()
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
     Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0 }

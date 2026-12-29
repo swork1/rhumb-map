@@ -94,6 +94,9 @@ pub fn View.active(view: View) -> u32 { view.motion.gesture.active() }
 /// Says whether one finger or the mouse may drag the map, and whether two quick taps zoom in.
 pub fn View.set_dragging(mut view: View, drags: bool, taps: bool) { view.motion.gesture.let_drag(drags, taps) }
 
+/// Sets how a throw glides on after a drag.
+pub fn View.set_glide(mut view: View, glide: Option<gesture.Glide>) { view.motion.gesture.set_glide(glide) }
+
 pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, view.motion.zoom_most) }
 
 /// Goes to a place at once. What is `.None` stays as it is.

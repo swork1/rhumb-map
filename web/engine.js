@@ -45,6 +45,9 @@ export class Engine {
 
   /** Puts the eye at a place on the square map of the world. */
   putEye({ x, y, z }, bearing, pitch, { width, height }) { return events(wasm.map_put_eye(this.#map, x, y, z, bearing, pitch, width, height)); }
+  cameraFromTo(from, fh, to, th, { width, height }) {
+    return memory.lend(40, (at) => wasm.map_camera_from_to(this.#map, from.lng, from.lat, fh, to.lng, to.lat, th, width, height, at, 5) === 1 ? [...new Float64Array(wasm.memory.buffer, at, 5)] : undefined);
+  }
 
   /** Keeps `[top, right, bottom, left]` pixels free. The next `jump` tells the events. */
   pad(edges) { wasm.map_pad(this.#map, ...edges); }
@@ -69,6 +72,10 @@ export class Engine {
   isActive(name) { return (wasm.map_active(this.#map) & (1 << ["dragPan", "dragRotate", "touchZoomRotate", "touchPitch", "scrollZoom", "doubleClickZoom"].indexOf(name))) !== 0; }
 
   setDragging(drags, taps) { wasm.map_set_dragging(this.#map, drags ? 1 : 0, taps ? 1 : 0); }
+  setGlide({ linearity = 0.3, maxSpeed = 1400, deceleration = 2500, easing } = {}) {
+    const curve = easing ? Array.from({ length: 101 }, (_, i) => easing(i / 100)) : [];
+    memory.lend(curve.length * 8, (at) => { new Float64Array(wasm.memory.buffer, at, curve.length).set(curve); wasm.map_set_glide(this.#map, linearity, maxSpeed, deceleration, at, curve.length); });
+  }
 
   /** Starts a movement: what `readTrip` gives. Returns the events. */
   go(trip, { width, height }) {
@@ -105,7 +112,7 @@ export class Engine {
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
   where({ width, height }) {
     if (this.#map === undefined) return this.#last;
-    return memory.doubles(18, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return memory.doubles(19, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
@@ -148,6 +155,7 @@ export class Engine {
   place(x, y, { width, height }) {
     return memory.doubles(2, (at, size) => wasm.map_place(this.#map, x, y, width, height, at, size));
   }
+  onSurface(x, y, { width, height }) { return wasm.map_on_surface(this.#map, x, y, width, height) === 1; }
 
   /** `[x, y]` of a place on the earth. */
   point({ lng, lat }, { width, height }) {
@@ -179,7 +187,7 @@ export class Engine {
   /** `{ downloads, jobs, shapes, gone, gone_pictures, missing_images, unsupported, problems }` since the last time. `wasm/exports.blood` says what is in them. */
   news() {
     const length = wasm.map_news(this.#map) >>> 0;
-    if (length === 0) return { downloads: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] };
+    if (length === 0) return { downloads: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], tile_errors: [] };
     const news = this.#answer(length);
     const shapes = news.shapes.filter(({ length }) => length > 0).map(({ number, each, length, order }) => ({
       number, each, points: memory.numbers(length, (at, size) => wasm.map_shape(this.#map, BigInt(number), at, size)),
