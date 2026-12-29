@@ -27,3 +27,5 @@ text-variable-anchor/translate-variants/pitched-and-rotated The same.
 terrain/field-of-view Over hills, MapLibre mixes tiles of several zooms from a small tilt on, which shows as other colors and less detail in photos. We keep one zoom until the map is tilted by 60 degrees.
 terrain/low-zoom The same.
 terrain/symbol The same.
+combinations/heatmap-translucent--background-opaque MapLibre shows a heat map through a solid layer that is above it. Here that layer covers it, as the style asks for.
+combinations/heatmap-translucent--fill-opaque The same.
