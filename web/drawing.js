@@ -2,8 +2,8 @@
 
 import { makeProgram } from "./programs.js";
 
-const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER] = [1, 2, 3, 4, 5, 6, 7];
-const [DEEP, HIDES_NOTHING, EXACT, FRONT, UNSEEN, ADDS] = [1, 2, 4, 8, 16, 32];
+const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP] = [1, 2, 3, 4, 5, 6, 7, 8];
+const [DEEP, HIDES_NOTHING, EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64, 128];
 const [ALL, MARKED, MARKS] = [0, 1, 2];
 const SMALLER = 2;
 const WHOLE = -1;
@@ -18,7 +18,7 @@ export class Drawing {
   #pictures = new Map();
   #kinds; // how WebGL calls what a picture can hold
   #sharp; // how to let pictures stay sharp when they are seen from the side. Most graphics cards can do that.
-  #room; // for the marks of a picture
+  #rooms = []; // for the marks of pictures
 
   constructor(gl) {
     this.#gl = gl;
@@ -126,6 +126,9 @@ export class Drawing {
         gl.bindVertexArray(shape.list);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shape.turns);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(take(count)), gl.DYNAMIC_DRAW);
+      } else if (call === KEEP) {
+        const { width, height } = this.#bind(calls[at++], 0);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
       } else {
         throw new Error(`there is no call ${call}`);
       }
@@ -194,7 +197,9 @@ export class Drawing {
     if (changed & EXACT) gl.depthFunc(how & EXACT ? gl.EQUAL : gl.LEQUAL);
     if (changed & FRONT) turn(gl.CULL_FACE, how & FRONT);
     if (changed & UNSEEN) { const seen = !(how & UNSEEN); gl.colorMask(seen, seen, seen, seen); }
-    if (changed & ADDS) gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+    if (changed & (ADDS | SCREENS | REPLACES)) {
+      gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
+    }
   }
 
   #stay(marks, mark) {
@@ -265,15 +270,15 @@ export class Drawing {
     if (number === 0) return gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const picture = this.#find(number, table);
     picture.small = false;
+    const room = marked && (this.#rooms[marked] ??= { buffer: gl.createRenderbuffer() });
+    if (room && (room.width !== width || room.height !== height)) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, room.buffer);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, room.width = width, room.height = height);
+    }
     if (picture.frame) return gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame);
     gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame = gl.createFramebuffer());
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture.texture, 0);
-    if (!marked) return;
-    if (!this.#room) { // All of these are of the same size.
-      gl.bindRenderbuffer(gl.RENDERBUFFER, this.#room = gl.createRenderbuffer());
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, width, height);
-    }
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.#room);
+    if (room) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, room.buffer);
   }
 
   /** `points` and `room` can also be only how many bytes there will be. */

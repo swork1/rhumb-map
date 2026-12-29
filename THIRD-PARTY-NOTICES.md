@@ -108,6 +108,8 @@ How `pkg/view/query/building_hit.blood` finds buildings under a point or box, ho
 
 How `pkg/graphics/heatmap.blood` and `pkg/view/heatmap.blood` draw heatmaps follows MapLibre GL JS's heatmap shaders and drawing: the Gaussian kernel, the size of its square, the quarter-size picture, and the color ramp. No code was copied.
 
+How a whole layer goes to a picture first, and which ways to blend the graphics card does by itself, follows MapLibre GL JS. The formulas in `pkg/graphics/layers.blood` are those of [Compositing and Blending Level 1](https://www.w3.org/TR/compositing-1/). No code was copied.
+
 How `pkg/geojson/clusters.blood` joins points zoom by zoom, and which points a cluster takes in, follows [Supercluster](https://github.com/mapbox/supercluster), so that the clusters match. No code was copied.
 
 When `pkg/view/placed.blood` bends a picture between four places like rubber instead of tilting it, and by how much, follows MapLibre GL JS. How a picture is tilted is in Paul S. Heckbert, [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf). No code was copied.

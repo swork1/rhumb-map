@@ -179,6 +179,7 @@ pub struct Raster {
     pub contrast: Setting,
     pub resampling: Setting,
     pub fade_duration: Setting,
+    blend: Blend,
 }
 
 /// Shadows and light on hills, from a source of heights.
@@ -236,6 +237,7 @@ pub struct Fill {
     /// What its colors need, if they differ by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
+    blend: Blend,
 }
 
 /// Lines, and the outlines of areas. Lengths are in pixels of the page.
@@ -265,6 +267,7 @@ pub struct Line {
     /// What its color and sizes need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
+    blend: Blend,
 }
 
 /// How far something is moved to the right and down, in pixels of the page.

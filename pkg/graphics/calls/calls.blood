@@ -7,7 +7,8 @@ namespace graphics
 /// Those are what the program takes: the place in [[TAKES]], how many numbers, and the numbers. For a picture that is 0, then come its
 /// two numbers, and how it is read. When a picture is not there, nothing is drawn.
 pub const DRAW: f32 = 1.0
-/// What is drawn next goes to a picture, or for 0 to the screen: its two numbers, how wide and high it is, and 1 if it needs marks.
+/// What is drawn next goes to a picture, or for 0 to the screen: its two numbers, how wide and high it is, and 1 if it needs
+/// marks. All with 1 share their room for those. With 2, it is another room.
 pub const TARGET: f32 = 2.0
 /// Clears it: 1 for the color, 2 for the marks and 4 for the depth, added, then the color.
 pub const WIPE: f32 = 3.0
@@ -21,6 +22,8 @@ pub const COPY: f32 = 5.0
 pub const WRITE: f32 = 6.0
 /// Which points of a shape to draw from now on: the shape, how many, and the points.
 pub const ORDER: f32 = 7.0
+/// Puts a copy of what is drawn so far into a picture of the same size: the number of that.
+pub const KEEP: f32 = 8.0
 
 /// How something is drawn, added.
 pub const DEEP: f32 = 1.0 // hidden by what is nearer
@@ -29,6 +32,8 @@ pub const EXACT: f32 = 4.0 // only as near as what is there
 pub const FRONT: f32 = 8.0 // only what faces the eye
 pub const UNSEEN: f32 = 16.0 // no color
 pub const ADDS: f32 = 32.0 // colors add up
+pub const SCREENS: f32 = 64.0 // the same, but never above 1
+pub const REPLACES: f32 = 128.0 // what is below has no part in it
 
 /// Which pixels the marks leave.
 pub const ALL: f32 = 0.0
@@ -62,9 +67,11 @@ pub const LETTER_ATLAS: f32 = -2.0
 pub const HEAT: f32 = -3.0
 pub const HEAT_COLORS: f32 = -4.0
 pub const HEIGHTS_READ: f32 = -5.0
+pub const OF_LAYER: f32 = -6.0
+pub const UNDER_LAYER: f32 = -7.0
 
 /// What programs take, by the names in their texts. The numbers below are the places in it.
-pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops"
+pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops under"
 pub const MATRIX: f32 = 0.0
 pub const SIZE: f32 = 1.0
 pub const RATIO: f32 = 2.0
@@ -101,3 +108,4 @@ pub const GROUND_PICTURE: f32 = 32.0
 pub const NET_POINTS: f32 = 33.0
 pub const NET_PART: f32 = 34.0
 pub const STOPS: f32 = 35.0
+pub const UNDER: f32 = 36.0

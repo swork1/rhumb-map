@@ -1,0 +1,74 @@
+namespace graphics
+
+/// Draws the picture of a layer over what is below it. `BLEND` says how the two colors go together: it is the place in `style.BLENDS`,
+/// less 2, or 0 when the graphics card can do it by itself. The formulas are those of https://www.w3.org/TR/compositing-1/#blending.
+pub const LAYER_PAINT: str = r#"
+precision highp float;
+uniform sampler2D picture, under;
+uniform float opacity;
+out vec4 result;
+float light(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+float least(vec3 c) { return min(c.r, min(c.g, c.b)); }
+float most(vec3 c) { return max(c.r, max(c.g, c.b)); }
+// The color c with the lightness l. What is then too dark or too bright moves closer to gray.
+vec3 lit(vec3 c, float l) {
+  vec3 far = c - light(c);
+  float low = least(far), high = most(far);
+  float part = min(l + low < 0.0 ? l / -low : 1.0, l + high > 1.0 ? (1.0 - l) / high : 1.0);
+  return l + far * part;
+}
+// The color c with the strength s.
+vec3 strong(vec3 c, float s) {
+  float low = least(c), high = most(c);
+  return high > low ? (c - low) * (s / (high - low)) : vec3(0);
+}
+float strength(vec3 c) { return most(c) - least(c); }
+vec3 hard(vec3 a, vec3 b) { return mix(2.0 * a * b, 1.0 - 2.0 * (1.0 - a) * (1.0 - b), step(0.5, a)); }
+// The layer has the color a, and below it is b.
+vec3 blended(vec3 a, vec3 b) {
+#if BLEND == 1
+  return a * b;
+#elif BLEND == 2
+  return hard(b, a);
+#elif BLEND == 3
+  return min(a, b);
+#elif BLEND == 4
+  return max(a, b);
+#elif BLEND == 5
+  return min(b / max(1.0 - a, 0.001), 1.0);
+#elif BLEND == 6
+  return 1.0 - min((1.0 - b) / max(a, 0.001), 1.0);
+#elif BLEND == 7
+  return hard(a, b);
+#elif BLEND == 8
+  vec3 d = mix(((16.0 * b - 12.0) * b + 4.0) * b, sqrt(b), step(0.25, b));
+  return b + (2.0 * a - 1.0) * mix(b * (1.0 - b), d - b, step(0.5, a));
+#elif BLEND == 9
+  return abs(a - b);
+#elif BLEND == 10
+  return a + b - 2.0 * a * b;
+#elif BLEND == 11
+  return lit(strong(a, strength(b)), light(b));
+#elif BLEND == 12
+  return lit(strong(b, strength(a)), light(b));
+#elif BLEND == 13
+  return lit(a, light(b));
+#elif BLEND == 14
+  return lit(b, light(a));
+#else
+  return a;
+#endif
+}
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec4 c = texelFetch(picture, at, 0) * opacity;
+  if (c.a == 0.0) discard;
+#if BLEND == 0
+  result = c;
+#else
+  vec4 b = texelFetch(under, at, 0);
+  vec3 both = blended(c.rgb / c.a, b.rgb / max(b.a, 0.001));
+  result = vec4((1.0 - b.a) * c.rgb + (1.0 - c.a) * b.rgb + c.a * b.a * both, c.a + b.a * (1.0 - c.a));
+#endif
+}
+"#
