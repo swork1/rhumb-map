@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), state: read_state(root)?, unsupported: [] }
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
@@ -36,14 +36,10 @@ priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, 
             }
             "terrain" => { terrain = .Some(value) }
             "sky" => {
-                let missing: Vec<str> = []
-                style.sky = read_sky(value, mut missing)?
-                for what in missing { style.unsupported.push(what.clone()) }
+                style.put_sky(raw_rest)?
             }
             "light" => {
-                let missing: Vec<str> = []
-                style.light = read_light(value, mut missing)?
-                for what in missing { style.unsupported.push(what.clone()) }
+                style.put_light(raw_rest)?
             }
             // The rest say something about the map without drawing anything, or only matter to layers that say so themselves.
             "center" => { style.center = .Some(read_center(value, "center")?) }
@@ -80,10 +76,11 @@ priv fn read_style(root: std.json.Cursor, base: str) -> Style fails { BadStyle, 
     let i: u64 = 0
     while list.next_elem()? is .Some(value) {
         let at = "layers[$i]"
-        let (id, layer) = read_layer(value, at, known, mut style)?
+        let text = text_of(value)?
+        let (id, layer) = read_layer(text, at, known, mut style)?
         if !ids.insert(id.clone()) { fail BadStyle { at: "$at.id", why: "is \"$id\", like an earlier layer" } }
         if layer is .Some(l) { style.layers.push(l) }
-        style.written.push(Written { id, text: text_of(value)? })
+        style.written.push(Written { id, text })
         i += 1
     }
     style.known = known

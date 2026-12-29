@@ -3,7 +3,7 @@ namespace expression_answers
 
 priv struct Answer { text: str }
 
-/// Takes a question in JSON: the `expression`, the `type` it has to give, what counts `otherwise` when there is no value, whether it is a `filter` or has `tokens`, and for each of `moments`
+/// Takes a question in JSON: the `expression`, the `state` that the page gave, the `type` it has to give, what counts `otherwise` when there is no value, whether it is a `filter` or has `tokens`, and for each of `moments`
 /// the zoom, and the feature with its shape, id and properties. Returns the number of an answer.
 @export("answer")
 pub fn answer(question: [u8]) -> u64 {
@@ -28,7 +28,7 @@ pub fn take_answer(number: u64, mut out: [u8]) -> u32 {
 
 priv fn ask(question: expression.Value) -> str fails { expression.Wrong, expression.NotYet } {
     let filter = part(question, "filter") == expression.Value.Flag { on: true }
-    let (given, type) = (part(question, "expression"), type_of(part(question, "type")))
+    let (given, type) = (part(question, "expression").with_given(part(question, "state")), type_of(part(question, "type")))
     let tokens = part(question, "tokens") == expression.Value.Flag { on: true }
     let e = if tokens { expression.Expression.read_with_tokens(given, type)? } else { expression.Expression.read(given, type)? }
     if !filter { e.check_zoom()? }

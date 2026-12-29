@@ -1,0 +1,60 @@
+/// Values that the page gives to the whole style. What uses one is read again when it changes.
+namespace style
+
+/// Reads `state`: an object with the default of each value.
+priv fn read_state(root: std.json.Cursor) -> expression.Value fails { BadStyle, std.json.Bad } {
+    let .Some(value) = root.get_field("state")? else { return .Object { names: [], values: [] } }
+    if value.kind()? == .Null { return .Object { names: [], values: [] } }
+    need_kind(value, .Object, "state", "an object")?
+    defaults_in(expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?))
+}
+
+priv fn defaults_in(state: expression.Value) -> expression.Value {
+    let .Object { names, values } = state else { return .Object { names: [], values: [] } }
+    .Object { names: names.clone(), values: [default_of(value) for value in values] }
+}
+
+priv fn default_of(about: expression.Value) -> expression.Value {
+    if about is .Object { names, values } && expression.find(names, values, "default") is .Some(value) { value.to_owned() } else { .Null }
+}
+
+/// The JSON with the values of now where it asks for them.
+pub fn Style.fill_in(style: Style, json: str) -> str fails { std.json.Bad } {
+    if !json.contains("\"global-state\"") { return json.clone() }
+    expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(json))?).with_given(style.state).to_json()
+}
+
+/// All values of now, as JSON.
+pub fn Style.state_text(style: Style) -> str { style.state.to_json() }
+
+/// Gives a value another content, or for nothing the default of the style.
+pub fn Style.set_state(mut style: Style, name: str, json: Option<str>, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let new: expression.Value = if json is .Some(text) { expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) } else { style.default_of(name)? }
+    let .Object { names, values } = style.state.clone() else { return }
+    if expression.find(names, values, name) is .Some(old) && old.to_owned() == new { return }
+    let all: Vec<(str, expression.Value)> = [(names[i].clone(), values[i].clone()) for i in 0..names.len() if names[i] != name]
+    all.push((name.clone(), new))
+    style.state = .Object { names: [n.clone() for (n, _) in all], values: [v.clone() for (_, v) in all] }
+    style.read_users_again(name, known)?
+}
+
+priv fn Style.default_of(style: Style, name: str) -> expression.Value fails { std.json.Bad } {
+    for (key, text) in style.rest {
+        if key != "state" { continue }
+        if defaults_in(expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?)) is .Object { names, values } && expression.find(names, values, name) is .Some(value) { return value.to_owned() }
+    }
+    .Null
+}
+
+priv fn uses(text: str, named: str) -> bool { text.contains("\"global-state\"") && text.contains(named) }
+
+priv fn Style.read_users_again(mut style: Style, name: str, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    let named = std.json.encode(name.clone())
+    let users = [l.clone() for l in style.written if uses(l.text, named)]
+    for l in users { style.read_again(l.id, l.text, known)? }
+    for (key, text) in style.rest.clone() {
+        if !uses(text, named) { continue }
+        if key == "sky" { style.set_sky(.Some(text.clone()))? }
+        if key == "light" { style.set_light(.Some(text.clone()))? }
+    }
+}

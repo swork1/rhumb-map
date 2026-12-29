@@ -1,0 +1,33 @@
+/// `global-state`: values that the page gives to a whole style. They are written into an expression before it is read, and it is read
+/// again when one of them changes. So nothing has to be looked up while drawing.
+namespace expression
+
+/// Puts the values where an expression asks for them, behind the name. `values` is an object.
+pub fn Value.with_given(json: Value, values: Value) -> Value {
+    match json {
+        .List { items } => {
+            if items.len() == 0 { return json.clone() }
+            if items[0] is .Text { text: "literal" } { return json.clone() }
+            // More than a name is wrong, and says so without the rest.
+            if items[0] is .Text { text: "global-state" } && items.len() > 2 { return .List { items: [items[0].clone()] } }
+            if items[0] is .Text { text: "global-state" } && items.len() == 2 && items[1] is .Text { text: name } && values is .Object { names, values: all } {
+                return .List { items: [items[0].clone(), items[1].clone(), if find(names, all, name) is .Some(value) { value.to_owned() } else { .Null }] }
+            }
+            .List { items: [item.with_given(values) for item in items] }
+        }
+        .Object { names, values: all } => .Object { names: names.clone(), values: [value.with_given(values) for value in all] },
+        _ => json.clone(),
+    }
+}
+
+priv fn given(c: Call) -> Node fails { Wrong, NotYet } {
+    if count(c) == 0 || !(c.items[1] is .Text { .. }) { fail wrong(c, "needs the name of a value") }
+    if count(c) == 1 { fail NotYet { what: "the expression \"global-state\"" } }
+    need_count(c, 2, 2)?
+    let value = c.items[2]
+    let type = value.type_of()
+    // Where the type is right, it is the same as writing the value there. If not, it is wrong only when it is used.
+    let named = type == .Text && (c.want == .Image || c.want == .Formatted)
+    if c.want != .Any && (c.want.accepts(type) || named) { return Node.constant(value) }
+    Node { type: .Any, op: .Given { value: value.clone() }, args: [] }
+}

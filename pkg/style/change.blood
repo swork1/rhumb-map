@@ -32,6 +32,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     if what == "setLight" { return style.set_light(json_at(given, 1)?)? }
     let id = words(given[1], "the id")?
     match what {
+        "setGlobalStateProperty" => style.set_state(id, json_at(given, 2)?, known)?,
         "addSource" => {
             if given.len() < 3 { fail BadStyle { at: "source \"$id\"", why: "is missing" } }
             style.add_source(id, given[2], mut known)?
@@ -130,7 +131,7 @@ pub fn Style.add_layer(mut style: Style, given: str, before: Option<str>, mut kn
         style.add_source(id, source, mut known)?
         text = with_field(text, "source", .Some(std.json.encode(id.clone())))?
     }
-    let (_, layer) = try { read_layer(std.json.Cursor.new(std.bytes.of_str(text)), "layer \"$id\"", known, mut style)? } catch {
+    let (_, layer) = try { read_layer(text, "layer \"$id\"", known, mut style)? } catch {
         BadStyle { at, why } => { known.truncate(sources); fail BadStyle { at, why } }
         e => { known.truncate(sources); fail BadStyle { at: "layer \"$id\"", why: "is not JSON: ${e.format()}" } }
     }
@@ -168,7 +169,7 @@ pub fn Style.edit(mut style: Style, id: str, part: str, value: Option<str>, know
 
 pub fn Style.read_again(mut style: Style, id: str, text: str, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     let at = style.place_of(id)?
-    let (_, now) = read_layer(std.json.Cursor.new(std.bytes.of_str(text)), "layer \"$id\"", known, mut style)?
+    let (_, now) = read_layer(text, "layer \"$id\"", known, mut style)?
     let drawn = now.clone()
     // It is still the same layer, so what was made for it can be used again.
     if now is .Some(l) && style.drawn(id) is .Some(old) { drawn = .Some(Layer { number: old.number, ..l.clone() }) }

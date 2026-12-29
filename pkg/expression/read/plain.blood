@@ -96,7 +96,6 @@ priv fn plain(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
 priv fn is_known(name: str) -> bool {
     match name {
         "accumulated" | "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" | "feature-state" => true,
-        "global-state" => true,
         "is-supported-script" | "line-progress" | "number-format" => true,
         "pitch" | "resolved-locale" | "within" => true,
         _ => false,

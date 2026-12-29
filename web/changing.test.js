@@ -86,3 +86,27 @@ test("many changes leave nothing behind on the graphics card", async () => {
   assert.ok(made > 50, `made ${made}`);
   assert.ok(made - dropped < 6, `${made} made, ${dropped} dropped`);
 });
+
+test("a page gives the style values that its layers use", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    const layers = [{ id: "back", type: "background", paint: { "background-color": ["global-state", "color"] } }];
+    const map = new Map({ container, style: { version: 8, state: { color: { default: "#ff0000" } }, sources: {}, layers }, preserveDrawingBuffer: true });
+    const look = async () => {
+      await map.once("idle");
+      const pixel = new Uint8Array(4);
+      const gl = map.getCanvas().getContext("webgl2");
+      gl.readPixels(50, 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return pixel.join();
+    };
+    const seen = [await look(), map.getGlobalState()];
+    map.setGlobalStateProperty("color", "#00ff00");
+    seen.push(await look(), map.getGlobalState(), map.getPaintProperty("back", "background-color"));
+    map.setGlobalStateProperty("color", null);
+    seen.push(await look());
+    map.remove();
+    return seen;
+  });
+  assert.deepEqual(seen, ["255,0,0,255", { color: "#ff0000" }, "0,255,0,255", { color: "#00ff00" }, ["global-state", "color"], "255,0,0,255"]);
+});

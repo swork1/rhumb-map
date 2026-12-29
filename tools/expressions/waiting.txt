@@ -10,7 +10,8 @@ filter/distance-from-camera
 filter/distance-from-camera-range
 filter/pitch
 filter/pitch-with-global-state
-global-state
+global-state/projection
+global-state/projection-invalid-value
 interpolate-hcl/linear-color-array
 interpolate-hcl/uninterpolable-output/null
 interpolate-hcl/uninterpolable-output/number-array
@@ -21,7 +22,6 @@ interpolate-lab/uninterpolable-output/number-array
 interpolate-lab/uninterpolable-output/projection
 interpolate-oklab/linear-color-array
 interpolate-oklch/linear-color-array
-interpolate/global-state
 interpolate/linear-color-array
 interpolate/linear-number-array
 interpolate/projection

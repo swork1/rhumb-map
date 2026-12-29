@@ -37,6 +37,8 @@ pub struct Style {
     pub sky: Option<Sky>,
     /// What falls on buildings.
     pub light: Light,
+    /// The values that the page gives to all of it, as an object.
+    state: expression.Value,
     /// What the style asks for that cannot be drawn yet, in words for people.
     pub unsupported: Vec<str>,
 }

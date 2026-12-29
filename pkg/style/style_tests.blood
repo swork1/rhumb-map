@@ -33,7 +33,7 @@ test "what cannot be drawn yet is left out, and named" {
         {"id": "c", "type": "color-relief", "source": "s"},
         {"id": "d", "type": "line", "source": "s", "source-layer": "x", "layout": {"visibility": "none"}},
         {"id": "e", "ref": "c"},
-        {"id": "f", "type": "background", "layout": {"visibility": ["get", "x"]}}]}"#)?
+        {"id": "f", "type": "background", "layout": {"visibility": ["pitch"]}}]}"#)?
     assert s.layers.len() == 0
     assert s.zoom == .Some(3.0)
     let said = std.text.join(s.unsupported, "\n")
@@ -42,7 +42,7 @@ test "what cannot be drawn yet is left out, and named" {
         "layer \"b\": the expression \"pitch\" for background-opacity",
         "layer \"c\": type \"color-relief\"",
         "layer \"e\", which has no type",
-        "layer \"f\": an expression for visibility",
+        "layer \"f\": the expression \"pitch\" for visibility",
     ], "\n"))
 }
 
