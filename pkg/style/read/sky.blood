@@ -1,29 +1,31 @@
 /// What is above the horizon of a tilted map, and the fog in front of it: `sky`.
 namespace style
 
+priv const SKY: [(str, Usual, bool); 6] = [
+    ("sky-color", .Color { r: 136.0 / 255.0, g: 198.0 / 255.0, b: 252.0 / 255.0 }, ALL),
+    ("horizon-color", .Color { r: 1.0, g: 1.0, b: 1.0 }, ALL),
+    ("fog-color", .Color { r: 1.0, g: 1.0, b: 1.0 }, ALL),
+    ("sky-horizon-blend", .Number { n: 0.8, low: 0.0, high: 1.0 }, ALL),
+    ("fog-ground-blend", .Number { n: 0.5, low: 0.0, high: 1.0 }, ALL),
+    ("horizon-fog-blend", .Number { n: 0.8, low: 0.0, high: 1.0 }, ALL),
+]
+
 /// Reads `sky`. Nothing when it is `null`.
 priv fn read_sky(value: std.json.Cursor, mut missing: Vec<str>) -> Option<Sky> fails { BadStyle, std.json.Bad } {
     if tiles.kind_of(value)? == .Null { return .None }
     need_kind(value, .Object, "sky", "an object")?
-    let color = Setting.colored(136.0 / 255.0, 198.0 / 255.0, 252.0 / 255.0).for_all()
-    let horizon = Setting.colored(1.0, 1.0, 1.0).for_all()
-    let sky = Sky { color, horizon: horizon.clone(), fog: horizon, blend: Setting.number(0.8, 0.0, 1.0).for_all(), fog_from: Setting.number(0.5, 0.0, 1.0).for_all(), horizon_from: Setting.number(0.8, 0.0, 1.0).for_all() }
+    let own = named(SKY)
     let fields = value
     while tiles.next_member(mut fields)? is .Some(field) {
         let key = field.key.clone()
-        match key {
-            "sky-color" => sky.color.read(field.value, "sky", key, mut missing)?,
-            "horizon-color" => sky.horizon.read(field.value, "sky", key, mut missing)?,
-            "fog-color" => sky.fog.read(field.value, "sky", key, mut missing)?,
-            "sky-horizon-blend" => sky.blend.read(field.value, "sky", key, mut missing)?,
-            "fog-ground-blend" => sky.fog_from.read(field.value, "sky", key, mut missing)?,
-            "horizon-fog-blend" => sky.horizon_from.read(field.value, "sky", key, mut missing)?,
-            // Only a globe has an atmosphere.
-            "atmosphere-blend" => {}
-            _ => { missing.push("$key of sky") }
-        }
+        // Only a globe has an atmosphere.
+        if own.read(field.value, "sky", key, mut missing)? || key == "atmosphere-blend" { continue }
+        missing.push("$key of sky")
     }
-    .Some(sky)
+    .Some(Sky {
+        color: own.get("sky-color"), horizon: own.get("horizon-color"), fog: own.get("fog-color"), blend: own.get("sky-horizon-blend"),
+        fog_from: own.get("fog-ground-blend"), horizon_from: own.get("horizon-fog-blend"),
+    })
 }
 
 pub fn Style.put_sky(mut style: Style, json: str) fails { BadStyle, std.json.Bad } {

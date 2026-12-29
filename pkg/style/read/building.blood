@@ -1,6 +1,17 @@
 /// Layers of type `fill-extrusion`: areas with walls and a roof.
 namespace style
 
+priv const BUILDING: [(str, Usual, bool); 8] = [
+    ("fill-extrusion-color", .Black, EACH),
+    ("fill-extrusion-opacity", PART, EACH),
+    ("fill-extrusion-height", .Number { n: 0.0, low: 0.0, high: std.f64.INFINITY }, EACH),
+    ("fill-extrusion-base", .Number { n: 0.0, low: 0.0, high: std.f64.INFINITY }, EACH),
+    ("fill-extrusion-vertical-gradient", .Flag { on: true }, ALL),
+    ("fill-extrusion-pattern", .Image, EACH),
+    ("fill-extrusion-translate", .Pair, ALL),
+    ("fill-extrusion-translate-anchor", MOVED, ALL),
+]
+
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
 priv fn read_building(
     paint: Option<std.json.Cursor>,
@@ -12,48 +23,13 @@ priv fn read_building(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let shade = Setting.black()
-    let opacity = Setting.number(1.0, 0.0, 1.0)
-    let height = Setting.number(0.0, 0.0, std.f64.INFINITY)
-    let base = Setting.number(0.0, 0.0, std.f64.INFINITY)
-    let darker = Setting.flag(true)
-    let pattern = Setting.image()
-    let patterned = false
-    let translate = Shift.none()
-    let place = "$at.paint"
-    if paint is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let value = field.value
-            let key = field.key.clone()
-            match key {
-                "fill-extrusion-color" => shade.read(value, place, key, mut missing)?,
-                "fill-extrusion-opacity" => opacity.read(value, place, key, mut missing)?,
-                "fill-extrusion-height" => height.read(value, place, key, mut missing)?,
-                "fill-extrusion-base" => base.read(value, place, key, mut missing)?,
-                "fill-extrusion-vertical-gradient" => darker.read(value, place, key, mut missing)?,
-                "fill-extrusion-pattern" => {
-                    patterned = tiles.kind_of(value)? != .Null
-                    pattern.read(value, place, key, mut missing)?
-                }
-                "fill-extrusion-translate" => translate.by.read(value, place, key, mut missing)?,
-                "fill-extrusion-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
-                // How fast a later change shows. A new style shows at once.
-                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
-            }
-        }
-    }
-    if layout is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let key = field.key.clone()
-            if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
-        }
-    }
+    let own = read_paint(paint, at, named(BUILDING), mut missing)?
+    read_no_layout(layout, mut missing)?
     if missing.len() > 0 { return .None }
-    let by_feature = needs_of(if patterned { [shade, opacity, height, base, pattern] } else { [shade, opacity, height, base] })
     .Some(.Building { building: Building {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        color: shade, opacity, height, base, darker, pattern: if patterned { .Some(pattern) } else { .None }, by_feature, translate,
+        color: own.get("fill-extrusion-color"), opacity: own.get("fill-extrusion-opacity"),
+        height: own.get("fill-extrusion-height"), base: own.get("fill-extrusion-base"), darker: own.get("fill-extrusion-vertical-gradient"),
+        pattern: own.given("fill-extrusion-pattern"), by_feature: own.needs(), translate: own.shift("fill-extrusion"),
     } })
 }

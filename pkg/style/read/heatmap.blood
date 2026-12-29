@@ -4,6 +4,14 @@ namespace style
 /// Larger radii than this are a mistake.
 priv const HEAT_RADIUS_MOST: f64 = 10000.0
 
+priv const HEATMAP: [(str, Usual, bool); 5] = [
+    ("heatmap-radius", .Number { n: 30.0, low: 1.0, high: HEAT_RADIUS_MOST }, EACH),
+    ("heatmap-weight", .Number { n: 1.0, low: 0.0, high: std.f64.INFINITY }, EACH),
+    ("heatmap-intensity", .Number { n: 1.0, low: 0.0, high: std.f64.INFINITY }, ALL),
+    ("heatmap-color", .Heat, ALL),
+    ("heatmap-opacity", PART, ALL),
+]
+
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
 priv fn read_heatmap(
     paint: Option<std.json.Cursor>,
@@ -15,40 +23,14 @@ priv fn read_heatmap(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let radius = Setting.number(30.0, 1.0, HEAT_RADIUS_MOST)
-    let weight = Setting.number(1.0, 0.0, std.f64.INFINITY)
-    let intensity = Setting.number(1.0, 0.0, std.f64.INFINITY).for_all()
-    let shade = Setting.heatmap_color()
-    let opacity = Setting.number(1.0, 0.0, 1.0).for_all()
-    let place = "$at.paint"
-    if paint is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let value = field.value
-            let key = field.key.clone()
-            match key {
-                "heatmap-radius" => radius.read(value, place, key, mut missing)?,
-                "heatmap-weight" => weight.read(value, place, key, mut missing)?,
-                "heatmap-intensity" => intensity.read(value, place, key, mut missing)?,
-                "heatmap-color" => shade.read(value, place, key, mut missing)?,
-                "heatmap-opacity" => opacity.read(value, place, key, mut missing)?,
-                // How fast a later change shows. A new style shows at once.
-                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
-            }
-        }
-    }
-    if layout is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let key = field.key.clone()
-            if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
-        }
-    }
+    let own = read_paint(paint, at, named(HEATMAP), mut missing)?
+    read_no_layout(layout, mut missing)?
     if missing.len() > 0 { return .None }
+    let shade = own.get("heatmap-color")
     let colors: Vec<color.Color> = [shade.color_along(i.to_f64() / 255.0) for i in 0..256u64]
-    let by_feature = needs_of([radius, weight])
     .Some(.Heatmap { heatmap: Heatmap {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        radius, weight, intensity, colors, opacity, by_feature,
+        radius: own.get("heatmap-radius"), weight: own.get("heatmap-weight"), intensity: own.get("heatmap-intensity"), colors,
+        opacity: own.get("heatmap-opacity"), by_feature: own.needs(),
     } })
 }

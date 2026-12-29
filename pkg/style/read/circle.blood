@@ -4,6 +4,20 @@ namespace style
 /// Larger circles than this are a mistake.
 priv const RADIUS_MOST: f64 = 10000.0
 
+priv const CIRCLE: [(str, Usual, bool); 11] = [
+    ("circle-color", .Black, EACH),
+    ("circle-opacity", PART, EACH),
+    ("circle-radius", .Number { n: 5.0, low: 0.0, high: RADIUS_MOST }, EACH),
+    ("circle-blur", .Number { n: 0.0, low: -RADIUS_MOST, high: RADIUS_MOST }, EACH),
+    ("circle-stroke-color", .Black, EACH),
+    ("circle-stroke-opacity", PART, EACH),
+    ("circle-stroke-width", .Number { n: 0.0, low: 0.0, high: RADIUS_MOST }, EACH),
+    ("circle-pitch-alignment", .Word { words: "viewport map" }, ALL),
+    ("circle-pitch-scale", MOVED, ALL),
+    ("circle-translate", .Pair, ALL),
+    ("circle-translate-anchor", MOVED, ALL),
+]
+
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
 priv fn read_circle(
     paint: Option<std.json.Cursor>,
@@ -15,44 +29,13 @@ priv fn read_circle(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let shade = Setting.black()
-    let opacity = Setting.number(1.0, 0.0, 1.0)
-    let radius = Setting.number(5.0, 0.0, RADIUS_MOST)
-    let blur = Setting.number(0.0, -RADIUS_MOST, RADIUS_MOST)
-    let edge = Setting.black()
-    let edge_opacity = Setting.number(1.0, 0.0, 1.0)
-    let edge_width = Setting.number(0.0, 0.0, RADIUS_MOST)
-    let lies = Setting.word(["viewport", "map"]).for_all()
-    let shrinks = Setting.word(["map", "viewport"]).for_all()
-    let translate = Shift.none()
-    let place = "$at.paint"
-    if paint is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let value = field.value
-            let key = field.key.clone()
-            match key {
-                "circle-translate" => translate.by.read(value, place, key, mut missing)?,
-                "circle-color" => shade.read(value, place, key, mut missing)?,
-                "circle-opacity" => opacity.read(value, place, key, mut missing)?,
-                "circle-radius" => radius.read(value, place, key, mut missing)?,
-                "circle-blur" => blur.read(value, place, key, mut missing)?,
-                "circle-stroke-color" => edge.read(value, place, key, mut missing)?,
-                "circle-stroke-opacity" => edge_opacity.read(value, place, key, mut missing)?,
-                "circle-stroke-width" => edge_width.read(value, place, key, mut missing)?,
-                "circle-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
-                "circle-pitch-scale" => shrinks.read(value, place, key, mut missing)?,
-                "circle-pitch-alignment" => lies.read(value, place, key, mut missing)?,
-                // How fast a later change shows. A new style shows at once.
-                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
-            }
-        }
-    }
+    let own = read_paint(paint, at, named(CIRCLE), mut missing)?
     let sort = style.read_only_sort(layout, at, "circle-sort-key", mut missing)?
     if missing.len() > 0 { return .None }
-    let by_feature = needs_of([shade, opacity, radius, blur, edge, edge_opacity, edge_width])
     .Some(.Circle { circle: Circle {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort,
-        color: shade, opacity, radius, blur, edge, edge_opacity, edge_width, by_feature, lies, shrinks, translate,
+        color: own.get("circle-color"), opacity: own.get("circle-opacity"), radius: own.get("circle-radius"), blur: own.get("circle-blur"),
+        edge: own.get("circle-stroke-color"), edge_opacity: own.get("circle-stroke-opacity"), edge_width: own.get("circle-stroke-width"),
+        by_feature: own.needs(), lies: own.get("circle-pitch-alignment"), shrinks: own.get("circle-pitch-scale"), translate: own.shift("circle"),
     } })
 }
