@@ -122,3 +122,16 @@ test "setLayerProperty sends each name to the right place" {
     let bad_tr = try { let _ = s.change(r#"["setLayerProperty", "l", "visibility-transition", {}]"#)?; "" } catch { BadStyle { at, why } => "$at $why" }
     assert bad_tr == "layer \"l\" has no property \"visibility-transition\""
 }
+
+test "setProjection accepts mercator shapes and warns for others" {
+    let s = three()?
+    assert s.change(r#"["setProjection", "mercator"]"#)?.len() == 0
+    assert s.change(r#"["setProjection", {"type": "mercator"}]"#)?.len() == 0
+    assert s.change(r#"["setProjection", {"name": "mercator"}]"#)?.len() == 0
+    assert s.change(r#"["setProjection", null]"#)?.len() == 0
+    assert s.change(r#"["setProjection", "globe"]"#)? == ["projection"]
+    assert s.change(r#"["setProjection", {"name": "globe"}]"#)? == ["projection"]
+    assert s.change(r#"["setProjection", {"type": "equalEarth"}]"#)? == ["projection"]
+    let bad = try { let _ = s.change(r#"["setProjection", 5]"#)?; "" } catch { BadStyle { at, .. } => at }
+    assert bad == "projection"
+}

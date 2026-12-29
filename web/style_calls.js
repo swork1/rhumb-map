@@ -36,6 +36,9 @@ export class StyleCalls extends Moves {
   setTransition(transition) { return this.#change("setTransition", transition); }
   getTransition() { const s = this.getStyle(); return s ? { duration: s.transition?.duration ?? 300, delay: s.transition?.delay ?? 0 } : null; }
 
+  setProjection(projection) { return this.#change("setProjection", projection); }
+  getProjection() { return { name: "mercator", type: "mercator" }; }
+
   /** Values for all of the style, which its layers use with `["global-state", name]`. `null` is the default that the style has. */
   setGlobalStateProperty(name, value) { return this.#change("setGlobalStateProperty", name, value); }
   getGlobalState() { return this.#engine.written("state") ?? {}; }

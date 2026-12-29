@@ -96,7 +96,21 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
 }
 
 priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.Bad } {
-    need_kind(value, .Object, "projection", "an object")?
-    let .Some(kind) = tiles.member(value, "type")? else { return true }
-    tiles.kind_of(kind)? == .Str && tiles.str_of(kind)? == "mercator"
+    match tiles.kind_of(value)? {
+        .Null => true,
+        .Str => tiles.str_of(value)? == "mercator",
+        .Object => {
+            let found = tiles.member(value, "type")?
+            if found is .None { found = tiles.member(value, "name")? }
+            let .Some(kind) = found else { return true }
+            tiles.kind_of(kind)? == .Str && tiles.str_of(kind)? == "mercator"
+        }
+        _ => fail BadStyle { at: "projection", why: "must be text or an object" },
+    }
+}
+
+pub fn Style.set_projection(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
+    if json is .Some(text) && !is_mercator(std.json.Cursor.new(std.bytes.of_str(text)))? { style.unsupported.push("projection") }
+    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "projection" })
+    if json is .Some(text) { style.rest.push(("projection", text.clone())) }
 }

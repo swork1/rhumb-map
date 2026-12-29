@@ -64,6 +64,7 @@ export interface MapOptions {
   locale?: { [name: string]: string };
   localFontFamily?: string; localIdeographFontFamily?: string; crossSourceCollisions?: boolean; fadeDuration?: number;
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
+  projection?: string | { type?: string; name?: string } | null;
   antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
   /** Nothing here needs one. */
   accessToken?: string;
@@ -284,6 +285,8 @@ export class Map extends Evented<MapEvents> {
   getLight(): LightSpecification | undefined;
   setTransition(transition?: { duration?: number; delay?: number } | null): this;
   getTransition(): { duration: number; delay: number } | null;
+  setProjection(projection?: string | { type?: string; name?: string } | null): this;
+  getProjection(): { name: string; type: string };
   setGlobalStateProperty(name: string, value: any): this;
   getGlobalState(): { [name: string]: any };
   /** What the page says about one feature, which paint settings use with `["feature-state", name]`. */

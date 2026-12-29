@@ -99,3 +99,35 @@ test("getLayersOrder lists layer ids from bottom to top", async () => {
   });
   assert.deepEqual(seen, { empty: [], start: ["a", "b"], moved: ["c", "b", "a"], after: ["b", "a"] });
 });
+
+test("setProjection, getProjection and projection option keep mercator and warn for others", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const warnings = [];
+    const oldWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
+    try {
+      const container = document.body.appendChild(document.createElement("div"));
+      container.style.cssText = "width: 64px; height: 64px";
+      const map = new Map({ container, projection: "globe", style: { version: 8, sources: {}, layers: [] } });
+      const errors = [];
+      map.on("error", ({ error }) => errors.push(error.message));
+      await map.once("load");
+      const first = map.getProjection();
+      const optionWarned = warnings.filter((w) => w.includes("projection")).length;
+      map.setProjection("mercator").setProjection({ type: "mercator" }).setProjection({ name: "mercator" }).setProjection(null);
+      map.setProjection({ name: "globe" });
+      map.setProjection(5);
+      const after = map.getProjection();
+      map.remove();
+      return { first, after, optionWarned, errors };
+    } finally {
+      console.warn = oldWarn;
+    }
+  });
+  assert.deepEqual(seen, {
+    first: { name: "mercator", type: "mercator" },
+    after: { name: "mercator", type: "mercator" },
+    optionWarned: 1,
+    errors: ["setProjection: projection must be text or an object"],
+  });
+});

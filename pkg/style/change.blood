@@ -31,6 +31,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     if what == "setSky" { return style.set_sky(json_at(given, 1)?)? }
     if what == "setLight" { return style.set_light(json_at(given, 1)?)? }
     if what == "setTransition" { return style.set_transition(json_at(given, 1)?)? }
+    if what == "setProjection" { return style.set_projection(json_at(given, 1)?)? }
     if what == "setGlyphs" {
         style.glyphs = if given[1].kind()? == .Null { .None } else { .Some(words(given[1], "glyphs")?) }
         style.rest.retain({ (part: (str, str)) -> bool => part.0 != "glyphs" })
