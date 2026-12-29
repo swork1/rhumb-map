@@ -68,7 +68,7 @@ priv fn parse_diff(root: expression.Value, options: Options) -> ParsedDiff fails
             if !(field_of(one, "type") is .Some(.Text { text }) && text == "Feature") {
                 fail BadData { why: "has something else between its features" }
             }
-            let tmp = Data.read(std.bytes.of_str(one.to_json()), plain.clone())?
+            let tmp = Data.read(std.bytes.of_str(one.to_json()), plain)?
             let id = if tmp.features.len() > 0 { tmp.features[0].id.clone() } else { feature_id_of(one, options.id_from) }
             if id is .Null {
                 out.add_unkeyed.push(tmp)
@@ -108,7 +108,7 @@ priv fn parse_edit(one: expression.Value, id_from: str, plain: Options) -> (str,
     let .Some(id_val) = field_of(one, "id") else { fail BadData { why: "update entry has no id" } }
     let edit = FeatureEdit { new_data: .None, clear_props: false, drop_props: [], set_names: [], set_vals: [] }
     if field_of(one, "newGeometry") is .Some(g) && !(g is .Null) {
-        edit.new_data = .Some(Data.read(std.bytes.of_str("{\"type\":\"Feature\",\"properties\":{},\"geometry\":${g.to_json()}}"), plain.clone())?)
+        edit.new_data = .Some(Data.read(std.bytes.of_str("{\"type\":\"Feature\",\"properties\":{},\"geometry\":${g.to_json()}}"), plain)?)
     }
     if field_of(one, "removeAllProperties") is .Some(.Flag { on }) { edit.clear_props = on }
     if field_of(one, "removeProperties") is .Some(v) {
