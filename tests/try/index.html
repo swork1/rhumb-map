@@ -11,7 +11,7 @@
   button { font: inherit; padding: 8px 12px }
 </style>
 <div id="map"></div>
-<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="hills">Hills</button> <button id="world">World</button> <button id="speed">Speed</button> <span id="says"></span>
+<div id="bar"><button id="streets">Town</button> <button id="island">Island</button> <button id="photos">Photos</button> <button id="hills">Hills</button> <button id="shaded">Shaded</button> <button id="buildings">Buildings</button> <button id="heat">Heat</button> <button id="world">World</button> <button id="speed">Speed</button> <span id="says"></span>
   <div id="tracker" hidden><canvas id="bars" width="300" height="100"></canvas><br><button id="test">Test</button> <button id="compare">Compare</button> <button id="send">Send</button> <button id="clear">Clear</button></div></div>
 <script type="module">
   import { FullscreenControl, GeolocateControl, Map, NavigationControl, Popup, ScaleControl } from "/web/index.js";
@@ -42,6 +42,15 @@
   const heights = { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 12, tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"],
     attribution: '<a href="https://mapterhorn.com/attribution">Mapterhorn</a>' };
   places.hills = { ...places.photos, zoom: 13, pitch: 60, bearing: 130, terrain: { source: "heights", exaggeration: 1.5 }, sky: {} };
+  // The shape of the hills, from the same heights.
+  const [land, ...rest] = places.streets.layers;
+  const shade = { id: "shade", type: "hillshade", source: "heights", paint: { "hillshade-exaggeration": 0.6 } };
+  places.shaded = { ...places.hills, layers: [land, shade, ...rest.slice(-5)], zoom: 12 };
+  places.buildings = { ...places.streets, file: "streets", zoom: 15.5, pitch: 60, bearing: 30, layers: [...rest.filter(({ id }) => id !== "building" && id !== "shops"), { id: "walls", type: "fill-extrusion",
+    source: "map", "source-layer": "building", paint: { "fill-extrusion-color": "#d8c8b4", "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 8] } }] };
+  places.buildings.layers.unshift(land);
+  places.heat = { ...places.streets, file: "streets", layers: [...places.streets.layers.filter(({ id }) => id !== "shops"), { id: "heat", type: "heatmap", source: "map", "source-layer": "poi",
+    paint: { "heatmap-radius": 25, "heatmap-opacity": 0.8 } }] };
   // The style, tiles, icons and letters of another server.
   places.world = { center: places.streets.center, zoom: 12,
     style: "https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer/resources/styles/root.json" };
@@ -66,7 +75,7 @@
   });
   map.once("idle", () => map.queryRenderedFeatures([0, 0])); // Then the details are here at the first tap.
 
-  // How smooth the map is, and what the slow pictures were busy with. "Test" zooms in a fixed way. "Compare" turns it, drawn in
+  // How smooth the map is, and what the slow pictures were busy with. "Test" zooms in a fixed way. "Compare" zooms, drawn in
   // several ways. "Send" keeps what was measured
   // in .cache/speed on the computer that serves this page.
   const tracker = document.getElementById("tracker");

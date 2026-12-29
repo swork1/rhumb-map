@@ -45,6 +45,8 @@ class Graphics {
   #triangles = [];
   /** How much of each piece of ground to draw, to find out what that costs. */
   part = 1;
+  /** Whether to wait after each picture until the graphics card is done. That is slower, but every browser can measure it. */
+  waits = false;
 
   constructor(gl) {
     this.#gl = gl;
@@ -59,9 +61,14 @@ class Graphics {
       self.#collect();
       self.#drawn = 0;
       // At most this many at a time, or asking would slow it down.
-      const query = self.#asks && self.#open.length < 8 ? gl.createQuery() : undefined;
+      const query = self.#asks && !self.waits && self.#open.length < 8 ? gl.createQuery() : undefined;
       if (query) gl.beginQuery(self.#asks.TIME_ELAPSED_EXT, query);
+      const start = performance.now();
       try { return follow.apply(this, given); } finally {
+        if (self.waits) {
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+          self.#times.push(performance.now() - start);
+        }
         if (query) { gl.endQuery(self.#asks.TIME_ELAPSED_EXT); self.#open.push(query); }
         self.#triangles.push(self.#drawn);
       }
@@ -140,45 +147,52 @@ export function watch(map, canvas, show) {
     return send();
   }
 
-  /** Turns the map in several ways of drawing, to find out what the graphics card is busy with. `show` goes to a place of the page. */
+  /** Zooms in several ways of drawing, to find out what the graphics card is busy with. `show` goes to a place of the page. */
   async function compare(go) {
     const kept = [];
     const ratio = devicePixelRatio;
-    const settle = () => map.loaded() ? undefined : Promise.race([new Promise((done) => map.once("idle", done)), new Promise((done) => setTimeout(done, 10000))]);
-    const turn = async (duration) => {
-      const end = new Promise((done) => map.once("moveend", done));
-      map.easeTo({ bearing: map.getBearing() + 90, duration, easing: (part) => part });
-      await end;
+    const settle = () => map.loaded() ? undefined : Promise.race([new Promise((done) => map.once("idle", done)), new Promise((done) => setTimeout(done, 8000))]);
+    const zoom = async () => {
+      for (const change of [2, -3, 1]) {
+        const end = new Promise((done) => map.once("moveend", done));
+        map.easeTo({ zoom: map.getZoom() + change, duration: 800 });
+        await end;
+      }
     };
-    for (const { name, place, pitch, sky = null, pixels = 1, part = 1 } of [
-      { name: "flat", place: "photos", pitch: 0 },
-      { name: "tilted", place: "photos", pitch: 60 },
-      { name: "hills", place: "hills", pitch: 60 },
-      { name: "hills, sky", place: "hills", pitch: 60, sky: {} },
-      { name: "hills, half the pixels", place: "hills", pitch: 60, pixels: 0.5 },
-      { name: "hills, half the triangles", place: "hills", pitch: 60, part: 0.5 },
-      { name: "hills, steep", place: "hills", pitch: 80, sky: {} },
-      { name: "flat again", place: "photos", pitch: 0 },
+    const without = (...names) => () => { for (const { id } of map.getStyle().layers) if (names.includes(id)) map.removeLayer(id); };
+    graphics.waits = true;
+    for (const { name, place, pixels = 1, part = 1, change } of [
+      { name: "town", place: "streets" },
+      { name: "heat", place: "heat" },
+      { name: "buildings", place: "buildings" },
+      { name: "photos on hills", place: "hills" },
+      { name: "shaded", place: "shaded" },
+      { name: "shaded, half the pixels", place: "shaded", pixels: 0.5 },
+      { name: "shaded, half the triangles", place: "shaded", part: 0.5 },
+      { name: "shaded, no shade", place: "shaded", change: without("shade") },
+      { name: "shaded, no lines", place: "shaded", change: without("sides", "roads") },
+      { name: "shaded, flat", place: "shaded", change: () => map.setTerrain(null) },
+      { name: "town again", place: "streets" },
     ]) {
       show(`${name} ...`);
       go(place);
-      map.jumpTo({ pitch });
+      await new Promise((done) => map.once("styledata", done).once("render", done));
+      change?.();
       Object.defineProperty(window, "devicePixelRatio", { value: ratio * Math.sqrt(pixels), configurable: true });
       map.resize();
       graphics.part = part;
       await settle();
-      map.setSky(sky ?? undefined);
-      await turn(1500); // Loads what is around.
+      await zoom(); // Loads what is around.
       await settle();
       clear();
-      await turn(2500);
+      await zoom();
       kept.push({ name, ...report(pictures), ...graphics.report() });
     }
     delete window.devicePixelRatio;
-    graphics.part = 1;
+    Object.assign(graphics, { part: 1, waits: false });
     map.resize();
     clear();
-    show(kept.map(({ name, usual, graphics: time }) => `${name}: ${usual} ms${time === undefined ? "" : `, graphics ${time}`}`).join(" | "));
+    show(kept.map(({ name, graphics: time }) => `${name}: ${time} ms`).join(" | "));
     await fetch("/speed", { method: "POST", body: JSON.stringify({ compared: kept, screen: [innerWidth, innerHeight, ratio], browser: navigator.userAgent }) }).catch(() => {});
     return kept;
   }
