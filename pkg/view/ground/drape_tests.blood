@@ -65,6 +65,25 @@ test "with terrain, a picture that waits still gets its table" {
     assert v.fading
 }
 
+test "at most two hillshade tables are made in one drawing" {
+    let v = View.new()
+    let _ = v.set_style(r##"{"version": 8, "zoom": 2, "sources": {
+        "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 2, "encoding": "terrarium"}
+    }, "terrain": {"source": "t"}, "layers": [
+        {"id": "b", "type": "background", "paint": {"background-color": "#f00"}},
+        {"id": "h", "type": "hillshade", "source": "t"}
+    ]}"##)?
+    let _ = v.draw(1024.0, 1024.0)
+    let pixels = plain(8, 1000)
+    for o in v.take_news().orders { v.give_heights(o.number, 8, 8, pixels.clone()) }
+    let first = v.draw(1024.0, 1024.0)
+    assert slopes_at_start(first.steps) == 2
+    let second = v.draw(1024.0, 1024.0)
+    assert slopes_at_start(second.steps) == 2
+    let third = v.draw(1024.0, 1024.0)
+    assert slopes_at_start(third.steps) == 0
+}
+
 test "after a neighbour comes, the picture is painted again, and others are not" {
     let v = View.new()
     let _ = v.set_style(r##"{"version": 8, "zoom": 2, "sources": {

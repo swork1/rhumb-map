@@ -59,6 +59,7 @@ pub fn View.prepare(mut view: View, width: f64, height: f64) -> bool {
 
 /// The same as [[View.draw]], but makes only so many shapes.
 pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> Drawing {
+    view.tables_made = 0
     let eye = view.camera(width, height)
     let sheets_here = view.load_sheets()
     view.stock.atlas.follow(view.stock.images)
