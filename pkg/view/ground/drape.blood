@@ -216,7 +216,16 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     }
     g.behind = waits
     if waits { view.fading = true }
-    for n in drapes { steps.push(n) }
+    if ground_is_solid(s, zoom) {
+        for n in drapes { steps.push(n) }
+    } else if drapes.len() > 0 {
+        // What is seen through is fogged once for each tile over it. The depths first keep only the nearest tile for each pixel.
+        for pass in [1.0f32, 2.0] {
+            for n in [graphics.SEEN_THROUGH, pass] { steps.push(n) }
+            for n in drapes { steps.push(n) }
+        }
+        for n in [graphics.SEEN_THROUGH, 0.0] { steps.push(n) }
+    }
     g.let_go(view.drawings, mut view.news)
     view.ground = .Some(g)
 }
@@ -368,6 +377,19 @@ priv fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
     let _ = g.used.remove(key)
     if g.pictures.remove(key) is .Some(p) { if g.spare.len() < SPARE_MOST { g.spare.push(p.number) } else { news.gone_pictures.push(p.number) } }
     if g.nets.remove(key) is .Some(n) { news.gone.push(n.number) }
+}
+
+/// Whether the ground pictures are opaque everywhere, so that nothing of the sky or the page shows through them.
+priv fn ground_is_solid(s: style.Style, zoom: f64) -> bool {
+    let solid = false
+    for layer in s.layers {
+        if !layer.shows(zoom) || layer.stands() { continue }
+        let (opacity, way) = layer.blend_at(zoom)
+        if opacity <= 0.0 { continue }
+        if way != 0 { return false }
+        if layer.look is .Background { background: b } && b.pattern is .None && b.color_at(zoom).a >= 1.0 { solid = true }
+    }
+    solid
 }
 
 /// Lets go of everything that the graphics card has.
