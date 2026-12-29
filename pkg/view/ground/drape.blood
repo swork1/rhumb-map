@@ -9,6 +9,8 @@ priv const POINTS: u64 = PARTS + 3
 priv const PICTURE_SIDE: f64 = 1024.0
 /// How many pictures and nets to keep that are not on the screen.
 priv const GROUND_KEEP: u64 = 12
+/// How many pictures of tiles that are gone to keep for new ones.
+priv const SPARE_MOST: u64 = 4
 /// How many nets that are there already to make again in one drawing, while the map moves.
 priv const NETS_MOST: u64 = 3
 /// While the map zooms, pictures stay as they are for so much of a zoom, or until the next whole one, which has other tiles.
@@ -159,15 +161,16 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     let drapes: Vec<f32> = []
     let painted: u64 = 0
     let waits = false
-    // A change of the style shows everywhere at once. While the map moves, one drawing does not both take new heights and paint.
-    let most = if g.restyled { std.u64.MAX } else if g.moving && g.made > 0 { 0 } else { PAINTS_MOST }
-    g.restyled = false
+    let restyled = std.mem.replace(mut g.restyled, false)
     g.stand_ins = std.Set.new()
     for spot in spots {
         let area = camera.Spot { world: 0, ..spot }
         let key = tiles.tile_key(area.z, area.x, area.y)
         if g.used.get_cloned(key) != .Some(view.drawings) || !g.pictures.contains(key) {
             g.used.insert(key, view.drawings)
+            // A change of the style shows everywhere at once. While the map moves, one drawing does not both take new heights and paint.
+            let late = g.moving && (g.made > 0 || !g.nets.contains(key))
+            let most = if restyled { std.u64.MAX } else if late { 0 } else { PAINTS_MOST }
             let old = if g.pictures.get_view(key) is .Some(p) { if p.zoom == zoom && p.looks == g.looks { 2u64 } else { 1 } } else { 0u64 }
             // While the map zooms out, the tiles in a new one are still there.
             if old == 0 && painted >= most {
@@ -177,7 +180,9 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
                         g.used.insert(tiles.tile_key(q.z, q.x, q.y), view.drawings)
                         g.push_drape(mut drapes, q, eye, view.drawings)
                     }
-                    let _ = g.used.remove(key)
+                    // With its net made first, a later drawing only has to paint it.
+                    if painted == 0 && g.made == 0 && !g.nets.contains(key) { view.make_net(mut g, area, key) }
+                    if g.nets.contains(key) { g.used.insert(key, view.drawings - 1) } else { let _ = g.used.remove(key) }
                     waits = true
                     continue
                 }
@@ -280,7 +285,7 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
         }
         if waits { return .Waits }
         old.number
-    } else { view.counter += 1; view.counter }
+    } else if g.spare.try_pop() is .Some(spare) { spare } else { view.counter += 1; view.counter }
     for n in [graphics.PICTURE, number.to_f32()] { steps.push(n) }
     for n in list[2..] { steps.push(n) }
     steps.push(graphics.PICTURE_DONE)
@@ -346,13 +351,15 @@ priv fn Ground.let_go(mut g: Ground, now: u64, mut news: News) {
 
 priv fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
     let _ = g.used.remove(key)
-    if g.pictures.remove(key) is .Some(p) { news.gone_pictures.push(p.number) }
+    if g.pictures.remove(key) is .Some(p) { if g.spare.len() < SPARE_MOST { g.spare.push(p.number) } else { news.gone_pictures.push(p.number) } }
     if g.nets.remove(key) is .Some(n) { news.gone.push(n.number) }
 }
 
 /// Lets go of everything that the graphics card has.
 pub fn Ground.drop_all(mut g: Ground, mut news: News) {
     for key in g.used.keys() { g.drop_tile(key, mut news) }
+    news.gone_pictures.append_cloned(g.spare)
+    g.spare = []
     for key in g.slopes.keys() { if g.slopes.remove(key) is .Some(old) { news.gone_pictures.push(old.number) } }
     for order in g.orders { if order != 0 { news.gone.push(order) } }
     g.orders = [0, 0, 0]
@@ -363,6 +370,7 @@ pub fn Ground.renew(mut g: Ground) {
     g.used = std.Map.new()
     g.pictures = std.Map.new()
     g.nets = std.Map.new()
+    g.spare = []
     g.slopes = std.Map.new()
     g.orders = [0, 0, 0]
 }
