@@ -1,6 +1,6 @@
 # Rhumb Map
 
-Draws vector maps on the web, with a map server people can run. Language: [Blood](https://blood-lang.org/). It has just started: it draws only the background, picture tiles, areas, lines, circles, icons and words of a style, and you can drag and zoom it. Agree on a plan with the maintainer before adding an app or a package.
+Draws vector maps on the web. Language: [Blood](https://blood-lang.org/). Agree on a plan with the maintainer before adding an app or a package.
 
 ## Route
 
@@ -57,6 +57,7 @@ Read only what the task needs.
 - Measure before optimizing, and keep only changes that measure faster.
 - **Code of others:** you may read MapLibre's source, only the pinned one in `.cache/maplibre/maplibre-gl-*/src`, for formulas, constants, and what is drawn in which order. Write our own code in our own structure: do not paste or translate files or functions. Never open the source of Mapbox GL JS: it is not open source. What closely follows someone else's work is credited in `THIRD-PARTY-NOTICES.md` in the same pull request.
 - **No Python.** Write tools in Blood, or in Bash when they are small. The guardrails check this.
+- **Docs stay short.** The README says in a sentence or two what this is, then how to start. No lists of features there, and do not add to it for each change. In `THIRD-PARTY-NOTICES.md`, credit is one short table row.
 - Keep one way to do each thing. When you replace something, delete the old version in the same pull request.
 - Keep changes small, and keep `main` working.
 - Ask before adding dependencies, vendored code, fonts, icons, or test data.
