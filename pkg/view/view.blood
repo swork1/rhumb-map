@@ -45,6 +45,8 @@ pub struct View {
     drawings: u64,
     /// How many hillshade tables were made in this drawing.
     tables_made: u64,
+    /// Whether a picture of hills still waits for its table.
+    tables_wait: bool,
     /// The page asks for features, so all that map files say about those on the screen has to be here.
     asked: bool,
 }
@@ -102,7 +104,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, tables_made: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }

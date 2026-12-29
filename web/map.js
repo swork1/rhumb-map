@@ -444,8 +444,7 @@ export class Map extends Moves {
     if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
-    const fading = this.#engine.isFading();
-    if (fading) this.triggerRepaint();
+    if (this.#engine.isFading()) this.triggerRepaint();
     const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
@@ -470,7 +469,7 @@ export class Map extends Moves {
     for (const what of unsupported) warn(what);
     for (const problem of problems) this.fire("error", { error: new Error(problem) });
     if (!this.#styled || !this.#complete || this.#removed) return;
-    if (!this.#loaded && !fading) {
+    if (!this.#loaded) {
       this.#loaded = true;
       this.fire("load");
     }

@@ -184,6 +184,8 @@ pub fn View.send_hillshade_tables(mut view: View, mut steps: Vec<f32>, h: style.
     let .Some(r) = std.mem.take(mut view.files[h.source].raster) else { return }
     let keys: Vec<u64> = []
     for spot in spots { r.hillshade_keys(spot, RASTER_DEEPER, mut keys) }
+    // A picture that is not square never gets a table, so nothing waits for it.
+    keys = [key for key in keys if r.grids.get_view(key) is .Some(g) && g.width == g.height]
     // First those that have no table yet.
     for key in keys {
         if view.tables_made >= 2 { break }
@@ -203,6 +205,7 @@ pub fn View.send_hillshade_tables(mut view: View, mut steps: Vec<f32>, h: style.
     for key in keys {
         if r.tables.get_view(key) is .None || r.tables.get_view(key) is .Some(t) && t.around != r.around_of(key) {
             view.fading = true
+            view.tables_wait = true
             break
         }
     }

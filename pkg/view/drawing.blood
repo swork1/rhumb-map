@@ -60,6 +60,7 @@ pub fn View.prepare(mut view: View, width: f64, height: f64) -> bool {
 /// The same as [[View.draw]], but makes only so many shapes.
 pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> Drawing {
     view.tables_made = 0
+    view.tables_wait = false
     let eye = view.camera(width, height)
     let sheets_here = view.load_sheets()
     view.stock.atlas.follow(view.stock.images)
@@ -190,6 +191,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) { r.evict(view.drawings, mut view.news); view.files[i].raster = .Some(r) }
     }
+    if view.tables_wait { d.complete = false }
     view.tell_missing()
     let uploads: Vec<f32> = []
     add_atlases(mut uploads, mut view.stock)
