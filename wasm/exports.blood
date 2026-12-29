@@ -312,6 +312,13 @@ pub fn map_place(map: u64, x: f64, y: f64, width: f64, height: f64, mut out: [f6
     if out.len() >= 2 { out[0] = place.lon; out[1] = place.lat }
 }
 
+/// 1 when a point of the screen shows ground and not sky.
+@export("map_on_surface")
+pub fn map_on_surface(map: u64, x: f64, y: f64, width: f64, height: f64) -> u32 {
+    let on = std.hot.with_box<Held, bool>(map) { held => held.view.is_on_surface(x, y, width, height) }
+    if on { 1 } else { 0 }
+}
+
 /// Writes where a place is on the screen: pixels to the right, then down.
 @export("map_point")
 pub fn map_point(map: u64, lon: f64, lat: f64, width: f64, height: f64, mut out: [f64]) {

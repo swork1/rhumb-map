@@ -180,6 +180,8 @@ export class Moves extends Evented {
 
   /** The place on the earth at a point of the map. */
   unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
+  /** Whether a point of the screen shows ground and not sky. */
+  isPointOnSurface(point) { return !this.#isRemoved() && this.#engine.onSurface(...pointOf(point), this.#size()); }
 
   #limitPlace(size) { this.#engine.limitPlace(this.#area?.toArray().flat(), this.#copies, size); }
 

@@ -44,3 +44,20 @@ test("horizontal FOV, pixel ratio, redraw, transformRequest, and target elevatio
   assert.equal(got.elevation, 0);
   assert.deepEqual(got.seen, [["/orig.json", "Style"]]);
 });
+
+test("isPointOnSurface distinguishes sky from ground on tilted maps", async () => {
+  const got = await browser.run(({ Map }, style) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 400px; height: 300px";
+    const map = new Map({ container, style, maxPitch: 85, zoom: 5, pitch: 0 });
+    const flat = [map.isPointOnSurface([200, 0]), map.isPointOnSurface([200, 150])];
+    map.setPitch(85);
+    const tilted = [map.isPointOnSurface([200, 0]), map.isPointOnSurface([200, 150]), map.isPointOnSurface({ x: 200, y: 290 })];
+    map.remove();
+    return { flat, tilted, afterRemove: map.isPointOnSurface([200, 150]) };
+  }, style);
+
+  assert.deepEqual(got.flat, [true, true]);
+  assert.deepEqual(got.tilted, [false, true, true]);
+  assert.equal(got.afterRemove, false);
+});

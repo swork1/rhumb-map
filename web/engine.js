@@ -148,6 +148,7 @@ export class Engine {
   place(x, y, { width, height }) {
     return memory.doubles(2, (at, size) => wasm.map_place(this.#map, x, y, width, height, at, size));
   }
+  onSurface(x, y, { width, height }) { return wasm.map_on_surface(this.#map, x, y, width, height) === 1; }
 
   /** `[x, y]` of a place on the earth. */
   point({ lng, lat }, { width, height }) {

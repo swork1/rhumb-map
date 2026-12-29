@@ -266,6 +266,8 @@ export class Map extends Evented<MapEvents> {
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place: LngLatLike): Point;
   unproject(point: PointLike): LngLat;
+  /** Whether a point of the screen shows ground and not sky. */
+  isPointOnSurface(point: PointLike): boolean;
 
   /** `globalState` has values for `["global-state", name]`. */
   setStyle(style: string | StyleSpecification, options?: { globalState?: { [name: string]: any } }): this;
