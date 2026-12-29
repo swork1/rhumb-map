@@ -17,11 +17,10 @@ pub fn Sprite.id(s: Sprite) -> str {
 
 /// Writes the sprites into `style.rest`. A single `"default"` sheet stays as a list for consistency after edits.
 pub fn Style.save_sprites(mut style: Style, raw: Option<str>) {
-    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "sprite" })
-    if raw is .Some(text) { style.rest.push(("sprite", text.clone())); return }
-    if style.sprites.len() == 0 { return }
+    if raw is .Some(_) { style.put_rest("sprite", raw); return }
+    if style.sprites.len() == 0 { style.put_rest("sprite", .None); return }
     let items = ["{\"id\":${std.json.encode(s.id())},\"url\":${std.json.encode(s.url.clone())}}" for s in style.sprites]
-    style.rest.push(("sprite", "[${std.text.join(items, ",")}]"))
+    style.put_rest("sprite", .Some("[${std.text.join(items, ",")}]"))
 }
 
 /// One address, or a list of sheets that each have an id. The names of the icons in the one called "default" stay as they are.

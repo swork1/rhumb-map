@@ -38,9 +38,8 @@ pub fn Style.put_sky(mut style: Style, json: str) fails { BadStyle, std.json.Bad
 /// Gives the map another sky, or none. `json` is like `sky` in a style.
 pub fn Style.set_sky(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
     style.put_sky(json ?? "null")?
-    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "sky" })
-    if json is .Some(text) { style.rest.push(("sky", text.clone())) }
-    else if style.fog_json() is .Some(fog) { style.apply_fog(fog)? }
+    style.put_rest("sky", json)
+    if json is .None && style.fog_json() is .Some(fog) { style.apply_fog(fog)? }
 }
 
 priv fn Style.fog_json(style: Style) -> Option<str> {
@@ -87,6 +86,5 @@ pub fn Style.apply_fog(mut style: Style, json: str) fails { BadStyle, std.json.B
 /// Gives the map another fog, or none. `sky` wins when both are set.
 pub fn Style.set_fog(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
     style.apply_fog(json ?? "null")?
-    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "fog" })
-    if json is .Some(text) { style.rest.push(("fog", text.clone())) }
+    style.put_rest("fog", json)
 }

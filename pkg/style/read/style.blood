@@ -114,6 +114,5 @@ priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.B
 
 pub fn Style.set_projection(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
     if json is .Some(text) && !is_mercator(std.json.Cursor.new(std.bytes.of_str(text)))? { style.unsupported.push("projection") }
-    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "projection" })
-    if json is .Some(text) { style.rest.push(("projection", text.clone())) }
+    style.put_rest("projection", json)
 }

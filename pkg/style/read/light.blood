@@ -47,6 +47,5 @@ pub fn Style.put_light(mut style: Style, json: str) fails { BadStyle, std.json.B
 /// Gives the map another light, or the usual one. `json` is like `light` in a style.
 pub fn Style.set_light(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
     style.put_light(json ?? "null")?
-    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "light" })
-    if json is .Some(text) { style.rest.push(("light", text.clone())) }
+    style.put_rest("light", json)
 }

@@ -73,10 +73,7 @@ priv fn Style.text_of_rest(style: Style, name: str) -> Option<str> {
 
 /// Changes the style's `transition`. Left out parts keep their value. `null` resets to the defaults.
 pub fn Style.set_transition(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
-    let .Some(given) = json else {
-        style.rest.retain({ (part: (str, str)) -> bool => part.0 != "transition" })
-        return
-    }
+    let .Some(given) = json else { style.put_rest("transition", .None); return }
     let obj = std.json.Cursor.new(std.bytes.of_str(given))
     need_kind(obj, .Object, "transition", "an object")?
     let merged = style.text_of_rest("transition") ?? "{}"
@@ -87,8 +84,7 @@ pub fn Style.set_transition(mut style: Style, json: Option<str>) fails { BadStyl
             merged = with_field(merged, name, .Some(text_of(v)?))?
         }
     }
-    style.rest.retain({ (part: (str, str)) -> bool => part.0 != "transition" })
-    style.rest.push(("transition", merged))
+    style.put_rest("transition", .Some(merged))
 }
 
 /// These have nothing in between, or shapes would have to be made again for it.

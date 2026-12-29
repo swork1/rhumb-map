@@ -60,8 +60,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
     }
     if what == "setGlyphs" {
         style.glyphs = if given[1].kind()? == .Null { .None } else { .Some(words(given[1], "glyphs")?) }
-        style.rest.retain({ (part: (str, str)) -> bool => part.0 != "glyphs" })
-        if style.glyphs is .Some(url) { style.rest.push(("glyphs", std.json.encode(url.clone()))) }
+        style.put_rest("glyphs", if style.glyphs is .Some(url) { .Some(std.json.encode(url.clone())) } else { .None })
         return
     }
     let id = words(given[1], "the id")?
@@ -298,6 +297,12 @@ pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => 
 pub fn Style.geojson_options(style: Style, id: str) -> Option<geojson.Options> {
     for k in style.known { if k.source.id == id && k.source.geojson is .Some(g) { return .Some(g.options.clone()) } }
     .None
+}
+
+/// Replaces or removes a top-level field in `style.rest`.
+pub fn Style.put_rest(mut style: Style, name: str, value: Option<str>) {
+    style.rest.retain({ (part: (str, str)) -> bool => part.0 != name })
+    if value is .Some(text) { style.rest.push((name.clone(), text.clone())) }
 }
 
 /// The style as JSON, with all changes.
