@@ -46,7 +46,7 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
             "Polygon" => expression.Shape.Area,
             _ => expression.Shape.Unknown,
         }
-        let feature = expression.Feature { shape, id: part(given, "id"), names, values, state: part(given, "state") }
+        let feature = expression.Feature { shape, id: part(given, "id"), names, values, state: part(given, "state"), inside: inside_of(e.needs.areas, given, shape, part(moment, "tile")) }
         let zoom = if part(moment, "zoom") is .Number { n } { n } else { 0.0 }
         let density = if part(moment, "density") is .Number { n } { n } else { 0.0 }
         outputs.push(try { "{\"value\":${written(e.value_at(zoom, .Some(feature), density)?, part(moment, "images"))}}" } catch {
@@ -58,6 +58,29 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
         })
     }
     "{\"result\":\"success\",\"feature\":${e.needs.feature},\"zoom\":${e.needs.zoom},\"outputs\":[${std.text.join(outputs, ",")}]}"
+}
+
+/// The numbers of the areas that the feature is within, as its tile sees it.
+priv fn inside_of(areas: Vec<expression.Area>, feature: expression.Value, shape: expression.Shape, tile: expression.Value) -> Vec<u64> {
+    let .List { items: at } = tile else { return [] }
+    let numbers = [n for item in at if item is .Number { n }]
+    let .List { items: given } = part(feature, "parts") else { return [] }
+    if numbers.len() != 3 || shape == .Area { return [] }
+    let side: f64 = 8192.0
+    let world = side * (2.0f64).pow(numbers[0])
+    let parts: Vec<Vec<(f64, f64)>> = []
+    for one in given {
+        let .List { items: places } = one else { continue }
+        let points: Vec<(f64, f64)> = []
+        for place in places {
+            if place is .List { items: spot } && spot[0] is .Number { n: lon } && spot[1] is .Number { n: lat } {
+                let (x, y) = expression.on_map(lon, lat)
+                points.push(((x * world).round() - numbers[1] * side, (y * world).round() - numbers[2] * side))
+            }
+        }
+        parts.push(points)
+    }
+    [a.number for a in areas if a.on(numbers[0].to_u64(), numbers[1].to_u64(), numbers[2].to_u64()).holds(parts, shape == .Line, side)]
 }
 
 priv fn part(value: expression.Value, name: str) -> expression.Value {

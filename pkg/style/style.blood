@@ -386,6 +386,19 @@ pub fn Layer.source_layer(layer: Layer) -> str {
     }
 }
 
+/// What the looks of its features depend on. For icons and words that is nothing here.
+pub fn Layer.needs(layer: Layer) -> expression.Needs {
+    let of = match layer.look {
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Symbol { .. } => Option<expression.Needs>.None,
+        .Fill { fill: f } => f.by_feature.clone(),
+        .Line { line: l } => l.by_feature.clone(),
+        .Circle { circle: c } => c.by_feature.clone(),
+        .Building { building: b } => b.by_feature.clone(),
+        .Heatmap { heatmap: h } => h.by_feature.clone(),
+    }
+    of ?? expression.Needs.nothing()
+}
+
 /// Whether any of its looks differ by feature.
 pub fn Layer.differs(layer: Layer) -> bool {
     match layer.look {

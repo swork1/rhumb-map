@@ -224,13 +224,13 @@ pub fn Source.routes(s: Source, number: u64, place: rhumb_tile.Place, name: str,
 priv fn Source.each_layer(
     s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups, use: |rhumb_tile.Layer, Vec<Option<u64>>, u64|,
 ) {
-    if s.data is .Some(data) && s.piece is .Some(piece) { use(piece.layer, choose_own(choice, data, piece, mut groups), 0); return }
+    if s.data is .Some(data) && s.piece is .Some(piece) { use(piece.layer, choose_own(choice, place, data, piece, mut groups), 0); return }
     if s.mvt is .Some(m) {
         if m.current is .Some(key) && m.tiles.get_view(key) is .Some(tile) {
             let before: u64 = 0
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
-                use(layer, choose(choice, s.id_of(name), tile.words, layer, mut groups), before)
+                use(layer, choose(choice, place, s.id_of(name), tile.words, layer, mut groups), before)
                 before += layer.shapes.features.len()
             }
         }
@@ -242,7 +242,7 @@ priv fn Source.each_layer(
         let .Some(tile) = lane.tile(place) else { continue }
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
-            use(layer, choose(choice, s.id_of(name), map.words, layer, mut groups), before)
+            use(layer, choose(choice, place, s.id_of(name), map.words, layer, mut groups), before)
             before += layer.shapes.features.len()
         }
     }

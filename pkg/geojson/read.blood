@@ -36,7 +36,7 @@ pub fn Data.add_any(mut data: Data, json: std.json.Cursor) fails { BadData, std.
             }
         }
         "Feature" => data.add_feature(json, 0)?,
-        _ => data.add_shape(json, expression.Feature { shape: .Unknown, id: if data.options.numbered { .Number { n: 0.0 } } else { .Null }, names: [], values: [], state: .Null })?,
+        _ => data.add_shape(json, expression.Feature { shape: .Unknown, id: if data.options.numbered { .Number { n: 0.0 } } else { .Null }, names: [], values: [], state: .Null, inside: [] })?,
     }
 }
 
@@ -48,7 +48,7 @@ priv fn type_of(json: std.json.Cursor) -> str fails { BadData, std.json.Bad } {
 }
 
 pub fn Data.add_feature(mut data: Data, json: std.json.Cursor, number: u64) fails { BadData, std.json.Bad } {
-    let about = expression.Feature { shape: .Unknown, id: .Null, names: [], values: [], state: .Null }
+    let about = expression.Feature { shape: .Unknown, id: .Null, names: [], values: [], state: .Null, inside: [] }
     let geometry: Option<std.json.Cursor> = .None
     let fields = json
     while fields.next_field()? is .Some(field) {
@@ -101,7 +101,7 @@ pub fn Data.add_shape(mut data: Data, json: std.json.Cursor, about: expression.F
         _ => fail BadData { why: "has a shape of type \"$kind\"" },
     }
     if reader.parts.len() == 0 { return }
-    data.features.push(expression.Feature { shape, id: about.id.clone(), names: about.names.clone(), values: about.values.clone(), state: .Null })
+    data.features.push(expression.Feature { shape, id: about.id.clone(), names: about.names.clone(), values: about.values.clone(), state: .Null, inside: [] })
     data.shapes.push(Shape { bounds: Bounds.around(reader.parts), parts: reader.parts })
 }
 

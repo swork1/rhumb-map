@@ -29,6 +29,7 @@ pub enum Op {
     Properties
     /// What the page says about the feature under a name.
     State
+    Within { area: Area }
     /// Point, line or area.
     Shape
 

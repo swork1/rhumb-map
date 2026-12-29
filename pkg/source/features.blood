@@ -33,15 +33,15 @@ pub fn Groups.number_of(mut groups: Groups, f: expression.Feature) -> u64 {
 }
 
 /// For each feature of the layer the number of its group, or `.None` when it is not taken.
-priv fn choose(choice: Choice, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer, mut groups: Groups) -> Vec<Option<u64>> {
+priv fn choose(choice: Choice, place: rhumb_tile.Place, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer, mut groups: Groups) -> Vec<Option<u64>> {
     let count = layer.shapes.features.len()
     let chosen: Vec<Option<u64>> = Vec.filled(count, .Some(0))
     if choice.filter is .Some(filter) {
-        let columns = columns_for(filter.needs, id_from, words, layer)
+        let columns = columns_for(filter.needs, place, id_from, words, layer)
         for i in 0..count { if !filter.passes(choice.zoom, feature(words, layer, columns, i)) { chosen[i] = .None } }
     }
     if choice.looks is .Some(needs) {
-        let columns = columns_for(needs, id_from, words, layer)
+        let columns = columns_for(needs, place, id_from, words, layer)
         for i in 0..count {
             if chosen[i] is .None { continue }
             let f = feature(words, layer, columns, i)
@@ -54,19 +54,29 @@ priv fn choose(choice: Choice, id_from: str, words: rhumb_tile.Words, layer: rhu
 }
 
 /// The same for a tile of GeoJSON.
-priv fn choose_own(choice: Choice, data: geojson.Data, piece: geojson.Piece, mut groups: Groups) -> Vec<Option<u64>> {
+priv fn choose_own(choice: Choice, place: rhumb_tile.Place, data: geojson.Data, piece: geojson.Piece, mut groups: Groups) -> Vec<Option<u64>> {
     let chosen: Vec<Option<u64>> = []
-    for i in piece.of {
-        let f = data.features[i]
-        if choice.filter is .Some(filter) && !filter.passes(choice.zoom, f) { chosen.push(.None); continue }
-        chosen.push(.Some(if choice.looks is .Some(needs) { groups.number_of(only(f, needs)) } else { 0 }))
+    let to_pass = if choice.filter is .Some(filter) { areas_on(filter.needs, place) } else { [] }
+    let to_look = if choice.looks is .Some(needs) { areas_on(needs, place) } else { [] }
+    for i in 0..piece.of.len() {
+        let f = data.features[piece.of[i]]
+        if choice.filter is .Some(filter) && !passes(filter, choice.zoom, f, to_pass, piece.layer, i) { chosen.push(.None); continue }
+        let .Some(needs) = choice.looks else { chosen.push(.Some(0)); continue }
+        let one = only(f, needs)
+        one.inside = inside_of(to_look, piece.layer, i)
+        chosen.push(.Some(groups.number_of(one)))
     }
     chosen
 }
 
+priv fn passes(filter: expression.Expression, zoom: f64, f: expression.Feature, areas: Vec<expression.Area>, layer: rhumb_tile.Layer, i: u64) -> bool {
+    if areas.len() == 0 { return filter.passes(zoom, f) }
+    filter.passes(zoom, expression.Feature { inside: inside_of(areas, layer, i), ..f.clone() })
+}
+
 /// A feature with no more than what is asked for.
 priv fn only(f: expression.Feature, needs: expression.Needs) -> expression.Feature {
-    let one = expression.Feature { shape: f.shape, id: if needs.id { f.id.clone() } else { .Null }, names: [], values: [], state: .Null }
+    let one = expression.Feature { shape: f.shape, id: if needs.id { f.id.clone() } else { .Null }, names: [], values: [], state: .Null, inside: [] }
     for i in 0..f.names.len() {
         if !needs.all && !needs.names.contains(f.names[i]) { continue }
         one.names.push(f.names[i].clone())
@@ -88,9 +98,11 @@ priv struct Columns {
     list: Vec<Known>,
     /// The property that is the id. Empty for the id that the tile has.
     id_from: str,
+    /// The areas to look in, seen from this tile.
+    areas: Vec<expression.Area>,
 }
 
-priv fn columns_for(needs: expression.Needs, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Columns {
+priv fn columns_for(needs: expression.Needs, place: rhumb_tile.Place, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Columns {
     let found: Vec<Known> = []
     for from in 0..layer.columns.len() {
         for at in 0..layer.columns[from].list.len() {
@@ -99,7 +111,7 @@ priv fn columns_for(needs: expression.Needs, id_from: str, words: rhumb_tile.Wor
             if shown || needs.id && name == id_from { found.push(Known { from, at, name: name.to_owned(), shown }) }
         }
     }
-    Columns { list: found, id_from: id_from.clone() }
+    Columns { list: found, id_from: id_from.clone(), areas: areas_on(needs, place) }
 }
 
 priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Columns, i: u64) -> expression.Feature {
@@ -125,7 +137,19 @@ priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Colum
         _ => expression.Shape.Unknown,
     }
     if columns.id_from == "" && i < layer.ids.len() { if layer.ids[i] is .Some(n) { id = .Number { n: n.to_f64() } } }
-    expression.Feature { shape, id, names, values, state: .Null }
+    expression.Feature { shape, id, names, values, state: .Null, inside: inside_of(columns.areas, layer, i) }
+}
+
+priv fn areas_on(needs: expression.Needs, place: rhumb_tile.Place) -> Vec<expression.Area> { [a.on(place.z, place.x, place.y) for a in needs.areas] }
+
+/// The numbers of the areas that a feature is within. Only points and lines can be.
+priv fn inside_of(areas: Vec<expression.Area>, layer: rhumb_tile.Layer, i: u64) -> Vec<u64> {
+    if areas.len() == 0 || layer.shapes.features[i].kind == rhumb_tile.AREA { return [] }
+    let parts: Vec<Vec<(f64, f64)>> = []
+    let whole = layer.shapes.features[i].parts
+    for n in whole.start..whole.end { parts.push([(p.x.to_f64(), p.y.to_f64()) for p in layer.shapes.points_of(layer.shapes.parts[n])]) }
+    let are_lines = layer.shapes.features[i].kind != rhumb_tile.POINT
+    [a.number for a in areas if a.holds(parts, are_lines, layer.extent.to_f64())]
 }
 
 /// What someone wants to know about the features of a layer.

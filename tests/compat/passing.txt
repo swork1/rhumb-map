@@ -1343,6 +1343,15 @@ visibility/zoom/in-range
 visibility/zoom/out-of-range
 visibility/zoom/was-above
 visibility/zoom/was-below
+within/filter-with-inlined-geojson
+within/layout-text
+within/paint-circle
+within/paint-icon
+within/paint-line-with-simple-polygon
+within/paint-text
+within/within-feature-collection-geojson
+within/within-feature-geojson
+within/within-in-complex-filter
 zoom-history/in
 zoom-history/out
 zoom-visibility/at-maxzoom

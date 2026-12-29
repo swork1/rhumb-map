@@ -47,7 +47,7 @@ test "GeoJSON is asked for as a whole, and gives tiles" {
     assert s.find(rhumb_tile.Place { z: 5, x: 1, y: 1 }, [])? == .Nothing
     let _ = s.find(PLACE, [])?
     let groups = Groups.new()
-    let needs = expression.Needs { zoom: false, density: false, feature: true, id: false, state: false, names: ["a"], all: false }
+    let needs = expression.Needs { zoom: false, density: false, feature: true, id: false, state: false, names: ["a"], all: false, areas: [] }
     let circles = s.circles(0, PLACE, "", Choice { filter: .None, zoom: 0.0, looks: .Some(needs), measured: false, offset: false }, mut groups)
     // Both are the same as far as anyone asks.
     assert circles.corners.len() == 2 * 6 * circles.each()

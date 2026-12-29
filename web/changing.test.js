@@ -123,6 +123,28 @@ test("a page says something about one feature, and only that looks different", a
   assert.deepEqual(seen.errors, ['setFeatureState: source "other" is not in the style', "setFeatureState: the feature has no id"]);
 });
 
+test("a map shows only what is within an area, and finds that too", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 256px; height: 256px";
+    const line = (name, coordinates) => ({ type: "Feature", properties: { name }, geometry: { type: "LineString", coordinates } });
+    const point = (name, coordinates) => ({ type: "Feature", properties: { name }, geometry: { type: "Point", coordinates } });
+    const features = [point("in", [10, 10]), point("in the hole", [25, 25]), point("out", [-10, 10]), line("all in", [[5, 5], [5, 45]]), line("over the edge", [[45, 5], [60, 5]])];
+    const area = { type: "Polygon", coordinates: [[[0, 0], [50, 0], [50, 50], [0, 50], [0, 0]], [[20, 20], [30, 20], [30, 30], [20, 30], [20, 20]]] };
+    const map = new Map({ container, center: [20, 20], zoom: 1, style: { version: 8, sources: { s: { type: "geojson", data: { type: "FeatureCollection", features } } }, layers: [
+      { id: "lines", type: "line", source: "s", filter: ["within", area], paint: { "line-width": 3 } },
+      { id: "dots", type: "circle", source: "s", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": ["case", ["within", area], 9, 2] } }] } });
+    await map.once("idle");
+    const names = (found) => [...new Set(found.map(({ properties }) => properties.name))].sort();
+    // A dot that is 9 pixels wide is found 7 pixels beside its middle, and one of 2 is not.
+    const beside = ([x, y]) => names(map.queryRenderedFeatures([map.project([x, y]).x, map.project([x, y]).y - 7], { layers: ["dots"] }));
+    const found = [names(map.queryRenderedFeatures({ layers: ["lines"] })), beside([10, 10]), beside([25, 25]), names(map.querySourceFeatures("s", { filter: ["within", area] }))];
+    map.remove();
+    return found;
+  });
+  assert.deepEqual(seen, [["all in"], ["in"], [], ["all in", "in"]]);
+});
+
 test("a page gives the style values that its layers use", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));
