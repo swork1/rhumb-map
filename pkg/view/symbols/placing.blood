@@ -252,6 +252,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     let leans = (leans(layout, false, eye), leans(layout, true, eye))
     // When a new tile or shape arrives without the camera moving, forget old anchor sides so arrival order does not stick.
     let keep_side = moved || !groups.any({ g => !g.old && (g.icons.count > 0 && !g.icons.known || g.words.count > 0 && !g.words.known) })
+    let varies = layout.words is .Some(w) && w.has_sides()
     let frames = [(eye.tile_at(g.tile.from).moved(icon_by), eye.tile_at(g.tile.from).moved(words_by)) for g in groups]
     for (_, g, i) in order {
         let group = groups[g]
@@ -268,7 +269,6 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             if i < group.words.count { results[g].1[i] = clock.next(before[g].1[i], false, 0, bends, at_once) }
             continue
         }
-        let varies = layout.words is .Some(w) && w.has_sides()
         let (icon_boxes, icon_near) = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), layout.icons_turn(eye.zoom()), eye, varies)
         let (bent, words_near) = file.bent_area(group.words, i, layout, eye, frame.1, slopes)
         let (word_boxes, box_near) = if bent is .Some((area, _)) { ([area.clone()].to_vec(), words_near) } else { file.boxes_at(group.words, i, frame.1, layout.words_lie(eye.zoom()), layout.words_turn(eye.zoom()), eye, varies) }
@@ -333,21 +333,6 @@ priv fn leaning(spot: Spot, frame: camera.Frame, eye: camera.Camera) -> f64 {
     turn - 360.0 * (turn / 360.0).round()
 }
 
-/// The box on the screen around one that lies on the map at a place, turned by so many degrees clockwise.
-priv fn on_screen(box: symbol.Box, turn: f64, spot: Spot, frame: camera.Frame) -> symbol.Box {
-    let angle = turn * std.f64.PI / 180.0
-    let (sin, cos) = if turn == 0.0 { (0.0f64, 1.0f64) } else { (angle.sin(), angle.cos()) }
-    let far = symbol.Box { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
-    for (x, y) in [(box.left, box.top), (box.right, box.top), (box.left, box.bottom), (box.right, box.bottom)] {
-        let (a, b) = frame.beside(spot.x, spot.y, x * cos - y * sin, x * sin + y * cos)
-        far.left = std.num.min(far.left, a)
-        far.right = std.num.max(far.right, a)
-        far.top = std.num.min(far.top, b)
-        far.bottom = std.num.max(far.bottom, b)
-    }
-    far
-}
-
 /// Fills the table of a shape, unless the graphics card has the same already. Each form of an icon or
 /// words, or each letter that follows a line, has four numbers: the first is when it began to come, or below 0 when it began to go, then how far it moves to the right and down,
 /// before it gets its size, and how far it turns, in degrees.
@@ -369,7 +354,13 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
         let bent_forms = made.bent[spot.group].view_of()
         for form in 0..bent_forms.len() {
             let bent = bent_forms[form]
-            let scale = if shows[i].since > 0.0 && form == shows[i].choice / 2 { line_scale(frame, spot, scale_of(made, spot, layout, eye.zoom()), lying) } else { 0.0 }
+            let perspective = 1.0
+            let scale = 0.0
+            if shows[i].since > 0.0 && form == shows[i].choice / 2 {
+                perspective = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y)
+                let zoom_scale = scale_of(made, spot, layout, eye.zoom())
+                scale = if lying { zoom_scale / perspective } else { zoom_scale * perspective }
+            }
             let lies = if scale == 0.0 { [] } else if !lying && !eye.is_even() {
                 let reach = (std.num.max(bent.start.abs(), bent.end.abs()) + bent.offset.0.abs()) * scale + 2.0
                 let (line, after) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
@@ -377,7 +368,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
             } else { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) }
             if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
-            let squish = if lying { let p = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y); 1.0 / (p * p) } else { 1.0 }
+            let squish = if lying { 1.0 / (perspective * perspective) } else { 1.0 }
             for lie in lies {
                 for n in [shows[i].mark(), lie.x / scale * squish, lie.y / scale * squish, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
             }
@@ -410,15 +401,16 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
     let forms = made.bent[spot.group].view_of()
     if forms.len() == 0 { return (.None, true) }
     let none = (Option<(symbol.Area, u64)>.Some((symbol.Area { boxes: [], round: true }, 0)), true)
-    let near = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y) >= PERSPECTIVE_LEAST
+    let factor = frame.scale_at(spot.x, spot.y)
+    let near = 0.5 + 0.5 * factor >= PERSPECTIVE_LEAST
     if !near { return (none.0, false) }
     let lying = layout.words_lie(eye.zoom())
     let zoom_scale = scale_of(made, spot, layout, eye.zoom())
-    let perspective = 0.5 + 0.5 * frame.scale_at(spot.x, spot.y)
-    let scale = line_scale(frame, spot, zoom_scale, lying)
+    let perspective = 0.5 + 0.5 * factor
+    let scale = if lying { zoom_scale / perspective } else { zoom_scale * perspective }
     let own = forms[0]
     // How much larger it is on the screen.
-    let larger = if lying { frame.scale_at(spot.x, spot.y) } else { 1.0 }
+    let larger = if lying { factor } else { 1.0 }
     let radius = own.high * zoom_scale * perspective / 2.0 + words.padding.number_at(eye.zoom(), .None)
     let (x, y) = frame.at(spot.x, spot.y)
     // No letter is further from the place than this.

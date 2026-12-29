@@ -53,7 +53,7 @@ pub struct Lie {
     pub turn: f64,
 }
 
-priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64) -> Option<(Lie, Vec<(f64, f64)>)> {
+priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64, with_path: bool) -> Option<(Lie, Vec<(f64, f64)>)> {
     let forward = far >= 0.0
     let left = far.abs()
     let i = s.after
@@ -62,7 +62,7 @@ priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64) -> Option<(Lie, Ve
     if forward && i + 2 < line.points.len() && is_here(line.point(s, i + 1)) { i += 1 }
     let side = line.side_of(s, i)
     let now = (side.0 * beside, side.1 * beside)
-    let path: Vec<(f64, f64)> = [now]
+    let path: Vec<(f64, f64)> = if with_path { [now] } else { [] }
     while true {
         let end = line.point(s, if forward { i + 1 } else { i })
         let is_last = if forward { i + 2 >= line.points.len() } else { i == 0 }
@@ -75,11 +75,11 @@ priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64) -> Option<(Lie, Ve
         if left <= length {
             let part = if length > 0.0 { left / length } else { 0.0 }
             let lie = Lie { x: now.0 + x * part, y: now.1 + y * part, turn: (-side.0).atan2(side.1) * 180.0 / std.f64.PI }
-            if part > 0.0 && (path[path.len() - 1].0 - lie.x).abs() + (path[path.len() - 1].1 - lie.y).abs() > 0.000001 { path.push((lie.x, lie.y)) }
+            if with_path && part > 0.0 && (path[path.len() - 1].0 - lie.x).abs() + (path[path.len() - 1].1 - lie.y).abs() > 0.000001 { path.push((lie.x, lie.y)) }
             return .Some((lie, path))
         }
         if is_last { return .None }
-        path.push(corner)
+        if with_path { path.push(corner) }
         left -= length
         now = corner
         side = next
@@ -91,13 +91,13 @@ priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64) -> Option<(Lie, Ve
 /// The place that is so far along a line that runs so far `beside` this one. It is before the start when `far` is less than 0.
 /// `.None` when the line is not that long.
 pub fn Line.lie(line: Line, s: Spot, far: f64, beside: f64) -> Option<Lie> {
-    let .Some((lie, _)) = line.walk(s, far, beside) else { return .None }
+    let .Some((lie, _)) = line.walk(s, far, beside, false) else { return .None }
     .Some(lie)
 }
 
 /// The points of the line from its place to the place that is so far along it, with the place first. `.None` when the line is not that long.
 pub fn Line.path(line: Line, s: Spot, far: f64, beside: f64) -> Option<Vec<(f64, f64)>> {
-    let .Some((_, path)) = line.walk(s, far, beside) else { return .None }
+    let .Some((_, path)) = line.walk(s, far, beside, true) else { return .None }
     .Some(path)
 }
 

@@ -83,6 +83,21 @@ priv fn projected_line(line: symbol.Line, frame: camera.Frame, slopes: Option<vi
     (symbol.Line { points }, i - j)
 }
 
+/// The box on the screen around one that lies on the map at a place, turned by so many degrees clockwise.
+priv fn on_screen(box: symbol.Box, turn: f64, spot: Spot, frame: camera.Frame) -> symbol.Box {
+    let angle = turn * std.f64.PI / 180.0
+    let (sin, cos) = if turn == 0.0 { (0.0f64, 1.0f64) } else { (angle.sin(), angle.cos()) }
+    let far = symbol.Box { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+    for (x, y) in [(box.left, box.top), (box.right, box.top), (box.left, box.bottom), (box.right, box.bottom)] {
+        let (a, b) = frame.beside(spot.x, spot.y, x * cos - y * sin, x * sin + y * cos)
+        far.left = std.num.min(far.left, a)
+        far.right = std.num.max(far.right, a)
+        far.top = std.num.min(far.top, b)
+        far.bottom = std.num.max(far.bottom, b)
+    }
+    far
+}
+
 /// How far an icon that follows a line moves along and beside it, in pixels of the map before it is tilted.
 priv fn icon_along_shift(layout: style.Layout, spot: Spot, feature: Option<view expression.Feature>, frame: camera.Frame, zoom: f64) -> (f64, f64) {
     if !layout.icons_lie(zoom) || !layout.is_on_lines(zoom) || !layout.icons_turn(zoom) { return (0.0, 0.0) }
