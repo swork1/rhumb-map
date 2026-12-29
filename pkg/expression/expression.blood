@@ -21,6 +21,8 @@ pub struct Needs {
     pub names: Vec<str>,
     /// It can look at any property.
     pub all: bool,
+    /// The areas that a feature may be within.
+    pub areas: Vec<Area>,
 }
 
 /// The expression breaks a rule of the spec. `at` says where in it, such as `[2][1]`.
@@ -50,26 +52,31 @@ pub struct Feature {
     pub values: Vec<Value>,
     /// What the page says about it: an object, or `.Null` for nothing.
     pub state: Value,
+    /// The numbers of the areas in [[Needs.areas]] that it is within.
+    pub inside: Vec<u64>,
 }
 
 /// The same text for features that are the same in the map.
 pub fn Feature.key(f: Feature) -> str {
     let shape = match f.shape { .Unknown => "", .Point => "p", .Line => "l", .Area => "a" }
-    "$shape${f.id.to_json()}${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()}"
+    "$shape${f.id.to_json()}${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()}${numbers_of(f.inside).to_json()}"
 }
+
+priv fn numbers_of(inside: Vec<u64>) -> Value { .List { items: [Value.Number { n: n.to_f64() } for n in inside] } }
 
 /// A text that [[Feature.from_json]] reads. The values can only be those of a map file: no colors, images or parts of texts.
 pub fn Feature.to_json(f: Feature) -> str {
     let shape: u64 = match f.shape { .Unknown => 0, .Point => 1, .Line => 2, .Area => 3 }
-    "[$shape,${f.id.to_json()},${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()}]"
+    "[$shape,${f.id.to_json()},${Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()},${numbers_of(f.inside).to_json()}]"
 }
 
 pub fn Feature.from_json(text: str) -> Feature fails { std.json.Bad } {
-    let f = Feature { shape: .Unknown, id: .Null, names: [], values: [], state: .Null }
-    if Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) is .List { items } && items.len() == 3 {
+    let f = Feature { shape: .Unknown, id: .Null, names: [], values: [], state: .Null, inside: [] }
+    if Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) is .List { items } && items.len() == 4 {
         if items[0] is .Number { n } { f.shape = if n == 1.0 { .Point } else if n == 2.0 { .Line } else if n == 3.0 { .Area } else { .Unknown } }
         f.id = items[1].clone()
         if items[2] is .Object { names, values } { f.names = names.clone(); f.values = values.clone() }
+        if items[3] is .List { items: areas } { f.inside = [n.to_u64() for area in areas if area is .Number { n }] }
     }
     f
 }
@@ -137,7 +144,7 @@ priv fn needs_of(node: Node) -> Needs {
     needs
 }
 
-pub fn Needs.nothing() -> Needs { Needs { zoom: false, density: false, feature: false, id: false, state: false, names: [], all: false } }
+pub fn Needs.nothing() -> Needs { Needs { zoom: false, density: false, feature: false, id: false, state: false, names: [], all: false, areas: [] } }
 
 /// All that a map says about a feature.
 pub fn Needs.everything() -> Needs { Needs { feature: true, id: true, all: true, ..Needs.nothing() } }
@@ -150,6 +157,7 @@ pub fn Needs.join(mut needs: Needs, other: Needs) {
     needs.id = needs.id || other.id
     needs.state = needs.state || other.state
     needs.all = needs.all || other.all
+    for area in other.areas { if !needs.areas.any({ a => a.number == area.number }) { needs.areas.push(area.clone()) } }
     for name in other.names { if !needs.names.contains(name) { needs.names.push(name.clone()) } }
 }
 
@@ -159,6 +167,10 @@ priv fn Needs.add(mut needs: Needs, node: Node) {
         .Density => { needs.density = true }
         .Shape => { needs.feature = true }
         .Id => { needs.feature = true; needs.id = true }
+        .Within { area } => {
+            needs.feature = true
+            if !needs.areas.any({ a => a.number == area.number }) { needs.areas.push(area.clone()) }
+        }
         .State => { needs.feature = true; needs.id = true; needs.state = true }
         .Properties => { needs.feature = true; needs.all = true }
         .Get | .Has => {

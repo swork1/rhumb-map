@@ -1,0 +1,163 @@
+/// `within`: whether a feature is inside of an area. That is always the same for a feature of a tile, so it is worked out once, when its
+/// shapes are made. The feature then only knows the numbers of the areas that it is in.
+namespace expression
+
+/// One or more polygons. Places go from 0 to 1 to the east and to the south, over the whole world.
+@derive(Eq, std.Json)
+pub struct Area {
+    /// Made from the places, so that the same area has the same number everywhere.
+    pub number: u64,
+    polygons: Vec<Polygon>,
+    /// How wide the world is.
+    world: f64,
+}
+
+@derive(Eq, std.Json)
+priv struct Polygon {
+    /// The outline, then the holes.
+    rings: Vec<Vec<Corner>>,
+    box: Bounds,
+}
+
+@derive(Copy, Eq, std.Json)
+priv struct Corner { x: f64, y: f64 }
+
+priv fn Corner.at(c: Corner) -> (f64, f64) { (c.x, c.y) }
+
+/// The least and the most of the places.
+@derive(Copy, Eq, std.Json)
+priv struct Bounds { left: f64, top: f64, right: f64, bottom: f64 }
+
+/// So wide and high is a tile. The corners of areas are at whole numbers of it, like those of features.
+priv const GRID: f64 = 8192.0
+/// Numbers up to here are exact in JSON.
+priv const NUMBERS: u64 = 4503599627370449
+priv const PI: f64 = 3.141592653589793
+
+/// Where a place is, from 0 to 1. The map ends at 85 degrees north and south.
+pub fn on_map(lon: f64, lat: f64) -> (f64, f64) {
+    let sin = (lat * PI / 180.0).sin()
+    let y = 0.5 - 0.25 * ((1.0 + sin) / (1.0 - sin)).ln() / PI
+    (lon / 360.0 + 0.5, if !(y > 0.0) { 0.0 } else if y > 1.0 { 1.0 } else { y })
+}
+
+/// The area seen from a tile.
+pub fn Area.on(area: Area, z: u64, x: u64, y: u64) -> Area {
+    let world = GRID * (1u64 << z).to_f64()
+    let (left, top) = (x.to_f64() * GRID, y.to_f64() * GRID)
+    let polygons = [Polygon.of([[((east * world).round() - left, (south * world).round() - top) for (east, south) in corners_of(ring)] for ring in p.rings]) for p in area.polygons]
+    Area { number: area.number, polygons, world }
+}
+
+/// Whether all parts of a feature are inside: its points, or its lines. `side` is how wide the tile is where they were counted.
+/// What is on the edge is not inside.
+pub fn Area.holds(area: Area, parts: Vec<Vec<(f64, f64)>>, are_lines: bool, side: f64) -> bool {
+    if parts.len() == 0 { return false }
+    let scale = GRID / side
+    for part in parts {
+        let points = [(x * scale, y * scale) for (x, y) in part]
+        if are_lines { if points.len() == 0 || !area.holds_line(points) { return false }; continue }
+        for at in points { if !area.holds_line([at]) { return false } }
+    }
+    true
+}
+
+/// Both can also be on the other side of the line where the world begins again.
+priv fn Area.holds_line(area: Area, line: Vec<(f64, f64)>) -> bool {
+    let box = Bounds.around(line)
+    for by in [0.0f64, area.world, -area.world] {
+        for p in area.polygons {
+            let b = p.box
+            if box.left + by < b.left || box.right + by > b.right || box.top < b.top || box.bottom > b.bottom { continue }
+            let moved = [(x + by, y) for (x, y) in line]
+            if moved.all({ at => p.has(at) }) && !p.is_crossed(moved) { return true }
+        }
+    }
+    false
+}
+
+priv fn Polygon.of(rings: Vec<Vec<(f64, f64)>>) -> Polygon { Polygon { rings: [[Corner { x, y } for (x, y) in ring] for ring in rings], box: Bounds.around(rings[0]) } }
+
+priv fn corners_of(ring: Vec<Corner>) -> Vec<(f64, f64)> { [c.at() for c in ring] }
+
+priv fn Bounds.around(points: Vec<(f64, f64)>) -> Bounds {
+    let b = Bounds { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+    for (x, y) in points { b = Bounds { left: std.num.min(b.left, x), top: std.num.min(b.top, y), right: std.num.max(b.right, x), bottom: std.num.max(b.bottom, y) } }
+    b
+}
+
+/// Which side of the line from `a` to `b` a place is on: above 0, below 0, or 0 on the line.
+priv fn side_of(a: (f64, f64), b: (f64, f64), at: (f64, f64)) -> f64 { (b.0 - a.0) * (at.1 - a.1) - (b.1 - a.1) * (at.0 - a.0) }
+
+/// Whether a place is inside, and not on an edge.
+priv fn Polygon.has(p: Polygon, at: (f64, f64)) -> bool {
+    let inside = false
+    for ring in p.rings {
+        for i in 1..ring.len() {
+            let (a, b) = (ring[i - 1].at(), ring[i].at())
+            // Most edges are all above or all below it.
+            if a.1 < at.1 && b.1 < at.1 || a.1 > at.1 && b.1 > at.1 { continue }
+            let side = side_of(a, b, at)
+            if side == 0.0 && at.0 >= std.num.min(a.0, b.0) && at.0 <= std.num.max(a.0, b.0) && at.1 >= std.num.min(a.1, b.1) && at.1 <= std.num.max(a.1, b.1) { return false }
+            // How often a way to the east goes over an edge.
+            if (a.1 > at.1) != (b.1 > at.1) && (side > 0.0) == (b.1 > a.1) { inside = !inside }
+        }
+    }
+    inside
+}
+
+/// Whether a line goes over an edge.
+priv fn Polygon.is_crossed(p: Polygon, line: Vec<(f64, f64)>) -> bool {
+    for i in 1..line.len() {
+        let (from, to) = (line[i - 1], line[i])
+        for ring in p.rings {
+            for j in 1..ring.len() {
+                let (a, b) = (ring[j - 1].at(), ring[j].at())
+                if side_of(a, b, from) * side_of(a, b, to) < 0.0 && side_of(from, to, a) * side_of(from, to, b) < 0.0 { return true }
+            }
+        }
+    }
+    false
+}
+
+priv fn within(c: Call) -> Node fails { Wrong, NotYet } {
+    need_count(c, 1, 1)?
+    let polygons: Vec<Polygon> = []
+    if !add_polygons(c.items[1], mut polygons) || polygons.len() == 0 { fail wrong_at(c, 1, "must be GeoJSON with polygons") }
+    let number: u64 = 0
+    for b in std.bytes.of_str(c.items[1].to_json()) { number = (number * 257 + b.to_u64() + 1) % NUMBERS }
+    Node { type: .Flag, op: .Within { area: Area { number, polygons, world: 1.0 } }, args: [] }
+}
+
+/// Finds the polygons in GeoJSON. Other shapes are left out. Returns false when something is wrong with it.
+priv fn add_polygons(json: Value, mut polygons: Vec<Polygon>) -> bool {
+    let .Object { names, values } = json else { return false }
+    let kind = if find(names, values, "type") is .Some(value) { value.to_text() } else { "" }
+    if kind == "FeatureCollection" {
+        if find(names, values, "features") is .Some(list) && list is .List { items } { for one in items { let _ = add_polygons(one, mut polygons) }; return true }
+        return false
+    }
+    if kind == "Feature" { return if find(names, values, "geometry") is .Some(shape) { add_polygons(shape.to_owned(), mut polygons) } else { false } }
+    let .Some(at) = find(names, values, "coordinates") else { return false }
+    if kind == "Polygon" { return add_polygon(at.to_owned(), mut polygons) }
+    if kind != "MultiPolygon" { return false }
+    let .List { items } = at else { return false }
+    for one in items { if !add_polygon(one, mut polygons) { return false } }
+    true
+}
+
+priv fn add_polygon(json: Value, mut polygons: Vec<Polygon>) -> bool {
+    let .List { items } = json else { return false }
+    let rings: Vec<Vec<(f64, f64)>> = []
+    for one in items {
+        let .List { items: places } = one else { return false }
+        let ring: Vec<(f64, f64)> = []
+        for place in places {
+            if place is .List { items: at } && at.len() >= 2 && at[0] is .Number { n: lon } && at[1] is .Number { n: lat } { ring.push(on_map(lon, lat)) } else { return false }
+        }
+        rings.push(ring)
+    }
+    if rings.len() == 0 { return false }
+    polygons.push(Polygon.of(rings))
+    true
+}

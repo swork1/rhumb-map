@@ -35,7 +35,7 @@ test "only real changes count, and too many are not followed" {
 
 test "an id is the same as a number and as text" {
     let ids: Vec<expression.Value> = [.Number { n: 1.0 }, .Text { text: "1" }, .Null, .Text { text: "1.0" }, .Number { n: 9007199254740992.0 }]
-    let all = [expression.Feature { shape: .Point, id: id.clone(), names: [], values: [], state: .Null } for id in ids]
+    let all = [expression.Feature { shape: .Point, id: id.clone(), names: [], values: [], state: .Null, inside: [] } for id in ids]
     assert with_id(all, "1") == [0, 1]
     assert with_id(all, "1.0") == [3]
     assert with_id(all, "") == []

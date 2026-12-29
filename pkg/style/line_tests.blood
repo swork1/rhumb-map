@@ -53,12 +53,12 @@ test "a line can differ by feature" {
         "line-color": ["match", ["get", "kind"], "path", "red", "blue"], "line-opacity": ["interpolate", ["linear"], ["zoom"], 0, 0, 2, 1]}"#))?)?
     let .Some(needs) = l.by_feature else { fail std.Malformed { at: 0 } }
     assert needs.zoom && !needs.id && needs.names == ["kind", "w", "o"]
-    let path = expression.Feature { shape: .Line, id: .Null, names: ["kind", "w", "o"], values: [.Text { text: "path" }, .Number { n: 3.0 }, .Number { n: -4.0 }], state: .Null }
+    let path = expression.Feature { shape: .Line, id: .Null, names: ["kind", "w", "o"], values: [.Text { text: "path" }, .Number { n: 3.0 }, .Number { n: -4.0 }], state: .Null, inside: [] }
     assert l.color_at(1.0, .Some(path)) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 0.5 }
     assert l.width.number_at(1.0, .Some(path)) == 3.0
     assert l.offset.number_at(1.0, .Some(path)) == -4.0
     // Without a value it is what it would be without the setting.
-    let bare = expression.Feature { shape: .Line, id: .Null, names: [], values: [], state: .Null }
+    let bare = expression.Feature { shape: .Line, id: .Null, names: [], values: [], state: .Null, inside: [] }
     assert l.width.number_at(1.0, .Some(bare)) == 1.0
     assert first_line(Style.from_json(with_lines(""))?)?.by_feature is .None
 }

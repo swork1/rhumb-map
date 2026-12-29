@@ -8,7 +8,7 @@ priv fn read(text: str, want: Type) -> Expression fails { Wrong, NotYet, std.jso
 priv fn trail() -> Feature {
     Feature {
         shape: .Line, id: .Number { n: 7.0 }, names: ["level", "name"],
-        values: [.Number { n: 3.0 }, .Text { text: "Ridge Path" }], state: .Null,
+        values: [.Number { n: 3.0 }, .Text { text: "Ridge Path" }], state: .Null, inside: [],
     }
 }
 
@@ -32,7 +32,7 @@ test "a mistake says where it is" {
     assert at_ten(r#"["+", 1, ["*", 2, "x"]]"#, .Number)? == "[2][2] must be number, not string"
     assert at_ten(r#"["step", ["zoom"], 1, 5, 2, 4, 3]"#, .Number)? == "[5] must be more than the stop before"
     assert at_ten(r#"["gett", "x"]"#, .Any)? == "[0] is \"gett\", which is not the name of an expression"
-    assert at_ten(r#"["within", {}]"#, .Flag)? == "not yet: the expression \"within\""
+    assert at_ten(r#"["distance", {}]"#, .Flag)? == "not yet: the expression \"distance\""
 }
 
 test "a property of the wrong type gives nothing" {
@@ -94,7 +94,7 @@ test "a wrong filter says where" {
 
 priv fn image_name(json: str, tokens: bool) -> str {
     let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(json)) catch { std.json.Bad { .. } => std.json.Value.Null })
-    let feature = Feature { shape: .Point, id: .Null, names: ["kind", "n"], values: [.Text { text: "peak" }, .Number { n: 3.0 }], state: .Null }
+    let feature = Feature { shape: .Point, id: .Null, names: ["kind", "n"], values: [.Text { text: "peak" }, .Number { n: 3.0 }], state: .Null, inside: [] }
     let read = try { if tokens { Expression.read_with_tokens(given, .Image)? } else { Expression.read(given, .Image)? } } catch {
         Wrong { why, .. } => { return why }
         NotYet { what } => { return what }

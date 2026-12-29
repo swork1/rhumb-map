@@ -98,7 +98,7 @@ priv fn is_known(name: str) -> bool {
     match name {
         "accumulated" | "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" => true,
         "is-supported-script" | "line-progress" | "number-format" => true,
-        "pitch" | "resolved-locale" | "within" => true,
+        "pitch" | "resolved-locale" => true,
         _ => false,
     }
 }

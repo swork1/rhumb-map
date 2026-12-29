@@ -1,0 +1,40 @@
+namespace expression
+
+priv const SQUARE: str = r#"{"type": "Polygon", "coordinates": [[[0, 0], [40, 0], [40, 40], [0, 40], [0, 0]], [[10, 10], [20, 10], [20, 20], [10, 20], [10, 10]]]}"#
+
+priv fn needs_in(area: str) -> Needs fails { Wrong, NotYet, std.json.Bad } {
+    Expression.read(Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(r#"["within", AREA]"#.replace("AREA", area)))?), .Flag)?.needs.clone()
+}
+
+test "points and lines are inside of an area, or not" {
+    let area = needs_in(SQUARE)?.areas[0]
+    // In this tile, 180 degrees are 8192 wide.
+    assert holds(area, [[(5.0, 5.0), (35.0, 5.0)]], true)
+    // Over the hole, over the edge, and in the hole.
+    assert !holds(area, [[(5.0, 15.0), (35.0, 15.0)]], true) && !holds(area, [[(5.0, 5.0), (45.0, 5.0)]], true) && !holds(area, [[(15.0, 15.0)]], false)
+    assert !holds(area, [[(5.0, 5.0)], [(-5.0, 5.0)]], false) && !holds(area, [], false)
+    // On the edge, and once more around the world.
+    assert !holds(area, [[(0.0, 5.0)]], false) && holds(area, [[(365.0, 5.0)]], false) && holds(area, [[(-355.0, 5.0)]], false)
+}
+
+priv fn on_grid(lon: f64, lat: f64) -> (f64, f64) {
+    let (x, y) = on_map(lon, lat)
+    ((x * 16384.0).round() - 8192.0, (y * 16384.0).round())
+}
+
+test "the same area has the same number, also after JSON, and a feature remembers it" {
+    let one = needs_in(SQUARE)?
+    let other = needs_in(SQUARE.replace("40, 40", "40, 41"))?
+    assert one.areas[0].number != other.areas[0].number && one.feature && one.names == []
+    let back = std.json.decode<Needs>(std.json.encode(one))?
+    assert back == one
+    one.join(other)
+    one.join(back)
+    assert one.areas.len() == 2
+    let f = Feature { shape: .Point, id: .Null, names: [], values: [], state: .Null, inside: [back.areas[0].number] }
+    assert Feature.from_json(f.to_json())?.inside == f.inside && f.key() != (Feature { inside: [], ..f.clone() }).key()
+}
+
+priv fn holds(area: Area, parts: Vec<Vec<(f64, f64)>>, are_lines: bool) -> bool {
+    area.on(1, 1, 0).holds([[on_grid(x, y) for (x, y) in part] for part in parts], are_lines, 8192.0)
+}
