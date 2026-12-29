@@ -27,22 +27,12 @@ export class Memory {
   }
 
   /** A copy of the bytes that `write` leaves there. */
-  bytes(count, write) {
-    return this.lend(count, (at) => {
-      write(at, count);
-      return new Uint8Array(this.#wasm.memory.buffer, at, count).slice();
-    });
-  }
+  bytes(count, write) { return this.#read(Uint8Array, count, write); }
 
   text(count, write) { return new TextDecoder().decode(this.bytes(count, write)); }
 
   /** The same for numbers of 4 bytes. */
-  numbers(count, write) {
-    return this.lend(4 * count, (at) => {
-      write(at, count);
-      return new Float32Array(this.#wasm.memory.buffer, at, count).slice();
-    });
-  }
+  numbers(count, write) { return this.#read(Float32Array, count, write); }
 
   /** The same for a list of points to draw, of a shape with so many. Two bytes are enough for each if there are not many points. */
   order(count, points, write) {
@@ -54,10 +44,12 @@ export class Memory {
   }
 
   /** The same for numbers of 8 bytes. */
-  doubles(count, write) {
-    return this.lend(8 * count, (at) => {
+  doubles(count, write) { return [...this.#read(Float64Array, count, write)]; }
+
+  #read(Kind, count, write) {
+    return this.lend(Kind.BYTES_PER_ELEMENT * count, (at) => {
       write(at, count);
-      return [...new Float64Array(this.#wasm.memory.buffer, at, count)];
+      return new Kind(this.#wasm.memory.buffer, at, count).slice();
     });
   }
 }

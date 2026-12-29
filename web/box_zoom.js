@@ -1,5 +1,6 @@
 // Zooms to a box that the mouse draws while Shift is held down.
 
+import { element } from "./element.js";
 import { Switch } from "./switch.js";
 
 export class BoxZoom extends Switch {
@@ -45,8 +46,7 @@ export class BoxZoom extends Switch {
       const to = place(moved);
       if (!box) {
         if (Math.hypot(to[0] - from[0], to[1] - from[1]) < this.#tolerance) return;
-        box = container.appendChild(document.createElement("div"));
-        box.className = "mapboxgl-boxzoom";
+        box = element("div", "mapboxgl-boxzoom", container);
         container.classList.add("mapboxgl-crosshair");
         tell("boxzoomstart", moved);
       }

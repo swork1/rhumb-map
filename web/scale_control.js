@@ -16,7 +16,7 @@ export class ScaleControl {
 
   constructor(options = {}) {
     this.#options = { maxWidth: 100, unit: "metric", ...options };
-    if (!Object.hasOwn(UNITS, this.#options.unit)) throw new Error(`a scale has no unit "${this.#options.unit}"`);
+    this.setUnit(this.#options.unit);
   }
 
   getDefaultPosition() { return "bottom-left"; }

@@ -8,12 +8,12 @@ import { CooperativeGestures } from "./cooperative_gestures.js";
 import { DataEvents } from "./data_events.js";
 import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
+import { element } from "./element.js";
 import { Engine } from "./engine.js";
 import { geojsonSource } from "./geojson_source.js";
 import { Hash } from "./hash.js";
 import { ImageCalls } from "./image_calls.js";
 import { Input } from "./input.js";
-import { Interactions } from "./interactions.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
@@ -63,7 +63,6 @@ export class Map extends ImageCalls {
   #pointing = new AbortController();
   #controls;
   #layerListeners = new LayerListeners(this);
-  #interactions;
   #asked = false; // the page asks for features
   #leaving = false; // the page hears that the map goes
   #removed = false;
@@ -99,9 +98,7 @@ export class Map extends ImageCalls {
     this.#engine.jump(start, zoom, bearing, pitch);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
-    this.#holder = document.createElement("div");
-    this.#holder.className = "mapboxgl-canvas-container";
-    this.#container.append(this.#holder);
+    this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
@@ -157,23 +154,16 @@ export class Map extends ImageCalls {
   }
 
   addInteraction(id, options) {
-    this.#interactions ??= new Interactions(this);
-    if (this.#interactions.add(id, options)) this.#ask();
+    if (this.#layerListeners.addInteraction(id, options)) this.#ask();
     return this;
   }
-  removeInteraction(id) { this.#interactions?.remove(id); return this; }
+  removeInteraction(id) { this.#layerListeners.removeInteraction(id); return this; }
 
   /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
-  on(type, ...rest) {
-    if (rest.length < 2) return super.on(type, ...rest);
-    this.#layerListeners.on(type, ...rest);
-    this.#ask();
-    return this;
-  }
-
-  once(type, ...rest) {
-    if (rest.length < 2) return super.once(type, ...rest);
-    this.#layerListeners.on(type, ...rest, true);
+  on(type, ...rest) { return rest.length < 2 ? super.on(type, ...rest) : this.#layerOn(type, rest); }
+  once(type, ...rest) { return rest.length < 2 ? super.once(type, ...rest) : this.#layerOn(type, rest, true); }
+  #layerOn(type, [layers, listener], once) {
+    this.#layerListeners.on(type, layers, listener, once);
     this.#ask();
     return this;
   }
@@ -191,10 +181,7 @@ export class Map extends ImageCalls {
   setPixelRatio(ratio) {
     if (this.#removed) return this;
     this.#canvas.setRatio(ratio);
-    this.#fit();
-    // Changing the canvas size clears it, so draw before the browser shows it.
-    this.#draw();
-    return this;
+    return this.#refit();
   }
   redraw() { if (!this.#removed) this.#draw(); return this; }
   setTransformRequest(fn) { this.#downloads.setTransform(fn); this._loads.setTransform(fn); return this; }
@@ -347,12 +334,12 @@ export class Map extends ImageCalls {
     this.triggerRepaint();
   }
 
-  resize() {
-    if (this.#removed) return this;
+  resize() { return this.#removed ? this : this.#refit().fire("resize"); }
+  #refit() {
     this.#fit();
-    // Changing the size clears the canvas, so draw before the browser shows it.
+    // Changing the canvas size clears it, so draw before the browser shows it.
     this.#draw();
-    return this.fire("resize");
+    return this;
   }
 
   triggerRepaint() {
@@ -371,7 +358,6 @@ export class Map extends ImageCalls {
     this.#turn = undefined;
     this.#pointing.abort();
     this.#layerListeners.stop();
-    this.#interactions?.stop();
     this.#controls.stop();
     this.#input?.stop();
     cancelAnimationFrame(this.#frame);

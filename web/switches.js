@@ -2,30 +2,26 @@
 
 import { Switch } from "./switch.js";
 
-/** The wheel, and two fingers on a touchpad. A page can say how much of a zoom one pixel of them is. */
-class ScrollZoom extends Switch {
-  rates = [1, 1]; // how much faster than usual: two fingers, and the wheel
+/** A switch that can act around the middle of the map instead of the pointer when given `around: "center"`. */
+class AroundSwitch extends Switch {
   isInMiddle = false;
 
-  /** With `around: "center"`, it zooms around the middle of the map instead of the mouse. */
   enable({ around } = {}) {
     this.isInMiddle = around === "center";
     super.enable();
   }
+}
+
+/** The wheel, and two fingers on a touchpad. A page can say how much of a zoom one pixel of them is. */
+class ScrollZoom extends AroundSwitch {
+  rates = [1, 1]; // how much faster than usual: two fingers, and the wheel
 
   setZoomRate(rate) { this.rates[0] = rate * 100; }
   setWheelZoomRate(rate) { this.rates[1] = rate * 450; }
 }
 
 /** With `around: "center"`, two fingers zoom and turn around the middle of the map instead of the one between them. */
-class TouchZoomRotate extends Switch {
-  isInMiddle = false;
-
-  enable({ around } = {}) {
-    this.isInMiddle = around === "center";
-    super.enable();
-  }
-}
+class TouchZoomRotate extends AroundSwitch {}
 
 class DragPan extends Switch {
   #setGlide;

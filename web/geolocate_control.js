@@ -1,6 +1,6 @@
 import { controlButton } from "./control_button.js";
 import { element } from "./element.js";
-import { Evented } from "./events.js";
+import { Evented, listen } from "./events.js";
 import { LngLat } from "./lng_lat.js";
 import { Marker } from "./marker.js";
 
@@ -36,8 +36,7 @@ export class GeolocateControl extends Evented {
   #heading; // of the device, in degrees clockwise from north
   #compass; // the event that tells it, once somebody listens
   #turned = (event) => this._onDeviceOrientation(event);
-  #left = (event) => { if (!event.geolocateSource) this.#leave(); };
-  #sized = () => this.#size();
+  #unlisten;
   _geolocateButton;
   _lastKnownPosition;
 
@@ -61,16 +60,16 @@ export class GeolocateControl extends Evented {
     this.#dot = new Marker({ element: dot, rotationAlignment: "map" });
     this.#circle = new Marker({ element: element("div", "mapboxgl-user-location-accuracy-circle") });
     // A drag or the wheel can take over while this moves the map, without another start of a movement.
-    for (const type of ["movestart", "dragstart", "wheel"]) map.on(type, this.#left);
-    for (const type of ["zoom", "resize"]) map.on(type, this.#sized);
+    const left = (event) => { if (!event.geolocateSource) this.#leave(); };
+    const sized = () => this.#size();
+    this.#unlisten = listen(map, { movestart: left, dragstart: left, wheel: left, zoom: sized, resize: sized });
     queueMicrotask(() => { if (this.#map === map) this.fire("ready"); });
     return this.#box;
   }
 
-  onRemove(map) {
+  onRemove() {
     this.#stop();
-    for (const type of ["movestart", "dragstart", "wheel"]) map.off(type, this.#left);
-    for (const type of ["zoom", "resize"]) map.off(type, this.#sized);
+    this.#unlisten();
     this.#box.remove();
     this.#map = undefined;
   }

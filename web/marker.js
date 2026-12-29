@@ -1,7 +1,7 @@
 // A pin, or an element of the page, that stays at a place on the map. `rhumb-map.css` has its looks.
 
 import { element } from "./element.js";
-import { Evented } from "./events.js";
+import { Evented, listen } from "./events.js";
 import { LngLat } from "./lng_lat.js";
 import { ANCHORS, classes, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
@@ -29,10 +29,7 @@ export class Marker extends Evented {
   #popup;
   #wasOpen; // the popup, before a click
   #grip; // where it is held, while it is dragged
-  #listeners = { move: () => this.#put(), resize: () => this.#put(), remove: () => this.remove(), preclick: () => { this.#wasOpen = this.#popup?.isOpen(); }, click: ({ originalEvent }) => {
-    // The popup may have closed because of this click already.
-    if (this.#box.contains(originalEvent.target) && this.#wasOpen === this.#popup?.isOpen()) this.togglePopup();
-  } };
+  #unlisten;
 
   constructor(options = {}) {
     super();
@@ -56,14 +53,18 @@ export class Marker extends Evented {
     this.remove();
     this.#map = map;
     if (!this.#box.hasAttribute("aria-label")) this.#box.ariaLabel = map._getUIString("Marker.Title");
-    for (const [type, listener] of Object.entries(this.#listeners)) map.on(type, listener);
+    this.#unlisten = listen(map, {
+      move: () => this.#put(), resize: () => this.#put(), remove: () => this.remove(), preclick: () => { this.#wasOpen = this.#popup?.isOpen(); },
+      // The popup may have closed because of this click already.
+      click: ({ originalEvent }) => { if (this.#box.contains(originalEvent.target) && this.#wasOpen === this.#popup?.isOpen()) this.togglePopup(); },
+    });
     map.getCanvasContainer().append(this.#box);
     return this.#put();
   }
 
   remove() {
     if (!this.#map) return this;
-    for (const [type, listener] of Object.entries(this.#listeners)) this.#map.off(type, listener);
+    this.#unlisten();
     this.#map = undefined;
     this.#grip = undefined;
     this.#popup?.remove();
