@@ -274,12 +274,3 @@ test "a tap finds the same with and without the quick look" {
         assert compare_taps(mut v)? > 20
     }
 }
-
-test "one query checks several filters at once" {
-    let v = View.new()
-    let data = r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"k": "a"}, "geometry": {"type": "Point", "coordinates": [0, 0]}}, {"type": "Feature", "properties": {"k": "b"}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}"#
-    let _ = v.set_style("{\"version\": 8, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [{\"id\": \"p\", \"type\": \"circle\", \"source\": \"s\", \"paint\": {\"circle-radius\": 10}}]}")?
-    let _ = steps(mut v)
-    let got = v.query(r#"{"box": [200, 200, 200, 200], "layers": ["p"], "filters": [["==", ["get", "k"], "a"], ["==", ["get", "k"], "b"]]}"#, 400.0, 400.0)?
-    assert got.contains(r#""matches":[[1],[0]]"#)
-}

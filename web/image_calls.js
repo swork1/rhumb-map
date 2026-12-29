@@ -1,5 +1,6 @@
 // The calls of a page that manage images for a map's style. What the atlas knows is worked out in `pkg/images`.
-import { loadPicture, pixelsOf } from "./pictures.js";
+import { Downloads } from "./downloads.js";
+import { loadPicture, Pictures, pixelsOf } from "./pictures.js";
 import { StyleCalls } from "./style_calls.js";
 
 export class ImageCalls extends StyleCalls {
@@ -10,6 +11,8 @@ export class ImageCalls extends StyleCalls {
     super(engine, context);
     this.#engine = engine;
     this.#context = context;
+    this._pictures = new Pictures();
+    this._loads = new Downloads(context.transformRequest);
   }
 
   /**
@@ -27,12 +30,12 @@ export class ImageCalls extends StyleCalls {
   /** The pixels of an image and how it is used, or `undefined`. */
   getImage(name) {
     const found = this.#engine.image("get", name);
-    return found ? { data: this.#context.pictures.part(found), pixelRatio: found.pixelRatio, sdf: found.sdf } : undefined;
+    return found ? { data: this._pictures.part(found), pixelRatio: found.pixelRatio, sdf: found.sdf } : undefined;
   }
 
   /** Downloads a picture for `addImage`. It comes as `data` of what is promised, or in a call of `done(error, picture)`. */
   loadImage(url, done) {
-    const coming = loadPicture(this.#context.loads, url);
+    const coming = loadPicture(this._loads, url);
     if (!done) return coming;
     coming.then(({ data }) => done(null, data), done);
   }
@@ -40,7 +43,7 @@ export class ImageCalls extends StyleCalls {
   #putImage(what, name, image, options) {
     return this.#tryImage(() => {
       const pixels = pixelsOf(image);
-      this.#context.pictures.add(this.#engine.image(what, name, { ...options, width: pixels.width, height: pixels.height }), pixels);
+      this._pictures.add(this.#engine.image(what, name, { ...options, width: pixels.width, height: pixels.height }), pixels);
     });
   }
 

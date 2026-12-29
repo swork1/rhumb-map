@@ -114,9 +114,29 @@ test("interactions run newest first, pass through features when returning false,
 
     map.removeInteraction("enter");
     map.removeInteraction("leave");
+
+    // mouseenter returning false (always, or only for the top feature) still fires only once per feature while moving inside it.
+    log.length = 0;
+    map.addInteraction("enter-false", { type: "mouseenter", target: { layerId: "bottom" }, handler: (e) => { log.push(`ef:${e.feature.properties.name}`); return false; } });
+    send("mousemove", ...at(0, 0));
+    send("mousemove", ...at(0, 0));
+    const enterFalse = [...log];
+    map.removeInteraction("enter-false");
+
+    log.length = 0;
+    map.addInteraction("enter-top-false", {
+      type: "mouseenter",
+      target: { layerId: "bottom" },
+      handler: (e) => { log.push(`etf:${e.feature.properties.name}`); return e.feature.properties.name !== "b"; },
+    });
+    send("mousemove", ...at(0, 0));
+    send("mousemove", ...at(0, 0));
+    const enterTopFalse = [...log];
+    map.removeInteraction("enter-top-false");
+
     const idleListens = map.listens("click") && !map.listens("mousemove") && !map.listens("mouseout");
     map.remove();
-    return { plainOnly, dup, badHandler, passThrough, stopSecond, filtered, hoverMove, hoverLayerGone, idleListens };
+    return { plainOnly, dup, badHandler, passThrough, stopSecond, filtered, hoverMove, hoverLayerGone, enterFalse, enterTopFalse, idleListens };
   }, style);
 
   assert.deepEqual(result.plainOnly, { log: ["map.on"], queries: 0 });
@@ -129,5 +149,7 @@ test("interactions run newest first, pass through features when returning false,
   assert.deepEqual(result.filtered, ["map.on", "fb:b", "fa:a", "whole"]);
   assert.deepEqual(result.hoverMove, ["enter:b", "leave:b", "enter:c", "leave:c"]);
   assert.deepEqual(result.hoverLayerGone, ["enter:c", "leave:c"]);
+  assert.deepEqual(result.enterFalse, ["ef:b", "ef:a"]);
+  assert.deepEqual(result.enterTopFalse, ["etf:b", "etf:a"]);
   assert.equal(result.idleListens, true);
 });

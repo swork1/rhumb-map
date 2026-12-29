@@ -3,25 +3,15 @@ import { about, ENTERS, LEAVES } from "./layer_listeners.js";
 
 const isHover = (type) => ENTERS.includes(type) || LEAVES.includes(type);
 const eventChannel = (type) => (isHover(type) ? "mousemove" : type);
-
-function sameFeature(first, second) {
-  if (!first || !second) return first === second;
-  if (first.id != null && second.id != null) {
-    return first.source === second.source && first.sourceLayer === second.sourceLayer && first.id === second.id;
-  }
-  if (first.id != null || second.id != null) return false;
-  return first.layer?.id === second.layer?.id
-    && JSON.stringify(first.properties) === JSON.stringify(second.properties)
-    && JSON.stringify(first.geometry) === JSON.stringify(second.geometry);
-}
+const featureKey = (f) => JSON.stringify(f.id != null ? [f.source, f.sourceLayer, f.id] : [f.layer?.id, f.properties, f.geometry]);
+const sameFeature = (a, b) => Boolean(a) === Boolean(b) && (!a || featureKey(a) === featureKey(b));
 
 export class Interactions {
   #map;
-  #ask;
   #all = []; // in the order added
   #listeners = new Map();
 
-  constructor(map, ask) { this.#map = map; this.#ask = ask; }
+  constructor(map) { this.#map = map; }
 
   add(id, { type, target, filter, handler }) {
     if (this.#all.some((entry) => entry.id === id)) throw new Error(`there is already an interaction "${id}"`);
@@ -34,9 +24,7 @@ export class Interactions {
 
   remove(id) {
     const index = this.#all.findIndex((entry) => entry.id === id);
-    if (index < 0) return;
-    this.#all.splice(index, 1);
-    this.#sync();
+    if (index >= 0) { this.#all.splice(index, 1); this.#sync(); }
   }
 
   stop() { this.#all = []; this.#sync(); }
@@ -44,9 +32,7 @@ export class Interactions {
   #sync() {
     const needed = new Set(this.#all.map((entry) => entry.channel));
     if (needed.has("mousemove")) needed.add("mouseout");
-    for (const [type, listener] of this.#listeners) {
-      if (!needed.has(type)) { this.#map.off(type, listener); this.#listeners.delete(type); }
-    }
+    for (const [type, listener] of this.#listeners) if (!needed.has(type)) { this.#map.off(type, listener); this.#listeners.delete(type); }
     for (const type of needed) {
       if (this.#listeners.has(type)) continue;
       const listener = (event) => this.#dispatch(type, event);
@@ -57,73 +43,61 @@ export class Interactions {
 
   #dispatch(channel, event) {
     const active = this.#all.filter((entry) => entry.channel === channel || (channel === "mouseout" && isHover(entry.type))).reverse();
-    let queried;
-    const lookup = () => (queried ??= this.#queryFor(channel, active, event.point));
+    const cache = new Map();
+    const lookup = (entry) => this.#featuresFor(entry, channel, event.point, cache);
     if (channel === "mousemove" || channel === "mouseout") this.#dispatchLeaves(active, event, lookup);
-    if (channel === "mouseout") {
-      for (const entry of active) if (ENTERS.includes(entry.type)) entry.hovered = null;
-    } else {
-      if (channel === "mousemove") this.#dispatchEnters(active, event, lookup);
-      this.#dispatchPlain(channel, active, event, lookup);
+    if (channel === "mouseout") { for (const entry of active) if (ENTERS.includes(entry.type)) entry.hovered = null; return; }
+    if (channel === "mousemove") this.#dispatchEnters(active, event, lookup);
+    this.#dispatchPlain(channel, active, event, lookup);
+  }
+
+  #featuresFor(entry, channel, point, cache) {
+    if (!entry.layerIds || channel === "mouseout") return [];
+    const layers = entry.layerIds.filter((id) => this.#map.getLayer(id)).sort();
+    if (layers.length === 0) return [];
+    const key = JSON.stringify([layers, entry.filter]);
+    if (!cache.has(key)) {
+      cache.set(key, this.#map.queryRenderedFeatures(point, entry.filter === undefined ? { layers } : { layers, filter: entry.filter }));
     }
+    return cache.get(key);
   }
 
-  #queryFor(channel, active, point) {
-    if (channel === "mouseout") return { features: [], matches: null, filters: [] };
-    const layers = [...new Set(active.flatMap((entry) => entry.layerIds ?? []))].filter((id) => this.#map.getLayer(id));
-    if (layers.length === 0) return { features: [], matches: null, filters: [] };
-    const filters = [...new Set(active.filter((entry) => entry.layerIds && entry.filter !== undefined).map((entry) => entry.filter))];
-    if (filters.length === 0) return { features: this.#map.queryRenderedFeatures(point, { layers }), matches: null, filters };
-    const answer = this.#ask(point, layers, filters);
-    return { features: answer?.features ?? [], matches: answer?.matches ?? [], filters };
-  }
-
-  #matchingOf(entry, lookup) {
-    if (!entry.layerIds) return [];
-    const { features, matches, filters } = lookup();
-    const filterIndex = entry.filter === undefined ? -1 : filters.indexOf(entry.filter);
-    return features.filter((feature, index) => {
-      return entry.layerIds.includes(feature.layer?.id) && (filterIndex < 0 || matches[index]?.includes(filterIndex));
-    });
+  #each(active, keep, run) {
+    const stopped = new Set();
+    for (const entry of active) if (keep(entry) && this.#all.includes(entry)) run(entry, stopped);
   }
 
   #dispatchLeaves(active, event, lookup) {
-    const stopped = new Set();
-    for (const entry of active) {
-      if (!LEAVES.includes(entry.type) || !this.#all.includes(entry)) continue;
+    this.#each(active, (entry) => LEAVES.includes(entry.type), (entry, stopped) => {
       const previous = entry.hovered;
-      const current = entry.layerIds ? (this.#matchingOf(entry, lookup)[0] ?? null) : null;
-      if (sameFeature(previous, current)) continue;
+      const current = lookup(entry)[0] ?? null;
+      if (sameFeature(previous, current)) return;
       entry.hovered = current;
       if (previous && !stopped.has(entry.type) && this.#invoke(entry, event, previous) !== false) stopped.add(entry.type);
-    }
+    });
   }
 
   #dispatchEnters(active, event, lookup) {
-    const stopped = new Set();
-    for (const entry of active) {
-      if (!ENTERS.includes(entry.type) || !entry.layerIds || !this.#all.includes(entry)) continue;
-      const matches = this.#matchingOf(entry, lookup);
+    this.#each(active, (entry) => ENTERS.includes(entry.type) && entry.layerIds, (entry, stopped) => {
+      const matches = lookup(entry);
       const top = matches[0] ?? null;
-      if (sameFeature(entry.hovered, top)) continue;
-      if (!top || stopped.has(entry.type)) { entry.hovered = top; continue; }
-      entry.hovered = this.#tryFeatures(entry, event, matches, stopped) ?? null;
-    }
+      if (sameFeature(entry.hovered, top)) return;
+      entry.hovered = top;
+      if (top && !stopped.has(entry.type)) this.#tryFeatures(entry, event, matches, stopped);
+    });
   }
 
   #dispatchPlain(type, active, event, lookup) {
-    const stopped = new Set();
-    for (const entry of active) {
-      if (stopped.has(type) || entry.type !== type || !this.#all.includes(entry)) continue;
-      if (!entry.layerIds) {
-        if (this.#invoke(entry, event, undefined) !== false) stopped.add(type);
-      } else this.#tryFeatures(entry, event, this.#matchingOf(entry, lookup), stopped);
-    }
+    this.#each(active, (entry) => entry.type === type, (entry, stopped) => {
+      if (stopped.has(type)) return;
+      if (entry.layerIds) this.#tryFeatures(entry, event, lookup(entry), stopped);
+      else if (this.#invoke(entry, event, undefined) !== false) stopped.add(type);
+    });
   }
 
   #tryFeatures(entry, event, matches, stopped) {
     for (const feature of matches) {
-      if (this.#invoke(entry, event, feature) !== false) { stopped.add(entry.type); return feature; }
+      if (this.#invoke(entry, event, feature) !== false) { stopped.add(entry.type); return; }
     }
   }
 
@@ -133,7 +107,6 @@ export class Interactions {
       ...(entry.target && { target: entry.target }),
       ...(entry.filter !== undefined && { filter: entry.filter }),
     };
-    const more = { interaction, ...(feature !== undefined && { feature }) };
-    return entry.handler.call(this.#map, about(event, entry.type, undefined, more));
+    return entry.handler.call(this.#map, about(event, entry.type, undefined, { interaction, ...(feature !== undefined && { feature }) }));
   }
 }

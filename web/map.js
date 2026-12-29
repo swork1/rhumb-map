@@ -19,7 +19,7 @@ import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
 import { Keyboard } from "./keyboard.js";
 import { warn } from "./moves.js";
-import { Pictures, sizeOf } from "./pictures.js";
+import { sizeOf } from "./pictures.js";
 import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
@@ -35,6 +35,8 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "failIfMajorPerformanceCaveat",
   "refreshExpiredTiles", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
+const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
+
 export class Map extends ImageCalls {
   #engine;
   #data;
@@ -44,10 +46,8 @@ export class Map extends ImageCalls {
   #room; // the size of the map, in pixels of the page
   #turn; // the last call of setStyle
   #downloads;
-  #pictures;
   #placed;
   #uploads;
-  #loads; // of `loadImage`
   #frame = 0; // the next drawing that the browser will do
   #styled = false;
   #complete = false; // the last drawing had everything
@@ -70,17 +70,13 @@ export class Map extends ImageCalls {
 
   constructor(options) {
     const engine = new Engine();
-    const pictures = new Pictures();
-    const loads = new Downloads(options.transformRequest);
     super(engine, {
-      pictures, loads, imageChanged: () => this.#data.styleChanged("image"),
+      transformRequest: options.transformRequest, imageChanged: () => this.#data.styleChanged("image"),
       size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed,
       snap: options.bearingSnap ?? 7, maxBounds: options.maxBounds, copies: options.renderWorldCopies,
       calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call),
     });
     this.#engine = engine;
-    this.#pictures = pictures;
-    this.#loads = loads;
     this.#data = new DataEvents(this, engine, () => this.#removed);
     for (const [name, value] of Object.entries(options)) {
       if ((!OPTIONS.includes(name) || (name === "refreshExpiredTiles" && value === true)) && value !== undefined) warn(`the option "${name}"`);
@@ -160,17 +156,11 @@ export class Map extends ImageCalls {
   }
 
   addInteraction(id, options) {
-    this.#interactions ??= new Interactions(this, (point, layers, filters) => this.#queryFiltered(point, layers, filters));
+    this.#interactions ??= new Interactions(this);
     if (this.#interactions.add(id, options)) this.#ask();
     return this;
   }
   removeInteraction(id) { this.#interactions?.remove(id); return this; }
-
-  #queryFiltered(point, layers, filters) {
-    if (this.#removed || !this.#styled) return { features: [], matches: [] };
-    const box = [point.x, point.y, point.x, point.y];
-    return this.#found("addInteraction", this.#engine.query({ box, layers, filters }, this.#size()));
-  }
 
   /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
   on(type, ...rest) {
@@ -206,7 +196,7 @@ export class Map extends ImageCalls {
     return this;
   }
   redraw() { if (!this.#removed) this.#draw(); return this; }
-  setTransformRequest(fn) { this.#downloads.setTransform(fn); this.#loads.setTransform(fn); return this; }
+  setTransformRequest(fn) { this.#downloads.setTransform(fn); this._loads.setTransform(fn); return this; }
   /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */
   _getUIString(name) { return this.#words[name] ?? name; }
   getCooperativeGestures() { return this.cooperativeGestures?.isEnabled() ?? false; }
@@ -376,7 +366,7 @@ export class Map extends ImageCalls {
     this.#removed = true;
     this.#placed.startOver();
     this.#downloads.stop();
-    this.#loads.stop();
+    this._loads.stop();
     this.#turn = undefined;
     this.#pointing.abort();
     this.#layerListeners.stop();
@@ -392,10 +382,10 @@ export class Map extends ImageCalls {
 
   /** Downloads something, and draws again with it. */
   async #bring(order) {
-    const tile = order.tile ? { tileID: { canonical: { z: order.z, x: order.x, y: order.y } } } : undefined;
+    const tile = order.tile ? tileOf(order) : undefined;
     if (order.source) this.#data.orders(order.source, tile);
     const came = await deliver(order, {
-      engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this.#pictures,
+      engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this._pictures,
       addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed,
     });
     if (!came) return;
@@ -460,8 +450,8 @@ export class Map extends ImageCalls {
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
-    for (const number of gone_pictures) { for (const all of [this.#pictures, this.#placed]) all.drop(number); this.#canvas.dropRaster(number); }
-    this.#canvas.draw(calls, this.#pictures);
+    for (const number of gone_pictures) { for (const all of [this._pictures, this.#placed]) all.drop(number); this.#canvas.dropRaster(number); }
+    this.#canvas.draw(calls, this._pictures);
     this.#complete = complete;
     for (const job of jobs) this.#work(job);
     for (const order of downloads) {
@@ -480,8 +470,7 @@ export class Map extends ImageCalls {
     for (const what of unsupported) warn(what);
     for (const [i, problem] of problems.entries()) {
       const about = tile_errors.find((entry) => entry.at === i);
-      const tile = about && { tileID: { canonical: { z: about.z, x: about.x, y: about.y } } };
-      this.fire("error", { error: new Error(problem), ...(about && { sourceId: about.source, tile }) });
+      this.fire("error", { error: new Error(problem), ...(about && { sourceId: about.source, tile: tileOf(about) }) });
     }
     this.#data.drawn();
     if (!this.#styled || !this.#complete || this.#removed) return;
