@@ -67,6 +67,7 @@ priv fn signature(name: str, count: u64) -> Option<Signature> {
         "concat" => takes_many(.Concat, .Any, .Text),
         "upcase" => takes(.Upper, [.Text], .Text),
         "downcase" => takes(.Lower, [.Text], .Text),
+        "is-supported-script" => takes(.Drawable, [.Text], .Flag),
         "typeof" => takes(.TypeOf, [.Any], .Text),
         "to-string" => takes(.ToText, [.Any], .Text),
         "to-boolean" => takes(.ToFlag, [.Any], .Flag),
@@ -100,7 +101,6 @@ priv fn plain(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
 priv fn is_known(name: str) -> bool {
     match name {
         "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" => true,
-        "is-supported-script" | "number-format" => true,
         "pitch" | "resolved-locale" => true,
         _ => false,
     }

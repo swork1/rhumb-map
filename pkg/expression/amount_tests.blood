@@ -1,0 +1,33 @@
+namespace expression
+
+priv fn written_as(n: str, options: str) -> str fails { Wrong, NotYet, NoValue, std.json.Bad } {
+    let json = "[\"number-format\", $n, {$options}]"
+    Expression.read(Value.from_json(std.json.Value.parse(json)?), .Text)?.value_at(0.0, .None, .Null)?.to_text()
+}
+
+test "numbers are written as browsers do" {
+    let tries: Vec<[str; 3]> = [
+        ["0", "", "0"], ["1234567.8916", "", "1,234,567.892"], ["999.9996", "", "1,000"], ["0.0004", "", "0"], ["0.0005", "", "0.001"], ["0.05", "\"max-fraction-digits\": 0", "0"],
+        ["0.5", "\"max-fraction-digits\": 0", "1"], ["1.005", "\"max-fraction-digits\": 2", "1.01"], ["9.5", "\"max-fraction-digits\": 0", "10"], ["-1234.5", "\"min-fraction-digits\": 2", "-1,234.50"],
+        ["1e21", "", "1,000,000,000,000,000,000,000"], ["1.5e-7", "\"max-fraction-digits\": 8", "0.00000015"], ["1234567", "\"locale\": \"en-IN\"", "12,34,567"],
+        ["1234567.5", "\"locale\": \"de\"", "1.234.567,5"], ["1234", "\"locale\": \"es\"", "1234"], ["12345", "\"locale\": \"es-ES\"", "12.345"], ["1234", "\"locale\": \"de-CH\"", "1’234"],
+        ["-1234.5", "\"locale\": \"sv\"", "−1\u{a0}234,5"], ["-1234.5", "\"currency\": \"USD\"", "-$1,234.50"], ["2", "\"currency\": \"chf\"", "CHF\u{a0}2.00"],
+        ["2.345", "\"currency\": \"USD\", \"max-fraction-digits\": 1", "$2.3"], ["2", "\"unit\": \"day\"", "2 days"], ["1", "\"unit\": \"day\"", "1 day"], ["40", "\"unit\": \"percent\"", "40%"],
+    ]
+    for t in tries { assert written_as(t[0], t[1])? == t[2] }
+}
+
+test "options of numbers that cannot be are refused" {
+    for options in ["\"locale\": \"fa\"", "\"locale\": \"de\", \"currency\": \"EUR\"", "\"unit\": \"parsec\"", "\"currency\": \"euro\"", "\"max-fraction-digits\": 101",
+        "\"min-fraction-digits\": 3, \"max-fraction-digits\": 2", "\"currency\": \"EUR\", \"unit\": \"meter\""] {
+        let got: Option<str> = try written_as("1", options)
+        assert got is .None
+    }
+}
+
+test "scripts that are drawn letter by letter are supported" {
+    for (word, on) in [("Zürich 東京", true), ("سلام", false), ("देव", false), ("", true)] {
+        let e = Expression.read(Value.from_json(std.json.Value.parse("[\"is-supported-script\", \"$word\"]")?), .Flag)?
+        assert e.value_at(0.0, .None, .Null)? == Value.Flag { on }
+    }
+}

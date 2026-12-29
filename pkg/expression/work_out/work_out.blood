@@ -141,6 +141,8 @@ priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
         .Concat => .Text { text: std.text.join([v.to_text() for v in values], "") },
         .Upper => .Text { text: std.text.upper(text(values[0])?) },
         .Lower => .Text { text: std.text.lower(text(values[0])?) },
+        .Amount => .Text { text: amount(values)? },
+        .Drawable => .Flag { on: drawable(text(values[0])?) },
         .TypeOf => .Text { text: values[0].type_of().name() },
         .ToText => .Text { text: values[0].to_text() },
         .ToImage => if values[0] is .Image { .. } { values[0].clone() } else { .Image { names: [values[0].to_text()] } },
@@ -156,6 +158,12 @@ priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
         .Error => fail NoValue { why: text(values[0])? },
         _ => fail NoValue { why: "cannot be worked out" },
     }
+}
+
+/// Whether all letters can be drawn one by one, from left to right.
+priv fn drawable(text: str) -> bool {
+    for c in text.chars() { if letters.is_joined(c.to_u64()) { return false } }
+    true
 }
 
 priv fn unfit(want: Type, value: Value) -> NoValue { NoValue { why: "is ${value.type_of().name()}, not ${want.name()}" } }

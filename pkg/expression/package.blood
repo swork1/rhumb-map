@@ -2,5 +2,5 @@
 Package {
     name: "expression"
     caps: []
-    deps: [Dep { name: "color", caps: [] }]
+    deps: [Dep { name: "color", caps: [] }, Dep { name: "letters", caps: [] }]
 }

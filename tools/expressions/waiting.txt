@@ -29,7 +29,6 @@ legacy/identity/color_array
 legacy/identity/enum-default
 legacy/identity/number_array
 legacy/identity/padding
-number-format
 pitch
 resolved-locale
 semiliteral/text-variable-anchor-offset

@@ -54,6 +54,7 @@ priv fn read_any(json: Value, want: Type, mut scope: Scope, at: str) -> Node fai
         "interpolate-oklch" => between(c, .Some(.Oklch), mut scope)?,
         "==" | "!=" | "<" | "<=" | ">" | ">=" => compare(c, mut scope)?,
         "format" => format(c, mut scope)?,
+        "number-format" => number_format(c, mut scope)?,
         "in" | "index-of" | "length" | "slice" | "at" => look_inside(c, mut scope)?,
         _ => plain(c, mut scope)?,
     }
