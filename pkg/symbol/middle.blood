@@ -30,10 +30,8 @@ priv fn middle(rings: Vec<Vec<(f64, f64)>>, near: f64) -> (f64, f64) {
     }
     let side = std.num.min(right - left, bottom - top)
     if side <= 0.0 { return (left, top) }
-    let best = square(balance(rings[0]), 0.0, rings)
-    let center = square(((left + right) / 2.0, (top + bottom) / 2.0), 0.0, rings)
-    if center.far > best.far { best = center }
-    // In the order of what they can bring, the best last.
+    let centroid = square(balance(rings[0]), 0.0, rings)
+    let best = centroid
     let waiting: Vec<Square> = []
     let half = side / 2.0
     let columns = std.num.min(((right - left) / side).ceil().to_u64(), LOOKS_MOST)
@@ -42,23 +40,49 @@ priv fn middle(rings: Vec<Vec<(f64, f64)>>, near: f64) -> (f64, f64) {
         for j in 0..rows { put(mut waiting, square((left + i.to_f64() * side + half, top + j.to_f64() * side + half), half, rings)) }
     }
     let looks = waiting.len()
-    while waiting.try_pop() is .Some(next) {
-        if next.far > best.far { best = next }
+    while take(mut waiting) is .Some(next) {
+        if next.far > best.far || best.far == 0.0 { best = next }
         if next.most - best.far <= near || looks > LOOKS_MOST { break }
         let h = next.half / 2.0
         for (right_by, down_by) in [(-h, -h), (h, -h), (-h, h), (h, h)] { put(mut waiting, square((next.x + right_by, next.y + down_by), h, rings)) }
         looks += 4
     }
+    if centroid.far > 0.0 && best.far - centroid.far <= near { return (centroid.x, centroid.y) }
     (best.x, best.y)
 }
 
+/// The most promising square waits first. Among equal ones the first to come goes first.
 priv fn put(mut waiting: Vec<Square>, new: Square) {
-    let (low, high) = (0u64, waiting.len())
-    while low < high {
-        let between = (low + high) / 2
-        if waiting[between].most < new.most { low = between + 1 } else { high = between }
+    waiting.push(new)
+    let pos = waiting.len() - 1
+    while pos > 0 {
+        let parent = (pos - 1) / 2
+        if waiting[parent].most >= new.most { break }
+        waiting[pos] = waiting[parent]
+        pos = parent
     }
-    waiting.insert(low, new) catch { std.NotFound { .. } => { return } }
+    waiting[pos] = new
+}
+
+priv fn take(mut waiting: Vec<Square>) -> Option<Square> {
+    if waiting.len() == 0 { return .None }
+    let top = waiting[0]
+    let bottom = waiting.try_pop() ?? top
+    let len = waiting.len()
+    if len > 0 {
+        let pos: u64 = 0
+        while true {
+            let left = 2 * pos + 1
+            if left >= len { break }
+            let right = left + 1
+            let child = if right < len && waiting[right].most > waiting[left].most { right } else { left }
+            if bottom.most >= waiting[child].most { break }
+            waiting[pos] = waiting[child]
+            pos = child
+        }
+        waiting[pos] = bottom
+    }
+    .Some(top)
 }
 
 priv fn square(at: (f64, f64), half: f64, rings: Vec<Vec<(f64, f64)>>) -> Square {
