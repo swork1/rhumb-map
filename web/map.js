@@ -106,7 +106,9 @@ export class Map extends Moves {
     this.dragPan = new Switch(dragPan, touch);
     this.doubleClickZoom = new Switch(doubleClickZoom, touch);
     const fingers = new Switch(touchZoomRotate, (on) => this.#engine.setTurning(bearingSnap, on));
-    this.touchZoomRotate = { enableRotation: () => fingers.enable(), disableRotation: () => fingers.disable() };
+    this.touchZoomRotate = { enableRotation: () => fingers.enable(), disableRotation: () => fingers.disable(),
+      // A double tap that goes on as a drag does not zoom yet. Pages turn that off by this name.
+      _tapDragZoom: new Switch(false) };
     this.touchPitch = new Switch(touchPitch, (on) => this.#engine.setTilting(on, pitchWithRotate));
     if (interactive) {
       this.#input = new Input(this.#holder, {
@@ -203,7 +205,9 @@ export class Map extends Moves {
     const source = this.#engine.written("source", id);
     if (source?.type !== "geojson") return source && { id, ...source };
     const { data, ...rest } = source;
-    const own = { id, ...rest, setData: (data) => { this.#change("setData", id, data); return own; } };
+    // Pages read `_data` too, from before there was `serialize`.
+    const own = { id, ...rest, _data: data, serialize: () => ({ ...rest, data: own._data }),
+      setData: (data) => { this.#change("setData", id, data); own._data = data; return own; } };
     return own;
   }
 

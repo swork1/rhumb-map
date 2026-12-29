@@ -32,7 +32,8 @@ test("layers, sources and their data change while the map runs", async () => {
     seen.push(await look());
     map.setPaintProperty("dots", "circle-color", ["match", ["get", "kind"], "x", "#ffffff", "#000000"]);
     seen.push(await look());
-    map.getSource("dots").setData(dot(170));
+    const dots = map.getSource("dots").setData(dot(170));
+    const kept = [dots._data, dots.serialize().data, map.getSource("dots").serialize().data].every((data) => JSON.stringify(data) === JSON.stringify(dot(170)));
     seen.push(await look());
     map.getSource("dots").setData(dot(0));
     map.setFilter("dots", ["==", "kind", "y"]);
@@ -46,11 +47,12 @@ test("layers, sources and their data change while the map runs", async () => {
     map.on("error", ({ error }) => errors.push(error.message));
     map.removeLayer("dots").setPaintProperty("back", "background-color", 3);
     map.remove();
-    return { early, seen, layer, left, errors };
+    return { early, seen, kept, layer, left, errors };
   });
   const back = { id: "back", type: "background", paint: { "background-color": "#0000ff" }, layout: { visibility: "none" } };
   assert.deepEqual(seen, {
     early: "addLayer: the style is not loaded yet",
+    kept: true,
     seen: ["255,0,0,255", "0,255,0,255", "255,255,255,255", "0,0,255,255", "0,0,255,255", "0,0,0,0"],
     layer: back,
     left: { style: { version: 8, name: "mine", sources: {}, layers: [back] }, color: "#0000ff", seen: "none", filter: true, gone: true },

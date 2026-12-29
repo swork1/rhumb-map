@@ -3,7 +3,7 @@ import { element } from "./element.js";
 
 const NEAR = 1e-6; // a zoom is made of many small steps, so it can end a tiny bit beside the limit
 
-/** Two buttons that zoom, and a compass that puts north on top again. */
+/** Two buttons that zoom, and a compass that puts north on top again. With `visualizePitch` it tilts with the map, and lays it flat too. */
 export class NavigationControl {
   #map;
   #box;
@@ -11,7 +11,7 @@ export class NavigationControl {
   #options;
 
   constructor(options = {}) {
-    this.#options = { showZoom: true, showCompass: true, ...options };
+    this.#options = { showZoom: true, showCompass: true, visualizePitch: false, ...options };
   }
 
   onAdd(map) {
@@ -27,8 +27,11 @@ export class NavigationControl {
       });
     }
     if (this.#options.showCompass) {
-      const compass = controlButton(this.#box, "mapboxgl-ctrl-compass", "Put north on top", () => map.resetNorth());
-      this.#listen("rotate", () => { compass.firstChild.style.transform = `rotate(${-map.getBearing()}deg)`; });
+      const tilts = this.#options.visualizePitch;
+      const compass = controlButton(this.#box, "mapboxgl-ctrl-compass", "Put north on top", () => { if (tilts) map.resetNorthPitch(); else map.resetNorth(); });
+      const show = () => { compass.firstChild.style.transform = `${tilts ? `rotateX(${map.getPitch()}deg) ` : ""}rotate(${-map.getBearing()}deg)`; };
+      this.#listen("rotate", show);
+      if (tilts) this.#listen("pitch", show);
     }
     this.#box.hidden = !this.#options.showZoom && !this.#options.showCompass;
     return this.#box;

@@ -67,6 +67,9 @@
 
 .mapboxgl-user-location-dot { box-sizing: border-box; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #1a73e8; box-shadow: 0 0 3px #0008;
   pointer-events: none; }
+/* An arrow on the edge of the dot. */
+.mapboxgl-user-location-heading { display: none; position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50%; border: 6px solid transparent; border-top: 0; border-bottom: 8px solid #1a73e8; }
+.mapboxgl-user-location-show-heading .mapboxgl-user-location-heading { display: block; }
 .mapboxgl-user-location-accuracy-circle { border-radius: 50%; background: #1a73e833; pointer-events: none; }
 
 .mapboxgl-ctrl-scale { box-sizing: border-box; padding: 0 5px; border: 2px solid #333; border-top: 0; background: #ffffffc0; color: #333; font-size: 10px;

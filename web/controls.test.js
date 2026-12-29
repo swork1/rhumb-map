@@ -65,6 +65,21 @@ test("buttons zoom by one, and stop at the limits", async () => {
   assert.deepEqual(seen, [[5, false, false], [6, true, false], [5, false, false], [4, false, false], [4.5, false, true], [4.5, 6]]);
 });
 
+test("the compass can tilt with the map, and lay it flat", async () => {
+  const seen = await run(({ map, container, NavigationControl }) => {
+    map.addControl(new NavigationControl({ showZoom: false, visualizePitch: true }));
+    map.jumpTo({ pitch: 40, bearing: 30 });
+    const compass = container.querySelector(".mapboxgl-ctrl-group button");
+    const tilted = compass.firstChild.style.transform;
+    const { matchMedia } = window;
+    window.matchMedia = () => ({ matches: true });
+    compass.click();
+    window.matchMedia = matchMedia;
+    return [tilted, map.getPitch(), map.getBearing()];
+  });
+  assert.deepEqual(seen, ["rotateX(40deg) rotate(-30deg)", 0, 0]);
+});
+
 test("the compass shows where north is, and puts it on top", async () => {
   const seen = await run(async ({ map, container, still, NavigationControl }) => {
     const control = new NavigationControl({ showZoom: false });
