@@ -73,8 +73,9 @@ pub fn join_routes(routes: Vec<Route>, texts: Vec<str>) -> Vec<Route> {
             if at < joined.len() { joined[at] = .None }
             at = i
         }
-        starts.insert(key_of(text, points[0]), at)
-        ends.insert(key_of(text, points[points.len() - 1]), at)
+        // Several can begin or end at one place, and then the newest counts. So the side where nothing changed stays as it is.
+        if before is .None { starts.insert(start, at) }
+        if after is .None || before is .Some(_) { ends.insert(key_of(text, points[points.len() - 1]), at) }
         let one = Option<Route>.Some(Route { points, group, feature })
         if at == joined.len() { joined.push(one) } else { joined[at] = one }
     }

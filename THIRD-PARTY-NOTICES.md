@@ -104,7 +104,7 @@ The `streets` sample map that the tests download from [Rhumb Tile](https://githu
 
 How `pkg/graphics/` softens edges and circles, how it draws letters and icons that can have any color, how `pkg/symbol/lines.blood` breaks text into lines, where `pkg/line/line.blood` changes from one kind of turn to another, how both draw dashes, how `pkg/symbol/bend.blood` spaces the circles along words, and the lines of `pkg/view/helps.blood` and `pkg/view/symbols/boxes.blood`, follow what MapLibre GL JS does, so that the pictures match. No code was copied.
 
-How `pkg/symbol/stretch.blood` rounds proportional `icon-text-fit` sizes up (`src/symbol/shaping.ts`) and how `pkg/style/read/symbol.blood` and `pkg/view/symbols/placing.blood` keep `symbol-z-order: "auto"` placing in source order (`src/symbol/placement.ts`, `src/style/pauseable_placement.ts`) follow what MapLibre GL JS does. No code was copied.
+How `pkg/symbol/routes.blood` picks the line that goes on at a fork (`src/symbol/merge_lines.ts`), how `pkg/symbol/stretch.blood` rounds proportional `icon-text-fit` sizes up (`src/symbol/shaping.ts`) and how `pkg/style/read/symbol.blood` and `pkg/view/symbols/placing.blood` keep `symbol-z-order: "auto"` placing in source order (`src/symbol/placement.ts`, `src/style/pauseable_placement.ts`) follow what MapLibre GL JS does. No code was copied.
 
 How `pkg/view/query/building_hit.blood` finds buildings under a point or box, how `pkg/view/buildings.blood` draws patterned buildings in two passes, and how `web/buildings.js` lights patterns follow what MapLibre GL JS does, so that the pictures and answers match. No code was copied.
 
