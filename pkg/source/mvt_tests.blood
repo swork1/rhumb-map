@@ -107,6 +107,22 @@ test "decodes MVT v2 lazily with all property types, duplicate keys, ids, and po
     assert hits[2].shapes.parts.len() == 2
 }
 
+test "a property can be the id" {
+    let s = Source.from_mvt(0, 14)
+    let place = rhumb_tile.Place { z: 1, x: 0, y: 0 }
+    s.give_mvt(place.key(), make_sample_tile(2, 4096, true))?
+    s.id_from = [("other", "half"), ("roads", "name")]
+    let only_id = expression.Needs { feature: true, id: true, ..expression.Needs.nothing() }
+    assert s.find(place, [q("roads")])? == .Tile { number: 0 }
+    let hits = s.hits(0, place, "roads", Choice { filter: .None, zoom: 1.0, looks: .None, measured: false, offset: false }, States.new()) { _, _, _, _ => Option<f64>.Some(0.0) }
+    assert hits[0].feature.id == .Text { text: "Main" } && hits[0].feature.names.contains("name")
+    // Its own id does not count any more.
+    assert hits[1].feature.id == (if expression.find(hits[1].feature.names, hits[1].feature.values, "name") is .Some(v) { v.to_owned() } else { .Null })
+    let groups = Groups.new()
+    let _ = s.circles(0, place, "roads", Choice { filter: .None, zoom: 1.0, looks: .Some(only_id), measured: false, offset: false }, mut groups)
+    assert groups.features[0].id == .Text { text: "Main" } && groups.features[0].names == []
+}
+
 test "decodes MVT v1 CCW outer ring with CW hole" {
     let s = Source.from_mvt(0, 14)
     let place = rhumb_tile.Place { z: 0, x: 0, y: 0 }

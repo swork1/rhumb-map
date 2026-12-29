@@ -97,7 +97,7 @@ pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource
     if style.terrain is .Some(t) && t.source == id { fail BadStyle { at: "source \"$id\"", why: "is used by the terrain" } }
     known.retain({ k => k.source.id != id })
     for i in 0..style.sources.len() {
-        if style.sources[i].id == id { style.sources[i] = Source { id: "", change: .All, url: "", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None } }
+        if style.sources[i].id == id { style.sources[i] = Source { id: "", change: .All, url: "", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None, id_from: [] } }
     }
 }
 

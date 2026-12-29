@@ -65,6 +65,8 @@ pub struct Source {
     pub vector: Option<tiles.Spec>,
     /// How the colors of a raster source are heights. Nothing when it has pictures to look at.
     pub heights: Option<heights.Encoding>,
+    /// The properties that are the ids of features in tiles, each with the name of its layer, or without one for all layers.
+    pub id_from: Vec<(str, str)>,
 }
 
 /// Where the heights of the ground come from.

@@ -89,6 +89,7 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
     let extra: Option<str> = .None
     let ignored: Vec<str> = []
     let credit = ""
+    let id_from: Vec<(str, str)> = []
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at, base)? }
     if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster-dem" { return read_heights_source(source, at, base)? }
@@ -110,7 +111,7 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
             }
             "attribution" => { credit = words(field.value, "$at.attribution")? }
             "volatile" => {}
-            "promoteId" => { ignored.push(key) }
+            "promoteId" => { id_from = read_id_from(field.value, "$at.promoteId")? }
             _ => { if extra is .None { extra = .Some(key) } }
         }
     }
@@ -120,15 +121,26 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
         else if !is_map_file(address) { "a vector source that is not a .rhumb file" }
         else if extra is .Some(key) { "$key of a source" }
         else { "" }
-    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None, heights: .None }, text: "", missing, ignored }
+    KnownSource { source: Source { id: "", change: .All, url: address, credit, geojson: .None, raster: .None, vector: .None, heights: .None, id_from }, text: "", missing, ignored }
+}
+
+/// The name of a property for all layers, or an object with one for each layer.
+priv fn read_id_from(value: std.json.Cursor, at: str) -> Vec<(str, str)> fails { BadStyle, std.json.Bad } {
+    if value.kind()? == .Null { return [] }
+    if value.kind()? != .Object { return [("", words(value, at)?)] }
+    let all: Vec<(str, str)> = []
+    let fields = value
+    while fields.next_field()? is .Some(field) { all.push((field.key_str()?, words(field.value, at)?)) }
+    all
 }
 
 priv fn read_vector_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
     let (spec, missing, ignored) = read_tile_spec(source, at, true, base)?
     let credit = spec.credit.clone() ?? ""
+    let id_from: Vec<(str, str)> = if source.get_field("promoteId")? is .Some(value) { read_id_from(value, "$at.promoteId")? } else { [] }
     let url = spec.url.clone()
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .None, vector: .Some(spec), heights: .None },
+        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .None, vector: .Some(spec), heights: .None, id_from },
         text: "",
         missing,
         ignored,

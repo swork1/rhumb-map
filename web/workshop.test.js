@@ -54,3 +54,33 @@ test("draws the same with another thread, without one, and when it breaks", asyn
   assert.deepEqual(seen.same, [true, true]);
   assert.ok(seen.jobs > 0 && seen.colors > 10, JSON.stringify(seen));
 });
+
+test("a property of vector tiles can be the id, also when another thread makes the shapes", async () => {
+  const seen = await browser.run(async ({ Map }, center) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 256px; height: 256px";
+    const map = new Map({
+      container, attributionControl: false, preserveDrawingBuffer: true, center, zoom: 13.4,
+      style: {
+        version: 8, sources: { s: { type: "vector", tiles: ["/streets/{z}-{x}-{y}.mvt"], minzoom: 12, maxzoom: 14, promoteId: { transportation: "class" } } },
+        layers: [{ id: "roads", type: "line", source: "s", "source-layer": "transportation", paint: { "line-color": ["case", ["boolean", ["feature-state", "on"], false], "#f00", "#00f"], "line-width": 4 } }],
+      },
+    });
+    const count = async () => {
+      await map.once("idle");
+      const pixels = new Uint8Array(256 * 256 * 4);
+      const gl = map.getCanvas().getContext("webgl2");
+      gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const all = [...new Uint32Array(pixels.buffer)];
+      return [all.filter((n) => n === 0xff0000ff).length > 100, all.filter((n) => n === 0xffff0000).length > 100];
+    };
+    const colors = [await count()];
+    map.setFeatureState({ source: "s", sourceLayer: "transportation", id: "minor" }, { on: true });
+    colors.push(await count());
+    const found = map.queryRenderedFeatures();
+    map.remove();
+    return { colors, count: found.length, right: found.every(({ id, properties, state }) => id === properties.class && (state.on === true) === (id === "minor")) };
+  }, [Number(lon), Number(lat)]);
+  assert.deepEqual(seen.colors, [[false, true], [true, true]]);
+  assert.ok(seen.count > 1 && seen.right, JSON.stringify(seen));
+});

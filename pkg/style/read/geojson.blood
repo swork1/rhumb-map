@@ -40,7 +40,7 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
     }
     let .Some(data) = text else { fail BadStyle { at: at.clone(), why: "has no data" } }
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .Some(GeoJson { text: data, options }), raster: .None, vector: .None, heights: .None },
+        source: Source { id: "", change: .All, url, credit, geojson: .Some(GeoJson { text: data, options }), raster: .None, vector: .None, heights: .None, id_from: [] },
         text: "",
         missing,
         ignored,

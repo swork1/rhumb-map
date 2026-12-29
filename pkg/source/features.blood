@@ -33,15 +33,15 @@ pub fn Groups.number_of(mut groups: Groups, f: expression.Feature) -> u64 {
 }
 
 /// For each feature of the layer the number of its group, or `.None` when it is not taken.
-priv fn choose(choice: Choice, words: rhumb_tile.Words, layer: rhumb_tile.Layer, mut groups: Groups) -> Vec<Option<u64>> {
+priv fn choose(choice: Choice, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer, mut groups: Groups) -> Vec<Option<u64>> {
     let count = layer.shapes.features.len()
     let chosen: Vec<Option<u64>> = Vec.filled(count, .Some(0))
     if choice.filter is .Some(filter) {
-        let columns = columns_for(filter.needs, words, layer)
+        let columns = columns_for(filter.needs, id_from, words, layer)
         for i in 0..count { if !filter.passes(choice.zoom, feature(words, layer, columns, i)) { chosen[i] = .None } }
     }
     if choice.looks is .Some(needs) {
-        let columns = columns_for(needs, words, layer)
+        let columns = columns_for(needs, id_from, words, layer)
         for i in 0..count {
             if chosen[i] is .None { continue }
             let f = feature(words, layer, columns, i)
@@ -80,29 +80,41 @@ priv struct Known {
     from: u64,
     at: u64,
     name: str,
+    /// Whether it is asked for as a property, and not only as the id.
+    shown: bool,
 }
 
-priv fn columns_for(needs: expression.Needs, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Vec<Known> {
+priv struct Columns {
+    list: Vec<Known>,
+    /// The property that is the id. Empty for the id that the tile has.
+    id_from: str,
+}
+
+priv fn columns_for(needs: expression.Needs, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Columns {
     let found: Vec<Known> = []
     for from in 0..layer.columns.len() {
         for at in 0..layer.columns[from].list.len() {
             let name = words.text(layer.columns[from].list[at].name)
-            if needs.all || needs.names.contains(name) { found.push(Known { from, at, name: name.to_owned() }) }
+            let shown = needs.all || needs.names.contains(name)
+            if shown || needs.id && name == id_from { found.push(Known { from, at, name: name.to_owned(), shown }) }
         }
     }
-    found
+    Columns { list: found, id_from: id_from.clone() }
 }
 
-priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Vec<Known>, i: u64) -> expression.Feature {
+priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Columns, i: u64) -> expression.Feature {
     let names: Vec<str> = []
     let values: Vec<expression.Value> = []
-    for c in columns {
+    let id = expression.Value.Null
+    for c in columns.list {
         let value = match layer.columns[c.from].list[c.at].cells[i] {
             .Nothing => { continue }
             .Text { word } => expression.Value.Text { text: words.text(word).to_owned() },
             .Number { value } => expression.Value.Number { n: value },
             .Flag { value } => expression.Value.Flag { on: value },
         }
+        if columns.id_from != "" && c.name == columns.id_from { id = value.clone() }
+        if !c.shown { continue }
         names.push(c.name.clone())
         values.push(value)
     }
@@ -112,8 +124,7 @@ priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Vec<K
         3 => expression.Shape.Area,
         _ => expression.Shape.Unknown,
     }
-    let id = expression.Value.Null
-    if i < layer.ids.len() { if layer.ids[i] is .Some(n) { id = .Number { n: n.to_f64() } } }
+    if columns.id_from == "" && i < layer.ids.len() { if layer.ids[i] is .Some(n) { id = .Number { n: n.to_f64() } } }
     expression.Feature { shape, id, names, values, state: .Null }
 }
 

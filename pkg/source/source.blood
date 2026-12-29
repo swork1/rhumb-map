@@ -28,6 +28,8 @@ pub struct Source {
     lost: Vec<rhumb_tile.Range>,
     /// The file cannot be used, so nothing more is asked.
     failed: bool,
+    /// The properties that are the ids of features, each with the name of its layer, or without one for all layers.
+    pub id_from: Vec<(str, str)>,
 }
 
 /// What there is to say about a tile.
@@ -51,11 +53,17 @@ pub fn Source.from_geojson(move cut: geojson.Options) -> Source { Source.asking(
 
 /// Vector tiles from a server, fetched outside this package.
 pub fn Source.from_mvt(min_zoom: u64, max_zoom: u64) -> Source {
-    Source { cut: .None, data: .None, piece: .None, mvt: .Some(Mvt.new(min_zoom, max_zoom)), start: [], got: 0, map: .None, asked: [], wanted: [], lost: [], failed: false }
+    Source { cut: .None, data: .None, piece: .None, mvt: .Some(Mvt.new(min_zoom, max_zoom)), start: [], got: 0, map: .None, asked: [], wanted: [], lost: [], failed: false, id_from: [] }
 }
 
 priv fn Source.asking(move cut: Option<geojson.Options>, first: rhumb_tile.Range) -> Source {
-    Source { cut, data: .None, piece: .None, mvt: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false }
+    Source { cut, data: .None, piece: .None, mvt: .None, start: [], got: 0, map: .None, asked: [], wanted: [first], lost: [], failed: false, id_from: [] }
+}
+
+/// The property that is the id in this layer. Empty for the id that the tile has.
+pub fn Source.id_of(s: Source, layer: str) -> str {
+    for (of, name) in s.id_from { if of == "" || of == layer { return name.clone() } }
+    ""
 }
 
 /// Asks for other GeoJSON. The old stays until it is here.
@@ -118,7 +126,12 @@ pub fn Source.find(mut s: Source, place: rhumb_tile.Place, questions: Vec<Questi
         }
     }
     let .Some(map) = std.mem.take(mut s.map) else { return if s.failed { .Nothing } else { .NotYet } }
-    let looked = try look(mut map, place, questions)
+    let all = questions.clone()
+    for i in 0..all.len() {
+        let name = s.id_of(all[i].layer)
+        if name != "" && all[i].needs.id && !all[i].needs.names.contains(name) { all[i].needs.names.push(name) }
+    }
+    let looked = try look(mut map, place, all)
     s.map = .Some(map)
     let (needs, tile) = looked?
     for at in needs { if s.lost.any({ l => l.start < at.end && at.start < l.end }) { return .Nothing } }
@@ -217,7 +230,7 @@ priv fn Source.each_layer(
             let before: u64 = 0
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
-                use(layer, choose(choice, tile.words, layer, mut groups), before)
+                use(layer, choose(choice, s.id_of(name), tile.words, layer, mut groups), before)
                 before += layer.shapes.features.len()
             }
         }
@@ -229,7 +242,7 @@ priv fn Source.each_layer(
         let .Some(tile) = lane.tile(place) else { continue }
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
-            use(layer, choose(choice, map.words, layer, mut groups), before)
+            use(layer, choose(choice, s.id_of(name), map.words, layer, mut groups), before)
             before += layer.shapes.features.len()
         }
     }
