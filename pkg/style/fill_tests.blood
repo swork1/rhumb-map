@@ -68,3 +68,13 @@ test "areas without a source or a layer of it are a mistake" {
     assert error(with_layers(r#"{"id": "a", "type": "fill"}"#)) == "layers[0] has no source"
     assert error(with_layers(r#"{"id": "a", "type": "fill", "source": "x"}"#)) == "layers[0].source is \"x\", which is not in sources"
 }
+
+test "a layer as a whole can be seen through, and blend with what is below" {
+    let usual = Style.from_json(with_areas(FILE, r#", "source-layer": "land""#))?
+    assert usual.layers[0].blend_at(3.0) == (1.0, 0)
+    let s = Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-layer-opacity": ["interpolate", ["linear"], ["zoom"], 2, 0, 4, 1], "fill-layer-blend": "multiply"}"#))?
+    let (opacity, way) = s.layers[0].blend_at(3.0)
+    assert opacity == 0.5 && BLENDS[way] == "multiply"
+    let differs = Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-layer-opacity": ["get", "a"]}"#)) catch { BadStyle { .. } => { return } }
+    assert differs.unsupported.len() > 0
+}

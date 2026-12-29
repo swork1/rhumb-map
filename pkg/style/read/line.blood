@@ -29,6 +29,7 @@ priv fn read_line(
     let offset = Setting.number(0.0, -WIDTH_MOST, WIDTH_MOST)
     let dashes = Setting.numbers()
     let translate = Shift.none()
+    let blend = Blend.none()
     let dashed = false
     let place = "$at.paint"
     if paint is .Some(object) {
@@ -40,6 +41,8 @@ priv fn read_line(
                 "line-translate" => translate.by.read(value, place, key, mut missing)?,
                 "line-color" => shade.read(value, place, key, mut missing)?,
                 "line-opacity" => opacity.read(value, place, key, mut missing)?,
+                "line-layer-opacity" => blend.opacity.read(value, place, key, mut missing)?,
+                "line-layer-blend" => blend.way.read(value, place, key, mut missing)?,
                 "line-gradient" => gradient.read(value, place, key, mut missing)?,
                 "line-pattern" => {
                     patterned = value.kind()? != .Null
@@ -71,7 +74,7 @@ priv fn read_line(
     let by_feature = needs_of([shade, opacity, width, gap, blur, offset, pattern, shape.cap, shape.join, shape.miter_limit, shape.round_limit])
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort: shape.sort,
-        kind, ends: style.use_ends(shape.varied), cap: shape.cap, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate,
+        kind, ends: style.use_ends(shape.varied), cap: shape.cap, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate, blend,
         gradient: if kind.graded { stops_of(gradient) } else { [] }, dashes: if dashed && !patterned { .Some(dashes) } else { .None },
     } })
 }

@@ -73,3 +73,15 @@ test "a line takes its colors from the picture of its stops, and the next one do
     assert calls[at[2] + 1] == WITH_GRADIENT && calls[at[3] + 1] == WITH_LINE
     assert calls[at[3] - 5..at[3]].to_vec() == [STOPS, 0.0, 9.0, 0.0, NEAREST]
 }
+
+test "a layer goes to a picture, and only some ways to blend need a copy of what is below" {
+    for (way, how, with) in [(0.0f32, 0.0f32, 0.0f32), (1.0, ADDS, 0.0), (2.0, SCREENS, 0.0), (3.0, REPLACES, 1.0)] {
+        let calls = told([LAYER, LAYER_DONE, 0.5, way])
+        assert calls[6..13].to_vec() == [MAKE, OF_LAYER, 0.0, COLORS, 300.0, 200.0, -1.0]
+        assert calls[13..19].to_vec() == [TARGET, OF_LAYER, 0.0, 300.0, 200.0, 2.0]
+        assert calls[25..31].to_vec() == [TARGET, 0.0, 0.0, 300.0, 200.0, 0.0]
+        let at = if with == 0.0 { 31u64 } else { 40 }
+        if with != 0.0 { assert calls[38..40].to_vec() == [KEEP, UNDER_LAYER] }
+        assert calls[at..at + 3].to_vec() == [DRAW, WITH_LAYER + with, how]
+    }
+}

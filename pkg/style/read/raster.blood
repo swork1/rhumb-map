@@ -100,6 +100,7 @@ priv fn read_raster(
         contrast: Setting.number(0.0, -1.0, 1.0).for_all(),
         resampling: Setting.word(["linear", "nearest"]).for_all(),
         fade_duration: Setting.number(300.0, 0.0, 1000000.0).for_all(),
+        blend: Blend.none(),
     }
     let place = "$at.paint"
     if paint is .Some(object) {
@@ -109,6 +110,7 @@ priv fn read_raster(
             let key = field.key_str()?
             match key {
                 "raster-opacity" => r.opacity.read(value, place, key, mut missing)?,
+                "raster-layer-blend" => r.blend.way.read(value, place, key, mut missing)?,
                 "raster-hue-rotate" => r.hue_rotate.read(value, place, key, mut missing)?,
                 "raster-brightness-min" => r.brightness_min.read(value, place, key, mut missing)?,
                 "raster-brightness-max" => r.brightness_max.read(value, place, key, mut missing)?,

@@ -85,6 +85,23 @@ pub fn Teller.paint(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         t.give(OPACITY, [steps[at + 1]])
         return at + 2
     }
+    if step == LAYER {
+        let (width, height) = (t.paper.width, t.paper.height)
+        t.say([MAKE, OF_LAYER, 0.0, COLORS, width, height, -1.0, TARGET, OF_LAYER, 0.0, width, height, 2.0, WIPE, 3.0, 0.0, 0.0, 0.0, 0.0])
+        return at + 1
+    }
+    if step == LAYER_DONE {
+        let way = steps[at + 2]
+        // Without the first three, which the graphics card can do.
+        let blend = std.num.max(way - 2.0, 0.0)
+        t.target()
+        if blend > 0.0 { t.say([MAKE, UNDER_LAYER, 0.0, COLORS, t.paper.width, t.paper.height, -1.0, KEEP, UNDER_LAYER]) }
+        t.draw_how(WITH_LAYER + blend, if way == 0.0 { 0.0 } else if way == 1.0 { ADDS } else if way == 2.0 { SCREENS } else { REPLACES }, ALL, 0.0, (WHOLE, 0.0, 4.0), STRIP, EVERYWHERE)
+        t.show(GROUND_PICTURE, OF_LAYER, 0.0, NEAREST)
+        if blend > 0.0 { t.show(UNDER, UNDER_LAYER, 0.0, NEAREST) }
+        t.give(OPACITY, [steps[at + 1]])
+        return at + 3
+    }
     if step == SLOPES {
         let side = steps[at + 2]
         let next = at + 4 + (side * side).to_u64()

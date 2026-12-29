@@ -119,3 +119,7 @@ pub const GRADIENT: f32 = 48.0
 /// Fills such a picture: its number, how many numbers follow, and those. Each stop has eight: where it is from 0 to 1, how many stops there are,
 /// two for nothing, and its color, not yet multiplied by alpha.
 pub const GRADIENT_STOPS: f32 = 49.0
+/// What follows is one layer. It goes to a picture first.
+pub const LAYER: f32 = 50.0
+/// Draws that picture over what is below: how much is seen of it, and the way to blend, as a place in `style.BLENDS`.
+pub const LAYER_DONE: f32 = 51.0
