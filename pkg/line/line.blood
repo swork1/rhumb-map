@@ -20,6 +20,8 @@ pub struct Kind {
     pub miter_limit: f64,
     /// Round turns that would have a shorter point than this get that point.
     pub round_limit: f64,
+    /// Corners say how far along the whole line they are.
+    pub graded: bool,
 }
 
 /// How many numbers there are for each corner, without what [[More]] says.
@@ -44,22 +46,27 @@ pub struct Lines {
     larger: f64,
     /// The group of the feature that is drawn now.
     group: u64,
+    /// For each part, where the whole line has its start and its end, from 0 to 1. Or empty.
+    ways: Vec<(f64, f64)>,
     /// Where the line is, with the tile from 0 to 1, then how far beside that it goes,
     /// then how far it is from the line: along it, past an end, and across it. Both are 1 at the edge.
-    /// What [[More]] says comes last.
+    /// Then comes what [[More]] says. The last two are for [[Kind.graded]]: from 0 to 1 how far along the whole line it is, and nothing.
     pub corners: Vec<f32>,
     /// Three corners for each triangle: which of those above they are. Triangles that touch share them.
     pub order: Vec<u32>,
 }
 
-pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, more, larger: 1.0, group: 0, corners: [], order: [] } }
+pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, more, larger: 1.0, group: 0, ways: [], corners: [], order: [] } }
 
 /// Says that the tile is drawn so many times as large as usual.
 pub fn Lines.enlarge(mut lines: Lines, larger: f64) { lines.larger = std.num.max(larger, 1.0) }
 
+/// Says which part of a whole line each part is.
+pub fn Lines.know(mut lines: Lines, ways: Vec<(f64, f64)>) { lines.ways = ways.clone() }
+
 /// How many numbers there are for each corner.
 pub fn Lines.each(lines: Lines) -> u64 {
-    NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2, .Offset => 4 }
+    NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2, .Offset => 4 } + if lines.kind.graded { 2 } else { 0 }
 }
 
 /// Adds the lines of a layer, and the outlines of its areas. `groups` says for each feature which group it
@@ -77,7 +84,7 @@ pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer, groups: [Option<u64>
                 let at = Way { x: p.x.to_f64(), y: p.y.to_f64() }
                 if way.len() == 0 || way[way.len() - 1] != at { way.push(at) }
             }
-            lines.draw(way, part.closed, part.role == .Hole, feature.kind == rhumb_tile.AREA, layer.extent.to_f64())
+            lines.draw(way, part.closed, part.role == .Hole, feature.kind == rhumb_tile.AREA, layer.extent.to_f64(), if i < lines.ways.len() { lines.ways[i] } else { (0.0, 0.0) })
         }
     }
 }
@@ -122,15 +129,20 @@ priv struct Edge {
 }
 
 /// Draws a line through points that are never twice the same in a row.
-priv fn Lines.draw(mut lines: Lines, given: Vec<Way>, closed: bool, hole: bool, area: bool, extent: f64) {
+priv fn Lines.draw(mut lines: Lines, given: Vec<Way>, closed: bool, hole: bool, area: bool, extent: f64, part: (f64, f64)) {
     let repeats = closed && given.len() > 1 && given[0] == given[given.len() - 1]
     let corners = if repeats { given.len() - 1 } else { given.len() }
     if corners < 2 || closed && corners < 3 { return }
-    let way = if lines.more == .GroupAndDistance { near_turns(given[0..corners], closed, NEAR * extent / lines.larger) } else { given[0..corners].to_vec() }
+    let way = if lines.more == .GroupAndDistance || lines.kind.graded { near_turns(given[0..corners], closed, NEAR * extent / lines.larger) } else { given[0..corners].to_vec() }
     // Positive line-offset insets polygon outlines and outsets holes.
     if lines.more == .Offset && area && closed && hole == is_clockwise(way) { way.reverse() }
     let count = way.len()
-    let pen = Pen { extent, at: way[0], far: 0.0, edge: .None }
+    let pen = Pen { extent, at: way[0], far: 0.0, edge: .None, start: part.0, rise: 0.0 }
+    if lines.kind.graded {
+        let length = 0.0
+        for i in 1..count { length += distance(way[i - 1], way[i]) }
+        pen.rise = (part.1 - part.0) / length
+    }
     let first = heading(way[0], way[1])
     if closed { lines.turn(mut pen, heading(way[count - 1], way[0]), first, false) }
     else { lines.end(mut pen, first, -1.0, lines.kind.cap) }
@@ -158,6 +170,9 @@ priv struct Pen {
     far: f64,
     /// The piece of line that comes next goes on from here.
     edge: Option<Edge>,
+    /// Where this part starts on the whole line, and how much of that comes with each unit.
+    start: f64,
+    rise: f64,
 }
 
 /// Draws a piece of line up to two corners, and goes on from there.
@@ -268,6 +283,7 @@ priv fn Lines.put(mut lines: Lines, pen: Pen, corner: Corner, shift: Way) -> u32
     if lines.more != .Nothing { lines.corners.push(lines.group.to_f32()) }
     if lines.more == .GroupAndDistance || lines.more == .Offset { lines.corners.push((pen.far / pen.extent).to_f32()) }
     if lines.more == .Offset { lines.corners.push(shift.x.to_f32()); lines.corners.push(shift.y.to_f32()) }
+    if lines.kind.graded { lines.corners.push((pen.start + pen.far * pen.rise).to_f32()); lines.corners.push(0.0) }
     number.to_u32()
 }
 

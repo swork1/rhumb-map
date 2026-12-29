@@ -114,3 +114,8 @@ pub const HEATMAP_POINTS_BY: f32 = -44.0
 pub const HEATMAP_COLORS: f32 = 45.0
 /// Draws the picture over the screen, with this opacity.
 pub const HEATMAP_DRAW: f32 = 46.0
+/// The next lines take their color from these stops: the number of their picture.
+pub const GRADIENT: f32 = 48.0
+/// Fills such a picture: its number, how many numbers follow, and those. Each stop has eight: where it is from 0 to 1, how many stops there are,
+/// two for nothing, and its color, not yet multiplied by alpha.
+pub const GRADIENT_STOPS: f32 = 49.0

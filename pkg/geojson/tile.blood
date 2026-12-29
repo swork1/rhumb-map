@@ -8,6 +8,8 @@ priv const EXTENT: u64 = 8192
 pub struct Piece {
     pub layer: rhumb_tile.Layer,
     pub of: Vec<u64>,
+    /// For each part of a line, where the whole line has its start and its end, from 0 to 1. Empty when nobody asked for it.
+    pub ways: Vec<(f64, f64)>,
 }
 
 /// What is in a tile. The world comes around, so what is just over its edge is also at the other side.
@@ -16,6 +18,7 @@ pub fn Data.piece(data: Data, place: rhumb_tile.Place) -> Piece {
     let around = data.options.buffer / TILE
     let shapes = rhumb_tile.Shapes.new()
     let of: Vec<u64> = []
+    let ways: Vec<(f64, f64)> = []
     let last = place.z >= data.options.most_zoom
     let off = if last { 0.0 } else { data.options.off_at(place.z) }
     for i in 0..data.shapes.len() {
@@ -24,12 +27,13 @@ pub fn Data.piece(data: Data, place: rhumb_tile.Place) -> Piece {
             let top = place.y.to_f64() * side
             let box = Bounds { left: left - around * side, top: top - around * side, right: left + (1.0 + around) * side, bottom: top + (1.0 + around) * side }
             if !box.meets(data.shapes[i].bounds) { continue }
-            let maker = Maker { box, left, top, side, off, shapes }
+            let maker = Maker { box, left, top, side, off, shapes, ways, measured: data.options.measured }
             if maker.add(data.shapes[i], data.features[i].shape) { of.push(i) }
             shapes = maker.shapes
+            ways = maker.ways
         }
     }
-    Piece { layer: rhumb_tile.Layer { name: 0, extent: EXTENT.to_i64(), version: 2, grows: false, shapes, ids: [], columns: [] }, of }
+    Piece { layer: rhumb_tile.Layer { name: 0, extent: EXTENT.to_i64(), version: 2, grows: false, shapes, ids: [], columns: [] }, of, ways }
 }
 
 pub fn Bounds.meets(a: Bounds, b: Bounds) -> bool { a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom }
@@ -43,6 +47,8 @@ priv struct Maker {
     /// Points that matter less than this are left out.
     off: f64,
     shapes: rhumb_tile.Shapes,
+    ways: Vec<(f64, f64)>,
+    measured: bool,
 }
 
 /// Adds what is in the tile of a feature. Returns whether there is anything.
@@ -54,8 +60,8 @@ pub fn Maker.add(mut m: Maker, shape: Shape, kind: expression.Shape) -> bool {
         match kind {
             .Line => {
                 if part.size * part.size < m.off { continue }
-                if whole { m.add_part(part.spots, .Outline, false); continue }
-                for piece in cut_line(part.spots, m.box) { m.add_part(piece, .Outline, false) }
+                if whole { m.add_way(part.spots, 0.0, part.size, part.size); continue }
+                for piece in cut_line(part.spots, m.box, m.measured) { m.add_way(piece.spots, piece.from, if m.measured { length_of(piece.spots) } else { 0.0 }, part.size) }
             }
             .Area => {
                 if part.hole && !has_outline { continue }
@@ -72,6 +78,11 @@ pub fn Maker.add(mut m: Maker, shape: Shape, kind: expression.Shape) -> bool {
         triangles: rhumb_tile.Run { start: 0, end: 0 }, parent: .None,
     })
     true
+}
+
+/// Adds a piece of a line that starts so far along it.
+priv fn Maker.add_way(mut m: Maker, spots: Vec<Spot>, from: f64, length: f64, whole: f64) {
+    if m.add_part(spots, .Outline, false) && m.measured { m.ways.push(if whole > 0.0 { (from / whole, (from + length) / whole) } else { (0.0, 0.0) }) }
 }
 
 /// Adds a part in the units of the tile. Returns false when too little of it is left.

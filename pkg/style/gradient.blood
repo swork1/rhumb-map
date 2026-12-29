@@ -1,0 +1,55 @@
+/// The colors along a line, as `line-gradient` says.
+namespace style
+
+/// The color at a place, from 0 at the start of a line to 1 at its end. Between two of them it changes evenly. Two at the same place are a sharp border.
+@derive(Copy, Eq, Show)
+pub struct Stop {
+    pub place: f64,
+    pub color: color.Color,
+}
+
+/// How often a piece between two stops is halved, at most, where it does not change evenly.
+priv const HALVED_MOST: u64 = 7
+/// Colors that differ by less than this look the same.
+priv const SAME: f32 = 0.002
+
+/// The stops of a setting that uses `line-progress`.
+priv fn stops_of(s: Setting) -> Vec<Stop> {
+    let ends = [place for place in s.expression.places() if place > 0.0 && place < 1.0]
+    ends.push(1.0)
+    ends.sort()
+    let all: Vec<Stop> = []
+    let from = 0.0f64
+    for to in ends {
+        if to <= from { continue }
+        let first = stop_at(s, from)
+        // Up to the next stop, but without it: there the color can be another at once.
+        let last = Stop { place: to, ..stop_at(s, to - (to - from) * 0.000000001) }
+        add_stop(mut all, first)
+        add_between(mut all, s, first, last, HALVED_MOST)
+        add_stop(mut all, last)
+        from = to
+    }
+    add_stop(mut all, stop_at(s, 1.0))
+    all
+}
+
+priv fn stop_at(s: Setting, place: f64) -> Stop { Stop { place, color: s.color_along(place) } }
+
+priv fn add_stop(mut all: Vec<Stop>, new: Stop) {
+    if all.len() > 0 && all[all.len() - 1].place == new.place && is_same(all[all.len() - 1].color, new.color) { return }
+    all.push(new)
+}
+
+priv fn add_between(mut all: Vec<Stop>, s: Setting, from: Stop, to: Stop, most: u64) {
+    let even = [0.25f64, 0.5, 0.75].all({ part => is_same(stop_at(s, from.place + (to.place - from.place) * part).color, from.color.mix(to.color, .Rgb, part)) })
+    if most == 0 || even { return }
+    let middle = stop_at(s, (from.place + to.place) / 2.0)
+    add_between(mut all, s, from, middle, most - 1)
+    all.push(middle)
+    add_between(mut all, s, middle, to, most - 1)
+}
+
+priv fn is_same(a: color.Color, b: color.Color) -> bool {
+    (a.r - b.r).abs() < SAME && (a.g - b.g).abs() < SAME && (a.b - b.b).abs() < SAME && (a.a - b.a).abs() < SAME
+}

@@ -14,9 +14,11 @@ pub struct Options {
     pub numbered: bool,
     /// The property that is their id instead, or empty.
     pub id_from: str,
+    /// Pieces of lines know which part of the whole line they are.
+    pub measured: bool,
 }
 
-pub fn Options.usual() -> Options { Options { most_zoom: 18, buffer: 128.0, tolerance: 0.375, numbered: false, id_from: "" } }
+pub fn Options.usual() -> Options { Options { most_zoom: 18, buffer: 128.0, tolerance: 0.375, numbered: false, id_from: "", measured: false } }
 
 pub struct Data {
     /// What expressions can know about each feature. A feature with several shapes is here once for each.

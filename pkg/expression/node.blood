@@ -21,8 +21,8 @@ pub enum Op {
     Zoom
     /// What the page or the style gave for everything.
     Given { value: Value }
-    /// How dense the heatmap is where it is drawn, from 0 to 1.
-    Density
+    /// What only one setting knows, from 0 to 1: how dense a heatmap is, or how far along a line something is.
+    Own { word: str }
     Get
     Has
     Id

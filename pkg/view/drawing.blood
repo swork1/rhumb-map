@@ -361,7 +361,7 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     }
 }
 
-priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, eye: camera.Camera) {
+priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, gradients: Vec<Gradient>, eye: camera.Camera) {
     let zoom = eye.zoom()
     let dashes = dashes_at(l, zoom)
     if dashes is .Some(d) {
@@ -370,8 +370,10 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     }
     let dashed = dashes is .Some(_)
     let shifted = l.has_offset()
+    let picture = [g.picture.to_f32() for g in gradients if g.layer == layer]
     if l.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
+            if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
             if dashed { add_dashed(mut list, r, zoom) }
             if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
             add_points_by(mut list, graphics.LINES_BY, r, 0, r.held.triangles, layer)
@@ -383,6 +385,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let sizes = sizes_of(l, zoom, .None)
     let offset = l.offset.number_at(zoom, .None).to_f32()
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
+        if l.kind.graded { list.push(graphics.GRADIENT); list.push(picture[0]) }
         if dashed { add_dashed(mut list, r, zoom) }
         if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }
         add_points(mut list, graphics.LINES, r, 0, r.held.triangles, shade, sizes)

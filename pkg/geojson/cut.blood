@@ -22,29 +22,40 @@ pub fn Bounds.bands(b: Bounds) -> [Band; 2] {
     [Band { across: true, low: b.left, high: b.right }, Band { across: false, low: b.top, high: b.bottom }]
 }
 
-/// The pieces of a line that are inside.
-priv fn cut_line(spots: Vec<Spot>, box: Bounds) -> Vec<Vec<Spot>> {
+/// A piece of a line, and how far along the line it starts.
+priv struct Cut {
+    spots: Vec<Spot>,
+    from: f64,
+}
+
+/// The pieces of a line that are inside. Without `measured`, all start at 0.
+priv fn cut_line(spots: Vec<Spot>, box: Bounds, measured: bool) -> Vec<Cut> {
     let bands = box.bands()
-    let all: Vec<Vec<Spot>> = []
-    for piece in line_within(spots, bands[0]) { for one in line_within(piece, bands[1]) { all.push(one.clone()) } }
+    let all: Vec<Cut> = []
+    for piece in line_within(spots, bands[0], measured) { for one in line_within(piece.spots, bands[1], measured) { all.push(Cut { spots: one.spots.clone(), from: piece.from + one.from }) } }
     all
 }
 
-priv fn line_within(spots: Vec<Spot>, band: Band) -> Vec<Vec<Spot>> {
-    let all: Vec<Vec<Spot>> = []
+priv fn line_within(spots: Vec<Spot>, band: Band, measured: bool) -> Vec<Cut> {
+    let all: Vec<Cut> = []
+    let far = 0.0
+    let start = 0.0
     let piece: Vec<Spot> = []
     for i in 1..spots.len() {
         let (from, to) = (spots[i - 1], spots[i])
         let (a, b) = (band.of(from), band.of(to))
+        let before = far
+        if measured { far += length_of([from, to]) }
         if a < band.low && b < band.low || a > band.high && b > band.high { continue }
         if piece.len() == 0 {
             piece.push(if a < band.low { band.meet(from, to, band.low) } else if a > band.high { band.meet(from, to, band.high) } else { from })
+            if measured { start = before + length_of([from, piece[0]]) }
         }
         if b >= band.low && b <= band.high { piece.push(to); continue }
         piece.push(band.meet(from, to, if b < band.low { band.low } else { band.high }))
-        all.push(std.mem.take(mut piece))
+        all.push(Cut { spots: std.mem.take(mut piece), from: start })
     }
-    if piece.len() > 0 { all.push(piece) }
+    if piece.len() > 0 { all.push(Cut { spots: piece, from: start }) }
     all
 }
 

@@ -24,7 +24,7 @@ test "pieces of a line share their corners" {
     assert lines.corners.len() == 2 * 5 * NUMBERS && lines.order.len() == 6 * 4
 }
 
-priv fn plain(cap: Cap, join: Join) -> Kind { Kind { cap, join, miter_limit: 2.0, round_limit: 1.05 } }
+priv fn plain(cap: Cap, join: Join) -> Kind { Kind { cap, join, miter_limit: 2.0, round_limit: 1.05, graded: false } }
 
 /// How large all triangles are together, for a line of this width in the units of the points.
 priv fn size(corners: Vec<f32>, width: f64) -> f64 {

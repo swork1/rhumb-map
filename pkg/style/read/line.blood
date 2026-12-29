@@ -18,6 +18,7 @@ priv fn read_line(
     let kind = line_kind(layout, at, mut missing)?
     let shade = Setting.black()
     let opacity = Setting.number(1.0, 0.0, 1.0)
+    let gradient = Setting.gradient()
     let pattern = Setting.image()
     let patterned = false
     let width = Setting.number(1.0, 0.0, WIDTH_MOST)
@@ -37,6 +38,7 @@ priv fn read_line(
                 "line-translate" => translate.by.read(value, place, key, mut missing)?,
                 "line-color" => shade.read(value, place, key, mut missing)?,
                 "line-opacity" => opacity.read(value, place, key, mut missing)?,
+                "line-gradient" => gradient.read(value, place, key, mut missing)?,
                 "line-pattern" => {
                     patterned = value.kind()? != .Null
                     pattern.read(value, place, key, mut missing)?
@@ -57,17 +59,22 @@ priv fn read_line(
             }
         }
     }
+    if gradient.is_given() && !patterned {
+        if !known.any({ one => one.source.id == (from.source ?? "") && one.source.geojson is .Some(g) && g.options.measured }) { missing.push("line-gradient for a source without lineMetrics") }
+        kind.graded = true
+        shade = Setting.black()
+    }
     if missing.len() > 0 { return .None }
     let by_feature = needs_of(if patterned { [shade, opacity, width, gap, blur, offset, pattern] } else { [shade, opacity, width, gap, blur, offset] })
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
         kind, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate,
-        dashes: if dashed && !patterned { .Some(dashes) } else { .None },
+        gradient: if kind.graded { stops_of(gradient) } else { [] }, dashes: if dashed && !patterned { .Some(dashes) } else { .None },
     } })
 }
 
 priv fn line_kind(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> line.Kind fails { BadStyle, std.json.Bad } {
-    let kind = line.Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05 }
+    let kind = line.Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05, graded: false }
     let .Some(object) = layout else { return kind }
     let settings = object
     while settings.next_field()? is .Some(field) {

@@ -45,8 +45,7 @@ priv fn read_heatmap(
         }
     }
     if missing.len() > 0 { return .None }
-    if Setting.needs(shade).zoom { fail BadStyle { at: "$place.heatmap-color", why: "cannot use the zoom" } }
-    let colors: Vec<color.Color> = [shade.color_at_density(0.0, i.to_f64() / 255.0) for i in 0..256u64]
+    let colors: Vec<color.Color> = [shade.color_along(i.to_f64() / 255.0) for i in 0..256u64]
     let by_feature = needs_of([radius, weight])
     .Some(.Heatmap { heatmap: Heatmap {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,

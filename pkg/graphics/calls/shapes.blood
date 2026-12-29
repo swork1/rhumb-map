@@ -38,7 +38,7 @@ priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let line = step == LINES || step == LINES_BY
     let edges = step == EDGES || step == EDGES_BY
     let next = at + if by { 6 } else if line { 13 } else { 9u64 }
-    let with = if line { WITH_LINE } else if edges { WITH_OUTLINE } else { WITH_AREA }
+    let with = if t.gradient is .Some(_) { WITH_GRADIENT } else if line { WITH_LINE } else if edges { WITH_OUTLINE } else { WITH_AREA }
     if by { with += BY }
     if t.pattern is .Some(_) { with += PAT } else if t.measure is .Some(_) { with += DASH }
     if t.offset is .Some(_) { with += SHIFT }
@@ -55,6 +55,8 @@ priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         if end > from + 3 { t.give(DASH_ENDS, steps[from + 3..end]) }
     }
     if t.offset is .Some(from) && steps[from] == 0.0 { t.give(ASIDE, [steps[from + 1]]) }
+    if t.gradient is .Some(picture) { t.show(STOPS, picture, 0.0, NEAREST) }
+    t.gradient = .None
     t.measure = .None
     t.offset = .None
     t.pattern = .None

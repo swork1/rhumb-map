@@ -30,6 +30,12 @@ function features(count, make) {
   return { type: "FeatureCollection", features: Array.from({ length: count }, () => make(() => next.next().value)) };
 }
 const points = () => features(5000, (n) => ({ type: "Feature", properties: { weight: n() }, geometry: { type: "Point", coordinates: [n() * 0.2 - 0.1, n() * 0.2 - 0.1] } }));
+/** Winding trails with many points. */
+const trails = () => features(200, (n) => {
+  let [x, y, way] = [n() * 0.2 - 0.1, n() * 0.2 - 0.1, n() * 6];
+  const coordinates = Array.from({ length: 300 }, () => [x += Math.cos(way += n() - 0.5) * 0.0004, y += Math.sin(way) * 0.0004]);
+  return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates } };
+});
 let count = 0;
 const buildings = () => features(5000, (n) => {
   const [x, y, w, h] = [n() * 0.08 - 0.04, n() * 0.08 - 0.04, 0.0002 + n() * 0.0003, 0.0002 + n() * 0.0003];
@@ -44,6 +50,7 @@ const MAPS = {
   "hillshade on 3D ground": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "hillshade" }, terrain: { source: "s", exaggeration: 1 } }),
   "3D ground alone": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "background", source: undefined, paint: { "background-color": "#9c6" } }, terrain: { source: "s", exaggeration: 1 } }),
   heatmap: () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "heatmap", paint: { "heatmap-weight": ["get", "weight"] } } }),
+  "lines that change color": () => ({ zoom: 12, source: { type: "geojson", lineMetrics: true, data: trails() }, layer: { type: "line", paint: { "line-width": 4, "line-gradient": ["interpolate", ["linear"], ["line-progress"], ...Array.from({ length: 20 }, (_, i) => [i / 19, `hsl(${i * 77 % 360}, 80%, 50%)`]).flat()] } } }),
   buildings: () => ({ zoom: 14, pitch: 60, source: { type: "geojson", data: buildings() }, layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" } } }),
   "buildings with a pattern": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-pattern": "bricks" } } }),
   "one of 5000 areas after the other in another color": () => ({ zoom: 13, still: true, source: { type: "geojson", data: buildings() }, layer: { type: "fill", paint: { "fill-color": ["case", ["boolean", ["feature-state", "on"], false], "#f00", "#c96"] } } }),
