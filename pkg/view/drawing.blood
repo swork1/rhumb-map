@@ -29,6 +29,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     view.tables_made = 0
     view.tables_wait = false
     let eye = view.camera(width, height)
+    let changes = view.go_softly(eye.zoom())
     let sheets_here = view.load_sheets()
     view.stock.atlas.follow(view.stock.images)
     // When there is no room for all that is on the screen, starting over again and again would not help.
@@ -66,6 +67,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let .Some(s) = view.style else { return d }
     view.find_slopes(mut d.steps, shown, tiles, eye.zoom())
     view.place_symbols(mut d.steps, shown, tiles, eye)
+    if changes { view.fading = true }
     view.find_hillshade_slopes(mut d.steps, s, shown, eye.zoom())
     if view.last_layers.len() > 0 { for n in [graphics.TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks.new()
@@ -163,6 +165,15 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         d.steps = all
     }
     d
+}
+
+/// Lets the style go on with what it changes softly. Returns whether there is anything.
+priv fn View.go_softly(mut view: View, zoom: f64) -> bool {
+    let .Some(s) = std.mem.take(mut view.style) else { return false }
+    let changes = s.go_on(view.clock.now, zoom) catch { style.BadStyle { at, why } => { view.news.problems.push("$at $why"); false } }
+    view.style = .Some(s)
+    if changes && std.mem.take(mut view.ground) is .Some(g) { g.restyled = true; view.ground = .Some(g) }
+    changes
 }
 
 /// Reads the tiles that can be seen, as far as they are here. Returns whether they all are.

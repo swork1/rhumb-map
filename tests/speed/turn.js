@@ -66,12 +66,13 @@ const placed = (coordinates, animate) => ({ zoom: 12, moves: animate, source: { 
 Object.assign(MAPS, {
   "a picture on the map": () => placed([[-0.1, 0.1], [0.1, 0.08], [0.12, -0.1], [-0.08, -0.1]]),
   "a bent picture": () => placed([[-0.1, 0.1], [0.1, 0.08], [0.12, -0.1], [0.003, -0.003]]),
+  "soft changes of 200 long lines": () => ({ zoom: 12, softly: { "line-width": [8, 2], "line-color": ["#00f", "#f00"] }, source: { type: "geojson", data: trails() }, layer: { type: "line", paint: { "line-width": 2, "line-color": "#f00" } } }),
   "a canvas that changes all the time": () => placed([[-0.1, 0.1], [0.1, 0.08], [0.12, -0.1], [-0.08, -0.1]], true),
 });
 export const names = () => Object.keys(MAPS);
 
 export async function turn({ name, ours }) {
-  const { zoom, pitch = 0, still, moves, source, layer, terrain } = MAPS[name]();
+  const { zoom, pitch = 0, still, moves, softly, source, layer, terrain } = MAPS[name]();
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 800px; height: 600px";
   const style = { version: 8, sources: { s: source }, terrain, layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
@@ -104,6 +105,10 @@ export async function turn({ name, ours }) {
       map.removeFeatureState({ source: "s", id: i * 7 }, "on");
       map.setFeatureState({ source: "s", id: i * 7 + 7 }, { on: true });
       before = performance.now() - start;
+    }
+    else if (softly) {
+      if (i % 10 === 0) for (const [name, values] of Object.entries(softly)) map.setPaintProperty("it", name, values[i / 10 % 2]);
+      map.triggerRepaint();
     }
     // Over new places, closer, and around.
     else map.jumpTo({ center: [0.06 * Math.sin(6.28 * part), 0.04 * part], zoom: zoom + 1.5 * Math.sin(3.14 * part), bearing: 90 * part });

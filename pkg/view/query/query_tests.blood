@@ -1,7 +1,7 @@
 namespace view
 
 /// At zoom 0 on 512 pixels, the world fits the screen, and its middle is at 256, 256.
-priv const SHAPES: str = r#"{"version": 8, "sources": {"d": {"type": "geojson", "data": {"type": "FeatureCollection", "features": [
+priv const SHAPES: str = r#"{"version": 8, "transition": {"duration": 0}, "sources": {"d": {"type": "geojson", "data": {"type": "FeatureCollection", "features": [
     {"type": "Feature", "id": 7, "properties": {"n": 1, "more": {"a": [true]}}, "geometry": {"type": "Polygon", "coordinates": [[[-30, 30], [-30, -30], [30, -30], [30, 30], [-30, 30]]]}},
     {"type": "Feature", "properties": {"n": 2}, "geometry": {"type": "LineString", "coordinates": [[0, 0], [90, 0]]}},
     {"type": "Feature", "properties": {"n": 3}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]}}}, "layers": [

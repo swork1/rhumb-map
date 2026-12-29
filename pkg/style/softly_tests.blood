@@ -1,0 +1,52 @@
+namespace style
+
+priv fn style_with(paint: str, transition: str) -> Style fails { BadStyle } {
+    let s = Style.from_json("{\"version\": 8, \"transition\": $transition, \"sources\": {\"a\": {\"type\": \"geojson\", \"data\": {\"type\": \"FeatureCollection\", \"features\": []}}}, \"layers\": [{\"id\": \"c\", \"type\": \"circle\", \"source\": \"a\", \"paint\": $paint}]}")?
+    s
+}
+
+priv fn radius(s: Style, zoom: f64) -> f64 { if s.layers[0].look is .Circle { circle: c } { c.radius.number_at(zoom, .None) } else { -1.0 } }
+
+test "a number goes from the old to the new value, slowly at both ends" {
+    let s = style_with(r#"{"circle-radius": 10}"#, r#"{"duration": 100, "delay": 50}"#)?
+    let _ = s.change(r#"["setPaintProperty", "c", "circle-radius", 20]"#)?
+    let number = s.layers[0].number
+    let seen: Vec<f64> = []
+    for now in [1000.0f64, 1049.0, 1075.0, 1100.0, 1125.0] { assert s.go_on(now, 3.0)?; seen.push(radius(s, 3.0)) }
+    assert seen == [10.0, 10.0, 10.625, 15.0, 19.375]
+    // Another change goes on from there.
+    let _ = s.change(r#"["setPaintProperty", "c", "circle-radius", null]"#)?
+    assert s.go_on(1130.0, 3.0)? && radius(s, 3.0) == 19.375
+    assert s.go_on(2000.0, 3.0)? && radius(s, 3.0) == 5.0
+    assert !s.go_on(2001.0, 3.0)?
+    assert s.layers[0].number == number && s.unsupported.len() == 0
+    // What the page reads is the new value all the time.
+    assert !(s.layer_text("c") ?? "circle-radius").contains("circle-radius")
+}
+
+test "colors and values that change with the zoom go softly, and what differs by feature comes at once" {
+    let s = style_with(r#"{"circle-color": "red", "circle-radius": ["interpolate", ["linear"], ["zoom"], 0, 0, 10, 100]}"#, "{}")?
+    let _ = s.change(r#"["setPaintProperty", "c", "circle-color", "blue"]"#)?
+    let _ = s.change(r#"["setPaintProperty", "c", "circle-radius", 0]"#)?
+    let _ = s.go_on(1000.0, 5.0)?
+    let _ = s.go_on(1150.0, 5.0)?
+    assert radius(s, 5.0) == 25.0
+    let .Circle { circle: c } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    let half = c.color_at(5.0, .None)
+    assert (half.r - 0.5).abs() < 0.01 && (half.b - 0.5).abs() < 0.01
+    let _ = s.change(r#"["setPaintProperty", "c", "circle-radius", ["get", "r"]]"#)?
+    let _ = s.go_on(1160.0, 5.0)?
+    assert s.layers[0].differs()
+}
+
+test "the layer or the style can say that a change comes at once, also of a value that the page gives" {
+    let s = style_with(r#"{"circle-radius": ["global-state", "r"], "circle-radius-transition": {"duration": 0}, "circle-blur": 1}"#, r#"{"duration": 1000}"#)?
+    let _ = s.change(r#"["setGlobalStateProperty", "r", 7]"#)?
+    assert !s.go_on(1000.0, 0.0)? && radius(s, 0.0) == 7.0
+    let _ = s.change(r#"["setPaintProperty", "c", "circle-radius-transition", null]"#)?
+    assert !s.go_on(1001.0, 0.0)?
+    let _ = s.change(r#"["setGlobalStateProperty", "r", 9]"#)?
+    assert s.go_on(1002.0, 0.0)? && radius(s, 0.0) == 7.0
+    let _ = s.go_on(1502.0, 0.0)?
+    assert radius(s, 0.0) == 8.0
+}

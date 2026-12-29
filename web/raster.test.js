@@ -30,7 +30,7 @@ test("draws inline raster tiles, TileJSON with relative URLs, TMS, and paint cha
     const map = new Map({
       container, interactive: false, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0,
       center: [0, 0], zoom: 0,
-      style: { version: 8, sources: { r: { type: "raster", tiles: ["/tiles/{z}/{x}/{y}.png"], maxzoom: 0 } },
+      style: { version: 8, transition: { duration: 0 }, sources: { r: { type: "raster", tiles: ["/tiles/{z}/{x}/{y}.png"], maxzoom: 0 } },
         layers: [{ id: "sat", type: "raster", source: "r", paint: { "raster-fade-duration": 0 } }] },
     });
     map.on("error", ({ error }) => errors.push(error.message));
