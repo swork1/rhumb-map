@@ -20,6 +20,7 @@ pub fn View.add_helps(view: View, mut steps: Vec<f32>, tiles: Vec<Vec<Shown>>, e
         for tile in tiles[source] {
             let spot = tile.from
             if done.contains(spot) { continue }
+            if view.files[source].raster is .Some(r) && !r.has(spot) { continue }
             done.push(spot)
             let matrix = eye.matrix(spot)
             steps.push(graphics.BORDER)

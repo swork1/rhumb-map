@@ -73,6 +73,9 @@ pub fn RasterSource.credit(r: RasterSource) -> Option<str> {
     if r.info is .Some(info) && info.credit != "" { .Some(info.credit.clone()) } else { .None }
 }
 
+/// Whether the picture of this tile is here.
+pub fn RasterSource.has(r: RasterSource, spot: camera.Spot) -> bool { r.tiles.contains(tiles.tile_key(spot.z, spot.x, spot.y)) }
+
 pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spot> {
     let .Some(info) = r.info else { return [] }
     if r.for_heights && !r.full { return tiles.cover_heights(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds) }
