@@ -32,6 +32,12 @@ test("a page finds the features of a map file, and places on the screen", async 
     const near = [[at.x - 1, at.y - 1], { x: at.x + 1, y: at.y + 1 }];
     const counts = [map.queryRenderedFeatures(near).length > 0, map.queryRenderedFeatures(near, { layers: [] }).length,
       map.queryRenderedFeatures({ filter: ["==", "kind", "nothing"] }).length, map.queryRenderedFeatures({ x: -900, y: -900 }).length];
+    // With all of it hidden, the source still has it.
+    map.setFilter("land", ["==", "kind", "nothing"]);
+    await map.once("idle");
+    const inside = map.querySourceFeatures("map", { sourceLayer: "land" });
+    counts.push(map.queryRenderedFeatures().length, inside.length >= all.length, inside[0].layer === undefined && Object.keys(inside[0].properties).length > 0,
+      map.querySourceFeatures("map", { sourceLayer: "land", filter: ["==", "kind", "nothing"] }).length, map.querySourceFeatures("map").length, map.querySourceFeatures("no").length);
     const middle = map.unproject({ x: 128, y: 128 });
     map.queryRenderedFeatures({ layers: ["sea"] });
     map.remove();
@@ -46,6 +52,6 @@ test("a page finds the features of a map file, and places on the screen", async 
   const close = (a, b) => a.forEach((n, i) => assert.ok(Math.abs(n - b[i]) < 1e-6, `${a} is not ${b}`));
   close(seen.back, seen.corner);
   close(seen.middle, [-61.875, 27.7]);
-  assert.deepEqual(seen.counts, [true, 0, 0, 0]);
+  assert.deepEqual(seen.counts, [true, 0, 0, 0, 0, true, true, 0, 0, 0]);
   assert.deepEqual(seen.errors, ['queryRenderedFeatures: layer "sea" is not in the style']);
 });

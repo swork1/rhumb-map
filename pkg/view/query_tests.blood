@@ -42,6 +42,23 @@ test "a point finds what is drawn there, the top first" {
     ] { std.test.assert_eq(question, asked(mut v, question)?, wanted.clone()) }
 }
 
+test "a source tells all that it has, also what no layer draws" {
+    let v = View.new()
+    assert v.query_source("{}", 512.0, 512.0)? == "[]"
+    let _ = v.set_style(SHAPES)?
+    let _ = v.change(r#"["setLayoutProperty", "dots", "visibility", "none"]"#)?
+    let _ = v.change(r#"["setFilter", "lines", ["==", "n", 9]]"#)?
+    let _ = steps(mut v)
+    let all = v.query_source(r#"{"source": "d", "sourceLayer": "any"}"#, 512.0, 512.0)?
+    for part in ["\"id\":7,", "{\"n\":2}", "{\"n\":3}", "\"source\":\"d\""] { assert all.contains(part) }
+    assert !all.contains("\"layer\"") && all.split("\"Feature\"").len() == 4
+    let some = v.query_source(r#"{"source": "d", "filter": [">", ["get", "n"], 2]}"#, 512.0, 512.0)?
+    assert !some.contains("{\"n\":2}") && some.contains("{\"n\":3}")
+    assert v.query_source(r#"{"source": "x"}"#, 512.0, 512.0)? == "[]"
+    let why = try { v.query_source(r#"{"source": "d", "filter": ["nothing", 3]}"#, 512.0, 512.0)?; "" } catch { style.BadStyle { why, .. } => why }
+    assert why != ""
+}
+
 test "a moved layer is found where it is drawn" {
     let v = View.new()
     let _ = v.set_style(SHAPES)?

@@ -293,10 +293,22 @@ export class Map extends Moves {
     if (this.#removed || !this.#styled) return [];
     const points = !place ? undefined : Array.isArray(place) && typeof place[0] !== "number" ? place : [place, place];
     const { layers, filter } = options ?? {};
-    const found = this.#engine.query({ box: points?.flatMap(pointOf), layers, filter }, this.#size());
+    return this.#found("queryRenderedFeatures", this.#engine.query({ box: points?.flatMap(pointOf), layers, filter }, this.#size()));
+  }
+
+  /**
+   * All features of a source in the tiles that the map has now for the screen, also those that no layer draws. A feature in several tiles
+   * is there more than once, and may be cut at their edges. Map files and vector tiles need the name of a `sourceLayer`. `filter` can choose some.
+   */
+  querySourceFeatures(source, { sourceLayer, filter } = {}) {
+    if (this.#removed || !this.#styled) return [];
+    return this.#found("querySourceFeatures", this.#engine.querySource({ source, sourceLayer, filter }, this.#size()));
+  }
+
+  #found(call, found) {
     this.#ask();
     if (typeof found !== "string") return found;
-    this.fire("error", { error: new Error(`queryRenderedFeatures: ${found}`) });
+    this.fire("error", { error: new Error(`${call}: ${found}`) });
     return [];
   }
 
