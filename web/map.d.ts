@@ -1,0 +1,313 @@
+// The map: how a page makes one, what it can ask of it, and what it hears.
+
+import type { AttributionControlOptions, ControlPosition, IControl } from "./controls.js";
+import { Evented } from "./events.js";
+import type { FreeCameraOptions, LngLat, LngLatBounds, LngLatBoundsLike, LngLatLike, Point, PointLike } from "./places.js";
+import type {
+  ExpressionSpecification, FeatureIdentifier, FilterSpecification, GeoJSONFeature, LayerSpecification, LightSpecification, SkySpecification, Source, SourceLayerSpecification, SourceSpecification,
+  StyleSpecification, TerrainSpecification,
+} from "./style.js";
+
+/** Room at the edges, in pixels. */
+export interface PaddingOptions { top?: number; right?: number; bottom?: number; left?: number }
+export interface CameraOptions {
+  center?: LngLatLike; zoom?: number;
+  /** Which way is up on the screen, in degrees clockwise from north. */
+  bearing?: number;
+  /** How far the map is tilted, in degrees. */
+  pitch?: number;
+  /** Room that stays free at the edges. */
+  padding?: number | PaddingOptions;
+}
+export interface AnimationOptions {
+  /** In milliseconds. */
+  duration?: number;
+  /** Takes how much of the time is over, from 0 to 1, and returns how much of the way is done. */
+  easing?: (time: number) => number;
+  /** How far from the middle of the map the place comes, in pixels. */
+  offset?: PointLike;
+  /** `false` goes there at once. */
+  animate?: boolean;
+  /** Moves also for people who ask their device for less movement. */
+  essential?: boolean;
+}
+export interface EaseToOptions extends CameraOptions, AnimationOptions { around?: LngLatLike }
+export interface FlyToOptions extends CameraOptions, AnimationOptions { curve?: number; speed?: number; screenSpeed?: number; minZoom?: number; maxDuration?: number }
+export interface CameraForBoundsOptions { padding?: number | PaddingOptions; offset?: PointLike; maxZoom?: number; bearing?: number }
+/** `linear` goes straight there, instead of zooming out and in again. */
+export interface FitBoundsOptions extends CameraForBoundsOptions, AnimationOptions { linear?: boolean; pitch?: number; curve?: number; speed?: number; screenSpeed?: number; maxDuration?: number }
+
+export interface RequestParameters extends RequestInit { url?: string }
+export type ResourceType = "Style" | "Source" | "Tile" | "Glyphs" | "SpriteJSON" | "SpriteImage" | "Image";
+/** Can return another address for a download, and more of what `fetch` takes. */
+export type RequestTransformFunction = (url: string, kind: ResourceType) => RequestParameters | undefined | void | Promise<RequestParameters | undefined | void>;
+
+export interface MapOptions {
+  /** An element, or its id. */
+  container: string | HTMLElement;
+  /** A style, or its address. */
+  style?: string | StyleSpecification;
+  center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number;
+  bounds?: LngLatBoundsLike; fitBoundsOptions?: CameraForBoundsOptions;
+  minZoom?: number | null; maxZoom?: number | null; minPitch?: number | null; maxPitch?: number | null;
+  maxBounds?: LngLatBoundsLike | null; renderWorldCopies?: boolean;
+  /** `false` leaves out all that moves the map with the mouse, fingers and keys. */
+  interactive?: boolean;
+  dragPan?: boolean; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
+  /** Leaves the wheel and one finger to the page. */
+  cooperativeGestures?: boolean;
+  pitchWithRotate?: boolean; pitchRotateKey?: "Control" | "Alt" | "Shift" | "Meta"; bearingSnap?: number; clickTolerance?: number;
+  attributionControl?: boolean | AttributionControlOptions; customAttribution?: string | string[];
+  /** Keeps the place in the address of the page. A text is its name there. */
+  hash?: boolean | string;
+  /** Other words for what the map says. */
+  locale?: { [name: string]: string };
+  localFontFamily?: string; localIdeographFontFamily?: string; crossSourceCollisions?: boolean; fadeDuration?: number;
+  transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
+  antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
+  /** Nothing here needs one. */
+  accessToken?: string;
+}
+
+export type ImageLike = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas | ImageBitmap | ImageData | { width: number; height: number; data: Uint8Array | Uint8ClampedArray };
+export interface StyleImageMetadata { pixelRatio?: number; sdf?: boolean; stretchX?: [number, number][]; stretchY?: [number, number][]; content?: [number, number, number, number] }
+export interface QueryRenderedFeaturesOptions { layers?: string[]; filter?: FilterSpecification }
+
+export interface MapEvent<Original = undefined> { type: string; target: Map; originalEvent: Original }
+interface Pointing<Original> extends MapEvent<Original> {
+  point: Point;
+  lngLat: LngLat;
+  /** Keeps the map from moving or zooming because of this. */
+  preventDefault(): void;
+  readonly defaultPrevented: boolean;
+  /** What was met, when the listener is for some layers only. */
+  features?: GeoJSONFeature[];
+}
+export interface MapMouseEvent extends Pointing<MouseEvent> {}
+export interface MapWheelEvent extends Pointing<WheelEvent> {}
+export interface MapTouchEvent extends Pointing<TouchEvent> { points: Point[]; lngLats: LngLat[] }
+/** `originalEvent` is there when a key, or a box drawn with Shift, moves the map. */
+export interface MapMoveEvent extends MapEvent<Event | undefined> {}
+export interface MapBoxZoomEvent extends MapEvent<Event> {}
+export interface MapStyleDataEvent extends MapEvent { dataType: "style" }
+export interface MapSourceDataEvent extends MapEvent {
+  dataType: "source"; sourceId: string; readonly source: SourceSpecification; isSourceLoaded: boolean; sourceDataType?: "metadata" | "content" | "idle";
+}
+export type MapDataEvent = MapStyleDataEvent | MapSourceDataEvent;
+export interface ErrorEvent extends MapEvent { error: Error }
+
+type Named<Names extends string, Told> = { [name in Names]: Told };
+type PointingEvents = Named<"mousedown" | "mouseup" | "preclick" | "click" | "dblclick" | "mousemove" | "mouseover" | "mouseout" | "contextmenu", MapMouseEvent>
+  & Named<"touchstart" | "touchmove" | "touchend" | "touchcancel", MapTouchEvent> & Named<"wheel", MapWheelEvent>;
+/** The name of each event, and what its listeners get. */
+export type MapEvents = PointingEvents
+  & Named<"movestart" | "move" | "moveend" | "zoomstart" | "zoom" | "zoomend" | "rotatestart" | "rotate" | "rotateend" | "pitchstart" | "pitch" | "pitchend" | "dragstart" | "drag" | "dragend", MapMoveEvent>
+  & Named<"boxzoomstart" | "boxzoomend" | "boxzoomcancel", MapBoxZoomEvent>
+  & Named<"load" | "idle" | "render" | "resize" | "remove" | "style.load" | "webglcontextrestored", MapEvent>
+  & Named<"styledata" | "styledataloading", MapStyleDataEvent> & Named<"sourcedata" | "sourcedataloading", MapSourceDataEvent> & Named<"data" | "dataloading", MapDataEvent>
+  & { error: ErrorEvent; styleimagemissing: MapEvent & { id: string }; webglcontextlost: MapEvent<WebGLContextEvent>;
+    cooperativegestureprevented: MapEvent<WheelEvent | TouchEvent> & { gestureType: string } };
+/** The events of layers, such as `map.on("click", "roads", listener)`. */
+export type LayerEvents = PointingEvents & Named<"mouseenter" | "mouseleave", MapMouseEvent>;
+
+/** Something of a map that a page can turn on and off. */
+export interface Switch { enable(): void; disable(): void; isEnabled(): boolean; isActive(): boolean }
+type Around = { around?: "center" };
+export interface ScrollZoomSwitch extends Switch { enable(options?: Around): void; setZoomRate(rate: number): void; setWheelZoomRate(rate: number): void }
+export interface DragRotateSwitch extends Switch {
+  enablePitch(): void; disablePitch(): void; isPitchEnabled(): boolean;
+  enableRotation(): void; disableRotation(): void; isRotationEnabled(): boolean;
+}
+export interface TouchZoomRotateSwitch extends Switch {
+  enable(options?: Around): void;
+  enableRotation(): void; disableRotation(): void; isRotationEnabled(): boolean;
+  /** One finger that zooms right after a tap. */
+  enableTapDragZoom(): void; disableTapDragZoom(): void; isTapDragZoomEnabled(): boolean;
+}
+export interface KeyboardSwitch extends DragRotateSwitch {
+  enablePan(): void; disablePan(): void; isPanEnabled(): boolean;
+  enableZoom(): void; disableZoom(): void; isZoomEnabled(): boolean;
+  enableBearing(): void; disableBearing(): void; isBearingEnabled(): boolean;
+}
+
+/** Fields of `data` are in the events of the movement that a call makes. */
+type EventData = object;
+
+export class Map extends Evented<MapEvents> {
+  constructor(options: MapOptions);
+  readonly version: string;
+
+  /** The listener only hears of what happens on the features of these layers. */
+  on<Name extends keyof LayerEvents>(type: Name, layers: string | string[], listener: (this: this, event: LayerEvents[Name]) => void): this;
+  on<Name extends keyof MapEvents>(type: Name, listener: (this: this, event: MapEvents[Name]) => void): this;
+  on(type: string, listener: (this: this, event: any) => void): this;
+  once<Name extends keyof LayerEvents>(type: Name, layers: string | string[], listener: (this: this, event: LayerEvents[Name]) => void): this;
+  once<Name extends keyof MapEvents>(type: Name, listener: (this: this, event: MapEvents[Name]) => void): this;
+  once(type: string, listener: (this: this, event: any) => void): this;
+  once<Name extends keyof MapEvents>(type: Name): Promise<MapEvents[Name]>;
+  once(type: string): Promise<any>;
+  off<Name extends keyof LayerEvents>(type: Name, layers: string | string[], listener: (this: this, event: LayerEvents[Name]) => void): this;
+  off<Name extends keyof MapEvents>(type: Name, listener: (this: this, event: MapEvents[Name]) => void): this;
+  off(type: string, listener: (this: this, event: any) => void): this;
+
+  readonly dragPan: Switch;
+  readonly scrollZoom: ScrollZoomSwitch;
+  readonly doubleClickZoom: Switch;
+  readonly dragRotate: DragRotateSwitch;
+  readonly touchZoomRotate: TouchZoomRotateSwitch;
+  readonly touchPitch: Switch;
+  readonly keyboard: KeyboardSwitch;
+  readonly boxZoom: Switch;
+  /** Only on a map that is `interactive`. */
+  readonly cooperativeGestures?: Omit<Switch, "isActive">;
+  getCooperativeGestures(): boolean;
+  setCooperativeGestures(on: boolean): this;
+
+  getCanvas(): HTMLCanvasElement;
+  getCanvasContainer(): HTMLElement;
+  getContainer(): HTMLElement;
+  addControl(control: IControl, corner?: ControlPosition): this;
+  removeControl(control: IControl): this;
+  hasControl(control: IControl): boolean;
+  /** The credits that the style and its map files want to be shown, as HTML that nobody checked. */
+  getCredits(): string[];
+  resize(): this;
+  remove(): void;
+  triggerRepaint(): void;
+  /** Whether the map draws again and again, also when nothing changes. */
+  repaint: boolean;
+  /** Lines that help to make a page: where the padding ends, how much room icons and words take, and where the tiles are. */
+  showPadding: boolean;
+  showCollisionBoxes: boolean;
+  showTileBoundaries: boolean;
+  /** How long words and icons take to come or go, in milliseconds. */
+  getFadeDuration(): number;
+  setFadeDuration(duration: number): this;
+
+  isMoving(): boolean;
+  isZooming(): boolean;
+  isRotating(): boolean;
+  loaded(): boolean;
+  /** Whether nothing moves, comes or changes any more. */
+  idle(): boolean;
+  isStyleLoaded(): boolean;
+  /** Whether all of a source that can be seen is here, or cannot be had. */
+  isSourceLoaded(id: string): boolean | undefined;
+  areTilesLoaded(): boolean;
+
+  getCenter(): LngLat;
+  setCenter(center: LngLatLike, data?: EventData): this;
+  getZoom(): number;
+  setZoom(zoom: number, data?: EventData): this;
+  getBearing(): number;
+  setBearing(bearing: number, data?: EventData): this;
+  getPitch(): number;
+  setPitch(pitch: number, data?: EventData): this;
+  getPadding(): Required<PaddingOptions>;
+  setPadding(padding: number | PaddingOptions, data?: EventData): this;
+  getBounds(): LngLatBounds;
+  getMinZoom(): number;
+  setMinZoom(zoom?: number | null): this;
+  getMaxZoom(): number;
+  setMaxZoom(zoom?: number | null): this;
+  getMinPitch(): number;
+  setMinPitch(pitch?: number | null): this;
+  getMaxPitch(): number;
+  setMaxPitch(pitch?: number | null): this;
+  /** The area that the map stays in. */
+  getMaxBounds(): LngLatBounds | null;
+  setMaxBounds(area?: LngLatBoundsLike | null): this;
+  getRenderWorldCopies(): boolean;
+  setRenderWorldCopies(copies?: boolean | null): this;
+  /** How many degrees the map shows from top to bottom. */
+  getVerticalFieldOfView(): number;
+  setVerticalFieldOfView(angle?: number | null, data?: EventData): this;
+  getFreeCameraOptions(): FreeCameraOptions;
+  setFreeCameraOptions(camera: FreeCameraOptions, data?: EventData): this;
+
+  jumpTo(options: CameraOptions, data?: EventData): this;
+  easeTo(options: EaseToOptions, data?: EventData): this;
+  /** Zooms out, goes there, and zooms in again. */
+  flyTo(options: FlyToOptions, data?: EventData): this;
+  panTo(center: LngLatLike, options?: EaseToOptions, data?: EventData): this;
+  /** Shows what is so many pixels to the right and down. */
+  panBy(by: PointLike, options?: EaseToOptions, data?: EventData): this;
+  zoomTo(zoom: number, options?: EaseToOptions, data?: EventData): this;
+  zoomIn(options?: EaseToOptions, data?: EventData): this;
+  zoomOut(options?: EaseToOptions, data?: EventData): this;
+  rotateTo(bearing: number, options?: EaseToOptions, data?: EventData): this;
+  resetNorth(options?: EaseToOptions, data?: EventData): this;
+  resetNorthPitch(options?: EaseToOptions, data?: EventData): this;
+  /** Puts north on top if that is close. */
+  snapToNorth(options?: EaseToOptions, data?: EventData): this;
+  /** Goes to where all of an area can be seen. */
+  fitBounds(area: LngLatBoundsLike, options?: FitBoundsOptions, data?: EventData): this;
+  fitScreenCoordinates(from: PointLike, to: PointLike, bearing: number, options?: FitBoundsOptions, data?: EventData): this;
+  /** Where to go to see all of an area, or nothing when the padding leaves no room for it. */
+  cameraForBounds(area: LngLatBoundsLike, options?: CameraForBoundsOptions): { center: LngLat; zoom: number; bearing: number } | undefined;
+  /** The map stays where it is now. */
+  stop(): this;
+  /** Where a place on the earth is on the map, in pixels of the page. */
+  project(place: LngLatLike): Point;
+  unproject(point: PointLike): LngLat;
+
+  /** `globalState` has values for `["global-state", name]`. */
+  setStyle(style: string | StyleSpecification, options?: { globalState?: { [name: string]: any } }): this;
+  getStyle(): StyleSpecification;
+  addSource(id: string, source: SourceSpecification): this;
+  /** Say which source it is, as in `getSource<GeoJSONSource>("places")`. */
+  getSource<Kind extends Source = Source>(id: string): Kind | undefined;
+  removeSource(id: string): this;
+  /** `before` is the id of the layer that comes on top of it. Its source can be written in the layer. */
+  addLayer(layer: LayerSpecification | (Omit<SourceLayerSpecification, "source"> & { source: SourceSpecification }), before?: string): this;
+  getLayer(id: string): LayerSpecification | undefined;
+  moveLayer(id: string, before?: string): this;
+  removeLayer(id: string): this;
+  setLayerZoomRange(id: string, least: number, most: number): this;
+  getFilter(id: string): FilterSpecification | undefined;
+  setFilter(id: string, filter?: FilterSpecification | null): this;
+  getPaintProperty(id: string, name: string): any;
+  setPaintProperty(id: string, name: string, value: ExpressionSpecification | any): this;
+  getLayoutProperty(id: string, name: string): any;
+  setLayoutProperty(id: string, name: string, value: ExpressionSpecification | any): this;
+  /** Where the heights of the ground come from, or nothing for flat ground. */
+  setTerrain(terrain?: TerrainSpecification | null): this;
+  getTerrain(): TerrainSpecification | null;
+  /** How high the ground is at a place, in meters. `null` when that is not known yet, or the ground is flat. */
+  queryTerrainElevation(place: LngLatLike, options?: { exaggerated?: boolean }): number | null;
+  setSky(sky?: SkySpecification | null): this;
+  getSky(): SkySpecification | undefined;
+  setLight(light?: LightSpecification | null): this;
+  getLight(): LightSpecification | undefined;
+  setGlobalStateProperty(name: string, value: any): this;
+  getGlobalState(): { [name: string]: any };
+  /** What the page says about one feature, which paint settings use with `["feature-state", name]`. */
+  setFeatureState(feature: FeatureIdentifier, state: { [name: string]: any }): this;
+  getFeatureState(feature: FeatureIdentifier): { [name: string]: any };
+  removeFeatureState(feature: Omit<FeatureIdentifier, "id"> & { id?: string | number }, name?: string): this;
+  resetFeatureStates(source: Omit<FeatureIdentifier, "id">): this;
+  /** Where the letters of words come from: an address with `{fontstack}` and `{range}`, or nothing for the fonts of the device. */
+  setGlyphsUrl(url?: string | null): this;
+  getGlyphsUrl(): string | null;
+  setGlyphs(url?: string | null): this;
+  getGlyphs(): string | null;
+
+  addImage(name: string, image: ImageLike, options?: StyleImageMetadata): this;
+  /** Gives an image other pixels, but no other size. */
+  updateImage(name: string, image: ImageLike): this;
+  removeImage(name: string): this;
+  hasImage(name: string): boolean;
+  listImages(): string[];
+  getImage(name: string): { data: { width: number; height: number; data: Uint8ClampedArray }; pixelRatio: number; sdf: boolean } | undefined;
+  /** Downloads a picture for `addImage`. */
+  loadImage(url: string): Promise<{ data: ImageBitmap }>;
+  loadImage(url: string, done: (error: Error | null, picture?: ImageBitmap) => void): void;
+
+  /** The features that are drawn at a point, in the box between two points, or on the whole map. What is on top comes first. */
+  queryRenderedFeatures(place?: PointLike | [PointLike, PointLike], options?: QueryRenderedFeaturesOptions): GeoJSONFeature[];
+  queryRenderedFeatures(options: QueryRenderedFeaturesOptions): GeoJSONFeature[];
+  /** All features of a source in the tiles that the map has now, also those that no layer draws. */
+  querySourceFeatures(source: string, options?: { sourceLayer?: string; filter?: FilterSpecification }): GeoJSONFeature[];
+}
+
+export {};

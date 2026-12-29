@@ -6,8 +6,9 @@
   "license": "MIT",
   "repository": "github:swork1/rhumb-map",
   "type": "module",
+  "types": "./index.d.ts",
   "exports": {
-    ".": "./index.js",
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
     "./rhumb-map.css": "./rhumb-map.css",
     "./dist/mapbox-gl.css": "./rhumb-map.css",
     "./package.json": "./package.json"

@@ -31,6 +31,8 @@ import "rhumb-map/rhumb-map.css";
 const map = new Map({ container: "map", style: "https://example.com/style.json", center: [0, 0], zoom: 2 });
 ```
 
+The package has types, so code editors can suggest the calls and options.
+
 ## Working on it
 
 This runs every check. The first time, it downloads the compiler:

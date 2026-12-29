@@ -11,7 +11,7 @@ mkdir -p "$out/rhumb-map"
 for file in web/*.js; do
   case $file in *.test.js) ;; *) cp "$file" "$out/rhumb-map/" ;; esac
 done
-cp web/package.json web/rhumb-map.css web/rhumb-map.wasm README.md LICENSE THIRD-PARTY-NOTICES.md "$out/rhumb-map/"
+cp web/*.d.ts web/package.json web/rhumb-map.css web/rhumb-map.wasm README.md LICENSE THIRD-PARTY-NOTICES.md "$out/rhumb-map/"
 
 # Tools that bundle pages copy the file of the other thread as it is, without what it imports. So here it is one file.
 thread=web/workshop_thread.js
