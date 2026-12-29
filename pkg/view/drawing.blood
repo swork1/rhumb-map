@@ -148,13 +148,14 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 add_buildings(mut d.steps, mut marks, view.files[b.source], shown[b.source], b, number, s.light, view.ground, eye)
             }
             .Heatmap { heatmap: h } => {
+                if h.opacity.number_at(eye.zoom(), .None) <= 0.0 { continue }
                 clear = false
                 if h.by_feature is .Some(needs) {
                     view.files[h.source].fill_tables(mut d.steps, shown[h.source], wanted_heatmap(h), s.layers[i], needs, eye.zoom(), 0) { mut list, _, one =>
                         for n in looks_of_heatmap(h, eye.zoom(), .Some(one)) { list.push(n) }
                     }
                 }
-                add_heatmap(mut d.steps, view.files[h.source], shown[h.source], h, number, view.ground, eye)
+                add_heatmap(mut d.steps, view.files[h.source], shown[h.source], h, number, eye)
             }
             .Symbol { symbol } => {
                 clear = false

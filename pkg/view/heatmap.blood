@@ -19,8 +19,10 @@ priv fn looks_of_heatmap(h: style.Heatmap, zoom: f64, feature: Option<view expre
     [h.radius.number_at(zoom, feature).to_f32(), h.weight.number_at(zoom, feature).to_f32(), 0.0, 0.0]
 }
 
-priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: style.Heatmap, layer: u64, ground: Option<Ground>, eye: camera.Camera) {
+priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: style.Heatmap, layer: u64, eye: camera.Camera) {
     let zoom = eye.zoom()
+    let opacity = h.opacity.number_at(zoom, .None)
+    if opacity <= 0.0 { return }
     let radius = h.radius.number_at(zoom, .None).to_f32()
     let weight = h.weight.number_at(zoom, .None).to_f32()
     let intensity = h.intensity.number_at(zoom, .None).to_f32()
@@ -32,16 +34,12 @@ priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: st
         drawn.push(tile.from)
         let .Some(held) = file.held(place_of(tile.from), wanted_heatmap(h)) else { continue }
         if held.triangles == 0 { continue }
-        stand_on(mut steps, ground, tile.from)
-        let matrix = if ground is .Some(_) { eye.with_heights(eye.matrix(tile.from)) } else { eye.matrix(tile.from) }
+        let matrix = eye.matrix(tile.from)
         for n in [if differs { HEATMAP_POINTS_BY } else { HEATMAP_POINTS }, held.number.to_f32(), 0.0, held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }, radius, weight, intensity] { steps.push(n) }
         for n in matrix { steps.push(n) }
     }
     steps.push(HEATMAP_COLORS)
-    for i in 0..256u64 {
-        let c = h.color_at(zoom, i.to_f64() / 255.0)
-        for n in [c.r, c.g, c.b, c.a] { steps.push(n) }
-    }
+    for c in h.colors { for n in [c.r, c.g, c.b, c.a] { steps.push(n) } }
     steps.push(HEATMAP_DRAW)
-    steps.push(h.opacity.number_at(zoom, .None).to_f32())
+    steps.push(opacity.to_f32())
 }

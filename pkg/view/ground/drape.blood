@@ -273,6 +273,10 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
             continue
         }
         let .Some(from) = layer.source() else { continue }
+        if layer.look is .Heatmap { heatmap: h } {
+            if h.opacity.number_at(zoom, .None) > 0.0 { add_heatmap(mut list, view.files[h.source], shown[h.source], h, layer.number, eye) }
+            continue
+        }
         if view.files[from].raster is .None && !view.files[from].has_shapes(here[from], layer) { continue }
         view.draw_flat(mut list, mut marks, layer, here[from], at_once, eye)
     }

@@ -53,12 +53,13 @@ test "a heatmap has its radius, weight, intensity, colors and opacity" {
     assert s.layers.len() == 2 && s.unsupported.len() == 0
     let .Heatmap { heatmap: h } = s.layers[0].look else { fail std.Malformed { at: 0 } }
     assert h.by_feature is .Some(_) && h.radius.number_at(3.0, .None) == 30.0 && h.weight.number_at(3.0, .None) == 0.5
-    assert h.intensity.number_at(3.0, .None) == 0.2 && h.opacity.number_at(3.0, .None) == 0.7 && s.layers[0].stands()
-    assert h.color_at(3.0, 0.0).a == 0.0 && h.color_at(3.0, 1.0) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }
+    assert h.intensity.number_at(3.0, .None) == 0.2 && h.opacity.number_at(3.0, .None) == 0.7 && !s.layers[0].stands()
+    assert h.color_at(0.0).a == 0.0 && h.color_at(1.0) == color.Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }
     let .Heatmap { heatmap: c } = s.layers[1].look else { fail std.Malformed { at: 0 } }
-    assert c.by_feature is .None && c.radius.number_at(3.0, .None) == 30.0 && c.color_at(3.0, 0.5).r > 0.4
+    assert c.by_feature is .None && c.radius.number_at(3.0, .None) == 30.0 && c.color_at(0.5).r > 0.4
     let source = r#"{"version": 8, "sources": {"a": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": ["#
-    for paint in [r#"{"heatmap-opacity": ["get", "x"]}"#, r#"{"heatmap-color": ["get", "x"]}"#, r#"{"heatmap-radius": ["heatmap-density"]}"#] {
+    for paint in [r#"{"heatmap-opacity": ["get", "x"]}"#, r#"{"heatmap-color": ["get", "x"]}"#, r#"{"heatmap-radius": ["heatmap-density"]}"#,
+        r#"{"heatmap-color": ["interpolate", ["linear"], ["zoom"], 0, "red", 10, "blue"]}"#] {
         assert error("$source{\"id\": \"h\", \"type\": \"heatmap\", \"source\": \"a\", \"paint\": $paint}]}") != ""
     }
 }

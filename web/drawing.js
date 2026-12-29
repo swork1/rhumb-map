@@ -4,7 +4,7 @@ import { Atlas } from "./atlas.js";
 import { Ground, sharpen } from "./ground.js";
 import { Heatmap } from "./heatmap.js";
 import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEATMAP_POINTS_BY, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
+  ATLAS, BUILDINGS, BUILDINGS_BY, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, INPUTS, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN,
   PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, ROW, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY, UNIFORMS,
 } from "./shaders.js";
 import { giveSky } from "./sky.js";
@@ -192,21 +192,23 @@ export class Drawing {
           gl.stencilFunc(gl.EQUAL, 0, 255);
           gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
         }
-      } else if (step === HEATMAP_BEGIN) {
-        this.#heatmap.begin(...screen);
-      } else if (step === HEATMAP_POINTS || step === HEATMAP_POINTS_BY) {
+      } else if (step === HEATMAP_BEGIN) { this.#heatmap.begin(...this.#room);
+      } else if (step === HEATMAP_POINTS || step === -HEATMAP_POINTS) {
         const [number, first, count, layer, radius, weight, intensity] = take(7), shape = this.#shapes.get(number);
-        if (step === HEATMAP_POINTS_BY) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
+        if (step === -HEATMAP_POINTS) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
         this.#draw(step, shape, gl.TRIANGLES, first, count, { looks: [radius, weight, intensity, 0], matrix: take(16) });
-      } else if (step === HEATMAP_COLORS) {
-        this.#heatmap.colors(Uint8Array.from(take(1024), (v) => Math.round(v * 255)));
+      } else if (step === HEATMAP_COLORS) { this.#heatmap.colors(Uint8Array.from(take(1024), (v) => Math.round(v * 255)));
       } else if (step === HEATMAP_DRAW) {
         const [opacity] = take(1);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, ...screen); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.#heatmap.bind();
-        const { program, places } = this.#program(HEATMAP_DRAW, false, false, false);
-        gl.useProgram(program); gl.bindVertexArray(this.#square.list);
-        gl.uniformMatrix4fv(places.matrix, false, WHOLE_SCREEN); gl.uniform4f(places.rect, 0, 0, 1, 1); gl.uniform1i(places.accum, 0); gl.uniform1i(places.colors, 1); gl.uniform1f(places.opacity, opacity);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.activeTexture(gl.TEXTURE0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.#room === screen ? null : this.#ground.frame);
+        gl.viewport(0, 0, ...this.#room);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.#heatmap.texture);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.#heatmap.ramp);
+        this.#draw(HEATMAP_DRAW, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: WHOLE_SCREEN, rect: [0, 0, 1, 1], opacity, adjust: [0, 0, 1, 1], contrast: 0 });
+        gl.activeTexture(gl.TEXTURE0);
       } else if (step === ATLAS) {
         const [which] = take(1);
         this.#atlases[which].resize(...take(2));
@@ -365,6 +367,8 @@ export class Drawing {
       gl.uniform1f(places.opacity, opacity);
       gl.uniform4fv(places.adjust, adjust);
       gl.uniform1f(places.contrast, contrast);
+      gl.uniform1i(places.accum, 0);
+      gl.uniform1i(places.colors, 1);
     }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);

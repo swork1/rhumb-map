@@ -10,7 +10,6 @@ export const [CLEAR, COVER, TILE, NO_TILES, TRIANGLES, EDGES, LINES, TABLE, TRIA
   ATLAS, PUT, SQUARES, SQUARES_BY, PUT_LETTER, TIME, RASTER, OFFSET, PATTERN, PATTERN_BY, LINE_PAT, SORT, TILT, PICTURE, PICTURE_DONE, DRAPE, SKY, HEIGHTS, STAND, BUILDINGS, SEEN_THROUGH] = Array.from({ length: 36 }, (_, i) => i + 1);
 export const BUILDINGS_BY = -BUILDINGS; // no step of its own
 export const [HEATMAP_BEGIN, HEATMAP_POINTS, HEATMAP_COLORS, HEATMAP_DRAW] = [43, 44, 45, 46];
-export const HEATMAP_POINTS_BY = -HEATMAP_POINTS; // no step of its own
 export const ROW = 1024; // How many colors there are in a row of a table, at most. A group has two to four.
 
 // With `BY`, colors and sizes come from a table, where each group of features has two places (three with `SHIFT`, four with `PAT`). `BY` says which has the color.
@@ -65,6 +64,8 @@ uniform vec4 tilt;
 // A side of a tile, as if that was the middle of the screen.
 vec2 side_of(vec4 side) { return side.xy - tilt.zw * side.w; }`;
 export const ON_MAP = `
+uniform vec2 size;
+uniform float ratio;
 ${TILTED}
 vec4 onMap(vec2 by) {
   float nearer = -by.y * tilt.y;
@@ -100,7 +101,6 @@ vec4 on_ground(vec4 from, vec2 place, vec2 by) {
   return split == 0.0 ? from : from + matrix[2] * (height_at(place + on_tile(by)) - height_at(place));
 }`;
 const BUILDING_PLACE = building_place(HEIGHT_AT);
-const HEATMAP_PLACE = heatmap_place(ON_MAP + STANDS);
 const SQUARE_PLACE = square_place(ON_MAP + STANDS);
 const PLACE = `
 uniform mat4 matrix;
@@ -162,8 +162,6 @@ void main() {
 // whole circle with its edge, which reaches from the middle to 1.
 const SPOT = `
 uniform mat4 matrix;
-uniform vec2 size;
-uniform float ratio;
 ${ON_MAP}
 ${STANDS}
 in vec2 point;
@@ -367,6 +365,5 @@ export const PROGRAMS = {
   [RASTER]: [RASTER_PLACE, RASTER_PAINT],
   [SKY]: [PLACE, SKY_PAINT],
   [BUILDINGS]: [BUILDING_PLACE, BUILDING], [BUILDINGS_BY]: [BUILDING_PLACE, BUILDING, "BY 0"],
-  [HEATMAP_POINTS]: [HEATMAP_PLACE, HEATMAP_ADD], [HEATMAP_POINTS_BY]: [HEATMAP_PLACE, HEATMAP_ADD, "BY 0"],
-  [HEATMAP_DRAW]: [RASTER_PLACE, HEATMAP_PAINT],
+  [HEATMAP_POINTS]: [heatmap_place(ON_MAP), HEATMAP_ADD], [-HEATMAP_POINTS]: [heatmap_place(ON_MAP), HEATMAP_ADD, "BY 0"], [HEATMAP_DRAW]: [RASTER_PLACE, HEATMAP_PAINT],
 };
