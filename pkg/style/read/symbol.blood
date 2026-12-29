@@ -4,7 +4,7 @@ namespace style
 /// Larger numbers than this are a mistake.
 priv const SYMBOL_MOST: f64 = 10000.0
 
-priv const ANCHORS: [str; 9] = ["center", "left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right"]
+const ANCHORS: str = "center left right top bottom top-left top-right bottom-left bottom-right"
 
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
 priv fn read_symbol(
@@ -17,24 +17,22 @@ priv fn read_symbol(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let icons = Shade.new()
-    let words = Shade.new()
+    let icons = named(ICON_LOOKS)
+    let words = named(TEXT_LOOKS)
     // What only matters when there are words.
     let missing_words: Vec<str> = []
     if paint is .Some(object) {
         let settings = object
         while tiles.next_member(mut settings)? is .Some(field) {
-            let key = field.key.clone()
-            if key.starts_with("icon-") { icons.read(field.value, "$at.paint", key, mut missing)? }
-            else if key.starts_with("text-") { words.read(field.value, "$at.paint", key, mut missing_words)? }
-            else if tiles.kind_of(field.value)? != .Null { missing.push(key.clone()) }
+            if field.key.starts_with("text-") { words.read_or_miss(field.value, "$at.paint", field.key, mut missing_words)? }
+            else { icons.read_or_miss(field.value, "$at.paint", field.key, mut missing)? }
         }
     }
     let number = style.read_layout(layout, at, mut missing)?
     let has_words = style.layouts[number].words is .Some(_)
     if has_words { for what in missing_words { missing.push(what.clone()) } }
     if missing.len() > 0 { return .None }
-    icons.size = style.layouts[number].size.clone()
+    let icons = icons.shade("icon", style.layouts[number].size)
     icons.by_feature = icons.needs()
     if style.layouts[number].needs.feature {
         let all = style.layouts[number].needs.clone()
@@ -43,8 +41,8 @@ priv fn read_symbol(
         if icons.by_feature is .Some(looks) { all.join(looks) }
         icons.by_feature = .Some(all)
     }
-    let own_colors = false
-    if style.layouts[number].words is .Some(w) { words.size = w.size.clone(); own_colors = w.text.has_own_colors() }
+    let own_colors = style.layouts[number].words is .Some(w) && w.text.has_own_colors()
+    let words = words.shade("text", if style.layouts[number].words is .Some(w) { w.size } else { icons.size })
     words.by_feature = words.needs()
     if own_colors && words.by_feature is .None {
         // Only what is by feature can differ within a word.
@@ -58,107 +56,121 @@ priv fn read_symbol(
     } })
 }
 
-pub fn Shade.new() -> Shade {
+priv const ICON_LOOKS: [(str, Usual, bool); 7] = [
+    ("icon-color", .Black, EACH),
+    ("icon-opacity", PART, EACH),
+    ("icon-halo-color", .Clear, EACH),
+    ("icon-halo-width", .Number { n: 0.0, low: 0.0, high: SYMBOL_MOST }, EACH),
+    ("icon-halo-blur", .Number { n: 0.0, low: 0.0, high: SYMBOL_MOST }, EACH),
+    ("icon-translate", .Pair, ALL),
+    ("icon-translate-anchor", MOVED, ALL),
+]
+
+priv const TEXT_LOOKS: [(str, Usual, bool); 7] = [
+    ("text-color", .Black, EACH),
+    ("text-opacity", PART, EACH),
+    ("text-halo-color", .Clear, EACH),
+    ("text-halo-width", .Number { n: 0.0, low: 0.0, high: SYMBOL_MOST }, EACH),
+    ("text-halo-blur", .Number { n: 0.0, low: 0.0, high: SYMBOL_MOST }, EACH),
+    ("text-translate", .Pair, ALL),
+    ("text-translate-anchor", MOVED, ALL),
+]
+
+/// What was read of [[ICON_LOOKS]] or [[TEXT_LOOKS]].
+pub fn Named.shade(n: Named, kind: str, size: Setting) -> Shade {
     Shade {
-        color: Setting.black(), opacity: Setting.number(1.0, 0.0, 1.0), halo: Setting.clear(), halo_width: Setting.number(0.0, 0.0, SYMBOL_MOST),
-        halo_blur: Setting.number(0.0, 0.0, SYMBOL_MOST), translate: Shift.none(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), by_feature: .None,
+        color: n.get("$kind-color"), opacity: n.get("$kind-opacity"), halo: n.get("$kind-halo-color"), halo_width: n.get("$kind-halo-width"),
+        halo_blur: n.get("$kind-halo-blur"), translate: n.shift(kind), size: size.clone(), by_feature: .None,
     }
 }
 
 pub fn Shade.needs(s: Shade) -> Option<expression.Needs> { needs_of([s.color, s.opacity, s.halo, s.halo_width, s.halo_blur, s.size]) }
 
-/// Reads one of its settings. All keys have five letters in front that say whether it is about icons or words.
-pub fn Shade.read(mut s: Shade, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
-    match key[5..key.len()] {
-        "color" => s.color.read(value, place, key, mut missing)?,
-        "opacity" => s.opacity.read(value, place, key, mut missing)?,
-        "halo-color" => s.halo.read(value, place, key, mut missing)?,
-        "halo-width" => s.halo_width.read(value, place, key, mut missing)?,
-        "halo-blur" => s.halo_blur.read(value, place, key, mut missing)?,
-        "translate" => s.translate.by.read(value, place, key, mut missing)?,
-        // It only says from where the one before counts.
-        "translate-anchor" => s.translate.anchor.read(value, place, key, mut missing)?,
-        // How fast a later change shows.
-        _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
-    }
-}
-
-/// Whether icons, or words, are drawn that touch others.
-priv struct Overlap {
-    over: Setting,
-    allowed: Setting,
-    ignored: Setting,
-    optional: Setting,
-}
-
-priv fn overlap() -> Overlap { Overlap { over: Setting.word(["never", "always", "cooperative"]).for_all(), allowed: Setting.flag(false), ignored: Setting.flag(false), optional: Setting.flag(false) } }
-priv fn Overlap.manners(o: Overlap) -> symbol.Manners {
-    let word = if o.over.is_given() { o.over.word_at(0.0, .None) } else if o.allowed.flag_at(0.0) { "always" } else { "never" }
+/// Whether icons, or words, are drawn that touch others. `kind` is what the names of the settings start with.
+pub fn Named.manners(n: Named, kind: str) -> symbol.Manners {
+    let word = if n.given("$kind-overlap") is .Some(over) { over.word_at(0.0, .None) } else if n.get("$kind-allow-overlap").flag_at(0.0) { "always" } else { "never" }
     let touch = match word { "always" => symbol.Touch.Always, "cooperative" => symbol.Touch.Others, _ => symbol.Touch.Never }
-    symbol.Manners { touch, ignored: o.ignored.flag_at(0.0), optional: o.optional.flag_at(0.0) }
+    symbol.Manners { touch, ignored: n.get("$kind-ignore-placement").flag_at(0.0), optional: n.get("$kind-optional").flag_at(0.0) }
 }
+
+priv const LAYOUT: [(str, Usual, bool); 43] = [
+    ("icon-image", .Image, EACH),
+    ("icon-size", .Number { n: 1.0, low: 0.0, high: SYMBOL_MOST }, EACH),
+    ("icon-rotate", .Number { n: 0.0, low: -std.f64.INFINITY, high: std.f64.INFINITY }, EACH),
+    ("icon-offset", .Pair, EACH),
+    ("icon-anchor", .Word { words: ANCHORS }, EACH),
+    ("icon-padding", .Padding { n: 2.0 }, EACH),
+    ("icon-overlap", .Word { words: "never always cooperative" }, ALL),
+    ("icon-allow-overlap", .Flag { on: false }, ALL),
+    ("icon-ignore-placement", .Flag { on: false }, ALL),
+    ("icon-optional", .Flag { on: false }, ALL),
+    ("icon-rotation-alignment", .Word { words: "auto map viewport" }, ALL),
+    ("icon-keep-upright", .Flag { on: false }, ALL),
+    ("icon-pitch-alignment", .Word { words: "auto map viewport" }, ALL),
+    ("icon-text-fit", .Word { words: "none width height both" }, ALL),
+    ("icon-text-fit-padding", .Sides, ALL),
+    ("symbol-z-order", .Word { words: "auto viewport-y source" }, ALL),
+    ("symbol-sort-key", .Number { n: 0.0, low: -std.f64.INFINITY, high: std.f64.INFINITY }, EACH),
+    ("symbol-placement", .Word { words: "point line line-center" }, ALL),
+    ("symbol-spacing", .Number { n: 250.0, low: 1.0, high: std.f64.INFINITY }, ALL),
+    ("text-field", .Text, EACH),
+    ("text-font", .Fonts, EACH),
+    ("text-size", .Number { n: 16.0, low: 0.0, high: SYMBOL_MOST }, EACH),
+    ("text-max-width", .Number { n: 10.0, low: 0.0, high: SYMBOL_MOST }, EACH),
+    ("text-line-height", .Number { n: 1.2, low: -SYMBOL_MOST, high: SYMBOL_MOST }, EACH),
+    ("text-letter-spacing", .Number { n: 0.0, low: -SYMBOL_MOST, high: SYMBOL_MOST }, EACH),
+    ("text-justify", .Word { words: "center left right auto" }, EACH),
+    ("text-anchor", .Word { words: ANCHORS }, EACH),
+    ("text-rotate", .Number { n: 0.0, low: -std.f64.INFINITY, high: std.f64.INFINITY }, EACH),
+    ("text-offset", .Pair, EACH),
+    ("text-radial-offset", .Number { n: 0.0, low: -SYMBOL_MOST, high: SYMBOL_MOST }, EACH),
+    ("text-variable-anchor", .Some { words: ANCHORS }, ALL),
+    ("text-variable-anchor-offset", .Places, EACH),
+    ("text-padding", .Number { n: 2.0, low: 0.0, high: SYMBOL_MOST }, ALL),
+    ("text-transform", .Word { words: "none uppercase lowercase" }, EACH),
+    ("text-writing-mode", .Some { words: "horizontal vertical" }, ALL),
+    ("text-overlap", .Word { words: "never always cooperative" }, ALL),
+    ("text-allow-overlap", .Flag { on: false }, ALL),
+    ("text-ignore-placement", .Flag { on: false }, ALL),
+    ("text-optional", .Flag { on: false }, ALL),
+    ("text-rotation-alignment", .Word { words: "auto map viewport viewport-glyph" }, ALL),
+    ("text-keep-upright", .Flag { on: true }, ALL),
+    ("text-pitch-alignment", .Word { words: "auto map viewport" }, ALL),
+    ("text-max-angle", .Number { n: 45.0, low: -std.f64.INFINITY, high: std.f64.INFINITY }, ALL),
+]
 
 /// The number of a layout in the style. Layers with the same one share it.
 pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> u64 fails { BadStyle, std.json.Bad } {
     let text = if given is .Some(object) { text_of(object)? } else { "{}" }
-    let layout = Layout {
-        text: text.clone(), image: Setting.image(), size: Setting.number(1.0, 0.0, SYMBOL_MOST), turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY),
-        offset: Setting.pair(), align: Setting.word([a.clone() for a in ANCHORS]), fit: Setting.word(["none", "width", "height", "both"]).for_all(), fit_room: Setting.sides().for_all(), placement: Setting.word(["point", "line", "line-center"]).for_all(), spacing: Setting.number(250.0, 1.0, std.f64.INFINITY).for_all(),
-        aligned: Setting.word(["auto", "map", "viewport"]).for_all(), upright: Setting.flag(false), lies: Setting.word(["auto", "map", "viewport"]).for_all(), sort: .None, by_height: false, manners: overlap().manners(), padding: Setting.padding(2.0), needs: Setting.black().needs(), words: .None,
-    }
-    let place = "$at.layout"
-    let words = Words.new()
+    let own = named(LAYOUT)
     let missing_words: Vec<str> = []
-    let icons_over = overlap()
-    let words_over = overlap()
-    let order = Setting.word(["auto", "viewport-y", "source"]).for_all()
     if given is .Some(object) {
         let settings = object
         while tiles.next_member(mut settings)? is .Some(field) {
-            let value = field.value
-            let key = field.key.clone()
-            match key {
-                "icon-image" => layout.image.read(value, place, key, mut missing)?,
-                "icon-size" => layout.size.read(value, place, key, mut missing)?,
-                "icon-rotate" => layout.turn.read(value, place, key, mut missing)?,
-                "icon-offset" => layout.offset.read(value, place, key, mut missing)?,
-                "icon-anchor" => layout.align.read(value, place, key, mut missing)?,
-                "icon-overlap" => icons_over.over.read(value, place, key, mut missing)?,
-                "icon-allow-overlap" => icons_over.allowed.read(value, place, key, mut missing)?,
-                "icon-ignore-placement" => icons_over.ignored.read(value, place, key, mut missing)?,
-                "icon-optional" => icons_over.optional.read(value, place, key, mut missing)?,
-                "icon-padding" => layout.padding.read(value, place, key, mut missing)?,
-                "text-overlap" => words_over.over.read(value, place, key, mut missing_words)?,
-                "text-allow-overlap" => words_over.allowed.read(value, place, key, mut missing_words)?,
-                "text-ignore-placement" => words_over.ignored.read(value, place, key, mut missing_words)?,
-                "text-optional" => words_over.optional.read(value, place, key, mut missing_words)?,
-                "symbol-z-order" => order.read(value, place, key, mut missing)?,
-                "symbol-sort-key" => {
-                    if tiles.kind_of(value)? != .Null {
-                        let sort = Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY)
-                        sort.read(value, place, key, mut missing)?
-                        layout.sort = .Some(sort)
-                    }
-                }
-                "symbol-placement" => layout.placement.read(value, place, key, mut missing)?,
-                "symbol-spacing" => layout.spacing.read(value, place, key, mut missing)?,
-                "icon-rotation-alignment" => layout.aligned.read(value, place, key, mut missing)?,
-                "icon-keep-upright" => layout.upright.read(value, place, key, mut missing)?,
-                "icon-pitch-alignment" => layout.lies.read(value, place, key, mut missing)?,
-                "visibility" | "symbol-avoid-edges" => {}
-                "icon-text-fit" => layout.fit.read(value, place, key, mut missing)?,
-                "icon-text-fit-padding" => layout.fit_room.read(value, place, key, mut missing)?,
-                _ => {
-                    if key.starts_with("text-") { words.read(value, place, key, mut missing_words)? }
-                    else if tiles.kind_of(value)? != .Null { missing.push(key.clone()) }
-                }
-            }
+            let (key, value) = (field.key.clone(), field.value)
+            let place = "$at.layout"
+            if key == "visibility" || key == "symbol-avoid-edges" { continue }
+            if key.starts_with("text-") { own.read_or_miss(value, place, key, mut missing_words)? } else { own.read_or_miss(value, place, key, mut missing)? }
         }
     }
-    layout.manners = icons_over.manners()
-    words.manners = words_over.manners()
-    let touches = [layout.manners, words.manners].any({ m => m.touch != .Never || m.ignored })
-    layout.by_height = match order.word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => layout.sort is .None && touches }
+    let sort = own.given("symbol-sort-key")
+    let manners = own.manners("icon")
+    let words = Words {
+        text: own.get("text-field"), fonts: own.get("text-font"), size: own.get("text-size"), most: own.get("text-max-width"),
+        height: own.get("text-line-height"), spacing: own.get("text-letter-spacing"), justify: own.get("text-justify"), align: own.get("text-anchor"),
+        turn: own.get("text-rotate"), offset: own.get("text-offset"), away: own.get("text-radial-offset"), sides: own.get("text-variable-anchor"),
+        places: own.get("text-variable-anchor-offset"), letters: own.get("text-transform"), aligned: own.get("text-rotation-alignment"),
+        upright: own.get("text-keep-upright"), lies: own.get("text-pitch-alignment"), directions: own.get("text-writing-mode"), bend: own.get("text-max-angle"),
+        manners: own.manners("text"), padding: own.get("text-padding"), needs: Setting.black().needs(),
+    }
+    let touches = [manners, words.manners].any({ m => m.touch != .Never || m.ignored })
+    let by_height = match own.get("symbol-z-order").word_at(0.0, .None) { "viewport-y" => true, "source" => false, _ => sort is .None && touches }
+    let layout = Layout {
+        text: text.clone(), image: own.get("icon-image"), size: own.get("icon-size"), turn: own.get("icon-rotate"), offset: own.get("icon-offset"),
+        align: own.get("icon-anchor"), fit: own.get("icon-text-fit"), fit_room: own.get("icon-text-fit-padding"), placement: own.get("symbol-placement"),
+        spacing: own.get("symbol-spacing"), aligned: own.get("icon-rotation-alignment"), upright: own.get("icon-keep-upright"),
+        lies: own.get("icon-pitch-alignment"), sort, by_height, manners, padding: own.get("icon-padding"), needs: Setting.black().needs(), words: .None,
+    }
     layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align, layout.size, layout.padding, layout.placement, layout.spacing, layout.aligned, layout.upright, layout.lies])
     if layout.sort is .Some(s) { layout.needs.join(s.needs()) }
     // A text that cannot be read yet looks empty.
@@ -180,43 +192,6 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
     if style.free_layouts.try_pop() is .Some(i) { style.layouts[i] = layout; return i }
     style.layouts.push(layout)
     style.layouts.len() - 1
-}
-
-pub fn Words.new() -> Words {
-    Words {
-        text: Setting.text(), fonts: Setting.fonts(["Open Sans Regular", "Arial Unicode MS Regular"]), size: Setting.number(16.0, 0.0, SYMBOL_MOST),
-        most: Setting.number(10.0, 0.0, SYMBOL_MOST), height: Setting.number(1.2, -SYMBOL_MOST, SYMBOL_MOST), spacing: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
-        justify: Setting.word(["center", "left", "right", "auto"]), align: Setting.word([a.clone() for a in ANCHORS]),
-        turn: Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY), offset: Setting.pair(), away: Setting.number(0.0, -SYMBOL_MOST, SYMBOL_MOST),
-        sides: Setting.some([a.clone() for a in ANCHORS]).for_all(), places: Setting.places(), letters: Setting.word(["none", "uppercase", "lowercase"]), aligned: Setting.word(["auto", "map", "viewport", "viewport-glyph"]).for_all(), upright: Setting.flag(true), lies: Setting.word(["auto", "map", "viewport"]).for_all(),
-        directions: Setting.some(["horizontal", "vertical"]).for_all(), bend: Setting.number(45.0, -std.f64.INFINITY, std.f64.INFINITY).for_all(), manners: overlap().manners(), padding: Setting.number(2.0, 0.0, SYMBOL_MOST).for_all(), needs: Setting.black().needs(),
-    }
-}
-
-pub fn Words.read(mut w: Words, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
-    match key {
-        "text-field" => w.text.read(value, place, key, mut missing)?,
-        "text-font" => w.fonts.read(value, place, key, mut missing)?,
-        "text-size" => w.size.read(value, place, key, mut missing)?,
-        "text-max-width" => w.most.read(value, place, key, mut missing)?,
-        "text-line-height" => w.height.read(value, place, key, mut missing)?,
-        "text-letter-spacing" => w.spacing.read(value, place, key, mut missing)?,
-        "text-justify" => w.justify.read(value, place, key, mut missing)?,
-        "text-anchor" => w.align.read(value, place, key, mut missing)?,
-        "text-rotate" => w.turn.read(value, place, key, mut missing)?,
-        "text-offset" => w.offset.read(value, place, key, mut missing)?,
-        "text-radial-offset" => w.away.read(value, place, key, mut missing)?,
-        "text-variable-anchor" => w.sides.read(value, place, key, mut missing)?,
-        "text-variable-anchor-offset" => w.places.read(value, place, key, mut missing)?,
-        "text-padding" => w.padding.read(value, place, key, mut missing)?,
-        "text-transform" => w.letters.read(value, place, key, mut missing)?,
-        "text-rotation-alignment" => w.aligned.read(value, place, key, mut missing)?,
-        "text-keep-upright" => w.upright.read(value, place, key, mut missing)?,
-        "text-writing-mode" => w.directions.read(value, place, key, mut missing)?,
-        "text-max-angle" => w.bend.read(value, place, key, mut missing)?,
-        "text-pitch-alignment" => w.lies.read(value, place, key, mut missing)?,
-        _ => { if tiles.kind_of(value)? != .Null { missing.push(key.clone()) } }
-    }
 }
 
 priv fn all_needs(settings: Vec<view Setting>) -> expression.Needs {

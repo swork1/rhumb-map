@@ -23,8 +23,8 @@ pub struct Setting {
     /// The style says something about it.
     given: bool,
     form: Form,
-    /// The only words that it can be, or empty.
-    words: Vec<str>,
+    /// The only words that it can be, with a space between two, or empty.
+    words: str,
     /// What only this setting knows: `heatmap-density`, `line-progress`, `elevation` or nothing.
     own: str,
 }
@@ -39,16 +39,16 @@ pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).fo
 pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
 
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
-    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, form: .Plain, words: [], own: "" }
+    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, form: .Plain, words: "", own: "" }
 }
 
 /// The colors of a heatmap, from its density. The default goes from clear blue to red.
 pub fn Setting.heatmap_color() -> Setting {
     let text = r#"["interpolate",["linear"],["heatmap-density"],0,"rgba(0, 0, 255, 0)",0.1,"royalblue",0.3,"cyan",0.5,"lime",0.7,"yellow",1,"red"]"#
     let fallback = expression.Value.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
-    let parsed = std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => { return Setting { expression: expression.Expression.constant(fallback), otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: [], own: "heatmap-density" } } }
+    let parsed = std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => { return Setting { expression: expression.Expression.constant(fallback), otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: "", own: "heatmap-density" } } }
     let e = expression.Expression.read(expression.Value.from_json(parsed), .Color) catch { expression.Wrong { .. } | expression.NotYet { .. } => expression.Expression.constant(fallback) }
-    Setting { expression: e, otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: [], own: "heatmap-density" }
+    Setting { expression: e, otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: "", own: "heatmap-density" }
 }
 
 /// The colors of heights.
@@ -67,7 +67,7 @@ pub fn Setting.padding(n: f64) -> Setting { Setting { form: .Padding, ..Setting.
 pub fn Setting.places() -> Setting { Setting { form: .Places, ..Setting.of(.List { items: [] }, 0.0, 0.0) } }
 
 /// Some of these words.
-pub fn Setting.some(words: Vec<str>) -> Setting { Setting { words: words.clone(), ..Setting.of(.List { items: [.Text { text: "" }] }, 0.0, 0.0) } }
+pub fn Setting.some(words: str) -> Setting { Setting { words: words.clone(), ..Setting.of(.List { items: [.Text { text: "" }] }, 0.0, 0.0) } }
 
 /// Two numbers: to the right and down.
 pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }] }, -std.f64.INFINITY, 0.0) }
@@ -75,8 +75,8 @@ pub fn Setting.pair() -> Setting { Setting.of(.List { items: [.Number { n: 0.0 }
 /// Three numbers.
 pub fn Setting.three(a: f64, b: f64, c: f64) -> Setting { Setting.of(.List { items: [.Number { n: a }, .Number { n: b }, .Number { n: c }] }, -std.f64.INFINITY, 0.0) }
 
-/// One of these words. The first counts when the style says nothing.
-pub fn Setting.word(words: Vec<str>) -> Setting { Setting { words: words.clone(), ..Setting.of(.Text { text: words[0].clone() }, 0.0, 0.0) } }
+/// One of these words, which have spaces in between. The first counts when the style says nothing.
+pub fn Setting.word(words: str) -> Setting { Setting { words: words.clone(), ..Setting.of(.Text { text: first_of(words) }, 0.0, 0.0) } }
 
 /// Any text, of which the parts can look different.
 pub fn Setting.text() -> Setting { Setting.of(.Formatted { sections: [expression.Section.plain("")] }, 0.0, 0.0) }
@@ -146,8 +146,10 @@ pub fn Setting.pair_at(s: Setting, zoom: f64, feature: Option<view expression.Fe
 }
 
 pub fn Setting.word_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> str {
+    // Words that never change were checked when they were read.
+    if s.expression.always() is .Some(value) { return value.to_text() }
     let word = s.value(zoom, feature).to_text()
-    if s.words.contains(word) { word } else { s.words[0].clone() }
+    if place_among(s.words, word) is .Some(_) { word } else { first_of(s.words) }
 }
 
 pub fn Setting.sections_at(s: Setting, zoom: f64, feature: Option<view expression.Feature>) -> Vec<expression.Section> {
@@ -172,7 +174,7 @@ pub fn Setting.is_empty(s: Setting) -> bool { s.expression.always() is .Some(val
 /// The words of a list.
 pub fn Setting.words_at(s: Setting, zoom: f64) -> Vec<str> {
     let .List { items } = s.value(zoom, .None) else { return [] }
-    [item.to_text() for item in items if s.words.contains(item.to_text())]
+    [item.to_text() for item in items if place_among(s.words, item.to_text()) is .Some(_)]
 }
 
 /// Places around a point, each with its offset.
@@ -217,7 +219,7 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     let lists = s.otherwise is .List { .. }
     let fonts = s.otherwise is .List { items } && items.len() > 0 && items[0] is .Text { .. }
     if fonts && given is .List { items } && are_names(items) {
-        if s.words.len() > 0 { for i in 0..items.len() { if !s.words.contains(items[i].to_text()) { fail BadStyle { at: "$at[$i]", why: "must be \"${std.text.join(s.words, "\", \"")}\"" } } } }
+        if s.words != "" { for i in 0..items.len() { if place_among(s.words, items[i].to_text()) is .None { fail BadStyle { at: "$at[$i]", why: "must be \"${std.text.join(s.words.split(" "), "\", \"")}\"" } } } }
         s.given = true
         s.expression = expression.Expression.constant(given)
         return
@@ -253,12 +255,29 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     if given is .Number { n } && (n < s.low || n > s.high) {
         fail BadStyle { at, why: if s.high == std.f64.INFINITY { "must be at least ${s.low.to_i64()}" } else { "must be from ${s.low.to_i64()} to ${s.high.to_i64()}" } }
     }
-    if s.words.len() > 0 && given is .Text { text } && !s.words.contains(text) { fail BadStyle { at, why: "must be \"${std.text.join(s.words, "\", \"")}\"" } }
+    if s.words != "" && given is .Text { text } && place_among(s.words, text) is .None { fail BadStyle { at, why: "must be \"${std.text.join(s.words.split(" "), "\", \"")}\"" } }
     s.given = true
-    s.expression = read
+    // A word that it always is needs no check later.
+    let is_wrong = s.words != "" && read.always() is .Some(value) && place_among(s.words, value.to_text()) is .None
+    s.expression = if is_wrong && s.otherwise is .Text { .. } { expression.Expression.constant(s.otherwise) } else { read }
 }
 
-priv fn is_side(word: str) -> bool { ANCHORS.any({ a => a == word }) }
+/// Which of the words between the spaces it is, counted from 0.
+pub fn place_among(words: str, word: str) -> Option<u64> {
+    let (all, one) = (std.bytes.of_str(words), std.bytes.of_str(word))
+    let (start, place): (u64, u64) = (0, 0)
+    for i in 0..all.len() + 1 {
+        if i < all.len() && all[i] != ' ' { continue }
+        if i - start == one.len() && all[start..i].eq(one) { return .Some(place) }
+        start = i + 1
+        place += 1
+    }
+    .None
+}
+
+priv fn first_of(words: str) -> str { words.split(" ")[0].clone() }
+
+priv fn is_side(word: str) -> bool { place_among(ANCHORS, word) is .Some(_) }
 
 priv fn is_places(value: expression.Value) -> bool {
     let .List { items } = value else { return false }

@@ -13,7 +13,7 @@ pub struct Light {
 
 pub fn Light.usual() -> Light {
     Light {
-        anchor: Setting.word(["viewport", "map"]).for_all(), color: Setting.colored(1.0, 1.0, 1.0).for_all(),
+        anchor: Setting.word("viewport map").for_all(), color: Setting.colored(1.0, 1.0, 1.0).for_all(),
         intensity: Setting.number(0.5, 0.0, 1.0).for_all(), position: Setting.three(1.15, 210.0, 30.0).for_all(),
     }
 }

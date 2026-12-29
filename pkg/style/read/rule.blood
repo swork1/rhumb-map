@@ -1,0 +1,61 @@
+/// What a setting can be, and what it is when the style says nothing. Tables of these are data, which is much smaller than code.
+namespace style
+
+pub enum Usual {
+    Number { n: f64, low: f64, high: f64 }
+    Black
+    Clear
+    Color { r: f32, g: f32, b: f32 }
+    /// One of the words between the spaces. The first is the usual one.
+    Word { words: str }
+    /// Some of the words.
+    Some { words: str }
+    /// Two or more numbers.
+    Numbers
+    Pair
+    Sides
+    Padding { n: f64 }
+    Flag { on: bool }
+    Image
+    Text
+    Fonts
+    Places
+    /// Colors along a line, up the hills, or for a heatmap.
+    Gradient
+    Relief
+    Heat
+}
+
+/// Whether a setting can differ from feature to feature, or is the same for all.
+const EACH: bool = false
+const ALL: bool = true
+
+/// From nothing to all.
+const PART: Usual = .Number { n: 1.0, low: 0.0, high: 1.0 }
+/// Which way something moves, and where it counts from.
+const MOVED: Usual = .Word { words: "map viewport" }
+
+const WAY_TO_BLEND: Usual = .Word { words: BLENDS }
+
+pub fn Usual.setting(usual: Usual) -> Setting {
+    match usual {
+        .Number { n, low, high } => Setting.number(n, low, high),
+        .Black => Setting.black(),
+        .Clear => Setting.clear(),
+        .Color { r, g, b } => Setting.colored(r, g, b),
+        .Word { words } => Setting.word(words),
+        .Some { words } => Setting.some(words),
+        .Numbers => Setting.numbers(),
+        .Pair => Setting.pair(),
+        .Sides => Setting.sides(),
+        .Padding { n } => Setting.padding(n),
+        .Flag { on } => Setting.flag(on),
+        .Image => Setting.image(),
+        .Text => Setting.text(),
+        .Fonts => Setting.fonts(["Open Sans Regular", "Arial Unicode MS Regular"]),
+        .Places => Setting.places(),
+        .Gradient => Setting.gradient(),
+        .Relief => Setting.relief(),
+        .Heat => Setting.heatmap_color(),
+    }
+}

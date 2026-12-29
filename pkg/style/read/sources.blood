@@ -91,15 +91,17 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
     let ignored: Vec<str> = []
     let credit = ""
     let id_from: Vec<(str, str)> = []
-    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "geojson" { return read_geojson(source, at, base)? }
-    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "raster" { return read_raster_source(source, at, base)? }
-    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "raster-dem" { return read_heights_source(source, at, base)? }
-    for name in ["image", "canvas", "video"] {
-        if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == name { return read_placed_source(source, name, at, base)? }
-    }
-    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "vector" {
-        let is_file = tiles.member(source, "url")? is .Some(u) && tiles.kind_of(u)? == .Str && is_map_file(tiles.str_of(u)?)
-        if !is_file { return read_vector_source(source, at, base)? }
+    let type_name = if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str { tiles.str_of(first)? } else { "" }
+    match type_name {
+        "geojson" => { return read_geojson(source, at, base)? }
+        "raster" => { return read_raster_source(source, at, base)? }
+        "raster-dem" => { return read_heights_source(source, at, base)? }
+        "image" | "canvas" | "video" => { return read_placed_source(source, type_name, at, base)? }
+        "vector" => {
+            let is_file = tiles.member(source, "url")? is .Some(u) && tiles.kind_of(u)? == .Str && is_map_file(tiles.str_of(u)?)
+            if !is_file { return read_vector_source(source, at, base)? }
+        }
+        _ => {}
     }
     let fields = source
     while tiles.next_member(mut fields)? is .Some(field) {

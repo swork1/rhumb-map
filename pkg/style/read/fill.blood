@@ -1,6 +1,18 @@
 /// Layers of type `fill`: areas with a color.
 namespace style
 
+priv const FILL: [(str, Usual, bool); 9] = [
+    ("fill-color", .Black, EACH),
+    ("fill-opacity", PART, EACH),
+    ("fill-outline-color", .Black, EACH),
+    ("fill-pattern", .Image, EACH),
+    ("fill-antialias", .Flag { on: true }, ALL),
+    ("fill-translate", .Pair, ALL),
+    ("fill-translate-anchor", MOVED, ALL),
+    ("fill-layer-opacity", PART, ALL),
+    ("fill-layer-blend", WAY_TO_BLEND, ALL),
+]
+
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
 priv fn read_fill(
     paint: Option<std.json.Cursor>,
@@ -12,50 +24,15 @@ priv fn read_fill(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let shade = Setting.black()
-    let outline = Setting.black()
-    let lined = false
-    let opacity = Setting.number(1.0, 0.0, 1.0)
-    let pattern = Setting.image()
-    let patterned = false
-    let soft = Setting.flag(true)
-    let translate = Shift.none()
-    let blend = Blend.none()
-    let place = "$at.paint"
-    if paint is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let value = field.value
-            let key = field.key.clone()
-            match key {
-                "fill-translate" => translate.by.read(value, place, key, mut missing)?,
-                "fill-color" => shade.read(value, place, key, mut missing)?,
-                "fill-outline-color" => {
-                    lined = tiles.kind_of(value)? != .Null
-                    outline.read(value, place, key, mut missing)?
-                }
-                "fill-opacity" => opacity.read(value, place, key, mut missing)?,
-                "fill-layer-opacity" => blend.opacity.read(value, place, key, mut missing)?,
-                "fill-layer-blend" => blend.way.read(value, place, key, mut missing)?,
-                "fill-pattern" => {
-                    patterned = tiles.kind_of(value)? != .Null
-                    pattern.read(value, place, key, mut missing)?
-                }
-                "fill-antialias" => soft.read(value, place, key, mut missing)?,
-                "fill-translate-anchor" => translate.anchor.read(value, place, key, mut missing)?,
-                // How fast a later change shows. A new style shows at once.
-                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
-            }
-        }
-    }
+    let own = read_paint(paint, at, named(FILL), mut missing)?
     let sort = style.read_only_sort(layout, at, "fill-sort-key", mut missing)?
     if missing.len() > 0 { return .None }
-    let all: Vec<view Setting> = if lined && !patterned { [shade, opacity, outline] } else if patterned { [shade, opacity, pattern] } else { [shade, opacity] }
-    let by_feature = needs_of(all)
+    let (color, opacity, outline, pattern) = (own.get("fill-color"), own.get("fill-opacity"), own.given("fill-outline-color"), own.given("fill-pattern"))
+    // A pattern has no outline.
+    let last = if pattern is .Some(p) { p } else if outline is .Some(o) { o } else { opacity }
+    let by_feature = needs_of([color, opacity, last])
     .Some(.Fill { fill: Fill {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort,
-        color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, soft, translate,
-        outline: if lined { .Some(outline) } else { .None },
-        by_feature, blend,
+        color, opacity, pattern, soft: own.get("fill-antialias"), translate: own.shift("fill"), outline, by_feature, blend: own.blend("fill"),
     } })
 }

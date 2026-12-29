@@ -19,6 +19,30 @@ priv fn is_color_list(value: std.json.Cursor) -> bool fails { std.json.Bad } {
     try { let _ = color.Color.from_css(text)?; true } catch { color.NotAColor { .. } => false }
 }
 
+priv const HILLSHADE: [(str, Usual, bool); 9] = [
+    ("hillshade-exaggeration", .Number { n: 0.5, low: 0.0, high: 1.0 }, EACH),
+    ("hillshade-accent-color", .Black, EACH),
+    ("hillshade-shadow-color", .Black, EACH),
+    ("hillshade-highlight-color", .Color { r: 1.0, g: 1.0, b: 1.0 }, EACH),
+    ("hillshade-illumination-direction", .Number { n: 335.0, low: 0.0, high: 360.0 }, EACH),
+    ("hillshade-illumination-altitude", .Number { n: 45.0, low: 0.0, high: 90.0 }, EACH),
+    ("hillshade-illumination-anchor", .Word { words: "viewport map" }, ALL),
+    ("hillshade-method", .Word { words: "standard basic combined igor multidirectional" }, ALL),
+    ("resampling", .Word { words: "linear nearest" }, ALL),
+]
+
+/// The colors of a list, one for each light.
+priv fn read_colors(value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) -> Vec<Setting> fails { BadStyle, std.json.Bad } {
+    let colors: Vec<Setting> = []
+    let list = value
+    while tiles.next_item(mut list)? is .Some(one) {
+        let s = Setting.black()
+        s.read(one, place, key, mut missing)?
+        colors.push(s)
+    }
+    colors
+}
+
 priv fn check_heights_source(from: From, known: Vec<KnownSource>, at: str, mut missing: Vec<str>) fails { BadStyle } {
     let .Some(id) = from.source else { fail BadStyle { at: at.clone(), why: "has no source" } }
     for one in known {
@@ -29,6 +53,11 @@ priv fn check_heights_source(from: From, known: Vec<KnownSource>, at: str, mut m
     }
     fail BadStyle { at: "$at.source", why: "is \"$id\", which is not in sources" }
 }
+
+priv const MANY_LIGHTS: [(str, Usual, bool); 2] = [
+    ("hillshade-illumination-direction", .Numbers, EACH),
+    ("hillshade-illumination-altitude", .Numbers, EACH),
+]
 
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
 priv fn read_hillshade(
@@ -42,77 +71,34 @@ priv fn read_hillshade(
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_heights_source(from, known, at, mut missing)?
     if from.filter is .Some(_) { missing.push("filter for hillshade") }
-    let exaggeration = Setting.number(0.5, 0.0, 1.0)
-    let shadow = Setting.black()
+    let direction = "hillshade-illumination-direction"
+    let altitude = "hillshade-illumination-altitude"
+    let own = named(HILLSHADE)
+    // What has a value for each light.
+    let many = named(MANY_LIGHTS)
     let shadows: Vec<Setting> = []
-    let highlight = Setting.colored(1.0, 1.0, 1.0)
     let highlights: Vec<Setting> = []
-    let accent = Setting.black()
-    let direction = Setting.number(335.0, 0.0, 360.0)
-    let directions = Setting.numbers()
-    let altitude = Setting.number(45.0, 0.0, 90.0)
-    let altitudes = Setting.numbers()
-    let anchor = Setting.word(["viewport", "map"]).for_all()
-    let method = Setting.word(["standard", "basic", "combined", "igor", "multidirectional"]).for_all()
-    let resampling = Setting.word(["linear", "nearest"]).for_all()
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
         while tiles.next_member(mut settings)? is .Some(field) {
-            let value = field.value
-            let key = field.key.clone()
-            match key {
-                "hillshade-exaggeration" => exaggeration.read(value, place, key, mut missing)?,
-                "hillshade-shadow-color" => {
-                    if is_color_list(value)? {
-                        let list = value
-                        while tiles.next_item(mut list)? is .Some(one) {
-                            let s = Setting.black()
-                            s.read(one, place, key, mut missing)?
-                            shadows.push(s)
-                        }
-                    } else { shadow.read(value, place, key, mut missing)? }
-                },
-                "hillshade-highlight-color" => {
-                    if is_color_list(value)? {
-                        let list = value
-                        while tiles.next_item(mut list)? is .Some(one) {
-                            let s = Setting.colored(1.0, 1.0, 1.0)
-                            s.read(one, place, key, mut missing)?
-                            highlights.push(s)
-                        }
-                    } else { highlight.read(value, place, key, mut missing)? }
-                },
-                "hillshade-accent-color" => accent.read(value, place, key, mut missing)?,
-                "hillshade-illumination-direction" => {
-                    if is_number_list(value)? { directions.read(value, place, key, mut missing)? }
-                    else { direction.read(value, place, key, mut missing)? }
-                },
-                "hillshade-illumination-altitude" => {
-                    if is_number_list(value)? { altitudes.read(value, place, key, mut missing)? }
-                    else { altitude.read(value, place, key, mut missing)? }
-                },
-                "hillshade-illumination-anchor" => anchor.read(value, place, key, mut missing)?,
-                "hillshade-method" => method.read(value, place, key, mut missing)?,
-                "resampling" => resampling.read(value, place, key, mut missing)?,
-                // How fast a later change shows. A new style shows at once.
-                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
-            }
+            let (key, value) = (field.key.clone(), field.value)
+            if key == "hillshade-shadow-color" && is_color_list(value)? { shadows = read_colors(value, place, key, mut missing)? }
+            else if key == "hillshade-highlight-color" && is_color_list(value)? { highlights = read_colors(value, place, key, mut missing)? }
+            else if (key == direction || key == altitude) && is_number_list(value)? { let _ = many.read(value, place, key, mut missing)? }
+            else { own.read_or_miss(value, place, key, mut missing)? }
         }
     }
-    if layout is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let key = field.key.clone()
-            if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
-        }
-    }
+    read_no_layout(layout, mut missing)?
+    let (directions, altitudes) = (many.get(direction), many.get(altitude))
     if shadows.len() > 4 || highlights.len() > 4 || directions.numbers_at(0.0, .None).len() > 4 || altitudes.numbers_at(0.0, .None).len() > 4 {
         missing.push("more than 4 lights for hillshade")
     }
     if missing.len() > 0 { return .None }
     .Some(.Hillshade { hillshade: Hillshade {
-        source: style.use_source(from, known)?, exaggeration, shadow, shadows, highlight, highlights, accent,
-        direction, directions, altitude, altitudes, anchor, method, resampling,
+        source: style.use_source(from, known)?, exaggeration: own.get("hillshade-exaggeration"), accent: own.get("hillshade-accent-color"),
+        shadow: own.get("hillshade-shadow-color"), shadows, highlight: own.get("hillshade-highlight-color"), highlights,
+        direction: own.get(direction), directions, altitude: own.get(altitude), altitudes,
+        anchor: own.get("hillshade-illumination-anchor"), method: own.get("hillshade-method"), resampling: own.get("resampling"),
     } })
 }

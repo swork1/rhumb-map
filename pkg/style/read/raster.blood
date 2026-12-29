@@ -79,6 +79,19 @@ priv fn read_raster_source(source: std.json.Cursor, at: str, base: str) -> Known
     }
 }
 
+priv const RASTER: [(str, Usual, bool); 10] = [
+    ("raster-opacity", PART, ALL),
+    ("raster-hue-rotate", .Number { n: 0.0, low: -1000000.0, high: 1000000.0 }, ALL),
+    ("raster-brightness-min", .Number { n: 0.0, low: 0.0, high: 1.0 }, ALL),
+    ("raster-brightness-max", PART, ALL),
+    ("raster-saturation", .Number { n: 0.0, low: -1.0, high: 1.0 }, ALL),
+    ("raster-contrast", .Number { n: 0.0, low: -1.0, high: 1.0 }, ALL),
+    ("raster-resampling", .Word { words: "linear nearest" }, ALL),
+    ("resampling", .Word { words: "linear nearest" }, ALL),
+    ("raster-fade-duration", .Number { n: 300.0, low: 0.0, high: 1000000.0 }, ALL),
+    ("raster-layer-blend", WAY_TO_BLEND, ALL),
+]
+
 priv fn read_raster(
     paint: Option<std.json.Cursor>,
     layout: Option<std.json.Cursor>,
@@ -90,48 +103,16 @@ priv fn read_raster(
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_raster_source(from, known, at, mut missing)?
     if from.filter is .Some(_) { missing.push("filter for raster") }
-    let r = Raster {
-        source: 0,
-        opacity: Setting.number(1.0, 0.0, 1.0).for_all(),
-        hue_rotate: Setting.number(0.0, -1000000.0, 1000000.0).for_all(),
-        brightness_min: Setting.number(0.0, 0.0, 1.0).for_all(),
-        brightness_max: Setting.number(1.0, 0.0, 1.0).for_all(),
-        saturation: Setting.number(0.0, -1.0, 1.0).for_all(),
-        contrast: Setting.number(0.0, -1.0, 1.0).for_all(),
-        resampling: Setting.word(["linear", "nearest"]).for_all(),
-        fade_duration: Setting.number(300.0, 0.0, 1000000.0).for_all(),
-        blend: Blend.none(),
-    }
-    let place = "$at.paint"
-    if paint is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let value = field.value
-            let key = field.key.clone()
-            match key {
-                "raster-opacity" => r.opacity.read(value, place, key, mut missing)?,
-                "raster-layer-blend" => r.blend.way.read(value, place, key, mut missing)?,
-                "raster-hue-rotate" => r.hue_rotate.read(value, place, key, mut missing)?,
-                "raster-brightness-min" => r.brightness_min.read(value, place, key, mut missing)?,
-                "raster-brightness-max" => r.brightness_max.read(value, place, key, mut missing)?,
-                "raster-saturation" => r.saturation.read(value, place, key, mut missing)?,
-                "raster-contrast" => r.contrast.read(value, place, key, mut missing)?,
-                "raster-resampling" | "resampling" => r.resampling.read(value, place, key, mut missing)?,
-                "raster-fade-duration" => r.fade_duration.read(value, place, key, mut missing)?,
-                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
-            }
-        }
-    }
-    if layout is .Some(object) {
-        let settings = object
-        while tiles.next_member(mut settings)? is .Some(field) {
-            let key = field.key.clone()
-            if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
-        }
-    }
+    let own = read_paint(paint, at, named(RASTER), mut missing)?
+    read_no_layout(layout, mut missing)?
     if missing.len() > 0 { return .None }
-    r.source = style.use_source(from, known)?
-    .Some(.Raster { raster: r })
+    .Some(.Raster { raster: Raster {
+        source: style.use_source(from, known)?, opacity: own.get("raster-opacity"), hue_rotate: own.get("raster-hue-rotate"),
+        brightness_min: own.get("raster-brightness-min"), brightness_max: own.get("raster-brightness-max"),
+        saturation: own.get("raster-saturation"), contrast: own.get("raster-contrast"),
+        resampling: own.given("raster-resampling") ?? own.get("resampling"), fade_duration: own.get("raster-fade-duration"),
+        blend: Blend { opacity: Blend.none().opacity, way: own.get("raster-layer-blend") },
+    } })
 }
 
 priv fn check_raster_source(from: From, known: Vec<KnownSource>, at: str, mut missing: Vec<str>) fails { BadStyle } {

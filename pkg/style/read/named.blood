@@ -1,0 +1,89 @@
+/// Settings by the names that a style has for them. All kinds of layers read theirs here, which keeps the download small.
+namespace style
+
+pub struct Named {
+    /// What there is, from a table.
+    rules: view [(str, Usual, bool)],
+    /// What the style says something about.
+    found: Vec<(str, Setting)>,
+}
+
+/// Settings that a style can say something about. Each rule has a name, what it can be, and [[EACH]] or [[ALL]].
+priv fn named(rules: [(str, Usual, bool)]) -> Named { Named { rules, found: [] } }
+
+/// What the setting of a name is when the style says nothing.
+priv fn usual_of(rules: [(str, Usual, bool)], key: str) -> Option<Setting> {
+    for i in 0..rules.len() {
+        if rules[i].0 != key { continue }
+        let s = rules[i].1.setting()
+        if rules[i].2 { s.for_all = true }
+        return .Some(s)
+    }
+    .None
+}
+
+/// Reads `paint` of a layer into its settings. They come as what they are when the style says nothing.
+priv fn read_paint(paint: Option<std.json.Cursor>, at: str, move named: Named, mut missing: Vec<str>) -> Named fails { BadStyle, std.json.Bad } {
+    let .Some(object) = paint else { return named }
+    let place = "$at.paint"
+    let settings = object
+    while tiles.next_member(mut settings)? is .Some(field) {
+        named.read_or_miss(field.value, place, field.key, mut missing)?
+    }
+    named
+}
+
+/// Reads one setting. False when there is none of this name.
+pub fn Named.read(mut n: Named, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) -> bool fails { BadStyle, std.json.Bad } {
+    let .Some(s) = usual_of(n.rules, key) else { return false }
+    s.read(value, place, key, mut missing)?
+    n.found.push((key.clone(), s))
+    true
+}
+
+/// Reads one setting. What there is no setting for is missing.
+pub fn Named.read_or_miss(mut n: Named, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
+    if n.read(value, place, key, mut missing)? { return }
+    // How fast a later change shows. A new style shows at once.
+    if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) }
+}
+
+/// The setting of a name, which has to be one of them.
+pub fn Named.get(n: Named, key: str) -> Setting {
+    n.given(key) ?? usual_of(n.rules, key) ?? Setting.black()
+}
+
+/// Whether the style gives this one, and not only `null`.
+pub fn Named.given(n: Named, key: str) -> Option<Setting> {
+    // The last counts when a style says it twice.
+    for i in 0..n.found.len() {
+        let (name, s) = n.found[n.found.len() - 1 - i]
+        if name == key && s.is_given() { return .Some(s.clone()) }
+    }
+    .None
+}
+
+/// What they all need together, if any of them differs by feature.
+pub fn Named.needs(n: Named) -> Option<expression.Needs> {
+    let all = expression.Expression.constant(.Null).needs.clone()
+    for i in 0..n.found.len() { if !n.found[i].1.for_all { all.join(n.found[i].1.expression.needs) } }
+    if all.feature { .Some(all) } else { .None }
+}
+
+/// Whether there is a setting of this name that differs by zoom or feature.
+pub fn Named.differs(n: Named, key: str) -> bool { n.found.any({ one => one.0 == key && !one.1.is_steady() }) }
+
+/// How far a layer is moved, from the names that start with `kind`.
+pub fn Named.shift(n: Named, kind: str) -> Shift { Shift { by: n.get("$kind-translate"), anchor: n.get("$kind-translate-anchor") } }
+
+/// How a layer as a whole goes over what is below it, from the names that start with `kind`.
+pub fn Named.blend(n: Named, kind: str) -> Blend { Blend { opacity: n.get("$kind-layer-opacity"), way: n.get("$kind-layer-blend") } }
+
+/// For layers whose `layout` has only `visibility`.
+priv fn read_no_layout(layout: Option<std.json.Cursor>, mut missing: Vec<str>) fails { std.json.Bad } {
+    let .Some(object) = layout else { return }
+    let settings = object
+    while tiles.next_member(mut settings)? is .Some(field) {
+        if field.key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(field.key.clone()) }
+    }
+}

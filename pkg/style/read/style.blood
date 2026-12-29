@@ -4,6 +4,12 @@ namespace style
 priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
     let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], sorts: [], free_sorts: [], ends: [], free_ends: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), state: with_values(read_state(root)?, state)?, softly: [], unsupported: [] }
+    style.read_parts(root, base)?
+    style
+}
+
+/// Reads into a style that has nothing yet.
+pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fails { BadStyle, std.json.Bad } {
     let version = false
     let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
@@ -87,7 +93,6 @@ priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails 
     // A solid background looks the same from everywhere.
     let patterned = style.layers.any({ l => l.look is .Background { background: b } && b.pattern is .Some(_) })
     if patterned || style.layers.any({ l => l.source() is .Some(_) }) { for key in turned { style.unsupported.push(key.clone()) } }
-    style
 }
 
 priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.Bad } {
