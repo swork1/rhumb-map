@@ -29,11 +29,13 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
         for id in ids { if s.layer_text(id) is .None { fail style.BadStyle { at: "layer \"$id\"", why: "is not in the style" } } }
     }
     let eye = view.camera(width, height)
+    let available = view.stock.images.names()
     let on = view.stands_in(q.box, eye)
     // The place of the layer, and how many were found before it.
     let found: Vec<(u64, str)> = []
     let buildings: Vec<(u64, u64, source.Hit, camera.Spot)> = []
     let building_at: std.Map<(u64, str), Vec<u64>> = std.Map.new()
+    let answers: std.Map<u64, style.PreparedLayer> = std.Map.new()
     for file in 0..view.files.len() {
         if view.files[file].has_pictures() { continue }
         let layers: Vec<u64> = []
@@ -73,7 +75,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                 if labels.len() == 0 && (target is .None || near is .Some(part) && !is_in_tile(part)) { continue }
                 if number is .None { number = view.files[file].find_all(place, wanted) }
                 let .Some(found_tile) = number else { break }
-                let needs = layer.needs()
+                let needs = layer.query_needs()
                 if q.filter is .Some(more) { needs.join(more.needs) }
                 let choice = source.Choice {
                     filter: if layer.filter() is .Some(n) { .Some(s.filters[n].expression) } else { .None },
@@ -89,7 +91,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                         let .Some(h) = hits.get_view(n) else { continue }
                         if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                         if !known.insert((i, place.key(), n)) { continue }
-                        found.push((i, describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), shown.from)))
+                        found.push((i, describe(h, layer_answer(s, layer, i, mut answers, eye.zoom(), h.feature, available)?, s.source_id(layer), layer.source_layer(), shown.from)))
                     }
                     continue
                 }
@@ -133,20 +135,38 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                         continue
                     }
                     if !known.insert((i, place.key(), h.number)) { continue }
-                    found.push((i, describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), shown.from)))
+                    found.push((i, describe(h, layer_answer(s, layer, i, mut answers, eye.zoom(), h.feature, available)?, s.source_id(layer), layer.source_layer(), shown.from)))
                 }
             }
         }
     }
-    let nearest: Vec<f64> = []
-    for (i, _, h, _) in buildings { nearest.push(-i.to_f64()); nearest.push(h.far) }
-    for n in sorting.order_of(nearest, 2) {
-        let (i, _, h, spot) = buildings[n]
+    // Flat features stay in their layer; buildings go where their depth puts them, at the lowest layer before them.
+    let built: Vec<(u64, f64, str)> = []
+    for (i, _, h, spot) in buildings {
         let layer = s.layers[i]
-        found.push((i, describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), spot)))
+        built.push((i, h.far, describe(h, layer_answer(s, layer, i, mut answers, eye.zoom(), h.feature, available)?, s.source_id(layer), layer.source_layer(), spot)))
     }
-    let texts = [found[n].1.clone() for n in sorting.order_of([-i.to_f64() for (i, _) in found], 1)]
+    let entries: Vec<(u64, f64, str)> = []
+    let low = s.layers.len()
+    for n in sorting.order_of([far for (_, far, _) in built], 1) {
+        let (i, far, text) = built[n]
+        low = std.num.min(low, i)
+        entries.push((low, far, text.clone()))
+    }
+    for (i, text) in found { entries.push((i, 0.0, text.clone())) }
+    let keys: Vec<f64> = []
+    for (layer, depth, _) in entries { keys.push(-layer.to_f64()); keys.push(depth) }
+    let texts = [entries[n].2.clone() for n in sorting.order_of(keys, 2)]
     "[${std.text.join(texts, ",")}]"
+}
+
+/// Prepares a layer once for this query, then works out its answer for each feature.
+priv fn layer_answer(s: style.Style, layer: style.Layer, i: u64, mut answers: std.Map<u64, style.PreparedLayer>, zoom: f64, feature: view expression.Feature, available: Vec<str>) -> str fails { style.BadStyle } {
+    if answers.get_view(i) is .Some(p) { return p.answer(zoom, feature, available) }
+    let p = s.prepare_layer(layer, zoom, available)?
+    let text = p.answer(zoom, feature, available)
+    answers.insert(i, p)
+    text
 }
 
 priv fn read_question(text: str, width: f64, height: f64) -> Question fails { style.BadStyle, std.json.Bad } {

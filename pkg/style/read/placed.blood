@@ -11,7 +11,7 @@ priv fn read_placed_source(source: std.json.Cursor, kind: str, at: str, base: st
         let value = field.value
         let key = field.key.clone()
         match key {
-            "type" => {}
+            "type" | "metadata" | "$$comment" => {}
             "coordinates" => { corners = read_corners(value, "$at.coordinates")? }
             "attribution" => { credit = words(value, "$at.attribution")? }
             "url" => {

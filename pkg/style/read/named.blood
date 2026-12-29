@@ -48,6 +48,18 @@ pub fn Named.read_or_miss(mut n: Named, value: std.json.Cursor, place: str, key:
     if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) }
 }
 
+/// The settings that the style gives, once for each name, in the order of the style.
+pub fn Named.query_settings(n: view Named) -> Vec<(str, Setting)> {
+    let found: Vec<(str, Setting)> = []
+    for i in 0..n.found.len() {
+        let (name, s) = n.found[n.found.len() - 1 - i]
+        if !s.is_given() || found.any({ one => one.0 == name }) { continue }
+        found.push((name.clone(), s.clone()))
+    }
+    found.reverse()
+    found
+}
+
 /// The setting of a name, which has to be one of them.
 pub fn Named.get(n: Named, key: str) -> Setting {
     n.given(key) ?? usual_of(n.rules, key) ?? Setting.black()

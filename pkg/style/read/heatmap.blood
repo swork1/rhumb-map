@@ -21,9 +21,11 @@ priv fn read_heatmap(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
     let own = read_paint(paint, at, named(HEATMAP), mut missing)?
+    props.add_paint(own)
     read_no_layout(layout, mut missing)?
     if missing.len() > 0 { return .None }
     let shade = own.get("heatmap-color")
