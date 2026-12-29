@@ -148,7 +148,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     let zoom = g.zoom
     let before = steps.len()
     let bearing = eye.bearing()
-    let turned = g.bearing != .Some(bearing)
+    let turned = if g.bearing is .Some(old) { old != bearing } else { false }
     g.bearing = .Some(bearing)
     let needs_bearing = false
     for i in layers {
@@ -267,8 +267,8 @@ priv enum Painting {
 }
 
 /// Draws the picture of a tile again if anything in it changed, unless it has to wait for the next drawing.
-pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, area: camera.Spot, key: u64, zoom: f64, bearing: f64, waits: bool) -> Painting {
-    let eye = camera.Camera.over(area, zoom)
+pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, area: camera.Spot, key: u64, zoom: f64, light: f64, waits: bool) -> Painting {
+    let eye = camera.Camera.over(area, zoom).seen_turned(light)
     let ratio = (PICTURE_SIDE / eye.tile_at(area).side).to_f32()
     let list: Vec<f32> = [g.looks.to_f32(), view.stock.images.version.to_f32(), PICTURE_SIDE.to_f32(), ratio]
     let marks = Marks.new()
@@ -290,7 +290,7 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
             continue
         }
         if !view.files[from].has_pictures() && !view.files[from].has_shapes(here[from], layer) { continue }
-        view.draw_flat(mut list, mut marks, layer, here[from], at_once, eye, bearing, true)
+        view.draw_flat(mut list, mut marks, layer, here[from], at_once, eye)
     }
     let number = if g.pictures.get_view(key) is .Some(old) {
         if old.steps == list {

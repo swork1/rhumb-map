@@ -56,11 +56,11 @@ priv fn tile_origin_px(r_place: rhumb_tile.Place, world: i64, zoom: f64) -> (f64
 }
 
 priv fn add_fill_pattern(
-    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock, bearing: f64, in_picture: bool,
+    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock,
 ) {
     let zoom = eye.zoom()
     if f.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_in(f.translate, eye, bearing, in_picture), eye) { mut list, r =>
+        ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
             if r.held.triangles == 0 { return }
             let tile_z = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
             for n in [graphics.PATTERN_BY, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(), layer.to_f32(), tile_z, tile_z] { list.push(n) }
@@ -73,7 +73,7 @@ priv fn add_fill_pattern(
     let .Some((slot, image)) = pick_pattern(p, zoom, .None, mut stock) else { return }
     let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
     let tint = tint_of(image, f.color_at(zoom, .None), opacity)
-    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_in(f.translate, eye, bearing, in_picture), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
         if r.held.triangles == 0 { return }
         let (tile_z, ox, oy) = tile_origin_px(r.place, r.world, zoom)
         for n in [
@@ -112,12 +112,12 @@ priv fn pattern_of_building(b: style.Building, p: style.Setting, zoom: f64, spot
 }
 
 priv fn add_line_pattern(
-    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock, bearing: f64, in_picture: bool,
+    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock,
 ) {
     let zoom = eye.zoom()
     let shifted = l.has_offset()
     if l.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_in(l.translate, eye, bearing, in_picture), eye) { mut list, r =>
+        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
             let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
             for n in [graphics.LINE_PAT, 1.0, measure] { list.push(n) }
             if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
@@ -132,7 +132,7 @@ priv fn add_line_pattern(
     let sizes = sizes_of(l, zoom, .None)
     let offset = l.offset.number_at(zoom, .None).to_f32()
     let (dw, dh) = ((slot.width.to_f64() / image.traits.ratio).to_f32(), (slot.height.to_f64() / image.traits.ratio).to_f32())
-    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_in(l.translate, eye, bearing, in_picture), eye) { mut list, r =>
+    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
         let measure = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
         for n in [graphics.LINE_PAT, 0.0, measure, slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(), dw, dh] { list.push(n) }
         if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }

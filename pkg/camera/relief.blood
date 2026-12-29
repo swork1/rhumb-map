@@ -280,5 +280,5 @@ pub fn Camera.way_to(c: Camera, spot: Spot) -> f64 {
 pub fn Camera.over(spot: Spot, zoom: f64) -> Camera {
     let across = (1u64 << spot.z).to_f64()
     let side = TILE * std.f64.pow(2.0, zoom) / across
-    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
+    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
 }

@@ -212,7 +212,12 @@ pub fn View.padding(view: View) -> camera.Padding { view.padding }
 /// How far something is moved to the right and down, before the map is tilted.
 priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {
     let (right, down) = shift.by.pair_at(eye.zoom(), .None)
-    if shift.anchor.word_at(eye.zoom(), .None) == "viewport" { (right, down) } else { eye.on_screen(right, down) }
+    if shift.anchor.word_at(eye.zoom(), .None) == "viewport" {
+        let turn = eye.screen_bearing() - eye.bearing()
+        if turn == 0.0 { return (right, down) }
+        let angle = turn * std.f64.PI / 180.0
+        (right * angle.cos() - down * angle.sin(), right * angle.sin() + down * angle.cos())
+    } else { eye.on_screen(right, down) }
 }
 
 /// Whether a shift keeps to the screen, and moves something, at this zoom.
@@ -220,16 +225,6 @@ priv fn shift_turns(shift: style.Shift, zoom: f64) -> bool {
     if shift.anchor.word_at(zoom, .None) != "viewport" { return false }
     let (right, down) = shift.by.pair_at(zoom, .None)
     right != 0.0 || down != 0.0
-}
-
-/// How far to move something in a north-up picture of the ground, when the map is turned by `bearing`.
-priv fn shift_in(shift: style.Shift, eye: camera.Camera, bearing: f64, in_picture: bool) -> (f64, f64) {
-    if !in_picture { return shift_of(shift, eye) }
-    let zoom = eye.zoom()
-    let (right, down) = shift.by.pair_at(zoom, .None)
-    if shift.anchor.word_at(zoom, .None) != "viewport" { return (right, down) }
-    let angle = bearing * std.f64.PI / 180.0
-    (right * angle.cos() - down * angle.sin(), right * angle.sin() + down * angle.cos())
 }
 
 /// An order for a whole file, or for a part of it.

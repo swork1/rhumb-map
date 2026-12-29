@@ -311,6 +311,12 @@ priv const SHADED: str = r##"{"version": 8, "zoom": 0, "sources": {
     {"id": "b", "type": "background", "paint": {"background-color": "#f00"}},
     {"id": "h", "type": "hillshade", "source": "t"}
 ]}"##
+priv const SHADED_TURNED: str = r##"{"version": 8, "zoom": 0, "bearing": 100, "sources": {
+    "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}
+}, "terrain": {"source": "t"}, "layers": [
+    {"id": "b", "type": "background", "paint": {"background-color": "#f00"}},
+    {"id": "h", "type": "hillshade", "source": "t"}
+]}"##
 priv const SHADED_ON_MAP: str = r##"{"version": 8, "zoom": 0, "sources": {
     "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}
 }, "terrain": {"source": "t"}, "layers": [
@@ -355,6 +361,31 @@ test "a hillshade on 3D ground turns its light with the map" {
     let az: f64 = (335.0 + 173.0) * 3.141592653589793 / 180.0
     assert (after.0 - (-az.cos()).to_f32()).abs() < 0.0001 && (after.1 - (-az.sin()).to_f32()).abs() < 0.0001
     assert after.0 != before.0 || after.1 != before.1
+}
+
+test "a map that opens turned gets the exact light at once" {
+    let v = View.new()
+    let _ = v.set_style(SHADED_TURNED)?
+    let _ = v.draw(256.0, 256.0)
+    for o in v.take_news().orders { v.give_heights(o.number, 8, 8, plain(8, 1000)) }
+    // As when the first drawing already has the heights.
+    if std.mem.take(mut v.ground) is .Some(g) { g.bearing = .None; v.ground = .Some(g) }
+    let first = v.draw(256.0, 256.0)
+    let light = light_in(first.steps)
+    let az: f64 = (335.0 + 100.0) * 3.141592653589793 / 180.0
+    assert (light.0 - (-az.cos()).to_f32()).abs() < 0.0001 && (light.1 - (-az.sin()).to_f32()).abs() < 0.0001
+    assert count(first.steps, graphics.PICTURE) == 1 && !v.fading
+}
+
+test "turning the map by less than a step paints no picture again" {
+    let v = View.new()
+    let _ = v.set_style(SHADED)?
+    let _ = paint_hills(mut v)
+    for turn in [1.0f64, 3.0, 5.0, 7.0] {
+        v.jump(.None, .None, .Some(turn), .None)
+        let d = v.draw(256.0, 256.0)
+        assert count(d.steps, graphics.PICTURE) == 0 && v.fading
+    }
 }
 
 test "a hillshade with its light on the map does not paint its picture again when the map turns" {

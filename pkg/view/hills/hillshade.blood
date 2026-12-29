@@ -30,8 +30,8 @@ priv fn color_at(colors: Vec<color.Color>, i: u64) -> color.Color {
     colors[if i < n { i } else { n - 1 }]
 }
 
-/// Draws a hillshade layer over the tiles that can be seen, with the map turned by `bearing` degrees.
-pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillshade, spots: Vec<camera.Spot>, eye: camera.Camera, bearing: f64) {
+/// Draws a hillshade layer over the tiles that can be seen.
+pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillshade, spots: Vec<camera.Spot>, eye: camera.Camera) {
     let zoom = eye.zoom()
     let exag = h.exaggeration.number_at(zoom, .None)
     let directions = h.directions_at(zoom)
@@ -51,7 +51,7 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
     if shadows.len() > count { count = shadows.len() }
     if highlights.len() > count { count = highlights.len() }
     if count > 4 { count = 4 }
-    let turned = if h.anchor.word_at(zoom, .None) == "map" { 0.0 } else { bearing * PI / 180.0 }
+    let bearing = if h.anchor.word_at(zoom, .None) == "map" { 0.0 } else { eye.screen_bearing() * PI / 180.0 }
     let shade: [f32; 60] = [0.0; 60]
     shade[0] = method
     shade[1] = exag.to_f32()
@@ -65,7 +65,7 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
     shade[10] = accent.b
     shade[11] = accent.a
     for i in 0..4u64 {
-        let az = number_at(directions, i) * PI / 180.0 + turned
+        let az = number_at(directions, i) * PI / 180.0 + bearing
         let alt = number_at(altitudes, i) * PI / 180.0
         let at = 12 + 12 * i
         shade[at] = alt.cos().to_f32()
