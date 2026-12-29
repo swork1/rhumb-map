@@ -81,7 +81,7 @@ pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f6
 
 /// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.
 priv fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
-    let (right, down) = (x - c.width / 2.0, y - c.height / 2.0)
+    let (right, down) = (x - c.middle().0, y - c.middle().1)
     let nearer = higher * c.up / (c.height * AWAY)
     let at = (down * (1.0 - nearer) + higher * c.lean) / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
     (right * std.num.max(1.0 - at * c.lean_of() - nearer, 0.0), at)
@@ -116,8 +116,8 @@ pub fn Camera.ground_at(c: Camera, x: f64, y: f64, meters: |f64, f64| -> Option<
 
 /// What is so far from the eye behind a point of the screen: its place in the world, and how many pixels it is higher than the middle.
 priv fn Camera.place_away(c: Camera, x: f64, y: f64, away: f64, world: f64) -> ((f64, f64), f64) {
-    let (below, behind) = ((y - c.height / 2.0) * away, c.height * AWAY * (away - 1.0))
-    let (east, south) = c.on_map((x - c.width / 2.0) * away, below * c.up - behind * c.lean)
+    let (below, behind) = ((y - c.middle().1) * away, c.height * AWAY * (away - 1.0))
+    let (east, south) = c.on_map((x - c.middle().0) * away, below * c.up - behind * c.lean)
     ((c.x + east / world, c.y + south / world), -behind * c.up - below * c.lean)
 }
 
@@ -196,17 +196,17 @@ pub struct Sight {
 
 pub fn Camera.sight(c: Camera) -> Sight {
     let rise = c.rise()
-    let (wide, tall, lean, nearer) = (c.width / 2.0, c.height / 2.0, c.lean_of(), c.up / (c.height * AWAY))
+    let (middle, lean, nearer) = (c.middle(), c.lean_of(), c.up / (c.height * AWAY))
     // The way from the eye, like the edges: it gets less to the front and up.
     let away = [c.sin * lean, -c.cos * lean, -nearer, 1.0]
     let edges = [[0.0f64, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, -NEAREST], [0.0, 0.0, 0.0, FAR]]
     let right = [c.cos, c.sin, 0.0, 0.0]
     let below = [-c.sin * c.up, c.cos * c.up, -c.lean, 0.0]
     for i in 0..4u64 {
-        edges[0][i] = away[i] * wide + right[i]
-        edges[1][i] = away[i] * wide - right[i]
-        edges[2][i] = away[i] * tall + below[i]
-        edges[3][i] = away[i] * tall - below[i]
+        edges[0][i] = away[i] * middle.0 + right[i]
+        edges[1][i] = away[i] * (c.width - middle.0) - right[i]
+        edges[2][i] = away[i] * middle.1 + below[i]
+        edges[3][i] = away[i] * (c.height - middle.1) - below[i]
         edges[4][i] += away[i]
         edges[5][i] -= away[i]
     }
@@ -228,8 +228,12 @@ pub fn Camera.with_heights(c: Camera, matrix: [f32; 16]) -> [f32; 16] {
     let new = matrix
     let rise = c.rise()
     let (above, nearer) = (2.0 * rise * c.lean / c.height, -rise * c.up / (c.height * AWAY))
+    let (x, y) = c.aside()
+    above += y * nearer
+    new[8] = (x * nearer).to_f32()
     new[9] = above.to_f32()
     new[11] = nearer.to_f32()
+    new[12] -= (c.relief.base * x * nearer).to_f32()
     new[13] -= (c.relief.base * above).to_f32()
     new[15] -= (c.relief.base * nearer).to_f32()
     let slope = ((FAR_END + NEAR_END) / (FAR_END - NEAR_END)).to_f32()
@@ -249,5 +253,5 @@ pub fn Camera.way_to(c: Camera, spot: Spot) -> f64 {
 pub fn Camera.over(spot: Spot, zoom: f64) -> Camera {
     let across = (1u64 << spot.z).to_f64()
     let side = TILE * std.f64.pow(2.0, zoom) / across
-    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT }
+    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT }
 }

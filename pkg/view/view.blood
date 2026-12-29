@@ -8,6 +8,8 @@ pub struct View {
     zoom: Option<f64>,
     bearing: Option<f64>,
     pitch: Option<f64>,
+    /// Room that the page keeps free at the edges.
+    padding: camera.Padding,
     motion: Motion,
     /// The map files and GeoJSON of the style, in the same order.
     files: Vec<MapFile>,
@@ -98,7 +100,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, motion: Motion.new(), files: [], ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, asked: false }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
@@ -156,13 +158,15 @@ pub fn View.take_news(mut view: View) -> News {
 
 /// Where the map looks on a screen of this size.
 pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
-    let eye = camera.Camera.new(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.motion.within_limits(view.zoom ?? 0.0), width, height).facing(view.bearing ?? 0.0).tilted(view.motion.within_pitch(view.pitch ?? 0.0))
+    let eye = camera.Camera.beside(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.motion.within_limits(view.zoom ?? 0.0), width, height, view.padding).facing(view.bearing ?? 0.0).tilted(view.motion.within_pitch(view.pitch ?? 0.0))
     let .Some(g) = view.ground else { return eye }
     let .Some(s) = view.style else { return eye }
     let .Some(t) = s.terrain else { return eye }
     let times = t.exaggeration.number_at(eye.zoom(), .None)
     eye.on_ground(g.relief(eye, times))
 }
+
+pub fn View.padding(view: View) -> camera.Padding { view.padding }
 
 /// How far something is moved to the right and down, before the map is tilted.
 priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {

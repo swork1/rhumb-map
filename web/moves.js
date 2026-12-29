@@ -4,12 +4,12 @@ import { Evented } from "./events.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
 import { pointOf } from "./point.js";
-import { readFit, readTrip } from "./trip.js";
+import { readFit, readPadding, readTrip } from "./trip.js";
 
 /** Names something that is not supported yet. */
 export const warn = (what) => console.warn(`Rhumb Map: not supported yet: ${what}`);
 
-/** What a `Map` can do with its place. */
+/** What a `Map` can do with its place. The last thing that a call here takes can be an object: its fields are then in the events of the movement. */
 export class Moves extends Evented {
   #engine;
   #size;
@@ -17,7 +17,8 @@ export class Moves extends Evented {
   #isRemoved;
   #snap; // how close to north is as good as north, in degrees
 
-  /** `size` gives the size of the map in pixels of the page, and `changed` gets the names of what happened. */
+  /** `size` gives the size of the map in pixels of the page, and `changed` gets the names of what happened, and what the page adds to the
+   *  events of a movement that starts. */
   constructor(engine, { size, changed, isRemoved, snap }) {
     super();
     this.#engine = engine;
@@ -44,33 +45,33 @@ export class Moves extends Evented {
   setMaxPitch(pitch) { return this.#limitPitch(undefined, pitch ?? 60); }
 
   /** Moves smoothly. `web/trip.js` lists the options. */
-  easeTo(options) { return this.#go(false, options); }
+  easeTo(options, data) { return this.#go(false, options, data); }
   /** Zooms out, goes there, and zooms in again. */
-  flyTo(options) { return this.#go(true, options); }
-  panTo(center, options) { return this.easeTo({ ...options, center }); }
-  zoomTo(zoom, options) { return this.easeTo({ ...options, zoom }); }
+  flyTo(options, data) { return this.#go(true, options, data); }
+  panTo(center, options, data) { return this.easeTo({ ...options, center }, data); }
+  zoomTo(zoom, options, data) { return this.easeTo({ ...options, zoom }, data); }
   /** Another call before the map is there goes on from where it was going. */
-  zoomIn(options) { return this.zoomTo(this.#engine.where(this.#size())[5] + 1, options); }
-  zoomOut(options) { return this.zoomTo(this.#engine.where(this.#size())[5] - 1, options); }
+  zoomIn(options, data) { return this.zoomTo(this.#engine.where(this.#size())[5] + 1, options, data); }
+  zoomOut(options, data) { return this.zoomTo(this.#engine.where(this.#size())[5] - 1, options, data); }
 
   /** Turns smoothly, until this direction is on top. */
-  rotateTo(bearing, options) { return this.easeTo({ ...options, bearing }); }
+  rotateTo(bearing, options, data) { return this.easeTo({ ...options, bearing }, data); }
   /** The same, and the map lies flat again. */
-  resetNorthPitch(options) { return this.easeTo({ duration: 1000, ...options, bearing: 0, pitch: 0 }); }
-  resetNorth(options) { return this.rotateTo(0, { duration: 1000, ...options }); }
+  resetNorthPitch(options, data) { return this.easeTo({ duration: 1000, ...options, bearing: 0, pitch: 0 }, data); }
+  resetNorth(options, data) { return this.rotateTo(0, { duration: 1000, ...options }, data); }
   /** Puts north on top if that is close. */
-  snapToNorth(options) { return Math.abs(this.getBearing()) < this.#snap ? this.resetNorth(options) : this; }
+  snapToNorth(options, data) { return Math.abs(this.getBearing()) < this.#snap ? this.resetNorth(options, data) : this; }
 
   /** Shows what is so many pixels to the right and down. */
-  panBy(by, options) {
+  panBy(by, options, data) {
     const [right, down] = pointOf(by);
-    return this.panTo(this.getCenter(), { ...options, offset: [-right, -down] });
+    return this.panTo(this.getCenter(), { ...options, offset: [-right, -down] }, data);
   }
 
   /** Goes to where all of an area can be seen. */
-  fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, pitch, ...rest } = {}) {
+  fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, pitch, ...rest } = {}, data) {
     const camera = this.cameraForBounds(area, { padding, offset, maxZoom, bearing });
-    return camera ? this.#go(!linear, { ...rest, pitch, ...camera }) : this;
+    return camera ? this.#go(!linear, { ...rest, pitch, ...camera }, data) : this;
   }
 
   /** The `{ center, zoom, bearing }` to see all of an area, or `undefined` when the padding leaves no room for it. */
@@ -92,10 +93,20 @@ export class Moves extends Evented {
     return this;
   }
 
-  setCenter(center) { return this.jumpTo({ center }); }
-  setZoom(zoom) { return this.jumpTo({ zoom }); }
-  setBearing(bearing) { return this.jumpTo({ bearing }); }
-  setPitch(pitch) { return this.jumpTo({ pitch }); }
+  setCenter(center, data) { return this.jumpTo({ center }, data); }
+  setZoom(zoom, data) { return this.jumpTo({ zoom }, data); }
+  setBearing(bearing, data) { return this.jumpTo({ bearing }, data); }
+  setPitch(pitch, data) { return this.jumpTo({ pitch }, data); }
+
+  /** Room that stays free at the edges, for what the page puts there: one number, or `{ top, right, bottom, left }`. The place that the map looks at
+   *  is in the middle of the rest, and it turns around that. */
+  setPadding(padding, data) { return this.jumpTo({ padding }, data); }
+  getPadding() {
+    const [top, right, bottom, left] = this.#edges();
+    return { top, right, bottom, left };
+  }
+
+  #edges() { return this.#engine.where(this.#size()).slice(10); }
 
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
@@ -120,24 +131,25 @@ export class Moves extends Evented {
     return now === before ? this : this.setPitch(now);
   }
 
-  #go(fly, options) {
-    const trip = readTrip(fly, options, warn);
+  #go(fly, options, data) {
+    const trip = readTrip(fly, options, this.#edges(), warn);
     // The page hears the end of one movement before the start of the next.
     this.stop();
     if (this.#isRemoved()) return this;
     const events = this.#engine.go(trip, this.#size());
     this.triggerRepaint();
-    this.#changed(events);
+    this.#changed(events, data);
     return this;
   }
 
   /** Goes to a place at once. */
-  jumpTo({ center, zoom, bearing, pitch, ...rest }) {
+  jumpTo({ center, zoom, bearing, pitch, padding, ...rest }, data) {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
+    if (padding !== undefined) this.#engine.pad(readPadding(padding, this.#edges()));
     const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch);
     this.triggerRepaint();
-    this.#changed(events);
+    this.#changed(events, data);
     return this;
   }
 }

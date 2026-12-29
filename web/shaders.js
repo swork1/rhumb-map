@@ -54,9 +54,17 @@ const LOOK = `
 #endif
 `;
 // Where something is that is so many pixels of the page to the right and down on the map, as seen from another place on it.
+const TILTED = `
+// How much lower the map gets when it is tilted, how much nearer a pixel further down is, and where on the screen its middle is.
+uniform vec4 tilt;
+// A side of a tile, as if that was the middle of the screen.
+vec2 side_of(vec4 side) { return side.xy - tilt.zw * side.w; }`;
 export const ON_MAP = `
-uniform vec2 tilt; // How much lower the map gets when it is tilted, and how much nearer a pixel further down is.
-vec4 onMap(vec2 by) { return vec4(vec2(by.x, -by.y * tilt.x) * 2.0 * ratio / size, 0, -by.y * tilt.y); }`;
+${TILTED}
+vec4 onMap(vec2 by) {
+  float nearer = -by.y * tilt.y;
+  return vec4(vec2(by.x, -by.y * tilt.x) * 2.0 * ratio / size + tilt.zw * nearer, 0, nearer);
+}`;
 // How high the ground is at a place of the tile in meters, as `pkg/view/ground/slopes.blood` has it. Beyond the tile it goes on as before.
 export const STANDS = `
 uniform highp sampler2D heights;
@@ -75,7 +83,7 @@ float height_at(vec2 place) {
 }
 // How far on the tile it is to so many pixels of the page to the right and down.
 vec2 on_tile(vec2 by) {
-  vec2 scale = size / 2.0 / ratio * vec2(1, -1.0 / tilt.x), x = matrix[0].xy * scale, y = matrix[1].xy * scale;
+  vec2 scale = size / 2.0 / ratio * vec2(1, -1.0 / tilt.x), x = side_of(matrix[0]) * scale, y = side_of(matrix[1]) * scale;
   return vec2(dot(by, x), dot(by, y)) / dot(x, x);
 }
 // Where something is that is so many pixels to the right and down of a place on the ground, and lies on that too.
@@ -201,7 +209,7 @@ uniform vec2 size;
 uniform float ratio;
 ${GIVEN}
 in vec2 point;
-uniform vec2 tilt; // How much lower the map gets when it is tilted, and how much nearer a pixel further down is.
+${TILTED}
 in vec2 beside;
 in vec2 around;
 out highp vec2 away;
@@ -223,7 +231,7 @@ out highp float fine; // how many pixels of the screen go across one of the page
   #endif
 #endif
 // How wide the tile is in pixels of the page, before the map is tilted.
-float width() { return sqrt(abs(determinant(mat2(matrix))) * size.x * size.y / tilt.x) / 2.0 / ratio; }
+float width() { return sqrt(abs(determinant(mat2(side_of(matrix[0]), side_of(matrix[1])))) * size.x * size.y / tilt.x) / 2.0 / ratio; }
 // So many pixels to the side of a line, on the map.
 vec4 aside(vec2 side) { return matrix * vec4(side / width(), 0, 0); }
 void main() {

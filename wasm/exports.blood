@@ -97,6 +97,12 @@ pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f6
     }
 }
 
+/// Keeps so many pixels free at the edges of the screen. The page hears of it after the next `map_jump`.
+@export("map_pad")
+pub fn map_pad(map: u64, top: f64, right: f64, bottom: f64, left: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.pad(camera.Padding { top, right, bottom, left }) }
+}
+
 /// Starts a movement: a `Trip` of `pkg/view/trip.blood` in JSON. Returns what happened, as in `pkg/view/motion.blood`.
 @export("map_go")
 pub fn map_go(map: u64, trip: [u8], width: f64, height: f64) -> u32 {
@@ -128,7 +134,8 @@ pub fn map_fit(map: u64, given: [f64], width: f64, height: f64, mut out: [f64]) 
     let area = camera.Bounds { west: given[0], south: given[1], east: given[2], north: given[3] }
     let padding = camera.Padding { top: given[4], right: given[5], bottom: given[6], left: given[7] }
     let most = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
-    let .Some(eye) = camera.Camera.fit(area, padding, (given[8], given[9]), std.num.min(given[10], most.1), given[11], width, height) else { return 0 }
+    let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
+    let .Some(eye) = camera.Camera.fit(area, padding, edges, (given[8], given[9]), std.num.min(given[10], most.1), given[11], width, height) else { return 0 }
     let center = eye.center()
     out[0] = center.lon
     out[1] = center.lat
@@ -206,8 +213,9 @@ pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let (least, most) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
     let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest]
-    for i in 0..std.num.min(out.len(), 10) { out[i] = parts[i] }
+    let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left]
+    for i in 0..std.num.min(out.len(), 14) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

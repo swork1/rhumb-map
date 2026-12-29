@@ -16,7 +16,7 @@ pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bo
     let .Some((begin, end, behind)) = eye.horizon() else { return }
     let fog = std.num.min(std.num.max((eye.pitch() - FOG_PITCH) / FOG_COMES, 0.0), 1.0)
     let half = eye.tall() / 2.0
-    if fog == 0.0 && end >= half { return }
+    if fog == 0.0 && end >= eye.above() { return }
     let zoom = eye.zoom()
     steps.push(SKY)
     steps.push(if over { 1.0 } else { 0.0 })

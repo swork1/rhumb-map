@@ -41,6 +41,7 @@ export class Map extends Moves {
   #moving = false;
   #zooming = false;
   #rotating = false;
+  #added; // what the page adds to the events of this movement
   #input;
   #pointing = new AbortController();
   #controls;
@@ -50,7 +51,7 @@ export class Map extends Moves {
 
   constructor(options) {
     const engine = new Engine();
-    super(engine, { size: () => this.#size(), changed: (events) => this.#tell(events), isRemoved: () => this.#removed, snap: options.bearingSnap ?? 7 });
+    super(engine, { size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed, snap: options.bearingSnap ?? 7 });
     this.#engine = engine;
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
@@ -393,16 +394,19 @@ export class Map extends Moves {
     this.#canvas.resize(width, height);
   }
 
-  #tell(events) {
+  #tell(events, data) {
+    if (data) this.#added = data;
     for (const type of events) {
       if (this.#removed) return;
+      const added = this.#added;
+      if (type === "dragstart" || type === "moveend") this.#added = undefined;
       if (type === "movestart") this.#moving = true;
       if (type === "moveend") this.#moving = false;
       if (type === "zoomstart") this.#zooming = true;
       if (type === "zoomend") this.#zooming = false;
       if (type === "rotatestart") this.#rotating = true;
       if (type === "rotateend") this.#rotating = false;
-      this.fire(type);
+      this.fire(type, { ...added });
     }
   }
 

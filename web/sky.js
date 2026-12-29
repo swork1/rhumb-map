@@ -24,10 +24,11 @@ precision highp float;
 uniform vec2 size;
 uniform float ratio;
 uniform bool over;
+uniform vec4 tilt;
 out vec4 result;
 ${FOG}
 void main() {
-  float up = (gl_FragCoord.y - size.y / 2.0) / ratio;
+  float up = (gl_FragCoord.y - size.y / 2.0 * (1.0 + tilt.w)) / ratio;
   if (up > marks.y) {
     float near = 1.0 - clamp(marks.z > 0.0 ? (up - marks.x) / marks.z : 1.0, 0.0, 1.0);
     vec4 sky = mix(colors[0], colors[1], near * near);

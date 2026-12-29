@@ -12,6 +12,8 @@ pub struct Trip {
     pub zoom: Option<f64>,
     pub bearing: Option<f64>,
     pub pitch: Option<f64>,
+    /// Room to keep free at the top, right, bottom and left from then on, or empty.
+    pub padding: Vec<f64>,
     /// Where the place comes, in pixels from the middle of the screen.
     pub right: f64,
     pub down: f64,
@@ -32,6 +34,8 @@ pub struct Trip {
 /// A movement on its way.
 priv struct Going {
     travel: camera.Travel,
+    /// Room at the edges, before and after.
+    padding: (camera.Padding, camera.Padding),
     duration: f64,
     easing: Vec<f64>,
     /// When its first step was.
@@ -46,21 +50,24 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
     let zoom = view.motion.within_limits(trip.zoom ?? from.zoom())
     let bearing = trip.bearing ?? from.bearing()
     let pitch = view.motion.within_pitch(trip.pitch ?? from.pitch())
+    let p = trip.padding
+    let padding = if p.len() == 4 { camera.Padding { top: p[0], right: p[1], bottom: p[2], left: p[3] } } else { view.padding }
     let travel = if trip.around_lng is .Some(lon) && trip.around_lat is .Some(lat) {
         let (x, y) = from.point_of(camera.Center { lon, lat })
-        camera.Travel.around(from, zoom, bearing, pitch, x, y)
+        camera.Travel.around(from, zoom, bearing, pitch, x, y, padding.aside(width, height))
     } else {
         let here = from.center()
-        let to = camera.Camera.new(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height).facing(bearing).tilted(pitch).moved(trip.right, trip.down)
+        let to = camera.Camera.beside(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height, padding).facing(bearing).tilted(pitch).moved(trip.right, trip.down)
         if trip.fly { camera.Travel.flight(from, to, trip.curve, trip.peak) } else { camera.Travel.straight(from, to) }
     }
     let duration = trip.duration ?? if trip.fly { 1000.0 * travel.length() / trip.speed } else { EASE_TIME }
     if trip.duration_most is .Some(most) && duration > most { duration = 0.0 }
     if !(duration > 0.0) {
+        view.padding = padding
         view.look(travel.goal())
         return
     }
-    view.motion.going = .Some(Going { travel, duration, easing: trip.easing.clone(), start: .None })
+    view.motion.going = .Some(Going { travel, padding: (view.padding, padding), duration, easing: trip.easing.clone(), start: .None })
 }
 
 /// The map stays where it is now.
@@ -80,12 +87,17 @@ pub fn View.go_further(mut view: View, time: f64) {
     let start = going.start ?? time
     let part = (time - start) / going.duration
     if part >= 1.0 {
+        view.padding = going.padding.1
         view.look(going.travel.goal())
         view.motion.going = .None
         return
     }
-    if part > 0.0 { view.look(going.travel.at(camera.eased(part, going.easing))) }
-    if going.start is .None { view.motion.going = .Some(Going { travel: going.travel.clone(), duration: going.duration, easing: going.easing.clone(), start: .Some(start) }) }
+    if part > 0.0 {
+        let done = camera.eased(part, going.easing)
+        view.padding = going.padding.0.towards(going.padding.1, done)
+        view.look(going.travel.at(done))
+    }
+    if going.start is .None { view.motion.going = .Some(Going { travel: going.travel.clone(), padding: going.padding, duration: going.duration, easing: going.easing.clone(), start: .Some(start) }) }
 }
 
 priv fn View.look(mut view: View, eye: camera.Camera) {

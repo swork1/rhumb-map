@@ -32,6 +32,8 @@ pub struct Camera {
     zoom: f64,
     width: f64,
     height: f64,
+    /// Where the place that it looks at is on the screen: so many pixels to the right and down of its middle. This is the middle for all else here.
+    aside: (f64, f64),
     /// Which way is up on the screen, in degrees clockwise from north, and its cosine and sine.
     bearing: f64,
     cos: f64,
@@ -107,8 +109,11 @@ pub struct Spot {
 }
 
 /// A camera with north on top that never shows what is north or south of the world. If the screen is taller than the world, it goes closer.
-pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT }
+pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera { Camera.beside(center, zoom, width, height, NO_PADDING) }
+
+/// The same with room left free at the edges. What it looks at is in the middle of the rest.
+pub fn Camera.beside(center: Center, zoom: f64, width: f64, height: f64, padding: Padding) -> Camera {
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT }
     c.stay_in_world()
     c
 }
@@ -144,12 +149,16 @@ pub fn Camera.tilt(c: Camera) -> (f64, f64) { (c.up, c.lean_of()) }
 /// The point of the screen for one of the map before it is tilted, which is from the middle, and so many pixels higher than that.
 pub fn Camera.seen(c: Camera, right: f64, down: f64, higher: f64) -> (f64, f64) {
     let distance = c.distance(down, higher)
-    (right / distance + c.width / 2.0, (down * c.up - higher * c.lean) / distance + c.height / 2.0)
+    let (x, y) = c.middle()
+    (right / distance + x, (down * c.up - higher * c.lean) / distance + y)
 }
+
+/// The point of the screen where the place is that it looks at. The map turns and tilts around it.
+pub fn Camera.middle(c: Camera) -> (f64, f64) { (c.width / 2.0 + c.aside.0, c.height / 2.0 + c.aside.1) }
 
 /// The other way around. Above the horizon, this is as far away as can be seen.
 pub fn Camera.under(c: Camera, x: f64, y: f64) -> (f64, f64) {
-    let (right, down) = (x - c.width / 2.0, y - c.height / 2.0)
+    let (right, down) = (x - c.middle().0, y - c.middle().1)
     if c.pitch == 0.0 { return (right, down) }
     let distance = c.up / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
     (right * distance, (1.0 - distance) / c.lean_of())
@@ -168,6 +177,9 @@ pub fn Camera.horizon(c: Camera) -> Option<(f64, f64, f64)> {
 }
 
 pub fn Camera.tall(c: Camera) -> f64 { c.height }
+
+/// How much of the screen is above the middle, in pixels.
+pub fn Camera.above(c: Camera) -> f64 { c.middle().1 }
 
 /// The camera with another direction on top, and the same place at point `x`, `y` of the screen.
 pub fn Camera.turned(c: Camera, bearing: f64, x: f64, y: f64) -> Camera { c.facing(bearing).holding(c.spot_at(x, y), x, y) }
@@ -204,8 +216,8 @@ priv fn Camera.map_at(c: Camera, x: f64, y: f64) -> (f64, f64) {
 
 pub fn Camera.stay_in_world(mut c: Camera) {
     if c.world() < c.height { c.zoom = (c.height / TILE).log2() }
-    let half = c.height / 2.0 / c.world()
-    c.y = within(c.y, half, 1.0 - half)
+    let above = c.middle().1 / c.world()
+    c.y = within(c.y, above, 1.0 - c.height / c.world() + above)
 }
 
 /// The place in the middle of the screen, from -180 up to 180 degrees east.
@@ -240,7 +252,7 @@ pub fn place_in_world(x: f64, y: f64) -> Center { Center { lon: x * 360.0 - 180.
 /// The camera after what is in the middle moved over the screen by so many pixels.
 pub fn Camera.moved(c: Camera, right: f64, down: f64) -> Camera {
     let new = c
-    let (east, south) = c.map_at(c.width / 2.0 + right, c.height / 2.0 + down)
+    let (east, south) = c.map_at(c.middle().0 + right, c.middle().1 + down)
     new.x -= east / c.world()
     new.y -= south / c.world()
     new.stay_in_world()
@@ -317,12 +329,27 @@ pub fn Camera.matrix(c: Camera, spot: Spot) -> [f32; 16] {
 priv fn Camera.matrix_of(c: Camera, east: f64, south: f64, width: f64, height: f64) -> [f32; 16] {
     let (x, y) = c.on_screen(east, south)
     let (across, down) = (2.0 / c.width, 2.0 / c.height)
-    [
+    c.set_aside([
         (width * c.cos * across).to_f32(), (width * c.sin * c.up * down).to_f32(), 0.0, (width * c.sin * c.lean_of()).to_f32(),
         (height * c.sin * across).to_f32(), (-height * c.cos * c.up * down).to_f32(), 0.0, (-height * c.cos * c.lean_of()).to_f32(),
         0.0, 0.0, 1.0, 0.0,
         (x * across).to_f32(), (-y * c.up * down).to_f32(), 0.0, (1.0 - y * c.lean_of()).to_f32(),
-    ]
+    ])
+}
+
+/// The place that it looks at, from the middle of the screen, as WebGL counts: from -1 to 1, with north on top.
+pub fn Camera.aside(c: Camera) -> (f64, f64) { if c.width > 0.0 && c.height > 0.0 { (2.0 * c.aside.0 / c.width, -2.0 * c.aside.1 / c.height) } else { (0.0, 0.0) } }
+
+/// Moves what a matrix shows from the middle of the screen to there.
+priv fn Camera.set_aside(c: Camera, matrix: [f32; 16]) -> [f32; 16] {
+    if c.aside == (0.0, 0.0) { return matrix }
+    let new = matrix
+    let (x, y) = c.aside()
+    for i in 0..4u64 {
+        new[4 * i] += x.to_f32() * new[4 * i + 3]
+        new[4 * i + 1] += y.to_f32() * new[4 * i + 3]
+    }
+    new
 }
 
 /// The camera with its middle on a whole pixel, less than a pixel away. Pictures are sharpest there, unless they are tilted.
@@ -336,8 +363,9 @@ priv fn within(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if 
 /// The matrix for what is so many pixels of the page further to the right and down on the map before it is tilted.
 pub fn Camera.shifted(c: Camera, matrix: [f32; 16], right: f64, down: f64) -> [f32; 16] {
     let new = matrix
-    new[12] += (2.0 * right / c.width).to_f32()
-    new[13] -= (2.0 * down * c.up / c.height).to_f32()
-    new[15] -= (down * c.lean_of()).to_f32()
+    let (nearer, (x, y)) = (down * c.lean_of(), c.aside())
+    new[12] += (2.0 * right / c.width - x * nearer).to_f32()
+    new[13] -= (2.0 * down * c.up / c.height + y * nearer).to_f32()
+    new[15] -= nearer.to_f32()
     new
 }

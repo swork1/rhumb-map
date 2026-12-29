@@ -65,32 +65,30 @@ test "the usual easing is soft at both ends, and a page can have its own" {
     assert eased(0.25, own.to_vec()) == 1.0 && eased(0.5, own.to_vec()) == 2.0 && eased(1.0, own.to_vec()) == 1.0
 }
 
-priv const NO_PADDING: Padding = Padding { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
-
 test "an area fills the screen, beside its padding" {
     let area = Bounds { west: 10.0, south: 40.0, east: 20.0, north: 44.0 }
-    let .Some(c) = Camera.fit(area, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
+    let .Some(c) = Camera.fit(area, NO_PADDING, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
     let (left, top) = c.point_of(Center { lon: 10.0, lat: 44.0 })
     let (right, bottom) = c.point_of(Center { lon: 20.0, lat: 40.0 })
     assert near(left, 0.0) && near(right, 800.0) && near(top + bottom, 600.0) && top > 0.0
-    let .Some(p) = Camera.fit(area, Padding { left: 300.0, right: 100.0, top: 50.0, bottom: 0.0 }, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
+    let .Some(p) = Camera.fit(area, Padding { left: 300.0, right: 100.0, top: 50.0, bottom: 0.0 }, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
     assert near(p.point_of(Center { lon: 10.0, lat: 44.0 }).0, 300.0) && near(p.point_of(Center { lon: 20.0, lat: 44.0 }).0, 700.0)
     assert near(p.point_of(Center { lon: 10.0, lat: 44.0 }).1 + p.point_of(Center { lon: 10.0, lat: 40.0 }).1, 650.0)
 }
 
 test "a point goes as close as it may, an area can cross the line of the days, and padding can take all room" {
     let point = Bounds { west: 5.0, south: 5.0, east: 5.0, north: 5.0 }
-    let .Some(c) = Camera.fit(point, NO_PADDING, (0.0, 0.0), 14.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
+    let .Some(c) = Camera.fit(point, NO_PADDING, NO_PADDING, (0.0, 0.0), 14.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
     assert c.zoom() == 14.0 && near(c.center().lon, 5.0)
-    let .Some(d) = Camera.fit(Bounds { west: 170.0, south: 0.0, east: -170.0, north: 5.0 }, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
+    let .Some(d) = Camera.fit(Bounds { west: 170.0, south: 0.0, east: -170.0, north: 5.0 }, NO_PADDING, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { fail std.NotFound {} }
     assert near(d.center().lon.abs(), 180.0) && d.zoom() > 4.0
-    assert Camera.fit(point, Padding { left: 400.0, right: 400.0, top: 0.0, bottom: 0.0 }, (0.0, 0.0), 14.0, 0.0, 800.0, 600.0) is .None
+    assert Camera.fit(point, Padding { left: 400.0, right: 400.0, top: 0.0, bottom: 0.0 }, NO_PADDING, (0.0, 0.0), 14.0, 0.0, 800.0, 600.0) is .None
 }
 
 test "a turn takes the short way, and keeps a point where it is" {
     let from = look(10.0, 20.0, 5.0).facing(170.0)
     let place = from.place_at(100.0, 500.0)
-    let t = Travel.around(from, 6.0, -170.0, 40.0, 100.0, 500.0)
+    let t = Travel.around(from, 6.0, -170.0, 40.0, 100.0, 500.0, (0.0, 0.0))
     assert t.turns() && near(t.at(0.5).bearing().abs(), 180.0) && near(t.at(1.0).bearing(), -170.0)
     for part in [0.25f64, 0.5, 1.0] {
         let (x, y) = t.at(part).point_of(place)
@@ -101,7 +99,7 @@ test "a turn takes the short way, and keeps a point where it is" {
 
 test "an area fills a turned screen" {
     let area = Bounds { west: 10.0, south: 40.0, east: 20.0, north: 44.0 }
-    let .Some(c) = Camera.fit(area, NO_PADDING, (0.0, 0.0), 22.0, 90.0, 800.0, 600.0) else { fail std.NotFound {} }
+    let .Some(c) = Camera.fit(area, NO_PADDING, NO_PADDING, (0.0, 0.0), 22.0, 90.0, 800.0, 600.0) else { fail std.NotFound {} }
     // East is on top now.
     assert near(c.point_of(Center { lon: 20.0, lat: 42.0 }).1, 0.0) && near(c.point_of(Center { lon: 10.0, lat: 42.0 }).1, 600.0)
 }
