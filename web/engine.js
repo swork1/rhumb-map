@@ -116,6 +116,11 @@ export class Engine {
     return this.#answer(memory.withText(JSON.stringify(question), (at, size) => wasm.map_query(this.#map, at, size, width, height) >>> 0));
   }
 
+  /** The same for all that is in a source: `{ source, sourceLayer, filter }`. */
+  querySource(question, { width, height }) {
+    return this.#answer(memory.withText(JSON.stringify(question), (at, size) => wasm.map_query_source(this.#map, at, size, width, height) >>> 0));
+  }
+
   /** `[longitude, latitude]` of a point of the screen. */
   place(x, y, { width, height }) {
     return memory.doubles(2, (at, size) => wasm.map_place(this.#map, x, y, width, height, at, size));

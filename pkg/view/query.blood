@@ -71,7 +71,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                         let .Some(h) = hits.get_view(n) else { continue }
                         if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                         if !known.insert((i, place.key(), n)) { continue }
-                        found.push((i, found.len(), describe(h, layer, s, shown.from)))
+                        found.push((i, found.len(), describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), shown.from)))
                     }
                     continue
                 }
@@ -88,7 +88,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     if far > reach_of(layer, eye.zoom(), .Some(h.feature)) * at.scale { continue }
                     if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                     if !known.insert((i, place.key(), h.number)) { continue }
-                    found.push((i, found.len(), describe(h, layer, s, shown.from)))
+                    found.push((i, found.len(), describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), shown.from)))
                 }
             }
         }
@@ -114,14 +114,59 @@ priv fn read_question(text: str, width: f64, height: f64) -> Question fails { st
         while list.next_elem()? is .Some(one) { if one.kind()? == .Str { ids.push(one.as_str()?) } }
         q.layers = .Some(ids)
     }
+    q.filter = read_more(given)?
+    q
+}
+
+/// One more filter for the features, if there is one.
+priv fn read_more(given: std.json.Cursor) -> Option<expression.Expression> fails { style.BadStyle, std.json.Bad } {
     if given.get_field("filter")? is .Some(json) && json.kind()? != .Null {
-        q.filter = .Some(try { expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(json.raw()?)?))? } catch {
+        return .Some(try { expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(json.raw()?)?))? } catch {
             expression.Wrong { at, why } => fail style.BadStyle { at: "the filter$at", why },
             expression.NotYet { what } => fail style.BadStyle { at: "the filter", why: "has $what, which is not supported yet" },
             _ => ?
         })
     }
-    q
+    .None
+}
+
+/// Answers with all features of a source in the tiles that the map has for the screen, whether they are drawn or not: a list as above, without
+/// layers. `text` is JSON: `source` and `sourceLayer` are names, and `filter` can choose some. A feature in several tiles is there more than once.
+pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } {
+    view.asked = true
+    let (id, inside, more) = try { read_source_question(text)? } catch {
+        style.BadStyle { at, why } => fail style.BadStyle { at, why },
+        e => fail style.BadStyle { at: "the question", why: "is not JSON: ${e.format()}" },
+    }
+    let .Some(s) = view.style else { return "[]" }
+    let eye = view.camera(width, height)
+    let found: Vec<str> = []
+    let file = view.files.len()
+    for i in 0..file { if s.sources[i].id == id { file = i } }
+    if file == view.files.len() || view.files[file].raster is .Some(_) { return "[]" }
+    // GeoJSON has no layers.
+    let source_layer = if view.files[file].source.is_geojson() { "" } else { inside }
+    let wanted = view.files[file].wanted.clone()
+    let done: std.Set<u64> = std.Set.new()
+    for shown in view.files[file].shown(eye) {
+        let place = place_of(shown.from)
+        if !done.insert(place.key()) { continue }
+        let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
+        let choice = source.Choice { filter: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false, offset: false }
+        let hits = view.files[file].source.hits(number, place, source_layer, choice) { _, _, _ => Option<f64>.Some(0.0) }
+        for h in hits {
+            if more is .Some(filter) && !filter.passes(eye.zoom(), h.feature) { continue }
+            found.push(describe(h, "", id, source_layer, camera.Spot { world: 0, ..shown.from }))
+        }
+    }
+    "[${std.text.join(found, ",")}]"
+}
+
+priv fn read_source_question(text: str) -> (str, str, Option<expression.Expression>) fails { style.BadStyle, std.json.Bad } {
+    let given = std.json.Cursor.new(std.bytes.of_str(text))
+    let names = ["", ""]
+    for (i, key) in [(0u64, "source"), (1u64, "sourceLayer")] { if given.get_field(key)? is .Some(json) && json.kind()? == .Str { names[i] = json.as_str()? } }
+    (names[0].clone(), names[1].clone(), read_more(given)?)
 }
 
 /// The tile with everything that its file says about it, or as much of that as is here.
@@ -337,8 +382,8 @@ priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.
     }
 }
 
-/// The feature as GeoJSON, with the layer that draws it.
-priv fn describe(h: source.Hit, layer: style.Layer, s: style.Style, spot: camera.Spot) -> str {
+/// The feature as GeoJSON, with the JSON of the layer that draws it, if there is one, and where it comes from.
+priv fn describe(h: source.Hit, layer: str, source_id: str, source_layer: str, spot: camera.Spot) -> str {
     let f = h.feature
     let parts: Vec<str> = []
     let area = h.shapes.features[0].kind == rhumb_tile.AREA
@@ -373,9 +418,10 @@ priv fn describe(h: source.Hit, layer: style.Layer, s: style.Style, spot: camera
     }
     let id = if f.id is .Null { "" } else { "\"id\":${f.id.to_json()}," }
     let properties = expression.Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()
-    let source = std.json.encode(s.source_id(layer))
-    let from = if layer.source_layer() == "" { "" } else { ",\"sourceLayer\":${std.json.encode(layer.source_layer())}" }
-    "{\"type\":\"Feature\",$id\"properties\":$properties,\"geometry\":{\"type\":\"$kind\",\"coordinates\":$coordinates},\"layer\":${s.layer_text(layer.id) ?? "null"},\"source\":$source$from,\"state\":{}}"
+    let source = std.json.encode(source_id)
+    let from = if source_layer == "" { "" } else { ",\"sourceLayer\":${std.json.encode(source_layer)}" }
+    let drawn = if layer == "" { "" } else { ",\"layer\":$layer" }
+    "{\"type\":\"Feature\",$id\"properties\":$properties,\"geometry\":{\"type\":\"$kind\",\"coordinates\":$coordinates}$drawn,\"source\":$source$from,\"state\":{}}"
 }
 
 /// One part is a shape of its own, and more are a list.

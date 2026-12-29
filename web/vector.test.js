@@ -55,6 +55,8 @@ test("draws real streets MVT tiles via TileJSON with fill, line, circle, symbol,
     const colors = new Set(new Uint32Array(px.buffer)).size;
     const features = map.queryRenderedFeatures({ layers: ["building", "roads", "poi"] });
     const credits = map.getCredits();
+    // Also what no layer draws.
+    const water = map.querySourceFeatures("s", { sourceLayer: "water" }).length + map.querySourceFeatures("s", { sourceLayer: "transportation" }).length;
 
     // Runtime addSource, removeSource, and setStyle.
     map.addSource("extra", { type: "vector", tiles: ["/streets/{z}-{x}-{y}.mvt"], minzoom: 12, maxzoom: 14 });
@@ -69,11 +71,12 @@ test("draws real streets MVT tiles via TileJSON with fill, line, circle, symbol,
     await map.once("idle");
     const inlineCredits = map.getCredits();
     map.remove();
-    return { errors, colors, count: features.length, hasLayer: features[0]?.sourceLayer, credits, inlineCredits };
+    return { errors, colors, count: features.length, water, hasLayer: features[0]?.sourceLayer, credits, inlineCredits };
   }, CENTER);
   assert.deepEqual(seen.errors, []);
   assert.ok(seen.colors > 4, `expected rich picture, got ${seen.colors} colors`);
   assert.ok(seen.count > 0, "expected queried features");
+  assert.ok(seen.water > 0);
   assert.ok(["building", "transportation", "poi"].includes(seen.hasLayer));
   assert.deepEqual(seen.credits, ["Streets"]);
   assert.deepEqual(seen.inlineCredits, ["Inline"]);

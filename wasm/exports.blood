@@ -261,6 +261,18 @@ pub fn map_query(map: u64, question: [u8], width: f64, height: f64) -> u32 {
     }
 }
 
+/// The same for the features of a source, whether they are drawn or not, as `View.query_source` says.
+@export("map_query_source")
+pub fn map_query_source(map: u64, question: [u8], width: f64, height: f64) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held =>
+        held.answer = try { held.view.query_source(std.text.from_utf8_slice(question)?, width, height)? } catch {
+            std.Malformed { .. } => std.json.encode("what was given is not UTF-8"),
+            style.BadStyle { at, why } => std.json.encode("$at $why"),
+        }
+        held.answer.len().to_u32()
+    }
+}
+
 /// Writes the place at a point of the screen: degrees east, then degrees north.
 @export("map_place")
 pub fn map_place(map: u64, x: f64, y: f64, width: f64, height: f64, mut out: [f64]) {
