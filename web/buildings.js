@@ -20,12 +20,16 @@ in vec2 around;
   uniform highp sampler2D table;
   vec4 look(int i) { int at = int(GROUP) / 2 * STEP + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
 #else
-  uniform vec4 color, sizes, patRect, patPlace, patTint;
-  vec4 look(int i) { return i == 0 ? color : i == 1 ? sizes : i == 2 ? patRect : i == 3 ? patPlace : patTint; }
+  uniform vec4 color, sizes, pat[3];
+  vec4 look(int i) { return i == 0 ? color : i == 1 ? sizes : pat[i - 2]; }
 #endif
 out highp vec4 lit;
 #ifdef PAT
-  out highp vec2 patAt; flat out highp vec4 outRect, outTint; flat out highp float outRatio, outStrong, outFaces, outOpacity; out highp float outDark; flat out highp vec3 outLight, outFloor;
+  out highp vec2 patAt;
+  flat out highp vec4 outRect, outTint;
+  flat out highp vec4 outLook;
+  out highp float outDark;
+  flat out highp vec3 outLight;
 #endif
 void main() {
   vec4 shade = look(0), sizes = look(1);
@@ -56,8 +60,11 @@ void main() {
   vec4 rect = look(2), place = look(3), tint = look(4);
   float ratio = abs(place.z), height = top > 0.0 ? sizes.y : sizes.x;
   patAt = (roof ? place.xy + point * sizes.w : vec2(place.x + around.y * sizes.w, place.y - height * place.w)) * ratio;
-  outRect = rect; outTint = tint; outRatio = place.z; outStrong = looks[0].w; outFaces = faces; outDark = dark; outOpacity = sizes.z;
-  outLight = looks[1].rgb; outFloor = 0.3 * (1.0 - looks[1].rgb);
+  outRect = rect;
+  outTint = tint;
+  outLook = vec4(place.z, looks[0].w, faces, sizes.z);
+  outDark = dark;
+  outLight = looks[1].rgb;
 #endif
 }`;
 export const building_paint = (sample) => `
@@ -66,20 +73,23 @@ in highp vec4 lit;
 out vec4 result;
 #ifdef PAT
   ${sample}
-  in highp vec2 patAt; flat in highp vec4 outRect, outTint; flat in highp float outRatio, outStrong, outFaces, outOpacity; in highp float outDark; flat in highp vec3 outLight, outFloor;
+  in highp vec2 patAt;
+  flat in highp vec4 outRect, outTint;
+  flat in highp vec4 outLook;
+  in highp float outDark;
+  flat in highp vec3 outLight;
 #endif
 void main() {
 #ifdef PAT
-  if (outRect.z <= 0.0) { result = vec4(0); return; }
-  vec4 found = samplePat(outRect, patAt);
-  float alpha = found.a, ratio = outRatio;
-  vec3 color = found.rgb / max(found.a, 1e-6);
-  if (ratio < 0.0) {
-    alpha = smoothstep(-0.84 / max(-ratio, 1e-6), 0.84 / max(-ratio, 1e-6), (found.a - 0.75) * 8.0) * outTint.a;
-    color = outTint.rgb / max(outTint.a, 1e-6);
+  if (outRect.z <= 0.0) {
+    result = vec4(0);
+    return;
   }
-  float bright = mix(1.0 - outStrong, max(0.5 + outStrong, 1.0), outFaces) * outDark;
-  result = vec4(color * clamp(bright * outLight, outFloor, vec3(1)), 1.0) * alpha * outOpacity;
+  vec4 found = samplePat(outRect, patAt);
+  float alpha = outLook.x < 0.0 ? smoothstep(-0.84 / max(-outLook.x, 1e-6), 0.84 / max(-outLook.x, 1e-6), (found.a - 0.75) * 8.0) * outTint.a : found.a;
+  vec3 color = outLook.x < 0.0 ? outTint.rgb / max(outTint.a, 1e-6) : found.rgb / max(found.a, 1e-6);
+  float bright = mix(1.0 - outLook.y, max(0.5 + outLook.y, 1.0), outLook.z) * outDark;
+  result = vec4(color * clamp(bright * outLight, 0.3 * (1.0 - outLight), vec3(1)), 1.0) * alpha * outLook.w;
 #else
   result = lit;
 #endif

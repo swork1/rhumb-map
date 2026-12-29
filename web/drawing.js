@@ -174,7 +174,7 @@ export class Drawing {
         const shape = this.#shapes.get(number);
         if (layer) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
         const pat = step === BUILDINGS_PAT;
-        const all = layer ? {} : { color: take(4), sizes: take(4), ...(pat ? { patRect: take(4), patPlace: take(4), patTint: take(4) } : {}) };
+        const all = layer ? {} : { color: take(4), sizes: take(4), ...(pat ? { pat: take(12) } : {}) };
         gl.enable(gl.DEPTH_TEST);
         gl.enable(gl.CULL_FACE);
         if (!once) gl.disable(gl.STENCIL_TEST);
@@ -302,10 +302,10 @@ export class Drawing {
   }
 
   /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, patRect, patPlace, patTint }) {
+  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, pat }) {
     const gl = this.#gl;
-    const pat = linePat !== undefined;
-    const { program, places } = this.#program(step, measure !== undefined && !pat, offset !== undefined, pat);
+    const linePattern = linePat !== undefined;
+    const { program, places } = this.#program(step, measure !== undefined && !linePattern, offset !== undefined, linePattern);
     gl.useProgram(program);
     gl.bindVertexArray(list);
     gl.uniformMatrix4fv(places.matrix, false, matrix);
@@ -322,7 +322,7 @@ export class Drawing {
     // What is behind a mountain is hidden.
     const deep = this.#stand[1] > 0 && (step === CIRCLES || step === CIRCLES_BY);
     if (deep) { gl.enable(gl.DEPTH_TEST); gl.depthMask(false); }
-    if (patAtlas || pat) {
+    if (patAtlas || linePattern) {
       this.#atlases[0].bind();
       gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(places.atlas, 1);
@@ -353,13 +353,13 @@ export class Drawing {
     }
     if (sizes) gl.uniform4fv(places.sizes, sizes);
     if (looks) gl.uniform4fv(places.looks, looks);
-    if (patRect) { gl.uniform4fv(places.patRect, patRect); gl.uniform4fv(places.patPlace, patPlace); gl.uniform4fv(places.patTint, patTint); }
+    if (pat) gl.uniform4fv(places.pat, pat);
     if (measure !== undefined) gl.uniform1f(places.measure, measure);
-    if (measure !== undefined && !pat) {
+    if (measure !== undefined && !linePattern) {
       gl.uniform3fv(places.pattern, this.#dashes.pattern);
       if (this.#dashes.ends.length) gl.uniform2fv(places.dashes, this.#dashes.ends);
     }
-    if (pat && typeof linePat !== "boolean") gl.uniform4fv(places.rect, linePat.subarray(0, 4));
+    if (linePattern && typeof linePat !== "boolean") gl.uniform4fv(places.rect, linePat.subarray(0, 4));
     if (typeof offset === "number") gl.uniform1f(places.offset, offset);
     if (turns) gl.drawElements(kind, count, wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, first * (wide ? 4 : 2));
     else gl.drawArrays(kind, first, count);
