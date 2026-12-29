@@ -287,3 +287,18 @@ test "custom glide options scale, cap and ease the throw" {
     zero.up(1, 105.0, false)
     assert !zero.is_going_on()
 }
+
+test "glide uses cubic-bezier(0, 0, 0.3, 1) by default and ignores non-finite easing" {
+    assert (default_ease(0.2375) - 0.5).abs() < 1e-6
+    let g = Gesture.new()
+    g.set_glide(.Some(Glide { linearity: 0.5, max_speed: 500.0, deceleration: 1000.0, easing: [0.0, std.f64.NAN, 1.0] }))
+    g.down(1, 0.0, 0.0, 0.0)
+    for i in 1..=10 { let _ = g.moved(1, i.to_f64() * 20.0, 0.0, i.to_f64() * 10.0) }
+    g.up(1, 105.0, false)
+    let first = g.step(105.0)
+    let mid = g.step(342.5)
+    assert first.right.is_finite() && mid.right.is_finite()
+    assert (mid.right - 125.0).abs() < 0.01
+    let done = rest(mut g, 342.5)
+    assert near(first.right + mid.right + done.right, 250.0)
+}

@@ -26,11 +26,28 @@ pub fn Gesture.start_throw(mut g: Gesture, time: f64) {
 pub fn Gesture.step_throw(mut g: Gesture, time: f64) -> (f64, f64) {
     let start = if g.throw_at is .Some(t) { t } else { g.throw_at = .Some(time); time }
     let part = std.num.min(std.num.max((time - start) / g.throw_ms, 0.0), 1.0)
-    let now = if g.glide is .Some(gl) && gl.easing.len() >= 2 { sample(part, gl.easing) } else { 1.0 - (1.0 - part) * (1.0 - part) * (1.0 - part) }
+    let now = if g.glide is .Some(gl) && gl.easing.len() >= 2 && gl.easing.all({ n => n.is_finite() }) {
+        sample(part, gl.easing)
+    } else { default_ease(part) }
     let by = (g.throw_by.0 * (now - g.throw_done), g.throw_by.1 * (now - g.throw_done))
     g.throw_done = now
     if part >= 1.0 { g.throw_ms = 0.0; g.throw_by = (0.0, 0.0); g.throw_at = .None; g.throw_done = 0.0 }
     by
+}
+
+/// `cubic-bezier(0, 0, 0.3, 1)` from 0 to 1.
+priv fn default_ease(part: f64) -> f64 {
+    let (low, high) = (0.0f64, 1.0f64)
+    for _ in 0..30 {
+        let middle = (low + high) / 2.0
+        if bezier(middle, 0.0, 0.3) < part { low = middle } else { high = middle }
+    }
+    bezier((low + high) / 2.0, 0.0, 1.0)
+}
+
+priv fn bezier(t: f64, first: f64, second: f64) -> f64 {
+    let left = 1.0 - t
+    3.0 * left * left * t * first + 3.0 * left * t * t * second + t * t * t
 }
 
 priv fn sample(part: f64, own: Vec<f64>) -> f64 {
