@@ -36,8 +36,8 @@ pub fn Source.hits(
             let before: u64 = 0
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
-                let chosen = choose(choice, tile.words, layer, mut Groups.new())
-                let columns = columns_for(all, tile.words, layer)
+                let chosen = choose(choice, s.id_of(name), tile.words, layer, mut Groups.new())
+                let columns = columns_for(all, s.id_of(name), tile.words, layer)
                 for i in 0..layer.shapes.features.len() {
                     if chosen[i] is .None { continue }
                     let .Some(far) = measure(layer, layer.shapes.features[i], { => told(states, name, feature(tile.words, layer, columns, i)) }, before + i) else { continue }
@@ -55,8 +55,8 @@ pub fn Source.hits(
         let .Some(tile) = lane.tile(place) else { continue }
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
-            let chosen = choose(choice, map.words, layer, mut Groups.new())
-            let columns = columns_for(all, map.words, layer)
+            let chosen = choose(choice, s.id_of(name), map.words, layer, mut Groups.new())
+            let columns = columns_for(all, s.id_of(name), map.words, layer)
             for i in 0..layer.shapes.features.len() {
                 if chosen[i] is .None { continue }
                 let .Some(far) = measure(layer, layer.shapes.features[i], { => told(states, name, feature(map.words, layer, columns, i)) }, before + i) else { continue }

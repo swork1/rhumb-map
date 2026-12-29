@@ -30,10 +30,21 @@ test "a source with settings that do nothing is used without them, and invalid s
         "g": {"type": "geojson", "data": {}, "other": 1}
     }, "layers": [{"id": "a", "type": "fill", "source": "v", "source-layer": "land"}]}"#)?
     assert s.layers.len() == 1
-    assert s.sources[0].credit == "Us"
-    assert s.unsupported == ["source \"v\": promoteId", "source \"v\": generateId", "source \"r\": other", "source \"g\": other"]
+    assert s.sources[0].credit == "Us" && s.sources[0].id_from == [("", "id")]
+    assert s.unsupported == ["source \"v\": generateId", "source \"r\": other", "source \"g\": other"]
 
     assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector"}}, "layers": []}"#)).is_err()
     assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector", "tiles": ["a"], "scheme": "odd"}}, "layers": []}"#)).is_err()
     assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector", "tiles": ["a"], "minzoom": 6, "maxzoom": 2}}, "layers": []}"#)).is_err()
+}
+
+test "a property can be the id of features in tiles, for all layers or for some" {
+    let style = r##"{"version": 8, "sources": {"v": {"type": "vector", "url": "URL", "promoteId": HOW}}, "layers": [{"id": "a", "type": "fill", "source": "v", "source-layer": "land"}]}"##
+    for url in ["/a.rhumb", "/tiles.json"] {
+        let one = Style.from_json(style.replace("URL", url).replace("HOW", "\"n\""))?
+        assert one.sources[0].id_from == [("", "n")] && one.unsupported.len() == 0
+        let some = Style.from_json(style.replace("URL", url).replace("HOW", "{\"land\": \"n\", \"water\": \"m\"}"))?
+        assert some.sources[0].id_from == [("land", "n"), ("water", "m")]
+        assert (try Style.from_json(style.replace("URL", url).replace("HOW", "5"))).is_err()
+    }
 }

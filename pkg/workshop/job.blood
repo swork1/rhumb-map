@@ -25,6 +25,8 @@ pub struct Wish {
     pub looks: Option<expression.Needs>,
     pub measured: bool,
     pub offset: bool,
+    /// The property that is the id. Empty for the id that the tile has.
+    pub id_from: str,
 }
 
 /// A shape that was made. Where nothing came of a wish, there is none.
@@ -98,6 +100,7 @@ pub fn do_job(bytes: [u8]) -> Done {
     let from = source.Source.from_mvt(job.z, job.z)
     from.give_mvt(place.key(), std.slice.to_vec(bytes[start..bytes.len()])) catch { rhumb_tile.Bad { why } => { done.problem = why; return done } }
     for w in job.shapes {
+        from.id_from = if w.id_from == "" { [] } else { [(w.source_layer.clone(), w.id_from.clone())] }
         let question = source.Question { layer: w.source_layer.clone(), needs: expression.Needs.nothing() }
         let found = from.find(place, [question].to_vec()) catch { rhumb_tile.Bad { why } => { done.problem = why; continue } }
         let .Tile { number } = found else { continue }

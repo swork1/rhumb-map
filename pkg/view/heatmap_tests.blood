@@ -20,7 +20,7 @@ test "a heatmap draws its points, colors and opacity in order" {
     let s = heatmap_style(r#"{"heatmap-radius": 12, "heatmap-weight": 0.5, "heatmap-intensity": 2, "heatmap-opacity": 0.7}"#)?
     let .Heatmap { heatmap: h } = s.layers[0].look else { fail std.Malformed { at: 0 } }
     let news = News.new()
-    let file = MapFile.new(style.Source { id: "a", change: .All, url: "/a.rhumb", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None }, mut news)
+    let file = MapFile.new(style.Source { id: "a", change: .All, url: "/a.rhumb", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None, id_from: [] }, mut news)
     let held = Held { number: 1, triangles: 3, edges: 0 }
     let made: Vec<Made> = [Made { of: Wanted { source_layer: "a", kind: .Circles, filter: .None, old: false }, held, size: 100, groups: [], tables: std.Map.new(), runs: [], spots: [], choices: [], names: [], bent: [], lines: [], numbers: 0, showing: std.Map.new(), order: [], bearing: 0.0 }]
     file.tiles.insert(rhumb_tile.Place { z: 0, x: 0, y: 0 }.key(), Tile { done: [], wishes: 0, made, size: 100, zoom: 0.0, images: [], images_version: 0, waits: false, letters_seen: (0, 0) })
@@ -43,7 +43,7 @@ test "a heatmap with no opacity draws nothing" {
     let s = heatmap_style(r#"{"heatmap-opacity": 0}"#)?
     let .Heatmap { heatmap: h } = s.layers[0].look else { fail std.Malformed { at: 0 } }
     let news = News.new()
-    let file = MapFile.new(style.Source { id: "a", change: .All, url: "/a.rhumb", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None }, mut news)
+    let file = MapFile.new(style.Source { id: "a", change: .All, url: "/a.rhumb", credit: "", geojson: .None, raster: .None, vector: .None, heights: .None, id_from: [] }, mut news)
     let spot = camera.Spot { z: 0, x: 0, y: 0, world: 0 }
     let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, 256.0, 128.0)
     let steps: Vec<f32> = []

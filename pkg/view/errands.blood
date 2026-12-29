@@ -101,7 +101,7 @@ pub fn MapFile.send(
         shapes.push((by.counter, w.of.clone()))
         job.shapes.push(workshop.Wish {
             number: by.counter, kind, source_layer: w.of.source_layer.clone(), filter: if w.of.filter is .Some(n) { s.filters[n].text.clone() } else { "" },
-            looks: w.looks.clone(), measured: w.measured, offset: w.offset,
+            looks: w.looks.clone(), measured: w.measured, offset: w.offset, id_from: file.source.id_of(w.of.source_layer),
         })
     }
     by.counter += 1

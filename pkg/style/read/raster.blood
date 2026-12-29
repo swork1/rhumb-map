@@ -9,7 +9,7 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
     while fields.next_field()? is .Some(field) {
         let value = field.value
         let key = field.key_str()?
-        if key == "type" || key == "volatile" || !for_vector && is_of_heights(key) { continue }
+        if key == "type" || key == "volatile" || !for_vector && is_of_heights(key) || for_vector && key == "promoteId" { continue }
         if value.kind()? == .Null { continue }
         match key {
             "url" => {
@@ -72,7 +72,7 @@ priv fn read_raster_source(source: std.json.Cursor, at: str, base: str) -> Known
     let credit = spec.credit.clone() ?? ""
     let url = spec.url.clone()
     KnownSource {
-        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec), vector: .None, heights: .None },
+        source: Source { id: "", change: .All, url, credit, geojson: .None, raster: .Some(spec), vector: .None, heights: .None, id_from: [] },
         text: "",
         missing,
         ignored,
