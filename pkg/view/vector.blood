@@ -2,6 +2,7 @@
 namespace view
 
 pub struct VectorTiles {
+    id: str,
     inline: tiles.Spec,
     info: Option<tiles.SourceInfo>,
     meta_order: Option<u64>,
@@ -19,6 +20,7 @@ pub struct VectorTiles {
 pub fn VectorTiles.new(spec: tiles.Spec) -> VectorTiles {
     let info = if spec.tiles.len() > 0 { Option<tiles.SourceInfo>.Some(tiles.inline_info(spec)) } else { Option<tiles.SourceInfo>.None }
     VectorTiles {
+        id: "",
         inline: spec.clone(),
         info,
         meta_order: .None,
@@ -150,7 +152,7 @@ pub fn VectorTiles.give(mut v: VectorTiles, number: u64, move bytes: Vec<u8>, mu
         try { source.give_mvt(place_of(spot).key(), move bytes)? } catch {
             rhumb_tile.Bad { why } => {
                 let _ = v.missing.insert(key)
-                note_tile_problem(mut news, spot, why)
+                note_tile_problem(mut news, v.id, spot, why)
             }
         }
         return true
@@ -174,7 +176,7 @@ pub fn VectorTiles.refuse(mut v: VectorTiles, number: u64, why: str, mut news: N
         }
         let _ = v.missing.insert(key)
         let spot = tiles.key_spot(key)
-        note_tile_problem(mut news, spot, why)
+        note_tile_problem(mut news, v.id, spot, why)
         return true
     }
     false

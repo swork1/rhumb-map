@@ -51,6 +51,7 @@ pub struct Ground {
 
 pub fn Ground.new(from: style.Terrain) -> Ground {
     let source = RasterSource.new(from.spec)
+    source.id = from.source.clone()
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
     Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0 }
@@ -210,17 +211,13 @@ pub fn View.height_at(view: View, place: camera.Center, exaggerated: bool) -> Op
 
 pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, pixels: [u8]) {
     if std.mem.take(mut view.ground) is .Some(g) {
-        let err_from = view.news.tile_errors.len()
         let hit = g.give(number, width, height, pixels, view.clock.now, mut view.news)
-        name_tile_errors(mut view.news, err_from, g.id)
         view.ground = .Some(g)
         if hit { return }
     }
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let err_from = view.news.tile_errors.len()
             let hit = r.give_heights(number, width, height, pixels, view.clock.now, mut view.news)
-            if view.style is .Some(s) { name_tile_errors(mut view.news, err_from, s.sources[i].id) }
             view.files[i].raster = .Some(r)
             if hit { return }
         }

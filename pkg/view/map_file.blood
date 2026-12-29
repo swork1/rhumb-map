@@ -155,10 +155,15 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
     let states = source.States.new()
     let raster = if from.raster is .Some(spec) {
         let r = RasterSource.new(spec)
+        r.id = from.id.clone()
         if from.heights is .Some(enc) { r.for_heights = true; r.full = true; r.encoding = .Some(enc) }
         Option<RasterSource>.Some(r)
     } else { Option<RasterSource>.None }
-    let vector = if from.vector is .Some(spec) { Option<VectorTiles>.Some(VectorTiles.new(spec)) } else { Option<VectorTiles>.None }
+    let vector = if from.vector is .Some(spec) {
+        let v = VectorTiles.new(spec)
+        v.id = from.id.clone()
+        Option<VectorTiles>.Some(v)
+    } else { Option<VectorTiles>.None }
     let source = if from.geojson is .Some(g) { source.Source.from_geojson(g.options.clone()) }
         else if vector is .Some(v) {
             let (min_zoom, max_zoom) = v.zooms() ?? (0, 22)
@@ -313,9 +318,7 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
             if hit { return }
         }
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
-            let err_from = view.news.tile_errors.len()
             let hit = v.give(number, move bytes.clone(), mut view.files[i].source, mut view.news)
-            if view.style is .Some(s) { name_tile_errors(mut view.news, err_from, s.sources[i].id) }
             view.files[i].vector = .Some(v)
             if hit { return }
         }
@@ -334,17 +337,13 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
 pub fn View.refuse(mut view: View, number: u64, why: str) {
     if view.refuse_sheet(number, why) || view.refuse_letters(number, why) { return }
     if std.mem.take(mut view.ground) is .Some(g) {
-        let err_from = view.news.tile_errors.len()
         let hit = g.source.refuse(number, why, mut view.news)
-        name_tile_errors(mut view.news, err_from, g.id)
         view.ground = .Some(g)
         if hit { return }
     }
     for i in 0..view.files.len() {
-        let err_from = view.news.tile_errors.len()
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
             let hit = r.refuse(number, why, mut view.news)
-            if view.style is .Some(s) { name_tile_errors(mut view.news, err_from, s.sources[i].id) }
             view.files[i].raster = .Some(r)
             if hit { return }
         }
@@ -355,7 +354,6 @@ pub fn View.refuse(mut view: View, number: u64, why: str) {
         }
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
             let hit = v.refuse(number, why, mut view.news)
-            if view.style is .Some(s) { name_tile_errors(mut view.news, err_from, s.sources[i].id) }
             view.files[i].vector = .Some(v)
             if hit { return }
         }

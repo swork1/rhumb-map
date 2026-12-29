@@ -11,6 +11,7 @@ priv const RASTER_DEEPER: u64 = 2
 priv const RASTER_COARSER: u64 = 4
 
 pub struct RasterSource {
+    id: str,
     inline: tiles.Spec,
     info: Option<tiles.SourceInfo>,
     meta_order: Option<u64>,
@@ -48,6 +49,7 @@ pub struct RasterTile {
 pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
     let info = if spec.tiles.len() > 0 { Option<tiles.SourceInfo>.Some(tiles.inline_info(spec)) } else { Option<tiles.SourceInfo>.None }
     RasterSource {
+        id: "",
         inline: spec.clone(),
         info,
         meta_order: .None,
@@ -281,7 +283,7 @@ pub fn RasterSource.refuse(mut r: RasterSource, number: u64, why: str, mut news:
         let _ = r.loading.remove(key)
         let _ = r.missing.insert(key)
         let spot = tiles.key_spot(key)
-        if why != "" { note_tile_problem(mut news, spot, why) }
+        if why != "" { note_tile_problem(mut news, r.id, spot, why) }
         return true
     }
     false
