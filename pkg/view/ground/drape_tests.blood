@@ -58,7 +58,7 @@ test "with terrain, a picture that waits still gets its table" {
     ]}"##)?
     let _ = v.draw(512.0, 512.0)
     let pixels = plain(8, 1000)
-    for o in v.take_news().orders { v.give_heights(o.number, 8, 8, pixels.clone()) }
+    for o in v.take_news().orders { v.give_heights(o.number, 8, 8, pixels) }
     let first = v.draw(512.0, 512.0)
     assert count(first.steps, PICTURE) == 1
     assert slopes_at_start(first.steps) == 1
@@ -75,7 +75,7 @@ test "at most two hillshade tables are made in one drawing" {
     ]}"##)?
     let _ = v.draw(1024.0, 1024.0)
     let pixels = plain(8, 1000)
-    for o in v.take_news().orders { v.give_heights(o.number, 8, 8, pixels.clone()) }
+    for o in v.take_news().orders { v.give_heights(o.number, 8, 8, pixels) }
     let first = v.draw(1024.0, 1024.0)
     assert slopes_at_start(first.steps) == 2
     let second = v.draw(1024.0, 1024.0)
@@ -102,7 +102,7 @@ test "after a neighbour comes, the picture is painted again, and others are not"
     }
     assert first.len() > 0 && second.len() > 0
     let pixels = plain(8, 1000)
-    for n in first { v.give_heights(n, 8, 8, pixels.clone()) }
+    for n in first { v.give_heights(n, 8, 8, pixels) }
     for _ in 0..16u64 { let _ = v.draw(1024.0, 1024.0) }
     let before = v.draw(1024.0, 1024.0)
     assert count(before.steps, PICTURE) == 0
@@ -110,7 +110,7 @@ test "after a neighbour comes, the picture is painted again, and others are not"
     let .Some(near) = g.pictures.get_view(tiles.tile_key(2, 1, 1)) else { fail std.Malformed { at: 0 } }
     let .Some(far) = g.pictures.get_view(tiles.tile_key(2, 2, 2)) else { fail std.Malformed { at: 0 } }
     let (near_number, far_number) = (near.number, far.number)
-    for n in second { v.give_heights(n, 8, 8, pixels.clone()) }
+    for n in second { v.give_heights(n, 8, 8, pixels) }
     let after = v.draw(1024.0, 1024.0)
     let now = painted(after.steps)
     assert now.contains(near_number) && !now.contains(far_number)
