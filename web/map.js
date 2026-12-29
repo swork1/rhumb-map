@@ -443,14 +443,14 @@ export class Map extends Moves {
     // A map that moves has to keep up with the screen, and shows larger or smaller tiles for a moment.
     if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
-    const { steps, complete } = this.#engine.draw(size, this.#canvas.ratio);
+    const { calls, complete } = this.#engine.draw(size, this.#canvas.ratio);
     if (this.#engine.isFading()) this.triggerRepaint();
     const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) { this.#pictures.drop(number); this.#canvas.dropRaster(number); }
-    this.#canvas.draw(steps, this.#pictures);
+    this.#canvas.draw(calls, this.#pictures);
     this.#complete = complete;
     for (const job of jobs) this.#work(job);
     for (const order of downloads) {

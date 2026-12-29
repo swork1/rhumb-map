@@ -1,0 +1,163 @@
+/// What the graphics card is told for the steps that draw pictures and backgrounds, and for those that fill pictures.
+namespace graphics
+
+/// Like [[EVERYWHERE]], but as far away as can be.
+priv const FURTHEST: [f32; 16] = [2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, -1.0, 1.0, 1.0]
+/// The picture of a heat map is so many times smaller on each side.
+priv const HEAT_SMALLER: f32 = 4.0
+
+/// Backgrounds, pictures and the ground. Says where the next step is, or gives back `at` when this is none of them.
+pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    if step == CLEAR { t.say([WIPE, 7.0, steps[at + 1], steps[at + 2], steps[at + 3], steps[at + 4]]); return at + 5 }
+    if step == NO_TILES { t.say([WIPE, 2.0, 0.0, 0.0, 0.0, 0.0]); return at + 1 }
+    let whole = (WHOLE, 0.0f32, 4.0f32)
+    if step == TILE { t.draw_how(WITH_AREA, UNSEEN, MARKS, steps[at + 1], whole, STRIP, steps[at + 2..at + 18]); return at + 18 }
+    if step == COVER {
+        t.draw(WITH_AREA, 0.0, whole, STRIP, EVERYWHERE)
+        t.give(COLOR, steps[at + 1..at + 5])
+        return at + 5
+    }
+    if step == RASTER {
+        t.draw(WITH_PICTURE, 0.0, whole, STRIP, steps[at + 13..at + 29])
+        // What is far away on a tilted map comes from smaller copies of the picture, or it would flicker.
+        t.show(FROM_ATLAS, steps[at + 1], 0.0, if steps[at + 8] > 0.5 { NEAREST } else if t.paper.tilt[1] != 0.0 { SMALLER } else { SMOOTH })
+        t.give(OPACITY, [steps[at + 2]])
+        t.give(ADJUST, steps[at + 3..at + 7])
+        t.give(CONTRAST, [steps[at + 7]])
+        t.give(RECT, steps[at + 9..at + 13])
+        return at + 29
+    }
+    if step == HILLSHADE {
+        t.draw(WITH_HILLSHADE, 0.0, whole, STRIP, steps[at + 66..at + 82])
+        t.show(SLOPE_TABLE, steps[at + 1], 0.0, if steps[at + 5] > 0.5 { NEAREST } else { SMOOTH })
+        t.give(SHADE, steps[at + 2..at + 62])
+        t.give(RECT, steps[at + 62..at + 66])
+        return at + 82
+    }
+    if step == SKY {
+        for i in 0..19 { t.sky[i] = steps[at + 2 + i] }
+        t.changes += 1
+        let over = steps[at + 1]
+        // It is as far away as can be, and what is in front of that stays.
+        t.draw_how(WITH_SKY, if over != 0.0 { DEEP } else { 0.0 }, ALL, 0.0, whole, STRIP, FURTHEST)
+        t.give(OVER, [over])
+        return at + 21
+    }
+    if step == DRAPE {
+        t.draw_how(WITH_GROUND, DEEP, ALL, 0.0, (steps[at + 2], 0.0, steps[at + 4]), CORNERS, steps[at + 9..at + 25])
+        t.calls[t.start + 6] = steps[at + 3]
+        t.show(GROUND_PICTURE, steps[at + 1], 0.0, SMALLER)
+        t.give(NET_POINTS, [steps[at + 5]])
+        t.give(NET_PART, steps[at + 6..at + 9])
+        return at + 25
+    }
+    at
+}
+
+/// Drawing into a picture: that of a piece of ground, of a heat map, or of slopes.
+pub fn Teller.paint(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    if step == PICTURE {
+        let (picture, side) = (steps[at + 1], steps[at + 2])
+        t.screen = .Some(t.paper)
+        t.paper = Paper { picture, width: side, height: side, ratio: steps[at + 3], tilt: [1.0, 0.0, 0.0, 0.0] }
+        t.say([MAKE, picture, 0.0, COLORS, side, side, -1.0])
+        t.target()
+        t.say([WIPE, 3.0, 0.0, 0.0, 0.0, 0.0])
+        return at + 4
+    }
+    if step == PICTURE_DONE {
+        if t.screen is .Some(paper) { t.paper = paper; t.screen = .None }
+        t.target()
+        return at + 1
+    }
+    if step == HEATMAP_BEGIN {
+        let (width, height) = ((t.paper.width / HEAT_SMALLER).ceil(), (t.paper.height / HEAT_SMALLER).ceil())
+        t.say([MAKE, HEAT, 0.0, BRIGHT, width, height, -1.0, TARGET, HEAT, 0.0, width, height, 0.0, WIPE, 1.0, 0.0, 0.0, 0.0, 0.0])
+        return at + 1
+    }
+    if step == HEATMAP_DRAW {
+        t.target()
+        t.draw_over(WITH_HEAT)
+        t.show(ADDED_UP, HEAT, 0.0, SMOOTH)
+        t.show(FOG_COLORS, HEAT_COLORS, 0.0, SMOOTH)
+        t.give(OPACITY, [steps[at + 1]])
+        return at + 2
+    }
+    if step == SLOPES {
+        let side = steps[at + 2]
+        let next = at + 4 + (side * side).to_u64()
+        t.fill(HEIGHTS_READ, 0.0, NUMBERS, (side, side), steps[at + 4..next])
+        t.say([MAKE, steps[at + 1], 0.0, PAIRS, side - 2.0, side - 2.0, -1.0, TARGET, steps[at + 1], 0.0, side - 2.0, side - 2.0, 0.0])
+        t.draw_over(WITH_SLOPES)
+        t.show(GROUND_HEIGHTS, HEIGHTS_READ, 0.0, NEAREST)
+        t.give(LOOKS, [steps[at + 3], 0.0, 0.0, 0.0])
+        t.target()
+        return next
+    }
+    at
+}
+
+/// Pictures that are given as numbers or by the page, and the order of points.
+pub fn Teller.fill_picture(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    if step == TABLE {
+        let next = at + 4 + steps[at + 3].to_u64()
+        t.fill_table(steps[at + 1], steps[at + 2], steps[at + 4..next])
+        return next
+    }
+    if step == ATLAS {
+        let letters = steps[at + 1] != 0.0
+        t.fill(if letters { LETTER_ATLAS } else { ICON_ATLAS }, 0.0, if letters { LETTERS } else { COLORS }, (steps[at + 2], steps[at + 3]), [])
+        return at + 4
+    }
+    if step == PUT {
+        t.calls.push(COPY)
+        t.say(steps[at + 1..at + 6])
+        t.say([ICON_ATLAS, 0.0, steps[at + 6], steps[at + 7]])
+        return at + 8
+    }
+    if step == PUT_LETTER {
+        let next = at + 5 + (steps[at + 3] * steps[at + 4]).to_u64()
+        t.say([WRITE, LETTER_ATLAS, 0.0])
+        t.say(steps[at + 1..next])
+        return next
+    }
+    if step == HEIGHTS {
+        let side = steps[at + 2]
+        let next = at + 3 + (side * side).to_u64()
+        t.fill(steps[at + 1], 0.0, NUMBERS, (side, side), steps[at + 3..next])
+        return next
+    }
+    if step == HEATMAP_COLORS {
+        t.fill(HEAT_COLORS, 0.0, COLORS, (256.0, 1.0), [(n * 255.0).round() for n in steps[at + 1..at + 1025]])
+        return at + 1025
+    }
+    if step == SORT {
+        let next = at + 3 + steps[at + 2].to_u64()
+        t.calls.push(ORDER)
+        t.say(steps[at + 1..next])
+        return next
+    }
+    at
+}
+
+/// Makes a picture of these numbers, or an empty one.
+priv fn Teller.fill(mut t: Teller, picture: f32, table: f32, holds: f32, size: (f32, f32), numbers: [f32]) {
+    t.say([MAKE, picture, table, holds, size.0, size.1, numbers.len().to_f32()])
+    t.say(numbers)
+}
+
+/// The looks of all groups of a layer, four numbers in each place.
+priv fn Teller.fill_table(mut t: Teller, shape: f32, layer: f32, looks: [f32]) {
+    if looks.len() == 0 { return }
+    let width = std.num.min(looks.len() / 4, ROW)
+    let height = (looks.len() / 4 + width - 1) / width
+    t.fill(shape, layer, FOURS, (width.to_f32(), height.to_f32()), looks)
+    // Only whole rows can be sent, so the last one is filled up.
+    let empty = 4 * width * height - looks.len()
+    let count = t.calls.len() - looks.len() - 1
+    t.calls[count] = (4 * width * height).to_f32()
+    for _ in 0..empty { t.calls.push(0.0) }
+}

@@ -62,7 +62,7 @@ export class Canvas {
   addRaster(number, bitmap) { if (!this.#gl.isContextLost()) this.#drawing.addRaster(number, bitmap); }
   dropRaster(number) { this.#drawing.dropRaster(number); }
   forgetShapes() { this.#drawing.forget(); }
-  draw(steps, pictures) { if (!this.#gl.isContextLost()) this.#drawing.follow(steps, this.#ratio, pictures); }
+  draw(calls, pictures) { if (!this.#gl.isContextLost()) this.#drawing.follow(calls, pictures); }
 
   remove() {
     this.#drawing.forget();

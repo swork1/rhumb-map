@@ -1,0 +1,102 @@
+/// What the graphics card is told to do, as a list of numbers. `web/drawing.js` does it. Each call starts with one of these. A picture on
+/// the graphics card has two numbers: its own and 0, or that of a shape and that of its table. Those of a few that every map has are below 0.
+namespace graphics
+
+/// Draws: the program, how, which pixels the marks leave and the mark, the shape or [[WHOLE]], the shape that says which points
+/// to draw or 0 for its own, what the points make, the first point, how many, and how many numbers follow.
+/// Those are what the program takes: the place in [[TAKES]], how many numbers, and the numbers. For a picture that is 0, then come its
+/// two numbers, and how it is read. When a picture is not there, nothing is drawn.
+pub const DRAW: f32 = 1.0
+/// What is drawn next goes to a picture, or for 0 to the screen: its two numbers, how wide and high it is, and 1 if it needs marks.
+pub const TARGET: f32 = 2.0
+/// Clears it: 1 for the color, 2 for the marks and 4 for the depth, added, then the color.
+pub const WIPE: f32 = 3.0
+/// Makes a picture: its two numbers, what it holds, how wide and high it is, how many numbers follow, and those. For none, it is empty.
+/// With -1 instead, one that is there stays when it is as large.
+pub const MAKE: f32 = 4.0
+/// Puts a piece of a picture of the page into a picture: the number of that, where the piece starts, how large it is, then the two numbers of the
+/// other, and where it goes.
+pub const COPY: f32 = 5.0
+/// The same with the numbers of the pixels: the two numbers, where they go, how wide and high, and the pixels.
+pub const WRITE: f32 = 6.0
+/// Which points of a shape to draw from now on: the shape, how many, and the points.
+pub const ORDER: f32 = 7.0
+
+/// How something is drawn, added.
+pub const DEEP: f32 = 1.0 // hidden by what is nearer
+pub const HIDES_NOTHING: f32 = 2.0 // of what is drawn later
+pub const EXACT: f32 = 4.0 // only as near as what is there
+pub const FRONT: f32 = 8.0 // only what faces the eye
+pub const UNSEEN: f32 = 16.0 // no color
+pub const ADDS: f32 = 32.0 // colors add up
+
+/// Which pixels the marks leave.
+pub const ALL: f32 = 0.0
+pub const MARKED: f32 = 1.0 // those with this mark
+pub const MARKS: f32 = 2.0 // all, and they get this mark
+pub const ONCE: f32 = 3.0 // each one time
+
+/// What the points make.
+pub const CORNERS: f32 = 0.0 // of triangles
+pub const STRIP: f32 = 1.0 // of triangles that share their sides
+pub const ENDS: f32 = 2.0 // of lines
+
+/// What a picture holds.
+pub const COLORS: f32 = 0.0
+pub const LETTERS: f32 = 1.0 // one byte
+pub const PAIRS: f32 = 2.0 // two bytes
+pub const BRIGHT: f32 = 3.0 // colors above 1, where the graphics card can draw that
+pub const NUMBERS: f32 = 4.0
+pub const FOURS: f32 = 5.0 // numbers
+
+/// How a picture is read.
+pub const NEAREST: f32 = 0.0
+pub const SMOOTH: f32 = 1.0
+pub const SMALLER: f32 = 2.0 // from smaller copies of it, where it is far away
+
+/// The shape that is there from the start, from 0 to 1 on each side.
+pub const WHOLE: f32 = -1.0
+/// The pictures of every map.
+pub const ICON_ATLAS: f32 = -1.0
+pub const LETTER_ATLAS: f32 = -2.0
+pub const HEAT: f32 = -3.0
+pub const HEAT_COLORS: f32 = -4.0
+pub const HEIGHTS_READ: f32 = -5.0
+
+/// What programs take, by the names in their texts. The numbers below are the places in it.
+pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part"
+pub const MATRIX: f32 = 0.0
+pub const SIZE: f32 = 1.0
+pub const RATIO: f32 = 2.0
+pub const TILTED_BY: f32 = 3.0
+pub const SPLIT: f32 = 4.0
+pub const GROUND_HEIGHTS: f32 = 5.0
+pub const COLOR: f32 = 6.0
+pub const SIZES: f32 = 7.0
+pub const LOOKS: f32 = 8.0
+pub const MEASURE: f32 = 9.0
+pub const ASIDE: f32 = 10.0
+pub const DASH_PATTERN: f32 = 11.0
+pub const DASH_ENDS: f32 = 12.0
+pub const FROM_ATLAS: f32 = 13.0
+pub const PARTS: f32 = 14.0
+pub const SHOWN: f32 = 15.0
+pub const NOW: f32 = 16.0
+pub const TURN: f32 = 17.0
+pub const SCALE: f32 = 18.0
+pub const RECT: f32 = 19.0
+pub const OPACITY: f32 = 20.0
+pub const ADJUST: f32 = 21.0
+pub const CONTRAST: f32 = 22.0
+pub const FOG_COLORS: f32 = 23.0
+pub const FOG_MARKS: f32 = 24.0
+pub const FOG_FROM: f32 = 25.0
+pub const OVER: f32 = 26.0
+pub const SLOPE_TABLE: f32 = 27.0
+pub const SHADE: f32 = 28.0
+pub const ADDED_UP: f32 = 29.0
+pub const PATTERNS: f32 = 30.0
+pub const LOOKS_TABLE: f32 = 31.0
+pub const GROUND_PICTURE: f32 = 32.0
+pub const NET_POINTS: f32 = 33.0
+pub const NET_PART: f32 = 34.0

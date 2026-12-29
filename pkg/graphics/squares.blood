@@ -6,10 +6,10 @@ uniform mat4 matrix;
 #include on_map
 #include stands
 uniform vec3 turn; // The cosine and sine of how far they turn with the map, and 1 when they lie on it.
-in vec2 point;
-in vec2 beside;
-in vec2 around;
-in vec2 group; // The second number is that of the icon or the words.
+layout(location = 0) in vec2 point;
+layout(location = 1) in vec2 beside;
+layout(location = 2) in vec2 around;
+layout(location = 3) in vec2 group; // The second number is that of the icon or the words.
 uniform highp vec2 time; // Now, and how long it takes to come or go, in milliseconds.
 uniform highp sampler2D shown; // For each icon or words: when it began to come, or to go if that is below 0, how far it moves, and how far it turns.
 #ifdef BY

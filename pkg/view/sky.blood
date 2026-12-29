@@ -1,12 +1,6 @@
 /// The sky above the horizon of a tilted map, and the fog on the ground in front of it.
 namespace view
 
-/// Draws the sky: whether it lies over a flat map but not over buildings, with its fog, or behind hills, which get theirs when they are drawn. Then the colors
-/// of the sky, of the horizon and of the fog. Then where the colors of the sky begin and where the ground ends, both in pixels of the
-/// page above the middle of the screen, how high the sky changes its color, and how thick the fog is. Last where the fog begins, and
-/// where it takes the color of the horizon: 0 is the middle of the screen, and 1 the end of the ground. The last
-/// number is where that is: the part of the way from the eye that is behind the middle of the screen.
-priv const SKY: f32 = 32.0
 /// Fog comes when a map is tilted further than this, and is all there so many degrees later.
 priv const FOG_PITCH: f64 = 60.0
 priv const FOG_COMES: f64 = 10.0
@@ -18,7 +12,7 @@ pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bo
     let half = eye.tall() / 2.0
     if fog == 0.0 && end >= eye.above() { return }
     let zoom = eye.zoom()
-    steps.push(SKY)
+    steps.push(graphics.SKY)
     steps.push(if over { 1.0 } else { 0.0 })
     for color in [sky.color.color_at(zoom, .None), sky.horizon.color_at(zoom, .None), sky.fog.color_at(zoom, .None)] {
         for n in [color.r, color.g, color.b, color.a] { steps.push(n) }

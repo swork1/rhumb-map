@@ -14,37 +14,37 @@ priv fn steps(mut v: View) -> Vec<f32> { v.draw(512.0, 512.0).steps }
 
 test "a map without a style is clear" {
     let v = View.new()
-    assert steps(mut v) == [CLEAR, 0.0, 0.0, 0.0, 0.0]
+    assert steps(mut v) == [graphics.CLEAR, 0.0, 0.0, 0.0, 0.0]
 }
 
 test "backgrounds lie over each other, at the zooms where they show" {
     let styled = View.new()
     assert styled.set_style(TWO)?.len() == 0
-    assert steps(mut styled) == [CLEAR, 0.5, 0.0, 0.5, 1.0]
+    assert steps(mut styled) == [graphics.CLEAR, 0.5, 0.0, 0.5, 1.0]
     let far = View.new()
     far.jump(.None, .Some(4.0), .None, .None)
     let _ = far.set_style(TWO)?
-    assert steps(mut far) == [CLEAR, 1.0, 0.0, 0.0, 1.0]
+    assert steps(mut far) == [graphics.CLEAR, 1.0, 0.0, 0.0, 1.0]
 }
 
 test "a clear background is multiplied by its alpha" {
     let v = View.new()
     let _ = v.set_style(r#"{"version": 8, "sources": {}, "layers": [
         {"id": "a", "type": "background", "paint": {"background-color": "white", "background-opacity": 0.25}}]}"#)?
-    assert steps(mut v) == [CLEAR, 0.25, 0.25, 0.25, 0.25]
+    assert steps(mut v) == [graphics.CLEAR, 0.25, 0.25, 0.25, 0.25]
 }
 
 test "a broken style leaves the map as it was" {
     let v = View.new()
     let _ = v.set_style(TWO)?
     assert (try v.set_style("{}")).is_err()
-    assert steps(mut v) == [CLEAR, 0.5, 0.0, 0.5, 1.0]
+    assert steps(mut v) == [graphics.CLEAR, 0.5, 0.0, 0.5, 1.0]
 }
 
 test "a background over areas covers them" {
     let v = View.new()
     let _ = v.set_style(LAND)?
-    assert steps(mut v) == [CLEAR, 1.0, 1.0, 1.0, 1.0, COVER, 0.0, 0.0, 0.5, 0.5]
+    assert steps(mut v) == [graphics.CLEAR, 1.0, 1.0, 1.0, 1.0, graphics.COVER, 0.0, 0.0, 0.5, 0.5]
 }
 
 test "a map file is asked for once, and a file that cannot be had ends the waiting" {

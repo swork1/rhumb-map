@@ -2,10 +2,6 @@
 /// words uses the same numbers.
 namespace view
 
-/// The heights of a tile: their number, how many there are on a side, and those of [[Ground.net]].
-pub const HEIGHTS: f32 = 33.0
-/// What follows stands on these heights: their number, or 0 for flat ground, and into how many parts they split each side.
-priv const STAND: f32 = 34.0
 /// How far around a place the ground says how steep it is there, in pixels of the page.
 priv const AROUND_PLACE: f64 = 24.0
 
@@ -56,7 +52,7 @@ priv fn View.find_slopes_of(mut view: View, mut steps: Vec<f32>, mut g: Ground, 
     if number == 0 { view.counter += 1; number = view.counter }
     g.made += 1
     let all = g.net(spot, from)
-    for n in [HEIGHTS, number.to_f32(), POINTS.to_f32()] { steps.push(n) }
+    for n in [graphics.HEIGHTS, number.to_f32(), POINTS.to_f32()] { steps.push(n) }
     for n in all { steps.push(n) }
     g.slopes.insert(key, Slopes { number, from, all, used: view.drawings })
 }
@@ -65,7 +61,7 @@ priv fn View.find_slopes_of(mut view: View, mut steps: Vec<f32>, mut g: Ground, 
 priv fn stand_on(mut steps: Vec<f32>, ground: Option<Ground>, spot: camera.Spot) {
     let .Some(g) = ground else { return }
     let number = if g.slopes.get_view(tiles.tile_key(spot.z, spot.x, spot.y)) is .Some(slopes) { slopes.number } else { 0 }
-    for n in [STAND, number.to_f32(), PARTS.to_f32()] { steps.push(n) }
+    for n in [graphics.STAND, number.to_f32(), PARTS.to_f32()] { steps.push(n) }
 }
 
 /// The height at a point of the tile, from 0 to 1. The shaders in `web/shaders.js` do the same.

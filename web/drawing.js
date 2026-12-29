@@ -1,45 +1,37 @@
-// Follows the drawing steps from the WebAssembly with WebGL. `pkg/view/drawing.blood` says what each step means.
+// Does with WebGL what the WebAssembly says. `pkg/graphics/calls/calls.blood` has what each number means.
 
-import { Atlas } from "./atlas.js";
-import { Ground, sharpen } from "./ground.js";
-import { Heatmap } from "./heatmap.js";
-import { INPUTS, makeProgram, ROW } from "./programs.js";
-import {
-  ATLAS, BUILDINGS, BUILDINGS_BY, BUILDINGS_BY_PAT, BUILDINGS_PAT, CIRCLES, CIRCLES_BY, CLEAR, COVER, DASHED, DASHES, DRAPE, EDGES, EDGES_BY, HEATMAP_BEGIN, HEATMAP_COLORS, HEATMAP_DRAW, HEATMAP_POINTS, HEIGHTS, HILLSHADE, LINE_PAT, LINES, LINES_BY, NO_TILES, OFFSET, PATTERN, SLOPES,
-  PATTERN_BY, PICTURE, PICTURE_DONE, PROGRAMS, PUT, PUT_LETTER, RASTER, SEEN_THROUGH, SKY, SORT, SQUARES, SQUARES_BY, STAND, TABLE, TILE, TILT, TIME, TRIANGLES, TRIANGLES_BY,
-} from "./steps.js";
-import { giveSky } from "./sky.js";
+import { makeProgram } from "./programs.js";
 
-const WHOLE = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
-const WHOLE_SCREEN = new Float32Array([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1]);
-const FURTHEST = WHOLE_SCREEN.map((n, i) => (i === 14 ? 1 : n));
+const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER] = [1, 2, 3, 4, 5, 6, 7];
+const [DEEP, HIDES_NOTHING, EXACT, FRONT, UNSEEN, ADDS] = [1, 2, 4, 8, 16, 32];
+const [ALL, MARKED, MARKS] = [0, 1, 2];
+const SMALLER = 2;
+const WHOLE = -1;
 
 export class Drawing {
   #gl;
-  #programs = {}; // those that were needed so far
-  #dashes; // of the next lines
-  #time; // of the next icons and words
-  #ratio;
-  #tilt; // how much lower the map gets when it is tilted, how much nearer a pixel further down is, and where its middle is
-  #square;
-  #stand; // the heights that the next shapes stand on, and into how many parts they split each side
-  #atlases;
+  #programs = []; // those that were needed so far
+  #program; // the one in use
+  #how = 0;
+  #marks = [ALL, 0];
   #shapes = new Map(); // number of a shape to where its points are, and its tables
-  #rasters = new Map();
-  #ground;
-  #room; // how many pixels there are to draw on, to the right and down
-  #heatmap;
-  #heights; // of the last tile whose slopes were found
+  #pictures = new Map();
+  #kinds; // how WebGL calls what a picture can hold
+  #sharp; // how to let pictures stay sharp when they are seen from the side. Most graphics cards can do that.
+  #room; // for the marks of a picture
 
   constructor(gl) {
     this.#gl = gl;
-    this.#atlases = [new Atlas(gl), new Atlas(gl, true)];
-    this.#square = this.#points(2, WHOLE);
-    this.#ground = new Ground(gl);
-    this.#heatmap = new Heatmap(gl);
+    const bright = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
+    this.#kinds = [[gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE], [gl.ALPHA, gl.ALPHA, gl.UNSIGNED_BYTE], [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
+      bright ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], [gl.R32F, gl.RED, gl.FLOAT], [gl.RGBA32F, gl.RGBA, gl.FLOAT]];
+    const sides = gl.getExtension("EXT_texture_filter_anisotropic");
+    this.#sharp = sides && [sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT))];
+    this.#shapes.set(WHOLE, this.#points(2, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])));
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
 
   /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
@@ -65,168 +57,66 @@ export class Drawing {
   /** Lets go of a shape. */
   drop(number) {
     const { buffer, turns, list, tables } = this.#shapes.get(number);
-    for (const table of tables.values()) this.#gl.deleteTexture(table);
+    for (const table of tables.values()) this.#gl.deleteTexture(table.texture);
     this.#gl.deleteBuffer(buffer);
     this.#gl.deleteBuffer(turns);
     this.#gl.deleteVertexArray(list);
     this.#shapes.delete(number);
   }
 
-  /** Uploads a decoded raster tile bitmap to a texture. */
+  /** Puts a decoded picture of a tile on the graphics card. */
   addRaster(number, bitmap) {
     const gl = this.#gl;
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
+    this.#bind(number, 0);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
-    this.#rasters.set(number, { texture, small: false });
-  }
-
-  /** Makes the smaller copies of a picture. */
-  #addSmall(raster) {
-    const gl = this.#gl;
-    gl.generateMipmap(gl.TEXTURE_2D);
-    sharpen(gl);
-    raster.small = true;
   }
 
   dropRaster(number) {
-    this.#gl.deleteTexture(this.#rasters.get(number)?.texture ?? null); // Without one, this does nothing.
-    this.#rasters.delete(number);
+    const picture = this.#pictures.get(number);
+    if (!picture) return;
+    this.#gl.deleteTexture(picture.texture);
+    this.#gl.deleteFramebuffer(picture.frame ?? null);
+    this.#pictures.delete(number);
   }
 
-  /** Lets go of all shapes. */
+  /** Lets go of all that belongs to tiles. The atlases stay. */
   forget() {
-    for (const number of this.#shapes.keys()) this.drop(number);
-    for (const number of this.#rasters.keys()) this.dropRaster(number);
-    this.#heatmap.forget();
-    this.#gl.deleteTexture(this.#heights ?? null);
-    this.#heights = undefined;
+    for (const number of this.#shapes.keys()) if (number > 0) this.drop(number);
+    for (const number of this.#pictures.keys()) if (number > 0) this.dropRaster(number);
   }
 
-  /** `ratio` is how many pixels of the canvas there are for one of the page. `pictures` are those of the page, by number. */
-  follow(steps, ratio, pictures) {
+  /** `pages` are the pictures of the page, by number. */
+  follow(calls, pages) {
     const gl = this.#gl;
-    this.#ratio = ratio;
-    this.#tilt = [1, 0, 0, 0];
-    this.#stand = [undefined, 0];
-    let sky; // its numbers, if there is one
-    const screen = this.#room = [gl.drawingBufferWidth, gl.drawingBufferHeight];
-    gl.viewport(0, 0, ...screen);
-    let picture; // of the ground, which is being drawn
-    let tilt; // of the screen
     let at = 0;
-    let measure; // for dashes or line-pattern in the next step
-    let offset; // for line-offset in the next step
-    let linePat; // for line-pattern in the next step
-    let once = false; // whether buildings draw each pixel once
-    const take = (count) => steps.subarray(at, at += count);
-    while (at < steps.length) {
-      const [step] = take(1);
-      if (step === CLEAR) {
-        gl.clearColor(...take(4));
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      } else if (step === COVER) {
-        gl.disable(gl.STENCIL_TEST);
-        this.#draw(COVER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { color: take(4), matrix: WHOLE_SCREEN });
-      } else if (step === TILE) {
-        const [mark] = take(1);
-        gl.enable(gl.STENCIL_TEST);
-        gl.colorMask(false, false, false, false);
-        gl.stencilFunc(gl.ALWAYS, mark, 255);
-        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-        this.#draw(COVER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { color: WHOLE.subarray(0, 4), matrix: take(16) });
-        gl.colorMask(true, true, true, true);
-      } else if (step === NO_TILES) {
-        gl.clear(gl.STENCIL_BUFFER_BIT);
-      } else if (step === TRIANGLES || step === EDGES || step === LINES) {
-        const [shape, first, count, mark] = take(4);
-        this.#stayInside(mark);
-        const looks = { color: take(4), sizes: step === LINES ? take(4) : undefined, matrix: take(16), measure, offset, linePat };
-        this.#draw(step, this.#shapes.get(shape), step === EDGES ? gl.LINES : gl.TRIANGLES, first, count, looks);
-        measure = offset = linePat = undefined;
-      } else if (step === TABLE) {
-        const [shape, layer, count] = take(3);
-        this.#fillTable(this.#shapes.get(shape).tables, layer, take(count));
-      } else if (step === TRIANGLES_BY || step === EDGES_BY || step === LINES_BY || step === CIRCLES_BY) {
-        const [number, first, count, mark, layer] = take(5);
-        this.#stayInside(mark);
-        const shape = this.#shapes.get(number);
-        gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
-        this.#draw(step, shape, step === EDGES_BY ? gl.LINES : gl.TRIANGLES, first, count, { matrix: take(16), measure, offset, linePat });
-        measure = offset = linePat = undefined;
-      } else if (step === PATTERN || step === PATTERN_BY) {
-        const [number, first, count, mark] = take(4);
-        this.#stayInside(mark);
-        const shape = number < 0 ? this.#square : this.#shapes.get(number);
-        if (step === PATTERN_BY) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(take(1)[0]));
-        const raw = step === PATTERN ? take(13) : undefined;
-        const looks = raw ? [...raw.subarray(0, 4), raw[6], raw[7], raw[8], 0, ...raw.subarray(9, 13)] : undefined;
-        this.#draw(step, shape, number < 0 ? gl.TRIANGLE_STRIP : gl.TRIANGLES, first, count, { looks, scale: raw ? raw.subarray(4, 6) : take(2), matrix: take(16), patAtlas: true });
-      } else if (step === SQUARES || step === SQUARES_BY) {
-        const [number, first, count, mark, atlas, parts, shown] = take(7);
-        const turn = take(3);
-        this.#stayInside(mark);
-        const shape = this.#shapes.get(number);
-        if (step === SQUARES_BY) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(take(1)[0]));
-        const looks = step === SQUARES ? take(12) : undefined;
-        this.#draw(step, shape, gl.TRIANGLES, first, count, { looks, matrix: take(16), atlas: this.#atlases[atlas], parts, turn, shown: shape.tables.get(shown) });
-      } else if (step === CIRCLES) {
-        const [shape, first, count, mark] = take(4);
-        this.#stayInside(mark);
-        this.#draw(step, this.#shapes.get(shape), gl.TRIANGLES, first, count, { looks: take(12), matrix: take(16) });
-      } else if (step === BUILDINGS || step === BUILDINGS_PAT) {
-        const [number, count, layer] = take(3);
-        const shape = this.#shapes.get(number);
-        if (layer) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
-        const pat = step === BUILDINGS_PAT;
-        const all = layer ? {} : { color: take(4), sizes: take(4), ...(pat ? { pat: take(12) } : {}) };
-        gl.enable(gl.DEPTH_TEST);
-        gl.enable(gl.CULL_FACE);
-        if (!once) gl.disable(gl.STENCIL_TEST);
-        const which = pat ? (layer ? BUILDINGS_BY_PAT : BUILDINGS_PAT) : (layer ? BUILDINGS_BY : BUILDINGS);
-        this.#draw(which, shape, gl.TRIANGLES, 0, count, { ...all, looks: take(12), matrix: take(16), patAtlas: pat });
-        gl.disable(gl.CULL_FACE);
-        gl.disable(gl.DEPTH_TEST);
-      } else if (step === SEEN_THROUGH) {
-        const [pass] = take(1);
-        once = pass === 2;
-        gl.colorMask(pass !== 1, pass !== 1, pass !== 1, pass !== 1);
-        gl.depthFunc(once ? gl.EQUAL : gl.LEQUAL);
-        if (once) {
-          gl.enable(gl.STENCIL_TEST);
-          gl.stencilFunc(gl.EQUAL, 0, 255);
-          gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-        }
-      } else if (step === HEATMAP_BEGIN) { this.#heatmap.begin(...this.#room);
-      } else if (step === HEATMAP_POINTS || step === -HEATMAP_POINTS) {
-        const [number, first, count, layer, radius, weight, intensity] = take(7), shape = this.#shapes.get(number);
-        if (step === -HEATMAP_POINTS) gl.bindTexture(gl.TEXTURE_2D, shape.tables.get(layer));
-        this.#draw(step, shape, gl.TRIANGLES, first, count, { looks: [radius, weight, intensity, 0], matrix: take(16) });
-      } else if (step === HEATMAP_COLORS) { this.#heatmap.colors(Uint8Array.from(take(1024), (v) => Math.round(v * 255)));
-      } else if (step === HEATMAP_DRAW) {
-        const [opacity] = take(1);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.#room === screen ? null : this.#ground.frame);
-        gl.viewport(0, 0, ...this.#room);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.#heatmap.texture);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.#heatmap.ramp);
-        this.#draw(HEATMAP_DRAW, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: WHOLE_SCREEN, rect: [0, 0, 1, 1], opacity, adjust: [0, 0, 1, 1], contrast: 0 });
-        gl.activeTexture(gl.TEXTURE0);
-      } else if (step === ATLAS) {
-        const [which] = take(1);
-        this.#atlases[which].resize(...take(2));
-      } else if (step === PUT) {
-        const [picture] = take(1);
-        this.#atlases[0].put(pictures.get(picture), ...take(6));
-      } else if (step === PUT_LETTER) {
-        const [x, y, width, height] = take(4);
-        this.#atlases[1].putLetter(x, y, width, height, take(width * height));
-      } else if (step === SORT) {
+    const take = (count) => calls.subarray(at, at += count);
+    while (at < calls.length) {
+      const call = calls[at++];
+      if (call === DRAW) {
+        at = this.#draw(calls, at);
+      } else if (call === MAKE) {
+        const [number, table, holds, width, height, count] = take(6);
+        this.#make(number, table, holds, width, height, count < 0, take(Math.max(count, 0)));
+      } else if (call === TARGET) {
+        this.#aim(...take(5));
+      } else if (call === WIPE) {
+        const [what, ...color] = take(5);
+        this.#set(0); // What is not drawn is not cleared.
+        gl.clearColor(...color);
+        gl.clear((what & 1 && gl.COLOR_BUFFER_BIT) | (what & 2 && gl.STENCIL_BUFFER_BIT) | (what & 4 && gl.DEPTH_BUFFER_BIT));
+      } else if (call === COPY) {
+        const [page, left, top, width, height, number, table, x, y] = take(9);
+        const { data, width: whole } = pages.get(page);
+        const how = { UNPACK_ROW_LENGTH: whole, UNPACK_SKIP_PIXELS: left, UNPACK_SKIP_ROWS: top, UNPACK_PREMULTIPLY_ALPHA_WEBGL: true };
+        for (const [name, value] of Object.entries(how)) gl.pixelStorei(gl[name], value);
+        this.#write(number, table, x, y, width, height, new Uint8Array(data.buffer, data.byteOffset, data.length));
+        for (const name of Object.keys(how)) gl.pixelStorei(gl[name], 0);
+      } else if (call === WRITE) {
+        const [number, table, x, y, width, height] = take(6);
+        this.#write(number, table, x, y, width, height, new Uint8Array(take(width * height)));
+      } else if (call === ORDER) {
         const [number, count] = take(2);
         const shape = this.#shapes.get(number);
         shape.turns ??= gl.createBuffer();
@@ -234,188 +124,154 @@ export class Drawing {
         gl.bindVertexArray(shape.list);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shape.turns);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(take(count)), gl.DYNAMIC_DRAW);
-      } else if (step === TILT) {
-        this.#tilt = take(4);
-      } else if (step === TIME) {
-        this.#time = take(2);
-      } else if (step === DASHES) {
-        const pattern = take(3);
-        this.#dashes = { pattern, ends: take(2 * pattern[2]) };
-      } else if (step === DASHED) {
-        [measure] = take(1);
-      } else if (step === OFFSET) {
-        const [by, value] = take(2);
-        offset = by ? true : value;
-      } else if (step === LINE_PAT) {
-        const [by, m] = take(2);
-        measure = m;
-        linePat = by ? true : take(6);
-      } else if (step === PICTURE) {
-        const [number, side, ratio] = take(3);
-        picture = this.#ground.begin(side, this.#rasters.get(number)?.texture);
-        this.#rasters.set(number, { texture: picture, small: true });
-        this.#room = [side, side];
-        this.#ratio = ratio;
-        tilt = this.#tilt;
-        this.#tilt = [1, 0, 0, 0];
-      } else if (step === PICTURE_DONE) {
-        this.#ground.end(picture);
-        this.#room = screen;
-        this.#ratio = ratio;
-        this.#tilt = tilt;
-      } else if (step === DRAPE) {
-        const [number, net, order, count, points] = take(5);
-        const part = take(3);
-        this.#ground.drape(this.#rasters.get(number).texture, this.#shapes.get(net), this.#shapes.get(order), count, points, part, take(16), sky);
-      } else if (step === HEIGHTS) {
-        const [number, side] = take(2);
-        this.#rasters.set(number, { texture: this.#ground.heights(side, take(side * side), this.#rasters.get(number)?.texture) });
-      } else if (step === SLOPES) {
-        const [number, side, scale] = take(3);
-        const texture = this.#ground.beginSlopes(side - 2);
-        this.#heights = this.#ground.heights(side, take(side * side), this.#heights);
-        gl.disable(gl.STENCIL_TEST);
-        this.#draw(SLOPES, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: WHOLE_SCREEN, rect: [0, 0, 1, 1], looks: [scale, 0, 0, 0] });
-        this.#rasters.set(number, { texture });
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, ...screen);
-      } else if (step === STAND) {
-        const [number, split] = take(2);
-        this.#stand = number ? [this.#rasters.get(number).texture, split] : [undefined, 0];
-      } else if (step === SKY) {
-        const [over] = take(1);
-        sky = take(19);
-        gl.disable(gl.STENCIL_TEST);
-        // It is as far away as can be, and what is in front of that stays.
-        if (over) gl.enable(gl.DEPTH_TEST);
-        this.#draw(SKY, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix: FURTHEST, sky, over });
-        gl.disable(gl.DEPTH_TEST);
-      } else if (step === RASTER) {
-        const [id, opacity, hue, bmin, bmax, sat, contrast, nearest] = take(8);
-        const rect = take(4);
-        const matrix = take(16);
-        const raster = this.#rasters.get(id);
-        if (!raster) continue;
-        gl.disable(gl.STENCIL_TEST);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, raster.texture);
-        const filter = nearest > 0.5 ? gl.NEAREST : gl.LINEAR;
-        // What is far away on a tilted map comes from smaller copies of the picture, or it would flicker.
-        const far = filter === gl.LINEAR && this.#tilt[1] !== 0;
-        if (far && !raster.small) this.#addSmall(raster);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, far ? gl.LINEAR_MIPMAP_LINEAR : filter);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        this.#draw(RASTER, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, opacity, adjust: [hue, bmin, bmax, sat], contrast });
-      } else if (step === HILLSHADE) {
-        const [id] = take(1);
-        const shade = take(60);
-        const rect = take(4);
-        const matrix = take(16);
-        const raster = this.#rasters.get(id);
-        if (!raster) throw new Error(`there is no hillshade table ${id}`);
-        gl.disable(gl.STENCIL_TEST);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, raster.texture);
-        const filter = shade[3] > 0.5 ? gl.NEAREST : gl.LINEAR;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        this.#draw(HILLSHADE, this.#square, gl.TRIANGLE_STRIP, 0, 4, { matrix, rect, shade, slopeTable: 0 });
       } else {
-        throw new Error(`there is no drawing step ${step}`);
+        throw new Error(`there is no call ${call}`);
       }
     }
   }
 
-  /** Draws only where the tile with this mark is, or everywhere for 0. */
-  #stayInside(mark) {
+  /** Draws, and says where the next call is. */
+  #draw(calls, from) {
     const gl = this.#gl;
-    if (mark === 0) return gl.disable(gl.STENCIL_TEST);
-    gl.enable(gl.STENCIL_TEST);
-    gl.stencilFunc(gl.EQUAL, mark, 255);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-  }
-
-  /** Puts the looks of all groups in the table of a layer. */
-  #fillTable(tables, layer, looks) {
-    const gl = this.#gl;
-    if (!tables.has(layer)) tables.set(layer, gl.createTexture());
-    gl.bindTexture(gl.TEXTURE_2D, tables.get(layer));
-    // Only whole rows can be sent, so the last one is filled up.
-    const width = Math.min(looks.length / 4, ROW);
-    const height = Math.ceil(looks.length / 4 / width);
-    const all = new Float32Array(4 * width * height);
-    all.set(looks);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, all);
-    for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
-  }
-
-  /** With `measure`, lines have the dashes that came last. */
-  #draw(step, { list, turns, wide }, kind, first, count, { matrix, color, sizes, looks, measure, offset, linePat, scale, patAtlas, atlas, parts, turn, shown, opacity, adjust, contrast, rect, sky, over, shade, slopeTable, pat }) {
-    const gl = this.#gl;
-    const linePattern = linePat !== undefined;
-    const { program, places } = this.#program(step, measure !== undefined && !linePattern, offset !== undefined, linePattern);
-    gl.useProgram(program);
+    const [number, how, marks, mark, points, order, make, first, count, length] = calls.subarray(from, from += 10);
+    const end = from + length;
+    const { program, places } = this.#programs[number] ??= makeProgram(gl, number);
+    if (this.#program !== program) gl.useProgram(this.#program = program);
+    for (let at = from, unit = 0; at < end;) {
+      const place = places[calls[at]];
+      const size = calls[at + 1];
+      at += 2;
+      if (size > 0) {
+        if (place) this.#give(place, calls, at, size);
+        at += size;
+        continue;
+      }
+      if (place) {
+        const picture = this.#find(calls[at], calls[at + 1]);
+        if (!picture && calls[at] !== 0) return end;
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, picture?.texture ?? null);
+        if (picture) this.#read(picture, calls[at + 2]);
+        gl.uniform1i(place.at, unit++);
+      }
+      at += 3;
+    }
+    this.#set(how);
+    this.#stay(marks, mark);
+    const { list, turns, wide } = this.#shapes.get(points);
+    const kind = [gl.TRIANGLES, gl.TRIANGLE_STRIP, gl.LINES][make];
     gl.bindVertexArray(list);
-    gl.uniformMatrix4fv(places.matrix, false, matrix);
-    gl.uniform2fv(places.size, this.#room);
-    gl.uniform1f(places.ratio, this.#ratio);
-    gl.uniform4fv(places.tilt, this.#tilt);
-    if (places.split) {
-      gl.uniform1f(places.split, this.#stand[1]);
-      gl.uniform1i(places.heights, 3);
-      gl.activeTexture(gl.TEXTURE3);
-      gl.bindTexture(gl.TEXTURE_2D, this.#stand[0] ?? null);
-      gl.activeTexture(gl.TEXTURE0);
+    const other = order && this.#shapes.get(order);
+    if (other) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, other.turns);
+    if (other || turns) {
+      const big = (other || { wide }).wide;
+      gl.drawElements(kind, count, big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, first * (big ? 4 : 2));
+    } else gl.drawArrays(kind, first, count);
+    return end;
+  }
+
+  /** Gives numbers to the program in use. */
+  #give({ at, type }, calls, from, count) {
+    const gl = this.#gl;
+    if (type === gl.FLOAT_VEC4) gl.uniform4fv(at, calls, from, count);
+    else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(at, false, calls, from, count);
+    else if (type === gl.FLOAT_VEC2) gl.uniform2fv(at, calls, from, count);
+    else if (type === gl.FLOAT) gl.uniform1f(at, calls[from]);
+    else if (type === gl.FLOAT_VEC3) gl.uniform3fv(at, calls, from, count);
+    else gl.uniform1i(at, calls[from]);
+  }
+
+  #set(how) {
+    const gl = this.#gl;
+    const changed = this.#how ^ how;
+    if (!changed) return;
+    this.#how = how;
+    const turn = (what, on) => { if (on) gl.enable(what); else gl.disable(what); };
+    if (changed & DEEP) turn(gl.DEPTH_TEST, how & DEEP);
+    if (changed & HIDES_NOTHING) gl.depthMask(!(how & HIDES_NOTHING));
+    if (changed & EXACT) gl.depthFunc(how & EXACT ? gl.EQUAL : gl.LEQUAL);
+    if (changed & FRONT) turn(gl.CULL_FACE, how & FRONT);
+    if (changed & UNSEEN) { const seen = !(how & UNSEEN); gl.colorMask(seen, seen, seen, seen); }
+    if (changed & ADDS) gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  #stay(marks, mark) {
+    const gl = this.#gl;
+    const [before, old] = this.#marks;
+    if (before === marks && old === mark) return;
+    this.#marks = [marks, mark];
+    if (marks === ALL) return gl.disable(gl.STENCIL_TEST);
+    if (before === ALL) gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(marks === MARKS ? gl.ALWAYS : gl.EQUAL, mark, 255);
+    if (before !== marks) gl.stencilOp(gl.KEEP, gl.KEEP, marks === MARKED ? gl.KEEP : marks === MARKS ? gl.REPLACE : gl.INCR);
+  }
+
+  #find(number, table) { return table ? this.#shapes.get(number)?.tables.get(table) : this.#pictures.get(number); }
+
+  /** Gets a picture ready to be filled. The first time, it makes one. */
+  #bind(number, table) {
+    const gl = this.#gl;
+    let picture = this.#find(number, table);
+    gl.activeTexture(gl.TEXTURE0);
+    if (picture) {
+      gl.bindTexture(gl.TEXTURE_2D, picture.texture);
+    } else {
+      picture = { texture: gl.createTexture() };
+      if (table) this.#shapes.get(number).tables.set(table, picture);
+      else this.#pictures.set(number, picture);
+      gl.bindTexture(gl.TEXTURE_2D, picture.texture);
+      for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
     }
-    // What is behind a mountain is hidden.
-    const deep = this.#stand[1] > 0 && (step === CIRCLES || step === CIRCLES_BY);
-    if (deep) { gl.enable(gl.DEPTH_TEST); gl.depthMask(false); }
-    if (patAtlas || linePattern) {
-      this.#atlases[0].bind();
-      gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1i(places.atlas, 1);
+    picture.small = false;
+    return picture;
+  }
+
+  #make(number, table, holds, width, height, stays, numbers) {
+    const gl = this.#gl;
+    const picture = this.#bind(number, table);
+    if (stays && picture.width === width && picture.height === height) return;
+    [picture.width, picture.height] = [width, height];
+    const [inside, kind, type] = this.#kinds[holds];
+    const all = numbers.length === 0 ? null : type === gl.UNSIGNED_BYTE ? new Uint8Array(numbers) : numbers;
+    gl.texImage2D(gl.TEXTURE_2D, 0, inside, width, height, 0, kind, type, all);
+    picture.kind = kind;
+  }
+
+  #write(number, table, x, y, width, height, pixels) {
+    const { kind } = this.#bind(number, table);
+    this.#gl.texSubImage2D(this.#gl.TEXTURE_2D, 0, x, y, width, height, kind, this.#gl.UNSIGNED_BYTE, pixels);
+  }
+
+  /** Says how the picture in use is read. */
+  #read(picture, how) {
+    const gl = this.#gl;
+    if (how === SMALLER && !picture.small) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      picture.small = true;
     }
-    if (scale) gl.uniform2fv(places.scale, scale);
-    if (atlas) {
-      atlas.bind();
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, shown);
-      gl.uniform1i(places.shown, 2);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1i(places.atlas, 1);
-      gl.uniform1i(places.parts, parts);
-      gl.uniform3fv(places.turn, turn);
-      gl.uniform2fv(places.time, this.#time);
+    if (picture.read === how) return;
+    picture.read = how;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, [gl.NEAREST, gl.LINEAR, gl.LINEAR_MIPMAP_LINEAR][how]);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, how ? gl.LINEAR : gl.NEAREST);
+    if (how === SMALLER && this.#sharp) gl.texParameterf(gl.TEXTURE_2D, ...this.#sharp);
+  }
+
+  /** What is drawn next goes to this picture, or for 0 to the screen. */
+  #aim(number, table, width, height, marked) {
+    const gl = this.#gl;
+    gl.viewport(0, 0, width, height);
+    if (number === 0) return gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const picture = this.#find(number, table);
+    picture.small = false;
+    if (picture.frame) return gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame = gl.createFramebuffer());
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture.texture, 0);
+    if (!marked) return;
+    if (!this.#room) { // All of these are of the same size.
+      gl.bindRenderbuffer(gl.RENDERBUFFER, this.#room = gl.createRenderbuffer());
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, width, height);
     }
-    if (color) gl.uniform4fv(places.color, color);
-    if (rect) gl.uniform4fv(places.rect, rect);
-    if (sky) {
-      giveSky(gl, places, sky);
-      gl.uniform1i(places.over, over);
-    }
-    if (opacity !== undefined) {
-      gl.uniform1i(places.atlas, 0);
-      gl.uniform1f(places.opacity, opacity);
-      gl.uniform4fv(places.adjust, adjust);
-      gl.uniform1f(places.contrast, contrast);
-      gl.uniform1i(places.accum, 0);
-      gl.uniform1i(places.colors, 1);
-    }
-    if (sizes) gl.uniform4fv(places.sizes, sizes);
-    if (looks) gl.uniform4fv(places.looks, looks);
-    if (pat) gl.uniform4fv(places.pat, pat);
-    if (slopeTable !== undefined) gl.uniform1i(places.slopeTable, slopeTable);
-    if (shade) gl.uniform4fv(places.shade, shade);
-    if (measure !== undefined) gl.uniform1f(places.measure, measure);
-    if (measure !== undefined && !linePattern) {
-      gl.uniform3fv(places.pattern, this.#dashes.pattern);
-      if (this.#dashes.ends.length) gl.uniform2fv(places.dashes, this.#dashes.ends);
-    }
-    if (linePattern && typeof linePat !== "boolean") gl.uniform4fv(places.rect, linePat.subarray(0, 4));
-    if (typeof offset === "number") gl.uniform1f(places.offset, offset);
-    if (turns) gl.drawElements(kind, count, wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, first * (wide ? 4 : 2));
-    else gl.drawArrays(kind, first, count);
-    if (deep) { gl.disable(gl.DEPTH_TEST); gl.depthMask(true); }
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.#room);
   }
 
   /** `points` and `room` can also be only how many bytes there will be. */
@@ -427,8 +283,8 @@ export class Drawing {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW);
     for (let from = 0; from < each; from += 2) {
-      // A single number at the end is the group.
-      const [place, count] = from + 1 < each ? [from / 2, 2] : [INPUTS.indexOf("group"), 1];
+      // A program takes two numbers in each place. A single number at the end is the group, in place 3.
+      const [place, count] = from + 1 < each ? [from / 2, 2] : [3, 1];
       gl.enableVertexAttribArray(place);
       gl.vertexAttribPointer(place, count, gl.FLOAT, false, 4 * each, 4 * from);
     }
@@ -438,13 +294,5 @@ export class Drawing {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, room, gl.STATIC_DRAW);
     }
     return { list, buffer, turns, wide: order.BYTES_PER_ELEMENT === 4, tables: new Map() };
-  }
-
-  /** The program for a step. The first time, the graphics card has to prepare it. */
-  #program(step, dashed, shifted, pat) {
-    const name = `${step} ${dashed} ${shifted} ${pat}`;
-    if (this.#programs[name]) return this.#programs[name];
-    const defined = [dashed && "DASH", shifted && "SHIFT", pat && "PAT"].filter(Boolean);
-    return this.#programs[name] = makeProgram(this.#gl, ...PROGRAMS[step], ...defined);
   }
 }

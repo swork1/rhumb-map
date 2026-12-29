@@ -1,38 +1,5 @@
-/// What to draw, as a list of steps for WebGL. Each step is a number that says what it is, then its own numbers.
-/// `web/drawing.js` follows them.
+/// What to draw, as a list of steps. `pkg/graphics/calls/steps.blood` says what each of them means.
 namespace view
-
-/// Red, green, blue and alpha of the whole screen, over nothing. Always the first step.
-priv const CLEAR: f32 = 1.0
-/// The same, over what is there.
-priv const COVER: f32 = 2.0
-/// Marks where a tile is: its mark, then its matrix. What is drawn with this mark stays inside.
-priv const TILE: f32 = 3.0
-/// Forgets all marks.
-priv const NO_TILES: f32 = 4.0
-/// Triangles of a shape, or its edges as lines: the shape, the first point, how many points, the mark, red,
-/// green, blue and alpha, then the matrix.
-priv const TRIANGLES: f32 = 5.0
-priv const EDGES: f32 = 6.0
-/// Lines with a width: the same as for triangles, but before the matrix it says how far they go to each side, how far the gap
-/// in the middle goes, the blur, and the width that dashes count in, all in pixels of the page.
-priv const LINES: f32 = 7.0
-/// 8 is in `tables.blood`, 14 and 15 are in `circles.blood`, and from 16 on in `squares.blood`. These are like the three above, but the looks are in a table: instead of the color and the sizes
-/// they have the number of the layer.
-priv const TRIANGLES_BY: f32 = 9.0
-priv const EDGES_BY: f32 = 10.0
-priv const LINES_BY: f32 = 11.0
-/// The dashes of the next lines: how long their pattern is, 1 for round ends or 0, how many dashes, and for each where it starts
-/// and ends, in widths of the line.
-priv const DASHES: f32 = 12.0
-/// The next step has these dashes: how many pixels of the page a tile has where they are measured.
-priv const DASHED: f32 = 13.0
-/// The next lines are moved sideways: 1 when the offset is in the table of looks, else 0, then the offset in pixels of the page.
-priv const OFFSET: f32 = 23.0
-
-/// How the map is tilted, for all that follows: how much lower it gets, how much nearer a pixel further down is, and where the place that it looks
-/// at is on the screen, as WebGL counts.
-priv const TILT: f32 = 28.0
 
 /// WebGL keeps marks from 1 to 255.
 priv const MARK_MOST: u64 = 255
@@ -77,9 +44,9 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     for o in view.stock.letters.take_orders() {
         view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), kind: "Glyphs", ..Order.download(o.number, o.url, 0, 0, false) })
     }
-    let d = Drawing { steps: [CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
+    let d = Drawing { steps: [graphics.CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
     view.drawings += 1
-    if eye.pitch() != 0.0 { let ((up, lean), (right, higher)) = (eye.tilt(), eye.aside()); for n in [TILT, up.to_f32(), lean.to_f32(), right.to_f32(), higher.to_f32()] { d.steps.push(n) } }
+    if eye.pitch() != 0.0 { let ((up, lean), (right, higher)) = (eye.tilt(), eye.aside()); for n in [graphics.TILT, up.to_f32(), lean.to_f32(), right.to_f32(), higher.to_f32()] { d.steps.push(n) } }
     let shown: Vec<Vec<Shown>> = []
     let tiles: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
@@ -99,7 +66,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     view.find_slopes(mut d.steps, shown, tiles, eye.zoom())
     view.place_symbols(mut d.steps, shown, tiles, eye)
     view.find_hillshade_slopes(mut d.steps, s, shown, eye.zoom())
-    if view.last_layers.len() > 0 { for n in [TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
+    if view.last_layers.len() > 0 { for n in [graphics.TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks.new()
     let clear = true
     // It lies over flat ground, but under icons, words and circles.
@@ -123,7 +90,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 let premultiplied = times_alpha(c)
                 // Backgrounds under everything else go in the first step.
                 if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
-                else if c.a > 0.0 { d.steps.push(COVER); for part in premultiplied { d.steps.push(part) } }
+                else if c.a > 0.0 { d.steps.push(graphics.COVER); for part in premultiplied { d.steps.push(part) } }
             }
             .Circle { circle: c } => {
                 clear = false
@@ -383,13 +350,13 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
         let held = r.held
         if differs {
-            if held.triangles > 0 { add_points_by(mut list, TRIANGLES_BY, r, 0, held.triangles, layer) }
-            if outline is .Some(_) && held.edges > 0 { add_points_by(mut list, EDGES_BY, r, held.triangles, held.edges, layer) }
+            if held.triangles > 0 { add_points_by(mut list, graphics.TRIANGLES_BY, r, 0, held.triangles, layer) }
+            if outline is .Some(_) && held.edges > 0 { add_points_by(mut list, graphics.EDGES_BY, r, held.triangles, held.edges, layer) }
             return
         }
-        if inside.a > 0.0 && held.triangles > 0 { add_points(mut list, TRIANGLES, r, 0, held.triangles, inside, []) }
+        if inside.a > 0.0 && held.triangles > 0 { add_points(mut list, graphics.TRIANGLES, r, 0, held.triangles, inside, []) }
         if outline is .Some(edges) && edges.a > 0.0 && held.edges > 0 {
-            add_points(mut list, EDGES, r, held.triangles, held.edges, edges, [])
+            add_points(mut list, graphics.EDGES, r, held.triangles, held.edges, edges, [])
         }
     }
 }
@@ -398,7 +365,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let zoom = eye.zoom()
     let dashes = dashes_at(l, zoom)
     if dashes is .Some(d) {
-        for n in [DASHES, d.length.to_f32(), if l.kind.cap == .Round { 1.0f32 } else { 0.0 }, d.ends.len().to_f32()] { steps.push(n) }
+        for n in [graphics.DASHES, d.length.to_f32(), if l.kind.cap == .Round { 1.0f32 } else { 0.0 }, d.ends.len().to_f32()] { steps.push(n) }
         for (start, end) in d.ends { steps.push(start.to_f32()); steps.push(end.to_f32()) }
     }
     let dashed = dashes is .Some(_)
@@ -406,8 +373,8 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     if l.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
             if dashed { add_dashed(mut list, r, zoom) }
-            if shifted { list.push(OFFSET); list.push(1.0); list.push(0.0) }
-            add_points_by(mut list, LINES_BY, r, 0, r.held.triangles, layer)
+            if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
+            add_points_by(mut list, graphics.LINES_BY, r, 0, r.held.triangles, layer)
         }
         return
     }
@@ -417,14 +384,14 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let offset = l.offset.number_at(zoom, .None).to_f32()
     ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
         if dashed { add_dashed(mut list, r, zoom) }
-        if shifted { list.push(OFFSET); list.push(0.0); list.push(offset) }
-        add_points(mut list, LINES, r, 0, r.held.triangles, shade, sizes)
+        if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }
+        add_points(mut list, graphics.LINES, r, 0, r.held.triangles, shade, sizes)
     }
 }
 
 /// Dashes are measured at the whole zoom. Up to the next one they grow with the map, so that they do not move along the line.
 priv fn add_dashed(mut steps: Vec<f32>, r: Ready, zoom: f64) {
-    steps.push(DASHED)
+    steps.push(graphics.DASHED)
     steps.push((512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32())
 }
 
@@ -450,12 +417,12 @@ priv fn sizes_of(l: style.Line, zoom: f64, feature: Option<view expression.Featu
 
 priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], by: (f64, f64), eye: camera.Camera) {
     if marks.next + shown.len() > MARK_MOST + 1 {
-        steps.push(NO_TILES)
+        steps.push(graphics.NO_TILES)
         marks.next = 1
     }
     marks.first = marks.next
     for s in shown {
-        steps.push(TILE)
+        steps.push(graphics.TILE)
         steps.push(marks.next.to_f32())
         for n in eye.shifted(eye.matrix(s.area), by.0, by.1) { steps.push(n) }
         marks.next += 1

@@ -25,7 +25,7 @@ test "words come when their letters are here" {
     asked.sort()
     assert asked == ["A", "B"]
     let d = v.draw(512.0, 512.0)
-    assert d.complete && d.steps.contains(PUT_LETTER) && d.steps.contains(SQUARES)
+    assert d.complete && d.steps.contains(graphics.PUT_LETTER) && d.steps.contains(graphics.SQUARES)
     let second = v.take_news()
     assert second.orders.len() == 0 && second.shapes.len() == 1
     assert second.shapes[0].numbers.len() == 2 * 6 * symbol.EACH

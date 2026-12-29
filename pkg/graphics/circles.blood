@@ -6,11 +6,11 @@ pub const CIRCLE_PLACE: str = r#"
 uniform mat4 matrix;
 #include on_map
 #include stands
-in vec2 point;
-in vec2 beside;
+layout(location = 0) in vec2 point;
+layout(location = 1) in vec2 beside;
 #ifdef BY
   uniform highp sampler2D table;
-  in vec2 group;
+  layout(location = 3) in vec2 group;
   vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
 #else
   uniform vec4 looks[3];

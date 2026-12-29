@@ -1,18 +1,6 @@
 /// Drawing the heatmap of a layer.
 namespace view
 
-/// Starts a heatmap: clears its picture, which is smaller than the screen.
-priv const HEATMAP_BEGIN: f32 = 43.0
-/// Adds the points of a tile to the picture: the shape, the first point, how many, the layer whose table has the radius and weight
-/// (0 when all look the same), the radius, the weight, the intensity, and the matrix.
-priv const HEATMAP_POINTS: f32 = 44.0
-/// The same, with the radius and weight in the table of the layer.
-priv const HEATMAP_POINTS_BY: f32 = -44.0
-/// The colors of the heatmap, 256 of them, from density 0 to 1.
-priv const HEATMAP_COLORS: f32 = 45.0
-/// Draws the picture over the screen, with this opacity.
-priv const HEATMAP_DRAW: f32 = 46.0
-
 priv fn wanted_heatmap(h: style.Heatmap) -> Wanted { Wanted { source_layer: h.source_layer.clone(), kind: .Circles, filter: h.filter, old: false } }
 
 priv fn looks_of_heatmap(h: style.Heatmap, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 4] {
@@ -27,7 +15,7 @@ priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: st
     let weight = h.weight.number_at(zoom, .None).to_f32()
     let intensity = h.intensity.number_at(zoom, .None).to_f32()
     let differs = h.by_feature is .Some(_)
-    steps.push(HEATMAP_BEGIN)
+    steps.push(graphics.HEATMAP_BEGIN)
     let drawn: Vec<camera.Spot> = []
     for tile in shown {
         if drawn.contains(tile.from) { continue }
@@ -35,11 +23,11 @@ priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: st
         let .Some(held) = file.held(place_of(tile.from), wanted_heatmap(h)) else { continue }
         if held.triangles == 0 { continue }
         let matrix = eye.matrix(tile.from)
-        for n in [if differs { HEATMAP_POINTS_BY } else { HEATMAP_POINTS }, held.number.to_f32(), 0.0, held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }, radius, weight, intensity] { steps.push(n) }
+        for n in [if differs { graphics.HEATMAP_POINTS_BY } else { graphics.HEATMAP_POINTS }, held.number.to_f32(), 0.0, held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }, radius, weight, intensity] { steps.push(n) }
         for n in matrix { steps.push(n) }
     }
-    steps.push(HEATMAP_COLORS)
+    steps.push(graphics.HEATMAP_COLORS)
     for c in h.colors { for n in [c.r, c.g, c.b, c.a] { steps.push(n) } }
-    steps.push(HEATMAP_DRAW)
+    steps.push(graphics.HEATMAP_DRAW)
     steps.push(opacity.to_f32())
 }

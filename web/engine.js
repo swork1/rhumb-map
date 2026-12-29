@@ -14,12 +14,10 @@ const memory = new Memory(wasm);
 const EVENTS = ["movestart", "zoomstart", "rotatestart", "pitchstart", "dragstart", "move", "zoom", "rotate", "pitch", "drag", "dragend", "zoomend", "rotateend", "pitchend", "moveend"];
 const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 
-/** The two texts of a program of the graphics card: for the corners, and for the pixels. */
-export function programText(name) {
-  return memory.withText(name, (at, size) => {
-    const read = (to, room) => wasm.program_text(at, size, to, room);
-    return memory.text(read(0, 0), read).split("\0");
-  });
+/** The two texts of a program of the graphics card, for the corners and for the pixels, and the names of what programs take. */
+export function programText(number) {
+  const read = (to, room) => wasm.program_text(number, to, room);
+  return memory.text(read(0, 0), read).split("\0");
 }
 
 /** The part of one map that is in the WebAssembly. */
@@ -150,10 +148,10 @@ export class Engine {
     return false;
   }
 
-  /** The steps to draw on a screen of this size, and whether nothing in it is still on its way. Read `news` first. */
+  /** What to draw on a screen of this size, as `drawing.js` reads it, and whether nothing in it is still on its way. Read `news` first. */
   draw({ width, height }, ratio = 1) {
     const count = wasm.map_draw(this.#map, width, height, ratio);
-    return { complete: count > 0, steps: memory.numbers(Math.abs(count), (at, size) => wasm.map_steps(this.#map, at, size)) };
+    return { complete: count > 0, calls: memory.numbers(Math.abs(count), (at, size) => wasm.map_calls(this.#map, at, size)) };
   }
 
   /** How long icons and words take to come or go, in milliseconds. */

@@ -2,26 +2,57 @@
 /// `#include name` stands for a part that several of them share.
 namespace graphics
 
-/// The two texts of a program. Nothing when there is none with this name.
-pub fn program(name: str) -> Option<(str, str)> {
-    let (place, paint) = match name {
-        "area" => (PLACE, PLAIN),
-        "outline" => (PLACE, SOFT),
-        "line" => (LINE_PLACE, LINE_PAINT),
-        "circle" => (CIRCLE_PLACE, CIRCLE_PAINT),
-        "square" => (SQUARE_PLACE, SQUARE_PAINT),
-        "pattern" => (PATTERN_PLACE, PATTERN_PAINT),
-        "picture" => (PICTURE_PLACE, PICTURE_PAINT),
-        "building" => (BUILDING_PLACE, BUILDING_PAINT),
-        "sky" => (PLACE, SKY_PAINT),
-        "ground" => (GROUND_PLACE, GROUND_PAINT),
-        "slopes" => (PICTURE_PLACE, SLOPES_PAINT),
-        "hillshade" => (PICTURE_PLACE, HILLSHADE_PAINT),
-        "heatmap points" => (HEATMAP_PLACE, HEATMAP_ADD),
-        "heatmap" => (PICTURE_PLACE, HEATMAP_PAINT),
+/// How many colors there are in a row of a table, at most. A group of features has two to four.
+pub const ROW: u64 = 1024
+
+/// The numbers of the programs. What is added to one says how it differs.
+pub const WITH_AREA: f32 = 0.0
+pub const WITH_OUTLINE: f32 = 16.0
+pub const WITH_LINE: f32 = 32.0
+pub const WITH_CIRCLE: f32 = 48.0
+pub const WITH_SQUARE: f32 = 64.0
+pub const WITH_PATTERN: f32 = 80.0
+pub const WITH_PICTURE: f32 = 96.0
+pub const WITH_BUILDING: f32 = 112.0
+pub const WITH_SKY: f32 = 128.0
+pub const WITH_GROUND: f32 = 144.0
+pub const WITH_SLOPES: f32 = 160.0
+pub const WITH_HILLSHADE: f32 = 176.0
+pub const WITH_HEAT_POINTS: f32 = 192.0
+pub const WITH_HEAT: f32 = 208.0
+/// The looks are in a table.
+pub const BY: f32 = 1.0
+/// Lines with dashes, lines that are moved sideways, and lines and buildings with a pattern.
+pub const DASH: f32 = 2.0
+pub const SHIFT: f32 = 4.0
+pub const PAT: f32 = 8.0
+/// All of those are below this.
+pub const PROGRAMS: u64 = 224
+
+/// The two texts of a program. Nothing when there is none with this number.
+pub fn program(number: u64) -> Option<(str, str)> {
+    let (place, paint) = match number / 16 {
+        0 => (PLACE, PLAIN),
+        1 => (PLACE, SOFT),
+        2 => (LINE_PLACE, LINE_PAINT),
+        3 => (CIRCLE_PLACE, CIRCLE_PAINT),
+        4 => (SQUARE_PLACE, SQUARE_PAINT),
+        5 => (PATTERN_PLACE, PATTERN_PAINT),
+        6 => (PICTURE_PLACE, PICTURE_PAINT),
+        7 => (BUILDING_PLACE, BUILDING_PAINT),
+        8 => (PLACE, SKY_PAINT),
+        9 => (GROUND_PLACE, GROUND_PAINT),
+        10 => (PICTURE_PLACE, SLOPES_PAINT),
+        11 => (PICTURE_PLACE, HILLSHADE_PAINT),
+        12 => (HEATMAP_PLACE, HEATMAP_ADD),
+        13 => (PICTURE_PLACE, HEATMAP_PAINT),
         _ => { return .None }
     }
-    .Some((with_parts(place), with_parts(paint)))
+    let start = "#version 300 es\n#define ROW $ROW\n"
+    // For outlines, the table has the color in the second place.
+    if number % 2 == 1 { start = "$start#define BY ${if number / 16 == 1 { 1u64 } else { 0 }}\n" }
+    for (bit, word) in [(2u64, "DASH"), (4, "SHIFT"), (8, "PAT")] { if number / bit % 2 == 1 { start = "$start#define $word\n" } }
+    .Some(("$start${with_parts(place)}", "$start${with_parts(paint)}"))
 }
 
 priv fn with_parts(text: str) -> str {

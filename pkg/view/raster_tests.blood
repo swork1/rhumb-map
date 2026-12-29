@@ -75,7 +75,7 @@ test "raster fallback uses loaded parent, fades in new tile, and evicts unused L
     let d1 = v.draw(512.0, 512.0)
     assert !d1.complete
     let steps1 = d1.steps
-    assert steps1[0] == CLEAR && steps1[5] == RASTER && steps1[6] == root.to_f32()
+    assert steps1[0] == graphics.CLEAR && steps1[5] == graphics.RASTER && steps1[6] == root.to_f32()
     // Deliver one child; midway through fade, fading flag is true and both parent & child emit.
     let child = v.take_news().orders[0].number
     v.give_picture(child, 256, 256)
@@ -151,7 +151,7 @@ test "coarse tiles around the screen are always there, and nobody waits for them
     // Far away none of the others is there, but there are no holes.
     v.jump(.Some(camera.Center { lon: 40.0, lat: 10.0 }), .None, .None, .None)
     let next = v.draw(256.0, 256.0)
-    assert !next.complete && next.steps.len() > 5 && next.steps[5] == RASTER
+    assert !next.complete && next.steps.len() > 5 && next.steps[5] == graphics.RASTER
 }
 
 test "a picture of the ground has no holes where a tile cannot be seen" {

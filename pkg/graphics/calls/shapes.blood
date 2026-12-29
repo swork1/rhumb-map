@@ -1,0 +1,113 @@
+/// What the graphics card is told for the steps that draw shapes.
+namespace graphics
+
+/// Areas, lines, circles, icons and words. Says where the next step is, or gives back `at` when this is none of them.
+pub fn Teller.draw_shape(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    if step == TRIANGLES || step == EDGES || step == LINES || step == TRIANGLES_BY || step == EDGES_BY || step == LINES_BY { return t.draw_plain(steps, at) }
+    if step == PATTERN || step == PATTERN_BY { return t.draw_pattern(steps, at) }
+    if step == CIRCLES || step == CIRCLES_BY {
+        let by = step == CIRCLES_BY
+        let next = at + if by { 6 } else { 17u64 }
+        // What is behind a mountain is hidden.
+        let how = if t.stand.1 > 0.0 { DEEP + HIDES_NOTHING } else { 0.0 }
+        t.draw_how(WITH_CIRCLE + if by { BY } else { 0.0 }, how, if steps[at + 4] == 0.0 { ALL } else { MARKED }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
+        if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 5], NEAREST) } else { t.give(LOOKS, steps[at + 5..next]) }
+        t.give_ground()
+        return next + 16
+    }
+    if step == SQUARES || step == SQUARES_BY { return t.draw_squares(steps, at) }
+    if step == BUILDINGS || step == BUILDINGS_PAT { return t.draw_buildings(steps, at) }
+    if step == HEATMAP_POINTS || step == HEATMAP_POINTS_BY {
+        let by = step == HEATMAP_POINTS_BY
+        t.draw_how(WITH_HEAT_POINTS + if by { BY } else { 0.0 }, ADDS, ALL, 0.0, points_of(steps, at), CORNERS, steps[at + 8..at + 24])
+        if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 4], NEAREST) }
+        t.give(LOOKS, [steps[at + 5], steps[at + 6], steps[at + 7], 0.0])
+        return at + 24
+    }
+    at
+}
+
+/// The shape, the first point, and how many.
+priv fn points_of(steps: Vec<f32>, at: u64) -> (f32, f32, f32) { (steps[at + 1], steps[at + 2], steps[at + 3]) }
+
+/// Areas, their edges, and lines.
+priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    let by = step == TRIANGLES_BY || step == EDGES_BY || step == LINES_BY
+    let line = step == LINES || step == LINES_BY
+    let edges = step == EDGES || step == EDGES_BY
+    let next = at + if by { 6 } else if line { 13 } else { 9u64 }
+    let with = if line { WITH_LINE } else if edges { WITH_OUTLINE } else { WITH_AREA }
+    if by { with += BY }
+    if t.pattern is .Some(_) { with += PAT } else if t.measure is .Some(_) { with += DASH }
+    if t.offset is .Some(_) { with += SHIFT }
+    t.draw(with, steps[at + 4], points_of(steps, at), if edges { ENDS } else { CORNERS }, steps[next..next + 16])
+    if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 5], NEAREST) } else { t.give(COLOR, steps[at + 5..at + 9]) }
+    if line && !by { t.give(SIZES, steps[at + 9..at + 13]) }
+    if t.measure is .Some(long) { t.give(MEASURE, [long]) }
+    if t.pattern is .Some(from) {
+        t.show(FROM_ATLAS, ICON_ATLAS, 0.0, SMOOTH)
+        if steps[from] == 0.0 { t.give(RECT, steps[from + 2..from + 6]) }
+    } else if t.measure is .Some(_) {
+        let (from, end) = t.dashes
+        t.give(DASH_PATTERN, steps[from..from + 3])
+        if end > from + 3 { t.give(DASH_ENDS, steps[from + 3..end]) }
+    }
+    if t.offset is .Some(from) && steps[from] == 0.0 { t.give(ASIDE, [steps[from + 1]]) }
+    t.measure = .None
+    t.offset = .None
+    t.pattern = .None
+    next + 16
+}
+
+/// Areas or the whole paper with a pattern.
+priv fn Teller.draw_pattern(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let by = steps[at] == PATTERN_BY
+    let next = at + if by { 8 } else { 18u64 }
+    let points = points_of(steps, at)
+    t.draw(WITH_PATTERN + if by { BY } else { 0.0 }, steps[at + 4], points, if points.0 < 0.0 { STRIP } else { CORNERS }, steps[next..next + 16])
+    if by {
+        t.show(LOOKS_TABLE, steps[at + 1], steps[at + 5], NEAREST)
+        t.give(SCALE, steps[at + 6..at + 8])
+    } else {
+        let s = steps[at + 5..next]
+        t.give(LOOKS, [s[0], s[1], s[2], s[3], s[6], s[7], s[8], 0.0, s[9], s[10], s[11], s[12]])
+        t.give(SCALE, s[4..6])
+    }
+    t.show(FROM_ATLAS, ICON_ATLAS, 0.0, SMOOTH)
+    next + 16
+}
+
+/// Icons and words.
+priv fn Teller.draw_squares(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let by = steps[at] == SQUARES_BY
+    let next = at + if by { 12 } else { 23u64 }
+    t.draw(WITH_SQUARE + if by { BY } else { 0.0 }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
+    if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 11], NEAREST) } else { t.give(LOOKS, steps[at + 11..next]) }
+    t.show(FROM_ATLAS, if steps[at + 5] == 0.0 { ICON_ATLAS } else { LETTER_ATLAS }, 0.0, SMOOTH)
+    t.give(PARTS, [steps[at + 6]])
+    t.show(SHOWN, steps[at + 1], steps[at + 7], NEAREST)
+    t.give(TURN, steps[at + 8..at + 11])
+    t.give(NOW, t.time)
+    t.give_ground()
+    next + 16
+}
+
+priv fn Teller.draw_buildings(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    let (shape, layer) = (steps[at + 1], steps[at + 3])
+    let patterned = steps[at] == BUILDINGS_PAT
+    let light = at + if layer != 0.0 { 4 } else if patterned { 24 } else { 12u64 }
+    let with = WITH_BUILDING + if layer != 0.0 { BY } else { 0.0 } + if patterned { PAT } else { 0.0 }
+    let how = DEEP + FRONT + if t.pass == 1.0 { UNSEEN } else if t.pass == 2.0 { EXACT } else { 0.0 }
+    t.draw_how(with, how, if t.pass == 2.0 { ONCE } else { ALL }, 0.0, (shape, 0.0, steps[at + 2]), CORNERS, steps[light + 12..light + 28])
+    if layer != 0.0 { t.show(LOOKS_TABLE, shape, layer, NEAREST) } else {
+        t.give(COLOR, steps[at + 4..at + 8])
+        t.give(SIZES, steps[at + 8..at + 12])
+        if patterned { t.give(PATTERNS, steps[at + 12..at + 24]) }
+    }
+    t.give(LOOKS, steps[light..light + 12])
+    if patterned { t.show(FROM_ATLAS, ICON_ATLAS, 0.0, SMOOTH) }
+    t.give_ground()
+    light + 28
+}

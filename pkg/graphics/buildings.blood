@@ -6,14 +6,14 @@ pub const BUILDING_PLACE: str = r#"
 uniform mat4 matrix;
 #include height_at
 uniform vec4 looks[3]; // where the light is and how strong, its color and whether walls get darker, and how high the ground is drawn
-in vec2 point;
-in vec2 beside; // which way it looks, and the middle of the building
+layout(location = 0) in vec2 point;
+layout(location = 1) in vec2 beside; // which way it looks, and the middle of the building
 #ifdef PAT
-  in vec2 around; // the group, and how far along its ring a point is
+  layout(location = 2) in vec2 around; // the group, and how far along its ring a point is
   #define GROUP around.x
   #define STEP 5
 #else
-  in vec2 group;
+  layout(location = 3) in vec2 group;
   #define GROUP group.x
   #define STEP 2
 #endif
