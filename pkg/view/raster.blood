@@ -257,6 +257,17 @@ pub fn RasterSource.place_of_order(r: RasterSource, number: u64) -> Option<u64> 
     .None
 }
 
+/// Whether the server has neither this tile nor any larger one with it.
+pub fn RasterSource.has_none(r: RasterSource, spot: camera.Spot) -> bool {
+    let .Some(info) = r.info else { return false }
+    if spot.z < info.min_zoom { return true }
+    for z in info.min_zoom..=std.num.min(spot.z, info.max_zoom) {
+        let key = tiles.tile_key(z, spot.x >> (spot.z - z), spot.y >> (spot.z - z))
+        if r.blank.contains(key) || z == info.min_zoom && r.missing.contains(key) { return true }
+    }
+    false
+}
+
 /// The closest zoom that it has tiles of.
 pub fn RasterSource.most_zoom(r: RasterSource) -> u64 { if r.info is .Some(info) { std.num.min(info.max_zoom, 30) } else { 0 } }
 

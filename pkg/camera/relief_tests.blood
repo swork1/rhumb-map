@@ -8,7 +8,7 @@ priv fn drawn(m: [f32; 16], x: f64, y: f64, z: f64) -> (f64, f64, f64) {
 }
 
 test "high ground is higher up on a tilted screen, and nearer" {
-    let relief = Relief { base: 1000.0, low: 0.0, high: 3000.0, times: 2.0 }
+    let relief = Relief { base: 1000.0, low: 0.0, high: 3000.0, deepest: 0.0, times: 2.0 }
     let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 12.0, 500.0, 400.0).tilted(60.0).on_ground(relief)
     // A pixel is about 13.5 meters there, and the ground is twice as high.
     let meter = eye.rise()
@@ -31,13 +31,13 @@ test "high ground is higher up on a tilted screen, and nearer" {
 test "tiles beside the screen are drawn when their hills reach into it" {
     let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 14.0, 1000.0, 800.0).tilted(30.0)
     let flat = eye.spots(0, 22)
-    let same = eye.on_ground(Relief { base: 500.0, low: 500.0, high: 500.0, times: 1.0 }).spots(0, 22)
+    let same = eye.on_ground(Relief { base: 500.0, low: 500.0, high: 500.0, deepest: 500.0, times: 1.0 }).spots(0, 22)
     for s in flat { assert same.contains(s) }
-    let hilly = eye.on_ground(Relief { base: 500.0, low: 0.0, high: 3000.0, times: 1.0 }).spots(0, 22)
+    let hilly = eye.on_ground(Relief { base: 500.0, low: 0.0, high: 3000.0, deepest: 0.0, times: 1.0 }).spots(0, 22)
     for s in flat { assert hilly.contains(s) }
     assert hilly.len() > flat.len() && hilly.len() < 3 * flat.len()
     // Mountains that are higher than the eye do no harm.
-    assert eye.on_ground(Relief { base: 0.0, low: 0.0, high: 8000.0, times: 1000.0 }).spots(0, 22).len() <= TILTED_MOST
+    assert eye.on_ground(Relief { base: 0.0, low: 0.0, high: 8000.0, deepest: 0.0, times: 1000.0 }).spots(0, 22).len() <= TILTED_MOST
 }
 
 test "a camera over a tile sees only that" {
@@ -62,7 +62,7 @@ test "far tiles are of a lower zoom on a steep map, and nothing is left out" {
     let level = Camera.new(Center { lon: 10.0, lat: 45.0 }, 12.0, 1000.0, 800.0)
     for s in level.tilted(60.0).spots(0, 22) { assert s.z == 12 }
     let steep = level.tilted(75.0)
-    let hilly = level.tilted(60.0).on_ground(Relief { base: 500.0, low: 0.0, high: 3000.0, times: 1.0 })
+    let hilly = level.tilted(60.0).on_ground(Relief { base: 500.0, low: 0.0, high: 3000.0, deepest: 0.0, times: 1.0 })
     for eye in [steep, hilly, steep.facing(33.0)] {
         let spots = eye.spots(0, 22)
         let zooms = [s.z for s in spots]
@@ -92,7 +92,7 @@ priv fn shown(m: [f32; 16], x: f64, y: f64) -> (f64, f64) {
 priv fn wall(_: f64, y: f64) -> Option<f64> { .Some(if y > 0.50003 && y < 0.50006 { 2000.0 } else { 0.0 }) }
 
 test "what stands on a slope is where the graphics card draws it" {
-    let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 12.0, 500.0, 400.0).facing(30.0).tilted(60.0).on_ground(Relief { base: 1000.0, low: 0.0, high: 3000.0, times: 2.0 })
+    let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 12.0, 500.0, 400.0).facing(30.0).tilted(60.0).on_ground(Relief { base: 1000.0, low: 0.0, high: 3000.0, deepest: 0.0, times: 2.0 })
     let spot = eye.spots(0, 22)[0]
     let m = eye.matrix_on_ground(spot)
     let frame = eye.tile_at(spot).on(height(0.4, 0.6), (400.0, -200.0))
@@ -110,7 +110,7 @@ test "what stands on a slope is where the graphics card draws it" {
 }
 
 test "a mountain hides what is behind it" {
-    let eye = Camera.new(Center { lon: 0.0, lat: 0.0 }, 12.0, 500.0, 400.0).tilted(60.0).on_ground(Relief { base: 0.0, low: 0.0, high: 2000.0, times: 1.0 })
+    let eye = Camera.new(Center { lon: 0.0, lat: 0.0 }, 12.0, 500.0, 400.0).tilted(60.0).on_ground(Relief { base: 0.0, low: 0.0, high: 2000.0, deepest: 0.0, times: 1.0 })
     let frame = eye.tile_at(Spot { z: 0, x: 0, y: 0, world: 0 })
     assert frame.on(0.0, (0.0, 0.0)).is_hidden(0.5, 0.5, wall)
     assert !frame.on(2000.0, (0.0, 0.0)).is_hidden(0.5, 0.5, wall) && !frame.on(0.0, (0.0, 0.0)).is_hidden(0.5, 0.5001, wall)

@@ -10,13 +10,8 @@ pub const ZOOM_MOST: f64 = 22.0
 priv const LAT_MOST: f64 = 85.0511287798066
 /// Without [[Camera.seeing]], the screen shows an angle of about 37 degrees from top to bottom, so the eye is this many times its height away from the middle.
 priv const AWAY: f64 = 1.5
-/// Further away than this many times the way to the middle of the screen, nothing is drawn.
-priv const FAR: f64 = 32.0
 /// What is behind the eye counts as this near.
 priv const NEAREST: f64 = 0.01
-/// This much of what is below the horizon of endless ground belongs to the sky at most, and how many meters it takes to lose all.
-priv const LOST: f64 = 0.15
-priv const SEEN: f64 = 680.0
 pub const PITCH_MOST: f64 = 85.0
 
 @derive(Copy, Eq, Show)
@@ -186,20 +181,8 @@ pub fn Camera.middle(c: Camera) -> (f64, f64) { (c.width / 2.0 + c.aside.0, c.he
 pub fn Camera.under(c: Camera, x: f64, y: f64) -> (f64, f64) {
     let (right, down) = (x - c.middle().0, y - c.middle().1)
     if c.pitch == 0.0 { return (right, down) }
-    let distance = c.up / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
+    let distance = c.up / std.num.max(c.up + down * c.lean_of(), c.up / c.depths().far)
     (right * distance, (1.0 - distance) / c.lean_of())
-}
-
-/// Where the sky begins, and where flat ground ends, in pixels above the middle of the screen. Ground without end would go a little
-/// higher, but there is too much of it to see anything. The last number says how far away the ground ends: the part of the way
-/// from the eye that is behind the middle of the screen. High mountains can be seen from further. Nothing without a tilt.
-pub fn Camera.horizon(c: Camera) -> Option<(f64, f64, f64)> {
-    if c.pitch == 0.0 { return .None }
-    let endless = c.height * c.away * c.up / c.lean
-    let lost = std.num.min(endless / (SEEN * c.pixels_of_meter()), LOST)
-    let end = endless * (1.0 - lost)
-    let higher = (c.relief.high - c.relief.low) * c.rise() / (c.height * c.away * c.up)
-    .Some((std.num.max(end - 1.0, endless * (1.0 - LOST)), end, 1.0 - lost / (1.0 + higher)))
 }
 
 pub fn Camera.tall(c: Camera) -> f64 { c.height }
@@ -372,8 +355,18 @@ priv fn Camera.set_aside(c: Camera, matrix: [f32; 16]) -> [f32; 16] {
     new
 }
 
-/// The camera with its middle on a whole pixel, less than a pixel away. Pictures are sharpest there, unless they are tilted.
-pub fn Camera.on_pixels(c: Camera) -> Camera { if c.pitch != 0.0 { c } else { Camera { x: (c.x * c.world()).round() / c.world(), y: (c.y * c.world()).round() / c.world(), ..c } } }
+/// The nearest whole pixel, less so much.
+priv fn on_pixel(x: f64, less: f64) -> f64 {
+    let off = x - x.round() + less
+    x - (if off > 0.5 { off - 1.0 } else { off })
+}
+
+/// The camera with pictures on whole pixels, less than a pixel away. They are sharpest there. On a screen with an odd number of pixels, the middle
+/// is in the middle of one.
+pub fn Camera.on_pixels(c: Camera) -> Camera {
+    let (right, down) = (c.width % 2.0 / 2.0, c.height % 2.0 / 2.0)
+    Camera { x: on_pixel(c.x * c.world(), right * c.cos - down * c.sin) / c.world(), y: on_pixel(c.y * c.world(), down * c.cos - right * c.sin) / c.world(), ..c }
+}
 
 /// The parts of the world inside `[west, south, east, north]` degrees, from 0 to 1: left, top, right and bottom.
 pub fn box_of(b: [f64; 4]) -> [f64; 4] { [b[0] / 360.0 + 0.5, north_to_south(b[3]), b[2] / 360.0 + 0.5, north_to_south(b[1])] }

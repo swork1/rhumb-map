@@ -51,6 +51,8 @@ const MAPS = {
   "colors by height": () => ({ zoom: 12, source: dem(), layer: { type: "color-relief", paint: { "color-relief-color": ["interpolate", ["linear"], ["elevation"], ...Array.from({ length: 20 }, (_, i) => [1000 + i * 50, `hsl(${i * 77 % 360}, 80%, 50%)`]).flat()] } } }),
   "hillshade on 3D ground": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "hillshade" }, terrain: { source: "s", exaggeration: 1 } }),
   "3D ground alone": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "background", source: undefined, paint: { "background-color": "#9c6" } }, terrain: { source: "s", exaggeration: 1 } }),
+  "3D ground in fog": () => ({ ...MAPS["3D ground alone"](), pitch: 80, sky: { "sky-color": "#8cf", "horizon-color": "#fff", "fog-color": "#fff", "fog-ground-blend": 0.2 } }),
+  "photos, tilted": () => ({ zoom: 12, pitch: 60, source: { type: "raster", tileSize: side, tiles: [picture] }, layer: { type: "raster", paint: { "raster-fade-duration": 0 } } }),
   heatmap: () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "heatmap", paint: { "heatmap-weight": ["get", "weight"] } } }),
   "50000 points in clusters": () => ({ zoom: 11, source: { type: "geojson", cluster: true, data: points(50000) }, layer: { type: "circle", paint: { "circle-radius": ["step", ["coalesce", ["get", "point_count"], 1], 4, 10, 12, 100, 20] } } }),
   "lines that change color": () => ({ zoom: 12, source: { type: "geojson", lineMetrics: true, data: trails() }, layer: { type: "line", paint: { "line-width": 4, "line-gradient": ["interpolate", ["linear"], ["line-progress"], ...Array.from({ length: 20 }, (_, i) => [i / 19, `hsl(${i * 77 % 360}, 80%, 50%)`]).flat()] } } }),
@@ -81,12 +83,12 @@ Object.assign(MAPS, {
 export const names = () => Object.keys(MAPS);
 
 export async function turn({ name, ours }) {
-  const { zoom, pitch = 0, still, moves, softly, source, layer, terrain } = MAPS[name]();
+  const { zoom, pitch = 0, still, moves, softly, source, layer, terrain, sky } = MAPS[name]();
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 800px; height: 600px";
-  const style = { version: 8, sources: { s: source }, terrain, layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
+  const style = { version: 8, sources: { s: source }, terrain, ...(sky && { sky }), layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
   const start = performance.now();
-  const map = new (ours ? rhumb : maplibre).Map({ container, style, zoom, pitch, center: [0, 0], fadeDuration: 0, interactive: false, attributionControl: false });
+  const map = new (ours ? rhumb : maplibre).Map({ container, style, zoom, pitch, maxPitch: 85, center: [0, 0], fadeDuration: 0, interactive: false, attributionControl: false });
   const errors = [];
   map.on("error", ({ error }) => errors.push(error.message));
   await map.once("idle");

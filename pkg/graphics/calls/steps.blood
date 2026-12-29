@@ -76,13 +76,14 @@ pub const TILT: f32 = 28.0
 pub const PICTURE: f32 = 29.0
 pub const PICTURE_DONE: f32 = 30.0
 /// Draws one of those over the ground: its number, the shape with the heights, the one with the order of the points, how many of those
-/// there are, how many points the net has on a side, which part of the picture is in it (left, top, and how wide), then the matrix.
+/// there are, how many points the net has on a side, which part of the picture is in it (left, top, and how wide),
+/// and how many meters its edges hang down, then the matrix.
 pub const DRAPE: f32 = 31.0
-/// Draws the sky: whether it lies over a flat map but not over buildings, with its fog, or behind hills, which get theirs when they are drawn. Then the colors
-/// of the sky, of the horizon and of the fog. Then where the colors of the sky begin and where the ground ends, both in pixels of the
+/// Draws the sky: whether it lies over a flat map but not over buildings, with its fog, or behind hills, which get theirs when they are drawn. 2 is for no sky:
+/// then nothing is left there. Then the colors of the sky, of the horizon and of the fog. Then where the colors of the sky begin and where the ground ends, both in pixels of the
 /// page above the middle of the screen, how high the sky changes its color, and how thick the fog is. Last where the fog begins, and
-/// where it takes the color of the horizon: 0 is the middle of the screen, and 1 the end of the ground. The last
-/// number is where that is: the part of the way from the eye that is behind the middle of the screen.
+/// where it takes the color of the horizon: 0 is as far as ground at sea level in the middle of the screen, and 1 the end of the ground. The last
+/// two numbers say where a point is between those: the first, less the second over how far it is from the eye.
 pub const SKY: f32 = 32.0
 /// The heights of a tile: their number, how many there are on a side, and those of [[Ground.net]].
 pub const HEIGHTS: f32 = 33.0

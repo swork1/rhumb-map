@@ -1,7 +1,7 @@
 namespace graphics
 
 /// `sizes` is how far a line goes to each side, how far the gap in it goes, the blur, and the width that dashes count in, in pixels of the page. A line goes
-/// on for half a pixel of the screen, and fades out over a whole one.
+/// on for half a pixel of a map that is not tilted, and fades out over a whole one of the screen. So lines far away get fainter, and not wider.
 pub const LINE_PLACE: str = r#"
 uniform mat4 matrix;
 uniform vec2 size;
@@ -51,13 +51,7 @@ void main() {
   for (int i = 0; i < 4; i++) dashes[i] = look(3 + i);
 #endif
   gl_Position = matrix * vec4(point, 0, 1);
-  fine = ratio;
-  if (tilt.y != 0.0) {
-    float near = max(gl_Position.w, 0.01), side = length(beside);
-    vec4 one = aside(side > 0.0 ? beside / side : vec2(1, 0));
-    fine = max(length((one.xy - gl_Position.xy / near * one.w) / near * size) / 2.0, ratio * 0.02);
-  }
-  float reach = sizes.x + 0.5 / fine;
+  float reach = sizes.x + 0.5 / ratio;
 #ifdef SHIFT
   gl_Position += aside(shift) * (
   #ifdef BY
@@ -68,6 +62,12 @@ void main() {
   );
 #endif
   gl_Position += aside(beside) * reach;
+  fine = ratio;
+  if (tilt.y != 0.0) {
+    float side = length(beside);
+    vec4 one = aside(side > 0.0 ? beside / side : vec2(1, 0));
+    fine = max(length(one.xy * size) / max(gl_Position.w, 0.01) / 2.0, ratio * 0.02);
+  }
   away = around * reach;
 #ifdef GRADIENT
   part = progress.x;
@@ -82,6 +82,7 @@ void main() {
 pub const LINE_PAINT: str = r#"
 precision highp float;
 #include taken
+uniform float ratio;
 in float fine;
 in vec2 away;
 out vec4 result;
@@ -125,9 +126,9 @@ out vec4 result;
 #endif
 void main() {
   float from = length(away);
-  float soft = sizes.z + 1.0 / fine;
-  float inner = sizes.y > 0.0 ? sizes.y + 0.5 / fine : 0.0;
-  float outer = sizes.x + 0.5 / fine;
+  float soft = (sizes.z * ratio + 1.0) / fine;
+  float inner = sizes.y > 0.0 ? sizes.y + 0.5 / ratio : 0.0;
+  float outer = sizes.x + 0.5 / ratio;
   float alpha = clamp(min(from - inner + soft, outer - from) / soft, 0.0, 1.0);
 #ifdef PAT
   float width = max(2.0 * sizes.x, 1e-6);

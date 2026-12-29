@@ -40,6 +40,8 @@ pub struct Net {
 pub enum From {
     Tile { key: u64, around: u64 }
     Parts
+    /// The server has no heights here.
+    Sea
     Nothing
 }
 
@@ -70,7 +72,7 @@ priv fn order_of_net(order: u64) -> Vec<u32> {
                 if is_edge != hanging { continue }
                 let (above, below) = (row[y] * POINTS, row[y + 1] * POINTS)
                 let (left, right) = (row[x], row[x + 1])
-                for n in [above + left, below + left, above + right, above + right, below + left, below + right] { all.push(n.to_u32()) }
+                for n in [above + left, below + left, below + right, above + left, below + right, above + right] { all.push(n.to_u32()) }
             }
         }
     }
@@ -97,7 +99,8 @@ pub fn Ground.under(g: Ground, spot: camera.Spot) -> From {
     }
     // After zooming out there may only be closer ones.
     let side = 1.0 / (1u64 << spot.z).to_f64()
-    if g.meters_at((spot.x.to_f64() + 0.5) * side, (spot.y.to_f64() + 0.5) * side) is .Some(_) { .Parts } else { .Nothing }
+    if g.meters_at((spot.x.to_f64() + 0.5) * side, (spot.y.to_f64() + 0.5) * side) is .Some(_) { return .Parts }
+    if g.source.has_none(spot) { .Sea } else { .Nothing }
 }
 
 /// The heights of all points of the net. Where nothing is known, the ground is as high as in the middle of the screen.
@@ -112,26 +115,23 @@ pub fn Ground.net(g: Ground, spot: camera.Spot, from: From) -> Vec<f32> {
                 let left = (spot.x - (at.x << (spot.z - at.z))).to_f64()
                 let top = (spot.y - (at.y << (spot.z - at.z))).to_f64()
                 let rows = g.rows(grid, at.z, at.x, at.y, left * part, top * part, step * part, PARTS + 1)
-                return net_of(side) { column, row => rows[(row * PARTS.to_f64() + row + column).to_u64()] }
+                return net_of { column, row => rows[(row * PARTS.to_f64() + row + column).to_u64()] }
             }
         }
-        .Parts => { return net_of(side) { column, row => g.meters_at((spot.x.to_f64() + column * step) * side, std.num.min((spot.y.to_f64() + row * step) * side, 1.0)) ?? g.base } }
+        .Parts => { return net_of { column, row => g.meters_at((spot.x.to_f64() + column * step) * side, std.num.min((spot.y.to_f64() + row * step) * side, 1.0)) ?? g.base } }
+        .Sea => { return net_of { _, _ => 0.0 } }
         .Nothing => {}
     }
-    net_of(side) { _, _ => g.base }
+    net_of { _, _ => g.base }
 }
 
-/// A net with these heights: `meters` gives that of a column and a row. `side` is how wide the tile is, where the world is 1.
-priv fn net_of(side: f64, meters: |f64, f64| -> f64) -> Vec<f32> {
+/// A net with these heights: `meters` gives that of a column and a row.
+priv fn net_of(meters: |f64, f64| -> f64) -> Vec<f32> {
     let all: Vec<f32> = Vec.with_capacity(POINTS * POINTS)
-    // A twentieth of the width of the tile at the equator.
-    let hang = 2000000.0 * side
     for j in 0..POINTS {
         let row = std.num.min(std.num.max(j, 1) - 1, PARTS).to_f64()
         for i in 0..POINTS {
-            let height = meters(std.num.min(std.num.max(i, 1) - 1, PARTS).to_f64(), row)
-            let is_edge = i == 0 || j == 0 || i == POINTS - 1 || j == POINTS - 1
-            all.push((if is_edge { height - hang } else { height }).to_f32())
+            all.push(meters(std.num.min(std.num.max(i, 1) - 1, PARTS).to_f64(), row).to_f32())
         }
     }
     all
@@ -211,7 +211,7 @@ priv fn Ground.push_drape(mut g: Ground, mut drapes: Vec<f32>, spot: camera.Spot
     let .Some(net) = g.nets.get_cloned(tiles.tile_key(spot.z, spot.x, spot.y)) else { return }
     let .Some((picture, part)) = g.picture_for(spot, now) else { return }
     let order = if g.moving { net.moving } else { 0u64 }
-    for n in [graphics.DRAPE, picture.to_f32(), net.number.to_f32(), g.orders[order].to_f32(), length_of(order).to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32()] { drapes.push(n) }
+    for n in [graphics.DRAPE, picture.to_f32(), net.number.to_f32(), g.orders[order].to_f32(), length_of(order).to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32(), eye.hang().to_f32()] { drapes.push(n) }
     for n in eye.matrix_on_ground(spot) { drapes.push(n) }
 }
 

@@ -9,7 +9,7 @@ priv fn count(steps: Vec<f32>, what: f32) -> u64 {
     let (at, found) = (0u64, 0u64)
     while at < steps.len() {
         if steps[at] == what { found += 1 }
-        at += if steps[at] == graphics.CLEAR || steps[at] == graphics.COVER { 5 } else if steps[at] == graphics.PICTURE { 4 } else if steps[at] == graphics.PICTURE_DONE { 1 } else if steps[at] == graphics.TILT { 5 } else if steps[at] == graphics.DRAPE { 25 } else if steps[at] == graphics.SLOPES { let side = steps[at + 2].to_u64(); 5 + side * side } else if steps[at] == graphics.HILLSHADE { 82 } else { 1000000 }
+        at += if steps[at] == graphics.CLEAR || steps[at] == graphics.COVER { 5 } else if steps[at] == graphics.PICTURE { 4 } else if steps[at] == graphics.PICTURE_DONE { 1 } else if steps[at] == graphics.TILT { 5 } else if steps[at] == graphics.DRAPE { 26 } else if steps[at] == graphics.SLOPES { let side = steps[at + 2].to_u64(); 5 + side * side } else if steps[at] == graphics.HILLSHADE { 82 } else { 1000000 }
     }
     found
 }
@@ -42,7 +42,7 @@ priv fn painted(steps: Vec<f32>) -> Vec<u64> {
             at += 4
         } else if step == graphics.PICTURE_DONE { at += 1 }
         else if step == graphics.HILLSHADE { at += 82 }
-        else if step == graphics.DRAPE { at += 25 }
+        else if step == graphics.DRAPE { at += 26 }
         else { break }
     }
     found
@@ -157,12 +157,12 @@ test "other tiles stand in for one that has no picture yet" {
     v.jump(.None, .Some(2.0), .None, .None)
     let closer = v.draw(512.0, 512.0)
     assert count(closer.steps, graphics.PICTURE) == 1 && count(closer.steps, graphics.DRAPE) == 4 && v.fading
-    let start = closer.steps.len() - 25
+    let start = closer.steps.len() - 26
     assert closer.steps[start] == graphics.DRAPE && closer.steps[start + 8] == 0.5
     for _ in 0..4u64 { let _ = v.draw(512.0, 512.0) }
     assert !v.fading
     let last = v.draw(512.0, 512.0).steps
-    assert last[last.len() - 25 + 8] == 1.0
+    assert last[last.len() - 26 + 8] == 1.0
 }
 
 test "while the map moves, a new tile gets its net first and its picture later, in the place of an old one" {
@@ -219,7 +219,7 @@ test "nothing that a drawing needs is gone, however the map moves" {
                 assert pictures.contains(steps[at + 1].to_u64()) && shapes.contains(steps[at + 2].to_u64()) && shapes.contains(steps[at + 3].to_u64())
                 if steps[at + 8] < 1.0 { stood_in = true }
             }
-            at += if steps[at] == graphics.CLEAR || steps[at] == graphics.COVER { 5 } else if steps[at] == graphics.PICTURE { 4 } else if steps[at] == graphics.PICTURE_DONE { 1 } else if steps[at] == graphics.TILT { 5 } else if steps[at] == graphics.DRAPE { 25 } else { 1000000 }
+            at += if steps[at] == graphics.CLEAR || steps[at] == graphics.COVER { 5 } else if steps[at] == graphics.PICTURE { 4 } else if steps[at] == graphics.PICTURE_DONE { 1 } else if steps[at] == graphics.TILT { 5 } else if steps[at] == graphics.DRAPE { 26 } else { 1000000 }
         }
     }
     assert stood_in
@@ -237,8 +237,8 @@ test "smaller tiles stand in for one that has no picture yet" {
     v.jump(.None, .Some(1.95), .None, .None)
     let away = v.draw(512.0, 512.0)
     assert count(away.steps, graphics.PICTURE) == 1 && count(away.steps, graphics.DRAPE) == 4 && v.fading
-    let net = away.steps[away.steps.len() - 25 + 2]
-    assert [1u64, 2, 3, 4].any({ i => last[last.len() - 25 * i + 2] == net })
+    let net = away.steps[away.steps.len() - 26 + 2]
+    assert [1u64, 2, 3, 4].any({ i => last[last.len() - 26 * i + 2] == net })
 }
 
 test "the heights of a net are those between the pixels" {
@@ -255,7 +255,7 @@ test "the heights of a net are those between the pixels" {
     }
 }
 
-test "the net is as high as the ground, and hangs down at its edges" {
+test "the net is as high as the ground" {
     let g = Ground.new(style.Style.from_json(HILLS)?.terrain ?? { fail std.Malformed { at: 0 } })
     let spot = camera.Spot { z: 2, x: 1, y: 3, world: 0 }
     g.base = 7.0
@@ -265,7 +265,7 @@ test "the net is as high as the ground, and hangs down at its edges" {
     let from = g.under(spot)
     assert from is .Tile { .. }
     let net = g.net(spot, from)
-    assert net.len() == POINTS * POINTS && net[0] < 0.0 && net[POINTS + 1] == 1000.0
+    assert net.len() == POINTS * POINTS && net[0] == 1000.0 && net[POINTS + 1] == 1000.0
     for order in [0u64, 1, 2] {
         let points = order_of_net(order)
         assert points.len() == length_of(order) && points.all({ n => n.to_u64() < net.len() })
@@ -275,6 +275,18 @@ test "the net is as high as the ground, and hangs down at its edges" {
     let .Some(fine) = heights.Grid.read(512, 512, plain(512, 1000), heights.TERRARIUM) else { fail std.Malformed { at: 0 } }
     g.grids.insert(tiles.tile_key(0, 0, 0), fine)
     assert g.order_for(spot, from) == 1
+}
+
+test "where the server has no heights, the ground is as high as the sea" {
+    let v = View.new()
+    let _ = v.set_style(HILLS)?
+    let _ = v.draw(512.0, 512.0)
+    let .Some(g) = v.ground else { fail std.Malformed { at: 0 } }
+    g.base = 7.0
+    let spot = camera.Spot { z: 2, x: 1, y: 3, world: 0 }
+    assert g.under(spot) == .Nothing && g.net(spot, .Nothing)[0] == 7.0
+    let _ = g.source.missing.insert(tiles.tile_key(0, 0, 0))
+    assert g.under(spot) == .Sea && g.net(spot, .Sea)[0] == 0.0
 }
 
 test "tiles that new heights bring into view are asked for at once" {

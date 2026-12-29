@@ -7,7 +7,7 @@ test "a flat map is seen from straight above" {
 }
 
 test "a camera is found back from its eye, also above hills" {
-    let c = Camera.new(Center { lon: 10.0, lat: 40.0 }, 12.0, 600.0, 400.0).facing(70.0).tilted(50.0).on_ground(Relief { base: 500.0, low: 0.0, high: 900.0, times: 1.5 })
+    let c = Camera.new(Center { lon: 10.0, lat: 40.0 }, 12.0, 600.0, 400.0).facing(70.0).tilted(50.0).on_ground(Relief { base: 500.0, low: 0.0, high: 900.0, deepest: 0.0, times: 1.5 })
     let eye = c.eye()
     // It looks to the east, so it is in the west.
     assert eye.x < c.x && eye.y > c.y

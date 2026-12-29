@@ -25,7 +25,7 @@ pub struct Teller {
     told: Vec<u64>, // for each program, how many of those it knows
     stand: (f32, f32), // the heights under what follows, and into how many parts they split each side
     time: [f32; 2],
-    sky: [f32; 19],
+    sky: [f32; 20],
     pass: f32, // of SEEN_THROUGH
     dashes: (u64, u64), // where they are in the steps
     // For the next lines:
@@ -41,7 +41,7 @@ pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64) -> Vec<f32
     let screen = Paper { picture: 0.0, width: width.to_f32(), height: height.to_f32(), ratio: ratio.to_f32(), tilt: [1.0, 0.0, 0.0, 0.0] }
     let t = Teller {
         calls: Vec.with_capacity(2 * steps.len()), start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
-        sky: [0.0; 19], pass: 0.0, dashes: (0, 0), measure: .None, own: false, offset: .None, pattern: .None, gradient: .None,
+        sky: [0.0; 20], pass: 0.0, dashes: (0, 0), measure: .None, own: false, offset: .None, pattern: .None, gradient: .None,
     }
     t.target()
     let at = 0u64
@@ -104,7 +104,7 @@ pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32
     if with == WITH_SKY || with == WITH_GROUND {
         t.give(FOG_COLORS, t.sky[0..12])
         t.give(FOG_MARKS, t.sky[12..16])
-        t.give(FOG_FROM, t.sky[16..19])
+        t.give(FOG_FROM, t.sky[16..20])
     }
 }
 

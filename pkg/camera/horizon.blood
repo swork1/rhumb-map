@@ -1,0 +1,46 @@
+/// How far a tilted map can be seen, and where the sky begins.
+namespace camera
+
+/// The eye never sees more than this much of the way up from the middle of the screen to the horizon of ground without end.
+priv const SHARE: f64 = 0.85
+/// Ground is not seen from flatter than this, in degrees from straight down.
+priv const FLATTEST: f64 = 89.25
+/// What is so many meters below the eye is always seen.
+priv const BELOW: f64 = 100.0
+/// How much further the end is than the furthest ground, so that it does not cut that off.
+priv const OVER_FAR: f64 = 1.01
+
+/// Where the ground ends, and from where its fog is measured. 1 is the way from the eye to the middle of the screen.
+@derive(Copy)
+pub struct Depths {
+    /// How far ground at sea level is, along the way to the middle.
+    pub sea: f64,
+    /// Nothing is drawn further away than this.
+    pub far: f64,
+}
+
+pub fn Camera.depths(c: Camera) -> Depths {
+    let away = c.height * c.away
+    let meter = c.pixels_of_meter() / (away * c.up)
+    let base = c.relief.base * c.relief.times
+    let sea = std.num.max(1.0 + base * meter, 0.5)
+    let lowest = std.num.min(std.num.min(base, c.relief.deepest * c.relief.times), base + 1.0 / meter - BELOW)
+    let down = if lowest < 0.0 { sea - lowest * meter } else { sea }
+    // The highest that ground is seen: at the top of the screen, or a little below the horizon.
+    let flattest = (FLATTEST - c.pitch) * PI / 180.0
+    let near_horizon = if c.pitch == 0.0 { flattest } else { (std.num.min(SHARE * c.up / c.lean, flattest.tan())).atan() }
+    let top = std.num.min((c.middle().1 / away).atan(), std.num.max(near_horizon, (90.0 - FLATTEST) * PI / 180.0))
+    let more = c.lean * top.sin() / std.num.max((PI / 2.0 - c.pitch * PI / 180.0 - top).sin(), 0.01)
+    Depths { sea, far: down * (1.0 + more) * OVER_FAR }
+}
+
+/// Where the sky begins, and where flat ground at sea level ends, in pixels above the middle of the screen. Nothing without a tilt.
+pub fn Camera.horizon(c: Camera) -> Option<(f64, f64)> {
+    if c.pitch == 0.0 { return .None }
+    let away = c.height * c.away
+    let lowest = std.num.min(std.num.min(c.relief.base, c.relief.deepest), 0.0)
+    let high = c.up + (c.relief.base - lowest) * c.rise() / away
+    let end = away * (c.up - high / c.depths().far) / c.lean
+    let least = away * std.num.min(SHARE * c.up / c.lean, ((FLATTEST - c.pitch) * PI / 180.0).tan())
+    .Some((std.num.max(end - 1.0, least), end))
+}

@@ -1,7 +1,7 @@
 namespace view
 
 test "heights between the points of a tile are mixed" {
-    let all = net_of(1.0) { column, row => column * 10.0 + row }
+    let all = net_of { column, row => column * 10.0 + row }
     let s = Slopes { number: 1, from: .Nothing, all, used: 0 }
     assert s.at(0.0, 0.0) == 0.0 && s.at(1.0, 1.0) == PARTS.to_f64() * 11.0
     assert (s.at(1.5 / 128.0, 0.25 / 128.0) - 15.25).abs() < 0.0001
@@ -28,9 +28,9 @@ test "icons, words and circles get the heights of their tiles once" {
 }
 
 test "a line label on 3D ground projects each vertex with its own height and perspective" {
-    let all = net_of(1.0) { column, row => if column > 64.0 { 1000.0 } else { 0.0 } + row * 5.0 }
+    let all = net_of { column, row => if column > 64.0 { 1000.0 } else { 0.0 } + row * 5.0 }
     let s = Slopes { number: 1, from: .Nothing, all, used: 0 }
-    let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 12.0, 512.0, 512.0).tilted(60.0).on_ground(camera.Relief { base: 0.0, low: 0.0, high: 2000.0, times: 1.0 })
+    let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 12.0, 512.0, 512.0).tilted(60.0).on_ground(camera.Relief { base: 0.0, low: 0.0, high: 2000.0, deepest: 0.0, times: 1.0 })
     let spot = camera.Spot { z: 12, x: 2048, y: 2048, world: 0 }
     let frame = eye.tile_at(spot)
     let line = symbol.Line { points: [(0.2, 0.5), (0.5, 0.5), (0.8, 0.5)] }

@@ -34,7 +34,7 @@ pub fn View.place_at(view: View, x: f64, y: f64, width: f64, height: f64) -> cam
 pub fn View.is_on_surface(view: View, x: f64, y: f64, width: f64, height: f64) -> bool {
     let eye = view.camera(width, height)
     if eye.rise() > 0.0 { return view.touched(eye, x, y) is .Some(_) }
-    if eye.horizon() is .Some((_, end, _)) { return y >= eye.middle().1 - end }
+    if eye.horizon() is .Some((_, end)) { return y >= eye.middle().1 - end }
     true
 }
 
