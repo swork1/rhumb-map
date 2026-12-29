@@ -95,6 +95,8 @@ pub struct Order {
     pub font: str,
     /// What it is for: "Source", "Tile", "Glyphs", "SpriteJSON" or "SpriteImage". A page that changes addresses can ask.
     pub kind: str,
+    /// The id of the source that it is for, or nothing.
+    pub source: str,
 }
 
 /// Triangles and edges, as numbers for the graphics card. `pkg/fill`, `pkg/line` and `pkg/circle` say what they
@@ -158,7 +160,7 @@ pub fn View.set_style_from(mut view: View, text: str, base: str, state: str) -> 
 /// A part of the style as JSON: "layer" or "source" with this id, or else all of it. Empty when it is not there.
 pub fn View.text_of(view: View, what: str, id: str) -> str {
     let .Some(s) = view.style else { return "" }
-    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), "state" => s.state_text(), "feature" => view.state_of(id), _ => s.to_json() }
+    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), "state" => s.state_text(), "waiting" => view.waiting(), "sources" => std.json.encode(s.source_ids()), "feature" => view.state_of(id), _ => s.to_json() }
 }
 
 pub fn View.take_news(mut view: View) -> News {
@@ -185,10 +187,10 @@ priv fn shift_of(shift: style.Shift, eye: camera.Camera) -> (f64, f64) {
 }
 
 /// An order for a whole file, or for a part of it.
-pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, letter: "", font: "", kind: if picture { "SpriteImage" } else { "Source" } } }
+pub fn Order.download(number: u64, url: str, start: u64, end: u64, picture: bool) -> Order { Order { number, url: url.clone(), start, end, picture, raster: false, heights: false, tile: false, letter: "", font: "", kind: if picture { "SpriteImage" } else { "Source" }, source: "" } }
 /// An order for a picture that lies between four places. Of one without an address, the page has the pixels, and `url` is the id of its source.
 pub fn Order.placed(number: u64, url: str, id: str) -> Order { Order { tile: false, kind: if url == "" { "Page" } else { "Image" }, ..Order.raster(number, if url == "" { id } else { url }) } }
 /// An order for a raster tile picture.
-pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, letter: "", font: "", kind: "Tile" } }
+pub fn Order.raster(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: true, raster: true, heights: false, tile: true, letter: "", font: "", kind: "Tile", source: "" } }
 /// An order for a vector tile.
-pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, heights: false, tile: true, letter: "", font: "", kind: "Tile" } }
+pub fn Order.vector_tile(number: u64, url: str) -> Order { Order { number, url: url.clone(), start: 0, end: 0, picture: false, raster: false, heights: false, tile: true, letter: "", font: "", kind: "Tile", source: "" } }

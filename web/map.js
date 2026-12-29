@@ -4,6 +4,8 @@ import { AttributionControl } from "./attribution_control.js";
 import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
+import { DataEvents } from "./data_events.js";
+import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
 import { geojsonSource } from "./geojson_source.js";
@@ -13,7 +15,7 @@ import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
 import { Keyboard } from "./keyboard.js";
 import { Moves, warn } from "./moves.js";
-import { loadPicture, Pictures, pixelsOf, readPicture, sizeOf } from "./pictures.js";
+import { loadPicture, Pictures, pixelsOf, sizeOf } from "./pictures.js";
 import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
@@ -28,6 +30,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
 
 export class Map extends Moves {
   #engine;
+  #data;
   #canvas;
   #container;
   #holder;
@@ -59,6 +62,7 @@ export class Map extends Moves {
     super(engine, { size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed, snap: options.bearingSnap ?? 7,
       maxBounds: options.maxBounds, copies: options.renderWorldCopies });
     this.#engine = engine;
+    this.#data = new DataEvents(this, engine, () => this.#removed);
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
@@ -85,12 +89,16 @@ export class Map extends Moves {
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer });
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
-    this.#canvas.element.addEventListener("webglcontextlost", (event) => event.preventDefault());
+    this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {
+      originalEvent.preventDefault();
+      this.fire("webglcontextlost", { originalEvent });
+    });
     this.#canvas.element.addEventListener("webglcontextrestored", () => {
       this.#canvas.restore();
       this.#engine.renewShapes();
       this.#uploads.forget();
       this.triggerRepaint();
+      this.fire("webglcontextrestored");
     });
     this.#fit();
     if (bounds) this.jumpTo(this.cameraForBounds(bounds, { bearing, ...fitBoundsOptions }) ?? {});
@@ -165,6 +173,12 @@ export class Map extends Moves {
   getCredits() { return this.#engine.written("credits") ?? []; }
 
   isStyleLoaded() { return this.#styled; }
+  /** Whether all of a source that can be seen is here, or cannot be had. */
+  isSourceLoaded(id) {
+    if (this.#engine.written("source", id)) return this.#data.isSourceLoaded(id);
+    this.fire("error", { error: new Error(`isSourceLoaded: there is no source "${id}"`) });
+  }
+  areTilesLoaded() { return this.#styled && this.#data.areTilesLoaded(); }
   loaded() { return this.#styled && this.#complete && this.#frame === 0; }
 
   /** Takes a style, or the address of one, and the values for `["global-state", name]`. Without those, it gets the ones of the option. */
@@ -173,6 +187,7 @@ export class Map extends Moves {
     this.#downloads.stop();
     this.#styled = false;
     this.#engine.image("leave");
+    this.#data.styleLoads();
     this.#readStyle(style, globalState, this.#turn = {});
     return this;
   }
@@ -194,7 +209,8 @@ export class Map extends Moves {
     }
     this.#styled = true;
     this.triggerRepaint();
-    this.fire("style.load");
+    this.#data.styleCame();
+    if (turn === this.#turn) this.fire("style.load");
   }
 
   getStyle() { return this.#engine.written("style"); }
@@ -290,7 +306,10 @@ export class Map extends Moves {
 
   #tryImage(use) {
     if (this.#removed) return this;
-    try { use(); } catch (error) { this.fire("error", { error }); }
+    try {
+      use();
+      this.#data.styleChanged("image");
+    } catch (error) { this.fire("error", { error }); }
     this.triggerRepaint();
     return this;
   }
@@ -303,6 +322,7 @@ export class Map extends Moves {
     unsupported.forEach(warn);
     this.triggerRepaint();
     if (error) this.fire("error", { error: new Error(`${call[0]}: ${error}`) });
+    else this.#data.styleChanged(...call);
     return this;
   }
 
@@ -377,39 +397,16 @@ export class Map extends Moves {
     this.#container.classList.remove("mapboxgl-map");
   }
 
-  /** Downloads a part of a map file, and draws again with it. */
-  async #bring({ number, url, start, end, picture, raster, heights, tile, kind }) {
-    if (tile && !raster) this.#engine.expectWork();
-    try {
-      if (kind === "Page") return await this.#placed.bring(number, url);
-      const part = await this.#downloads.part(url, start, end, number, tile, kind);
-      if (!part) return;
-      if (part.missing) this.#engine.refuse(number, "");
-      else if (!picture) this.#engine.give(number, part.whole, part.bytes);
-      else if (raster) {
-        if (part.bytes.length === 0) { this.#engine.give(number, true, part.bytes); return this.triggerRepaint(); }
-        if (heights) {
-          const pixels = await readPicture(part.bytes, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-          if (!this.#removed) { this.#engine.giveHeights(number, pixels); this.triggerRepaint(); }
-          return;
-        }
-        const bitmap = await createImageBitmap(new Blob([part.bytes]));
-        try {
-          if (!this.#removed) this.#addRaster(number, bitmap);
-        } finally {
-          bitmap.close();
-        }
-      } else {
-        const pixels = await readPicture(part.bytes);
-        if (this.#removed) return;
-        this.#pictures.add(number, pixels);
-        this.#engine.givePicture(number, pixels);
-      }
-    } catch (error) {
-      if (this.#removed) return;
-      this.#engine.refuse(number, error.message);
-    }
+  /** Downloads something, and draws again with it. */
+  async #bring(order) {
+    if (order.source) this.#data.orders(order.source);
+    const came = await deliver(order, {
+      engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this.#pictures,
+      addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed,
+    });
+    if (!came) return;
     this.triggerRepaint();
+    if (order.source) this.#data.came(order.source);
   }
 
   /** Gives the map a tile, or a picture that lies on it. */
@@ -487,6 +484,7 @@ export class Map extends Moves {
     }
     for (const what of unsupported) warn(what);
     for (const problem of problems) this.fire("error", { error: new Error(problem) });
+    this.#data.drawn();
     if (!this.#styled || !this.#complete || this.#removed) return;
     if (!this.#loaded) {
       this.#loaded = true;

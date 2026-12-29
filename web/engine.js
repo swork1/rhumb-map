@@ -113,7 +113,7 @@ export class Engine {
   /** The "style", a "layer" or "source" of it with this id, the "credits" of its sources, the "state" that the page gave it, or that of a "feature". `undefined` when it is not there. */
   written(what, id = "") {
     if (this.#map === undefined) return undefined; // The map is gone, but pages may still ask while they clean up.
-    const length = memory.withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source", "credits", "state", "feature"].indexOf(what), at, size) >>> 0);
+    const length = memory.withText(id, (at, size) => wasm.map_text(this.#map, ["style", "layer", "source", "credits", "state", "feature", "waiting", "sources"].indexOf(what), at, size) >>> 0);
     return length > 0 ? this.#answer(length) : undefined;
   }
 

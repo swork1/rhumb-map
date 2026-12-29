@@ -21,6 +21,8 @@ pub struct MapFile {
     states: source.States,
     /// Nothing was missing in the last drawing.
     settled: bool,
+    /// Something that can be seen is still on its way, or nobody looked yet.
+    waits: bool,
     /// The tiles that were read, by the key of their place.
     tiles: std.Map<u64, Tile>,
     /// The last drawing that each of these was in, by the same keys.
@@ -168,7 +170,7 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, placed: if from.placed is .Some(place) { .Some(Placed.new(from.id, place)) } else { .None }, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
+    MapFile { url: from.url.clone(), source, raster, placed: if from.placed is .Some(place) { .Some(Placed.new(from.id, place)) } else { .None }, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, waits: true, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
 }
 
 /// Whether it has pictures, and no shapes.
