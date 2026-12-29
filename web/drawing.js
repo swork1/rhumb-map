@@ -277,7 +277,7 @@ export class Drawing {
         const rect = take(4);
         const matrix = take(16);
         const raster = this.#rasters.get(id);
-        if (!raster) continue;
+        if (!raster) throw new Error(`there is no hillshade table ${id}`);
         gl.disable(gl.STENCIL_TEST);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, raster.texture);

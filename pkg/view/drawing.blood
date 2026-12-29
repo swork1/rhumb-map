@@ -160,7 +160,9 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
             .Hillshade { hillshade: h } => {
                 clear = false
-                view.draw_hillshade(mut d.steps, h, [s.area for s in shown[h.source]], if !view.motion.moving { eye.on_pixels() } else { eye })
+                let spots = [s.area for s in shown[h.source]]
+                view.send_hillshade_tables(mut d.steps, h, spots)
+                view.draw_hillshade(mut d.steps, h, spots, if !view.motion.moving { eye.on_pixels() } else { eye })
             }
             .Fill { .. } | .Line { .. } | .Raster { .. } => {
                 clear = false

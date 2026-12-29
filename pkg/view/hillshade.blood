@@ -2,9 +2,9 @@
 namespace view
 
 /// The step that draws one hillshade tile.
-priv const HILLSHADE: f32 = 39.0
+pub const HILLSHADE: f32 = 39.0
 /// The step that gives the slopes of one tile.
-priv const SLOPES: f32 = 40.0
+pub const SLOPES: f32 = 40.0
 priv const PI: f64 = 3.141592653589793
 
 /// The slope table of a tile on the graphics card: its number and which of the tiles around it were here.
@@ -61,8 +61,12 @@ pub fn RasterSource.table_for(mut r: RasterSource, key: u64, mut view: View, mut
         if row > 0 && row <= across && r.grids.contains(tiles.tile_key(spot.z, column, row - 1)) { around = around | (1u64 << i) }
     }
     let old = r.tables.get_view(key)
-    let number = if old is .Some(t) { t.number } else { view.counter += 1; view.counter }
     let needs = old is .None || old is .Some(t) && t.around != around
+    let number = if old is .Some(t) && !needs { t.number } else {
+        if old is .Some(t) { view.news.gone_pictures.push(t.number) }
+        view.counter += 1
+        view.counter
+    }
     if needs {
         let side = grid.width + 2
         let scale = tile_slope_scale(spot, grid.width).to_f64()
@@ -116,6 +120,46 @@ priv fn number_at(numbers: Vec<f64>, i: u64) -> f64 {
 priv fn color_at(colors: Vec<color.Color>, i: u64) -> color.Color {
     let n = colors.len()
     colors[if i < n { i } else { n - 1 }]
+}
+
+/// Sends the slope tables of a hillshade layer's visible tiles before the pictures that use them.
+pub fn View.send_hillshade_tables(mut view: View, mut steps: Vec<f32>, h: style.Hillshade, spots: Vec<camera.Spot>) {
+    let .Some(r) = std.mem.take(mut view.files[h.source].raster) else { return }
+    for spot in spots {
+        let key = tiles.tile_key(spot.z, spot.x, spot.y)
+        if r.tiles.get_view(key) is .Some(_) {
+            r.used.insert(key, view.drawings)
+            let _ = r.table_for(key, mut view, mut steps)
+        } else if !r.blank.contains(key) {
+            r.send_hillshade_fallback(mut steps, mut view, spot, RASTER_DEEPER)
+        }
+    }
+    view.files[h.source].raster = .Some(r)
+}
+
+priv fn RasterSource.send_hillshade_fallback(mut r: RasterSource, mut steps: Vec<f32>, mut view: View, spot: camera.Spot, deeper: u64) {
+    if r.has_inside(spot, deeper) {
+        for i in 0..4u64 {
+            let child = quarter(spot, i)
+            let key = tiles.tile_key(child.z, child.x, child.y)
+            if r.tiles.get_view(key) is .Some(_) {
+                r.used.insert(key, view.drawings)
+                let _ = r.table_for(key, mut view, mut steps)
+            } else { r.send_hillshade_fallback(mut steps, mut view, child, deeper - 1) }
+        }
+        return
+    }
+    let above = spot
+    while above.z > 0 {
+        let parent = camera.Spot { z: above.z - 1, x: above.x / 2, y: above.y / 2, world: spot.world }
+        let key = tiles.tile_key(parent.z, parent.x, parent.y)
+        if r.tiles.get_view(key) is .Some(_) {
+            r.used.insert(key, view.drawings)
+            let _ = r.table_for(key, mut view, mut steps)
+            return
+        }
+        above = parent
+    }
 }
 
 /// Draws a hillshade layer over the tiles that can be seen.
@@ -177,8 +221,8 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
         let key = tiles.tile_key(spot.z, spot.x, spot.y)
         if r.tiles.get_view(key) is .Some(_) {
             r.used.insert(key, view.drawings)
-            if r.table_for(key, mut view, mut steps) is .Some(number) {
-                r.emit_hillshade(mut steps, key, number, spot, [0.0, 0.0, 1.0, 1.0], eye, look)
+            if r.tables.get_view(key) is .Some(t) {
+                r.emit_hillshade(mut steps, key, t.number, spot, [0.0, 0.0, 1.0, 1.0], eye, look)
             }
         } else if !r.blank.contains(key) {
             r.draw_hillshade_fallback(mut steps, mut view, spot, RASTER_DEEPER, eye, look)
@@ -203,8 +247,8 @@ priv fn RasterSource.draw_hillshade_fallback(
             let key = tiles.tile_key(child.z, child.x, child.y)
             if r.tiles.get_view(key) is .Some(_) {
                 r.used.insert(key, view.drawings)
-                if r.table_for(key, mut view, mut steps) is .Some(number) {
-                    r.emit_hillshade(mut steps, key, number, child, [0.0, 0.0, 1.0, 1.0], eye, look)
+                if r.tables.get_view(key) is .Some(t) {
+                    r.emit_hillshade(mut steps, key, t.number, child, [0.0, 0.0, 1.0, 1.0], eye, look)
                 }
             } else { r.draw_hillshade_fallback(mut steps, mut view, child, deeper - 1, eye, look) }
         }
@@ -216,8 +260,8 @@ priv fn RasterSource.draw_hillshade_fallback(
         let key = tiles.tile_key(parent.z, parent.x, parent.y)
         if r.tiles.get_view(key) is .Some(_) {
             r.used.insert(key, view.drawings)
-            if r.table_for(key, mut view, mut steps) is .Some(number) {
-                r.emit_hillshade(mut steps, key, number, spot, uv_rect(spot, parent), eye, look)
+            if r.tables.get_view(key) is .Some(t) {
+                r.emit_hillshade(mut steps, key, t.number, spot, uv_rect(spot, parent), eye, look)
             }
             return
         }

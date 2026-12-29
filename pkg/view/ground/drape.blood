@@ -153,6 +153,15 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     for i in layers { if s.layers[i].source() is .Some(from) { view.fill_tables_of(mut steps, s.layers[i], shown[from], zoom) } }
     // The looks of features can be in any picture.
     if steps.len() > before { g.looks += 1 }
+    for i in layers {
+        let layer = s.layers[i]
+        if layer.look is .Hillshade { hillshade: h } {
+            if layer.source() is .Some(from) {
+                let spots = [s.area for s in shown[from]]
+                view.send_hillshade_tables(mut steps, h, spots)
+            }
+        }
+    }
     g.moving = view.motion.moving
     for order in 0..3u64 {
         if g.orders[order] != 0 || g.moving != (order > 0) { continue }
