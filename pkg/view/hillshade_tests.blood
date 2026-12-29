@@ -48,6 +48,43 @@ test "hillshade slopes use the tiles beside them" {
     assert steps2[3 + 1 * 4 + 2] == (red2 + green2 * 256.0).to_f32()
 }
 
+priv fn old_height(r: RasterSource, grid: heights.Grid, x: i64, y: i64) -> f64 {
+    if x >= 0 && x < 4 && y >= 0 && y < 4 { grid.at(x, y) } else { r.pixel_of(grid, 12, 0, 0, x, y) }
+}
+
+test "new slope table matches the old one" {
+    let enc = heights.Encoding { red: 1.0, green: 0.0, blue: 0.0, base: 0.0 }
+    let pixels: Vec<u8> = []
+    for i in 0..16u64 { pixels.push((i * 7 % 11).to_u8()); pixels.push(0); pixels.push(0); pixels.push(255) }
+    let .Some(grid) = heights.Grid.read(4, 4, pixels, enc) else { fail std.Malformed { at: 0 } }
+    let r = RasterSource.new(tiles.Spec.empty())
+    r.grids.insert(tiles.tile_key(12, 0, 0), grid.clone())
+    let spot = camera.Spot { z: 12, x: 0, y: 0, world: 0 }
+    let buf = r.height_buffer(grid, spot)
+    let new = slope_table(grid, spot, buf)
+    let side = 6u64
+    let scale = tile_slope_scale(spot, 4).to_f64()
+    let old: Vec<f32> = []
+    for j in 0..side.to_i64() {
+        for i in 0..side.to_i64() {
+            let a = old_height(r, grid, i - 2, j - 2)
+            let b = old_height(r, grid, i - 1, j - 2)
+            let c = old_height(r, grid, i, j - 2)
+            let d = old_height(r, grid, i - 2, j - 1)
+            let f = old_height(r, grid, i, j - 1)
+            let g = old_height(r, grid, i - 2, j)
+            let hh = old_height(r, grid, i - 1, j)
+            let k = old_height(r, grid, i, j)
+            let dx = ((c + 2.0 * f + k) - (a + 2.0 * d + g)) / 8.0 * scale
+            let dy = ((g + 2.0 * hh + k) - (a + 2.0 * b + c)) / 8.0 * scale
+            let red = (std.num.min(std.num.max(dx / 8.0 + 128.0 / 255.0, 0.0), 1.0) * 255.0).round()
+            let green = (std.num.min(std.num.max(dy / 8.0 + 128.0 / 255.0, 0.0), 1.0) * 255.0).round()
+            old.push((red + green * 256.0).to_f32())
+        }
+    }
+    assert new == old
+}
+
 test "hillshade tables are made once and again when a neighbor comes" {
     let style = r#"{"version": 8, "center": [-113.291015625, 35.96022296929668], "zoom": 14, "sources": {
         "dem": {"type": "raster-dem", "tiles": ["local://tiles/{z}-{x}-{y}.terrain.png"], "maxzoom": 12, "tileSize": 256}

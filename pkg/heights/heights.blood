@@ -44,3 +44,9 @@ pub fn Grid.at(g: Grid, column: i64, row: i64) -> f64 {
     let y = std.num.min(std.num.max(row, 0), g.height.to_i64() - 1).to_u64()
     g.meters[y * g.width + x].to_f64()
 }
+
+/// Copies one row of heights into `out`, starting at `at`.
+pub fn Grid.copy_row(g: Grid, row: u64, mut out: Vec<f32>, at: u64) {
+    let start = row * g.width
+    for i in 0..g.width { out[at + i] = g.meters[start + i] }
+}
