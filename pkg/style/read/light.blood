@@ -21,17 +21,17 @@ pub fn Light.usual() -> Light {
 /// Reads `light`. `null` is the same as leaving it out.
 priv fn read_light(value: std.json.Cursor, mut missing: Vec<str>) -> Light fails { BadStyle, std.json.Bad } {
     let light = Light.usual()
-    if value.kind()? == .Null { return light }
+    if tiles.kind_of(value)? == .Null { return light }
     need_kind(value, .Object, "light", "an object")?
     let fields = value
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         match key {
             "anchor" => light.anchor.read(field.value, "light", key, mut missing)?,
             "color" => light.color.read(field.value, "light", key, mut missing)?,
             "intensity" => light.intensity.read(field.value, "light", key, mut missing)?,
             "position" => light.position.read(field.value, "light", key, mut missing)?,
-            _ => { if field.value.kind()? != .Null && !key.ends_with("-transition") { missing.push("$key of light") } }
+            _ => { if tiles.kind_of(field.value)? != .Null && !key.ends_with("-transition") { missing.push("$key of light") } }
         }
     }
     light

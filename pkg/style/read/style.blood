@@ -10,13 +10,13 @@ priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails 
     let layers: Option<std.json.Cursor> = .None
     let terrain: Option<std.json.Cursor> = .None
     let fields = root
-    while fields.next_field()? is .Some(field) {
+    while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
-        let key = field.key_str()?
+        let key = field.key.clone()
         let raw_rest = if key != "sources" && key != "layers" { text_of(value)? } else { "" }
         match key {
             "version" => {
-                if value.kind()? != .Number || value.as_f64()? != 8.0 { fail BadStyle { at: "version", why: "must be 8" } }
+                if tiles.kind_of(value)? != .Number || value.as_f64()? != 8.0 { fail BadStyle { at: "version", why: "must be 8" } }
                 version = true
             }
             "sources" => {
@@ -48,15 +48,15 @@ priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails 
             "roll" => { if number(value, key, -1000.0, 1000.0)? != 0.0 { turned.push(key.clone()) } }
             "name" | "metadata" | "centerAltitude" | "state" => {}
             "glyphs" => {
-                if value.kind()? != .Null {
+                if tiles.kind_of(value)? != .Null {
                     let raw = words(value, "glyphs")?
                     let url = tiles.resolve_url(base, raw)
                     if url != raw { raw_rest = std.json.encode(url.clone()) }
                     style.glyphs = .Some(url)
                 }
             }
-            "font-faces" => { if value.kind()? != .Null { style.unsupported.push("font-faces: words are drawn with other fonts") } }
-            "transition" => { if value.kind()? != .Null { need_kind(value, .Object, "transition", "an object")? } }
+            "font-faces" => { if tiles.kind_of(value)? != .Null { style.unsupported.push("font-faces: words are drawn with other fonts") } }
+            "transition" => { if tiles.kind_of(value)? != .Null { need_kind(value, .Object, "transition", "an object")? } }
             _ => { style.unsupported.push(key.clone()) }
         }
         if key != "sources" && key != "layers" { style.rest.push((key.clone(), raw_rest)) }
@@ -74,7 +74,7 @@ priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails 
     let .Some(list) = layers else { fail BadStyle { at: "layers", why: "is missing" } }
     let ids: std.Set<str> = std.Set.new()
     let i: u64 = 0
-    while list.next_elem()? is .Some(value) {
+    while tiles.next_item(mut list)? is .Some(value) {
         let at = "layers[$i]"
         let text = text_of(value)?
         let (id, layer) = read_layer(text, at, known, mut style)?
@@ -92,6 +92,6 @@ priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails 
 
 priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.Bad } {
     need_kind(value, .Object, "projection", "an object")?
-    let .Some(kind) = value.get_field("type")? else { return true }
-    kind.kind()? == .Str && kind.as_str()? == "mercator"
+    let .Some(kind) = tiles.member(value, "type")? else { return true }
+    tiles.kind_of(kind)? == .Str && tiles.str_of(kind)? == "mercator"
 }

@@ -45,8 +45,8 @@ priv fn keys_of(a: str, b: str) -> Vec<str> fails { BadStyle, std.json.Bad } {
     let all: Vec<str> = []
     for object in [a.clone(), b.clone()] {
         let fields = std.json.Cursor.new(std.bytes.of_str(object))
-        while fields.next_field()? is .Some(field) {
-            let key = field.key_str()?
+        while tiles.next_member(mut fields)? is .Some(field) {
+            let key = field.key.clone()
             if !all.contains(key) { all.push(key) }
         }
     }

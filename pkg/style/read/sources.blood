@@ -25,8 +25,8 @@ priv struct From {
 priv fn read_sources(sources: std.json.Cursor, base: str) -> Vec<KnownSource> fails { BadStyle, std.json.Bad } {
     let found: Vec<KnownSource> = []
     let fields = sources
-    while fields.next_field()? is .Some(field) {
-        let id = field.key_str()?
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let id = field.key.clone()
         found.push(know_source(id, field.value, base)?)
     }
     found
@@ -47,8 +47,8 @@ priv fn rewrite_source_urls(raw_text: str, source: Source, base: str) -> str fai
     if source.geojson is .Some(_) {
         if field_in(out, "data")? is .Some(raw_val) {
             let cur = std.json.Cursor.new(std.bytes.of_str(raw_val))
-            if cur.kind()? == .Str {
-                let raw = cur.as_str()?
+            if tiles.kind_of(cur)? == .Str {
+                let raw = tiles.str_of(cur)?
                 let resolved = tiles.resolve_url(base, raw)
                 if resolved != raw { out = with_field(out, "data", .Some(std.json.encode(resolved)))? }
             }
@@ -58,7 +58,7 @@ priv fn rewrite_source_urls(raw_text: str, source: Source, base: str) -> str fai
     if source.url != "" {
         if field_in(out, "url")? is .Some(raw_val) {
             let cur = std.json.Cursor.new(std.bytes.of_str(raw_val))
-            if cur.kind()? == .Str && cur.as_str()? != source.url {
+            if tiles.kind_of(cur)? == .Str && tiles.str_of(cur)? != source.url {
                 out = with_field(out, "url", .Some(std.json.encode(source.url.clone())))?
             }
         }
@@ -73,11 +73,11 @@ priv fn rewrite_list(raw_text: str, name: str, resolved: [str]) -> str fails { B
     if resolved.len() == 0 { return raw_text.clone() }
     let .Some(raw_val) = field_in(raw_text, name)? else { return raw_text.clone() }
     let cur = std.json.Cursor.new(std.bytes.of_str(raw_val))
-    if cur.kind()? != .Array { return raw_text.clone() }
+    if tiles.kind_of(cur)? != .Array { return raw_text.clone() }
     let changed = false
     let i: u64 = 0
-    while cur.next_elem()? is .Some(one) {
-        if one.kind()? == .Str && i < resolved.len() && one.as_str()? != resolved[i] { changed = true }
+    while tiles.next_item(mut cur)? is .Some(one) {
+        if tiles.kind_of(one)? == .Str && i < resolved.len() && tiles.str_of(one)? != resolved[i] { changed = true }
         i += 1
     }
     if changed { with_field(raw_text, name, .Some(std.json.encode(resolved.to_vec())))? } else { raw_text.clone() }
@@ -91,25 +91,25 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
     let ignored: Vec<str> = []
     let credit = ""
     let id_from: Vec<(str, str)> = []
-    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "geojson" { return read_geojson(source, at, base)? }
-    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster" { return read_raster_source(source, at, base)? }
-    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "raster-dem" { return read_heights_source(source, at, base)? }
+    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "geojson" { return read_geojson(source, at, base)? }
+    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "raster" { return read_raster_source(source, at, base)? }
+    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "raster-dem" { return read_heights_source(source, at, base)? }
     for name in ["image", "canvas", "video"] {
-        if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == name { return read_placed_source(source, name, at, base)? }
+        if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == name { return read_placed_source(source, name, at, base)? }
     }
-    if source.get_field("type")? is .Some(first) && first.kind()? == .Str && first.as_str()? == "vector" {
-        let is_file = source.get_field("url")? is .Some(u) && u.kind()? == .Str && is_map_file(u.as_str()?)
+    if tiles.member(source, "type")? is .Some(first) && tiles.kind_of(first)? == .Str && tiles.str_of(first)? == "vector" {
+        let is_file = tiles.member(source, "url")? is .Some(u) && tiles.kind_of(u)? == .Str && is_map_file(tiles.str_of(u)?)
         if !is_file { return read_vector_source(source, at, base)? }
     }
     let fields = source
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         match key {
             "type" => { kind = .Some(words(field.value, "$at.type")?) }
             // Some types have a list of addresses here, and those are not there yet.
             "url" => {
-                if field.value.kind()? == .Str {
-                    let raw = field.value.as_str()?
+                if tiles.kind_of(field.value)? == .Str {
+                    let raw = tiles.str_of(field.value)?
                     url = .Some(tiles.resolve_url(base, raw))
                 }
             }
@@ -130,18 +130,18 @@ priv fn read_source(source: std.json.Cursor, at: str, base: str) -> KnownSource 
 
 /// The name of a property for all layers, or an object with one for each layer.
 priv fn read_id_from(value: std.json.Cursor, at: str) -> Vec<(str, str)> fails { BadStyle, std.json.Bad } {
-    if value.kind()? == .Null { return [] }
-    if value.kind()? != .Object { return [("", words(value, at)?)] }
+    if tiles.kind_of(value)? == .Null { return [] }
+    if tiles.kind_of(value)? != .Object { return [("", words(value, at)?)] }
     let all: Vec<(str, str)> = []
     let fields = value
-    while fields.next_field()? is .Some(field) { all.push((field.key_str()?, words(field.value, at)?)) }
+    while tiles.next_member(mut fields)? is .Some(field) { all.push((field.key.clone(), words(field.value, at)?)) }
     all
 }
 
 priv fn read_vector_source(source: std.json.Cursor, at: str, base: str) -> KnownSource fails { BadStyle, std.json.Bad } {
     let (spec, missing, ignored) = read_tile_spec(source, at, true, base)?
     let credit = spec.credit.clone() ?? ""
-    let id_from: Vec<(str, str)> = if source.get_field("promoteId")? is .Some(value) { read_id_from(value, "$at.promoteId")? } else { [] }
+    let id_from: Vec<(str, str)> = if tiles.member(source, "promoteId")? is .Some(value) { read_id_from(value, "$at.promoteId")? } else { [] }
     let url = spec.url.clone()
     KnownSource {
         source: Source { url, credit, vector: .Some(spec), id_from, ..Source.empty() },

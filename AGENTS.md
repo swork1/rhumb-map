@@ -67,6 +67,7 @@ Read only what the task needs.
 - On Linux, linking needs LLVM's `lld`. GNU `ld` fails with "TLS definition mismatches non-TLS reference". The setup script handles this.
 - `blood check` does not notice an `@export` whose name is missing from `wasm/package.blood`. Only the build does.
 - Between two calls from JavaScript, `std.hot` keeps what a map remembers. Plain pointers cannot.
+- Steps through JSON, such as `next_field`, are copied into every place that calls them, which makes the download large. Call those in `pkg/tiles/json_steps.blood`.
 - A raw text such as `r#".."#` ends at the first `"#`, so a color like `"#fff"` cannot be in one.
 - A method on a `priv` struct cannot be called from another file, even in the same package.
 

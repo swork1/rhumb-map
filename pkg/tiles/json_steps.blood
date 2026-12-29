@@ -1,0 +1,18 @@
+/// Goes through JSON that is not turned into values first. The compiler puts a copy of `next_field` and the like wherever they are called, and those
+/// are large. So styles, TileJSON and questions of pages are read with these. GeoJSON is not, because that has to be fast.
+namespace tiles
+
+/// A field of an object in JSON.
+pub struct Member { pub key: str, pub value: std.json.Cursor }
+
+/// The next one.
+pub fn next_member(mut object: std.json.Cursor) -> Option<Member> fails { std.json.Bad } {
+    let .Some(field) = object.next_field()? else { return .None }
+    .Some(Member { key: field.key_str()?, value: field.value })
+}
+
+/// The same for these.
+pub fn next_item(mut list: std.json.Cursor) -> Option<std.json.Cursor> fails { std.json.Bad } { list.next_elem()? }
+pub fn kind_of(value: std.json.Cursor) -> std.json.Kind fails { std.json.Bad } { value.kind()? }
+pub fn str_of(value: std.json.Cursor) -> str fails { std.json.Bad } { value.as_str()? }
+pub fn member(object: std.json.Cursor, name: str) -> Option<std.json.Cursor> fails { std.json.Bad } { object.get_field(name)? }

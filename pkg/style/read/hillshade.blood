@@ -3,19 +3,19 @@ namespace style
 
 /// Whether the value is a literal list of numbers, not an expression.
 priv fn is_number_list(value: std.json.Cursor) -> bool fails { std.json.Bad } {
-    if value.kind()? != .Array { return false }
+    if tiles.kind_of(value)? != .Array { return false }
     let copy = value
-    let .Some(first) = copy.next_elem()? else { return false }
-    first.kind()? == .Number
+    let .Some(first) = tiles.next_item(mut copy)? else { return false }
+    tiles.kind_of(first)? == .Number
 }
 
 /// Whether the value is a literal list of colors, not an expression.
 priv fn is_color_list(value: std.json.Cursor) -> bool fails { std.json.Bad } {
-    if value.kind()? != .Array { return false }
+    if tiles.kind_of(value)? != .Array { return false }
     let copy = value
-    let .Some(first) = copy.next_elem()? else { return false }
-    if first.kind()? != .Str { return false }
-    let text = first.as_str()?
+    let .Some(first) = tiles.next_item(mut copy)? else { return false }
+    if tiles.kind_of(first)? != .Str { return false }
+    let text = tiles.str_of(first)?
     try { let _ = color.Color.from_css(text)?; true } catch { color.NotAColor { .. } => false }
 }
 
@@ -58,15 +58,15 @@ priv fn read_hillshade(
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
+        while tiles.next_member(mut settings)? is .Some(field) {
             let value = field.value
-            let key = field.key_str()?
+            let key = field.key.clone()
             match key {
                 "hillshade-exaggeration" => exaggeration.read(value, place, key, mut missing)?,
                 "hillshade-shadow-color" => {
                     if is_color_list(value)? {
                         let list = value
-                        while list.next_elem()? is .Some(one) {
+                        while tiles.next_item(mut list)? is .Some(one) {
                             let s = Setting.black()
                             s.read(one, place, key, mut missing)?
                             shadows.push(s)
@@ -76,7 +76,7 @@ priv fn read_hillshade(
                 "hillshade-highlight-color" => {
                     if is_color_list(value)? {
                         let list = value
-                        while list.next_elem()? is .Some(one) {
+                        while tiles.next_item(mut list)? is .Some(one) {
                             let s = Setting.colored(1.0, 1.0, 1.0)
                             s.read(one, place, key, mut missing)?
                             highlights.push(s)
@@ -96,15 +96,15 @@ priv fn read_hillshade(
                 "hillshade-method" => method.read(value, place, key, mut missing)?,
                 "resampling" => resampling.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
-                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
             }
         }
     }
     if layout is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
-            let key = field.key_str()?
-            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        while tiles.next_member(mut settings)? is .Some(field) {
+            let key = field.key.clone()
+            if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
         }
     }
     if shadows.len() > 4 || highlights.len() > 4 || directions.numbers_at(0.0).len() > 4 || altitudes.numbers_at(0.0).len() > 4 {

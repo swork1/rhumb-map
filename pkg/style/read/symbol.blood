@@ -23,11 +23,11 @@ priv fn read_symbol(
     let missing_words: Vec<str> = []
     if paint is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
-            let key = field.key_str()?
+        while tiles.next_member(mut settings)? is .Some(field) {
+            let key = field.key.clone()
             if key.starts_with("icon-") { icons.read(field.value, "$at.paint", key, mut missing)? }
             else if key.starts_with("text-") { words.read(field.value, "$at.paint", key, mut missing_words)? }
-            else if field.value.kind()? != .Null { missing.push(key.clone()) }
+            else if tiles.kind_of(field.value)? != .Null { missing.push(key.clone()) }
         }
     }
     let number = style.read_layout(layout, at, mut missing)?
@@ -79,7 +79,7 @@ pub fn Shade.read(mut s: Shade, value: std.json.Cursor, place: str, key: str, mu
         // It only says from where the one before counts.
         "translate-anchor" => s.translate.anchor.read(value, place, key, mut missing)?,
         // How fast a later change shows.
-        _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+        _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
     }
 }
 
@@ -114,9 +114,9 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
     let order = Setting.word(["auto", "viewport-y", "source"]).for_all()
     if given is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
+        while tiles.next_member(mut settings)? is .Some(field) {
             let value = field.value
-            let key = field.key_str()?
+            let key = field.key.clone()
             match key {
                 "icon-image" => layout.image.read(value, place, key, mut missing)?,
                 "icon-size" => layout.size.read(value, place, key, mut missing)?,
@@ -134,7 +134,7 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                 "text-optional" => words_over.optional.read(value, place, key, mut missing_words)?,
                 "symbol-z-order" => order.read(value, place, key, mut missing)?,
                 "symbol-sort-key" => {
-                    if value.kind()? != .Null {
+                    if tiles.kind_of(value)? != .Null {
                         let sort = Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY)
                         sort.read(value, place, key, mut missing)?
                         layout.sort = .Some(sort)
@@ -150,7 +150,7 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
                 "icon-text-fit-padding" => layout.fit_room.read(value, place, key, mut missing)?,
                 _ => {
                     if key.starts_with("text-") { words.read(value, place, key, mut missing_words)? }
-                    else if value.kind()? != .Null { missing.push(key.clone()) }
+                    else if tiles.kind_of(value)? != .Null { missing.push(key.clone()) }
                 }
             }
         }
@@ -215,7 +215,7 @@ pub fn Words.read(mut w: Words, value: std.json.Cursor, place: str, key: str, mu
         "text-writing-mode" => w.directions.read(value, place, key, mut missing)?,
         "text-max-angle" => w.bend.read(value, place, key, mut missing)?,
         "text-pitch-alignment" => w.lies.read(value, place, key, mut missing)?,
-        _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
+        _ => { if tiles.kind_of(value)? != .Null { missing.push(key.clone()) } }
     }
 }
 

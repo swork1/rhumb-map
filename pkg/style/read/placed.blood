@@ -7,9 +7,9 @@ priv fn read_placed_source(source: std.json.Cursor, kind: str, at: str, base: st
     let credit = ""
     let ignored: Vec<str> = []
     let fields = source
-    while fields.next_field()? is .Some(field) {
+    while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
-        let key = field.key_str()?
+        let key = field.key.clone()
         match key {
             "type" => {}
             "coordinates" => { corners = read_corners(value, "$at.coordinates")? }
@@ -23,7 +23,7 @@ priv fn read_placed_source(source: std.json.Cursor, kind: str, at: str, base: st
                 if kind != "video" { ignored.push(key); continue }
                 need_kind(value, .Array, "$at.urls", "a list")?
                 let list = value
-                while list.next_elem()? is .Some(one) {
+                while tiles.next_item(mut list)? is .Some(one) {
                     let raw = words(one, "$at.urls")?
                     place.videos.push(tiles.resolve_url(base, raw))
                 }
@@ -46,11 +46,11 @@ priv fn read_corners(value: std.json.Cursor, at: str) -> Vec<(f64, f64)> fails {
     need_kind(value, .Array, at, what)?
     let corners: Vec<(f64, f64)> = []
     let list = value
-    while list.next_elem()? is .Some(one) {
+    while tiles.next_item(mut list)? is .Some(one) {
         need_kind(one, .Array, at, what)?
         let numbers: Vec<f64> = []
         let pair = one
-        while pair.next_elem()? is .Some(n) { numbers.push(number(n, at, -1000000.0, 1000000.0)?) }
+        while tiles.next_item(mut pair)? is .Some(n) { numbers.push(number(n, at, -1000000.0, 1000000.0)?) }
         if numbers.len() != 2 { fail BadStyle { at: at.clone(), why: "must be $what" } }
         corners.push((numbers[0], numbers[1]))
     }
@@ -65,10 +65,10 @@ pub fn Style.set_image(mut style: Style, id: str, given: std.json.Cursor, mut kn
         let .Some(old) = known[i].source.placed else { break }
         let text = known[i].text.clone()
         let (warp, turn) = (old.warp, old.turn)
-        if given.get_field("url")? is .Some(url) { text = with_field(text, "url", .Some(text_of(url)?))?; turn += 1 }
-        if given.get_field("image")? is .Some(_) { text = with_field(text, "url", .None)?; turn += 1 }
-        if given.get_field("coordinates")? is .Some(corners) { text = with_field(text, "coordinates", .Some(text_of(corners)?))? }
-        if given.get_field("warp")? is .Some(name) {
+        if tiles.member(given, "url")? is .Some(url) { text = with_field(text, "url", .Some(text_of(url)?))?; turn += 1 }
+        if tiles.member(given, "image")? is .Some(_) { text = with_field(text, "url", .None)?; turn += 1 }
+        if tiles.member(given, "coordinates")? is .Some(corners) { text = with_field(text, "coordinates", .Some(text_of(corners)?))? }
+        if tiles.member(given, "warp")? is .Some(name) {
             warp = match words(name, "the warp")? {
                 "auto" => .Auto,
                 "perspective" => .Perspective,

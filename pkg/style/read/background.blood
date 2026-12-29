@@ -9,19 +9,19 @@ priv fn background(paint: Option<std.json.Cursor>, at: str, mut missing: Vec<str
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
+        while tiles.next_member(mut settings)? is .Some(field) {
             let value = field.value
-            let key = field.key_str()?
+            let key = field.key.clone()
             match key {
                 "background-color" => b.color.read(value, place, key, mut missing)?,
                 "background-opacity" => b.opacity.read(value, place, key, mut missing)?,
                 "background-pattern" => {
-                    patterned = value.kind()? != .Null
+                    patterned = tiles.kind_of(value)? != .Null
                     pattern.read(value, place, key, mut missing)?
                 }
                 // How fast a later change shows. A new style shows at once.
                 "background-color-transition" | "background-opacity-transition" | "background-pattern-transition" => {}
-                _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
+                _ => { if tiles.kind_of(value)? != .Null { missing.push(key.clone()) } }
             }
         }
     }
