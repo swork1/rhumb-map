@@ -102,10 +102,10 @@ test("no-op Map options do not warn, unknown ones still do, and failIfMajorPerfo
     try {
       const container = document.body.appendChild(document.createElement("div"));
       container.style.cssText = "width: 100px; height: 100px";
-      const map = new Map({ container, style, logoPosition: "top-left", collectResourceTiming: true, performanceMetricsCollection: false, testMode: true, failIfMajorPerformanceCaveat: true });
+      const map = new Map({ container, style, logoPosition: "top-left", collectResourceTiming: true, performanceMetricsCollection: false, testMode: true, refreshExpiredTiles: false, failIfMajorPerformanceCaveat: true });
       const caveat = contextAttrs?.failIfMajorPerformanceCaveat;
       const noneForKnown = [...warnings];
-      const map2 = new Map({ container, style, refreshExpiredTiles: false });
+      const map2 = new Map({ container, style, refreshExpiredTiles: true });
       const forMissing = warnings.slice(noneForKnown.length);
       map.remove();
       map2.remove();

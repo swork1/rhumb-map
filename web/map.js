@@ -33,7 +33,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
   "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "failIfMajorPerformanceCaveat",
-  "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
+  "refreshExpiredTiles", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
 export class Map extends ImageCalls {
   #engine;
@@ -83,7 +83,7 @@ export class Map extends ImageCalls {
     this.#loads = loads;
     this.#data = new DataEvents(this, engine, () => this.#removed);
     for (const [name, value] of Object.entries(options)) {
-      if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
+      if ((!OPTIONS.includes(name) || (name === "refreshExpiredTiles" && value === true)) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,

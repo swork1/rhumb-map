@@ -65,6 +65,8 @@ export interface MapOptions {
   localFontFamily?: string; localIdeographFontFamily?: string; crossSourceCollisions?: boolean; fadeDuration?: number;
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
   antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; failIfMajorPerformanceCaveat?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
+  /** `false` is what we do already; `true` warns. */
+  refreshExpiredTiles?: boolean;
   /** No key, no logo, and no timing, metrics or test mode here. */
   accessToken?: string; logoPosition?: ControlPosition; collectResourceTiming?: boolean; performanceMetricsCollection?: boolean; testMode?: boolean;
 }
