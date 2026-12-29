@@ -30,7 +30,7 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
     let filter = part(question, "filter") == expression.Value.Flag { on: true }
     let (given, type) = (part(question, "expression").with_given(part(question, "state")), type_of(part(question, "type")))
     let tokens = part(question, "tokens") == expression.Value.Flag { on: true }
-    let e = if tokens { expression.Expression.read_with_tokens(given, type)? } else { expression.Expression.read(given, type)? }
+    let e = if filter { expression.Expression.read_filter(given)? } else if tokens { expression.Expression.read_with_tokens(given, type)? } else { expression.Expression.read(given, type)? }
     if !filter { e.check_zoom()? }
     let .List { items } = part(question, "moments") else { return "{}" }
     let otherwise = part(question, "otherwise")
@@ -48,8 +48,9 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
         }
         let feature = expression.Feature { shape, id: part(given, "id"), names, values, state: part(given, "state"), inside: inside_of(e.needs.areas, given, shape, part(moment, "tile")) }
         let zoom = if part(moment, "zoom") is .Number { n } { n } else { 0.0 }
-        let own = if part(moment, "own") is .Number { n } { n } else { 0.0 }
-        outputs.push(try { "{\"value\":${written(e.value_at(zoom, .Some(feature), .Number { n: own })?, part(moment, "images"))}}" } catch {
+        // One number, or the list for a filter.
+        let own = if part(moment, "own") is .Null { expression.Value.Number { n: 0.0 } } else { part(moment, "own") }
+        outputs.push(try { "{\"value\":${written(e.value_at(zoom, .Some(feature), own)?, part(moment, "images"))}}" } catch {
             expression.NoValue { why } if otherwise is .Null => "{\"error\":${std.json.encode(why)}}",
             expression.NoValue { .. } => {
                 let plain = expression.Expression.read(otherwise, type_of(part(question, "type")))?

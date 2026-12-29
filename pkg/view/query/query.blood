@@ -169,11 +169,13 @@ priv fn read_question(text: str, width: f64, height: f64) -> Question fails { st
 /// One more filter for the features, if there is one.
 priv fn read_more(given: std.json.Cursor) -> Option<expression.Expression> fails { style.BadStyle, std.json.Bad } {
     if tiles.member(given, "filter")? is .Some(json) && tiles.kind_of(json)? != .Null {
-        return .Some(try { expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(json.raw()?)?))? } catch {
+        let filter = try { expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(json.raw()?)?))? } catch {
             expression.Wrong { at, why } => fail style.BadStyle { at: "the filter$at", why },
             expression.NotYet { what } => fail style.BadStyle { at: "the filter", why: "has $what, which is not supported yet" },
             _ => ?
-        })
+        }
+        for word in filter.needs.own { fail style.BadStyle { at: "the filter", why: "cannot use \"$word\"" } }
+        return .Some(filter)
     }
     .None
 }

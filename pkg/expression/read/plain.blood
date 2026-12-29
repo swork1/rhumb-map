@@ -28,6 +28,10 @@ priv fn signature(name: str, count: u64) -> Option<Signature> {
         "elevation" => takes(.Own { word: "elevation" }, [], .Number),
         "line-progress" => takes(.Own { word: "line-progress" }, [], .Number),
         "accumulated" => takes(.Own { word: "accumulated" }, [], .Any),
+        "pitch" => takes(.Seen { at: 0 }, [], .Number),
+        "bearing" => takes(.Seen { at: 1 }, [], .Number),
+        "distance-from-camera" => takes(.Seen { at: 2 }, [], .Number),
+        "distance-from-center" => takes(.Seen { at: 3 }, [], .Number),
         "get" => takes(.Get, if count == 2 { [.Text, .Object] } else { [.Text] }, .Any),
         "has" => takes(.Has, if count == 2 { [.Text, .Object] } else { [.Text] }, .Flag),
         "id" => takes(.Id, [], .Any),
@@ -100,8 +104,7 @@ priv fn plain(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
 /// The expressions of the spec that are not here yet.
 priv fn is_known(name: str) -> bool {
     match name {
-        "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" => true,
-        "pitch" | "resolved-locale" => true,
+        "collator" | "distance" | "elevation" | "resolved-locale" => true,
         _ => false,
     }
 }

@@ -29,8 +29,8 @@ test "a line has all that the style says" {
 
 test "lines that cannot be drawn yet are left out" {
     for (settings, want) in [
-        (r#", "paint": {"line-width": ["pitch"]}"#, "the expression \"pitch\" for line-width"),
-        (r#", "filter": ["==", ["pitch"], 0]"#, "the expression \"pitch\" for filter"),
+        (r#", "paint": {"line-width": ["distance", {}]}"#, "the expression \"distance\" for line-width"),
+        (r#", "filter": ["==", ["distance", {}], 0]"#, "the expression \"distance\" for filter"),
     ] {
         let s = Style.from_json(with_lines(settings))?
         assert s.layers.len() == 0
@@ -93,6 +93,8 @@ test "dashes can differ from line to line" {
 test "wrong settings of a line say where" {
     assert error(with_lines(r#", "paint": {"line-dasharray": [1, -1]}"#)) == "layers[0].paint.line-dasharray[1] must be a number of at least 0"
     assert error(with_lines(r#", "layout": {"line-cap": "flat"}"#)) == "layers[0].layout.line-cap must be \"butt\", \"round\", \"square\""
+    assert error(with_lines(r#", "filter": ["<", ["pitch"], 30]"#)) == "layers[0].filter can use \"pitch\" only for a layer of type \"symbol\""
+    assert error(with_lines(r#", "paint": {"line-width": ["pitch"]}"#)) == "layers[0].paint.line-width can use \"pitch\" only in the filter of icons and words"
     assert error(with_lines(r#", "paint": {"line-width": -1}"#)) == "layers[0].paint.line-width must be from 0 to 10000"
 }
 

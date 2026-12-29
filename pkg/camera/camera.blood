@@ -80,6 +80,9 @@ pub fn Frame.at(f: Frame, x: f64, y: f64) -> (f64, f64) {
 /// How large something is there, next to the same thing in the middle of the screen.
 pub fn Frame.scale_at(f: Frame, x: f64, y: f64) -> f64 { 1.0 / f.eye.distance(f.top + f.turn(x * f.side, y * f.side).1, f.higher) }
 
+/// How far something is behind the middle of the map, before that is tilted, in heights of the screen. It is less than 0 towards the eye.
+pub fn Frame.behind(f: Frame, x: f64, y: f64) -> f64 { -f.place(x, y).1 / f.eye.height }
+
 /// The tile as if it was moved to the right and down by so many pixels before the map is tilted.
 pub fn Frame.moved(f: Frame, by: (f64, f64)) -> Frame { Frame { left: f.left + by.0, top: f.top + by.1, ..f } }
 

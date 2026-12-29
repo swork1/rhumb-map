@@ -1,0 +1,25 @@
+/// Filters of icons and words that depend on how the map lies: how far it is tilted and turned, and how far away a place is.
+namespace view
+
+priv fn seen_filter(s: style.Style, of: style.Symbol) -> Option<view expression.Expression> {
+    let .Some(n) = of.filter else { return .None }
+    if s.filters[n].seen is .Some(filter) { .Some(filter) } else { .None }
+}
+
+/// The features of a tile have to be told apart by what such a filter asks about them.
+priv fn with_filter(move looks: Option<expression.Needs>, filter: Option<view expression.Expression>) -> Option<expression.Needs> {
+    let .Some(only) = filter else { return looks }
+    if !only.needs.feature { return looks }
+    let all = only.needs.clone()
+    all.zoom = false
+    if looks is .Some(more) { all.join(more) }
+    .Some(all)
+}
+
+/// Whether what is at a place shows now.
+priv fn shows_now(made: Made, filter: expression.Expression, i: u64, frame: camera.Frame, eye: camera.Camera) -> bool {
+    let spot = made.spots[i]
+    let seen = [eye.pitch(), eye.bearing(), 1.0 / frame.scale_at(spot.x, spot.y), frame.behind(spot.x, spot.y)]
+    let feature = if spot.group < made.groups.len() { Option<view expression.Feature>.Some(made.groups[spot.group]) } else { Option<view expression.Feature>.None }
+    filter.passes_seen(eye.zoom().floor(), feature, .List { items: [expression.Value.Number { n } for n in seen] })
+}

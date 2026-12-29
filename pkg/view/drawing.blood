@@ -298,10 +298,10 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
                     if symbol.source != source { continue }
                     let layout = s.layouts[symbol.layout]
                     let zooms = (layer.min_zoom, layer.max_zoom)
-                    if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: symbol.icons.by_feature.clone(), measured: false, offset: false, zooms }) }
+                    if layout.has_icons() { add_making(mut all, Making { of: wanted_icons(symbol), looks: with_filter(symbol.icons.by_feature.clone(), seen_filter(s, symbol)), measured: false, offset: false, zooms }) }
                     if symbol.words is .Some(shade) {
-                        add_making(mut all, Making { of: wanted_words(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false, zooms })
-                        if layout.has_images_in_words() { add_making(mut all, Making { of: wanted_word_images(symbol), looks: needs_of_words(shade, layout), measured: false, offset: false, zooms }) }
+                        add_making(mut all, Making { of: wanted_words(symbol), looks: with_filter(needs_of_words(shade, layout), seen_filter(s, symbol)), measured: false, offset: false, zooms })
+                        if layout.has_images_in_words() { add_making(mut all, Making { of: wanted_word_images(symbol), looks: with_filter(needs_of_words(shade, layout), seen_filter(s, symbol)), measured: false, offset: false, zooms }) }
                     }
                     continue
                 }

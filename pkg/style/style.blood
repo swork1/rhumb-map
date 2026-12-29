@@ -143,6 +143,7 @@ pub struct Filter {
     /// As the style writes it.
     text: str,
     pub expression: expression.Expression,
+    pub seen: Option<expression.Expression>, // the rest, which depends on how the map lies: only for icons and words
 }
 
 pub struct Layer {

@@ -47,6 +47,9 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
         return (name, .None)
     }
     if !is_layer_type(drawn_as) { fail BadStyle { at: "$at.type", why: "is \"$drawn_as\", which is not a type of layer" } }
+    if drawn_as != "symbol" && from.filter is .Some(i) && style.filters[i].seen is .Some(seen) {
+        fail BadStyle { at: "$at.filter", why: "can use \"${seen.needs.own[0]}\" only for a layer of type \"symbol\"" }
+    }
     let look: Option<Look> = .None
     match drawn_as {
         "background" => { look = background(paint, at, mut missing)? }
@@ -128,8 +131,9 @@ pub fn Style.read_filter(mut style: Style, value: std.json.Cursor, at: str, mut 
             return .None
         }
     }
-    for word in read.needs.own { fail BadStyle { at: at.clone(), why: "cannot use \"$word\" here" } }
-    let new = Filter { text, expression: read }
+    let (same, seen) = read.split()
+    for word in same.needs.own { fail BadStyle { at: at.clone(), why: "cannot use \"$word\" here" } }
+    let new = Filter { text, expression: same, seen }
     if style.free_filters.try_pop() is .Some(i) { style.filters[i] = new; return .Some(i) }
     style.filters.push(new)
     .Some(style.filters.len() - 1)
@@ -142,7 +146,7 @@ pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key
     if !sort.expression.needs.feature { return .None }
     let text = text_of(value)?
     for i in 0..style.sorts.len() { if style.sorts[i].text == text { return .Some(i) } }
-    let new = Filter { text, expression: sort.expression.clone() }
+    let new = Filter { text, expression: sort.expression.clone(), seen: .None }
     if style.free_sorts.try_pop() is .Some(i) { style.sorts[i] = new; return .Some(i) }
     style.sorts.push(new)
     .Some(style.sorts.len() - 1)

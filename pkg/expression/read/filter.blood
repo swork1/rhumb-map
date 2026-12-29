@@ -16,6 +16,26 @@ pub fn Expression.passes(filter: Expression, zoom: f64, feature: Feature) -> boo
     answer == Value.Flag { on: true }
 }
 
+/// What only filters of icons and words can ask: how far the map is tilted and turned, in degrees, and how far away the place is. From
+/// the camera, that is 1 for the middle of the map. From there, it is in heights of the map, and less than 0 towards the camera.
+pub const SEEN: [str; 4] = ["pitch", "bearing", "distance-from-camera", "distance-from-center"]
+
+/// The part of a filter that is always the same for a feature, and the part that changes when the map moves.
+pub fn Expression.split(move filter: Expression) -> (Expression, Option<Expression>) {
+    if !SEEN.any({ word => filter.needs.own.contains(word) }) { return (filter, .None) }
+    let parts = if filter.node.op is .All { filter.node.args.clone() } else { [filter.node.clone()].to_vec() }
+    let (same, seen): (Vec<Node>, Vec<Node>) = ([], [])
+    for part in parts { if needs_of(part).own.len() > 0 { seen.push(part.clone()) } else { same.push(part.clone()) } }
+    let (a, b) = (flag_of(.All, same), flag_of(.All, seen))
+    (Expression { needs: needs_of(a), node: a }, .Some(Expression { needs: needs_of(b), node: b }))
+}
+
+/// Whether the feature shows when the map is like that: the values of [[SEEN]].
+pub fn Expression.passes_seen(filter: Expression, zoom: f64, feature: Option<view Feature>, seen: Value) -> bool {
+    let answer = filter.value_at(zoom, feature, seen) catch { NoValue { .. } => { return false } }
+    answer == Value.Flag { on: true }
+}
+
 /// Whether the filter is an expression. Both ways share some names, so the arguments decide.
 priv fn is_new(filter: Value) -> bool {
     let items = match filter {

@@ -1,13 +1,7 @@
 # Tests of expressions that we do not get right yet: a name, or how the names begin. This list only gets shorter.
 collator
 distance
-distance-from-camera
 equal/collator-value
-filter/bearing
-filter/distance-from-camera
-filter/distance-from-camera-range
-filter/pitch
-filter/pitch-with-global-state
 global-state/projection
 global-state/projection-invalid-value
 interpolate-hcl/linear-color-array
@@ -29,7 +23,6 @@ legacy/identity/color_array
 legacy/identity/enum-default
 legacy/identity/number_array
 legacy/identity/padding
-pitch
 resolved-locale
 semiliteral/text-variable-anchor-offset
 step/projection

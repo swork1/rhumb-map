@@ -88,7 +88,7 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         for j in 0..decided.len() { if decided[j].source == symbol.source && decided[j].icons == icons { same = .Some(j) } }
         if same is .None {
             let rooms = Rooms { shown: view.helps.boxes, ratio: view.ratio, words: [], icons: [] }
-            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, eye, view.clock, layer.number, view.ground, mut rooms)
+            let results = place_groups(mut crowds[if view.apart { symbol.source } else { 0 }], view.files[symbol.source], groups, symbol, layout, seen_filter(s, symbol), eye, view.clock, layer.number, view.ground, mut rooms)
             for (one, two) in results { for all in [one.view_of(), two.view_of()] { if all.any({ s => view.clock.is_fading(s) }) { view.fading = true } } }
             decided.push(Decided { source: symbol.source, icons: icons.clone(), results, rooms })
         }
@@ -199,7 +199,7 @@ priv fn part_of(s: Shown) -> (f64, f64, f64, f64) {
 }
 
 /// For each group, which icons show, and which words.
-priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, eye: camera.Camera, clock: Clock, layer: u64, ground: Option<Ground>, mut rooms: Rooms) -> Vec<(Vec<Shows>, Vec<Shows>)> {
+priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>, s: style.Symbol, layout: style.Layout, filter: Option<view expression.Expression>, eye: camera.Camera, clock: Clock, layer: u64, ground: Option<Ground>, mut rooms: Rooms) -> Vec<(Vec<Shows>, Vec<Shows>)> {
     let results: Vec<(Vec<Shows>, Vec<Shows>)> = []
     let before: Vec<(Vec<Shows>, Vec<Shows>)> = [(g.icons.before.clone(), g.words.before.clone()) for g in groups]
     let lost: Vec<Lost> = []
@@ -248,6 +248,11 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             x = made.spots[i].x
             y = made.spots[i].y
             frame = (standing_at(frame.0, slopes, x, y), standing_at(frame.1, slopes, x, y))
+        }
+        if filter is .Some(only) && made_of(file, if i < group.icons.count { group.icons } else { group.words }) is .Some(made) && !shows_now(made, only, i, frame.0, eye) {
+            if i < group.icons.count { results[g].0[i] = clock.next(before[g].0[i], false, 0, flips, at_once) }
+            if i < group.words.count { results[g].1[i] = clock.next(before[g].1[i], false, 0, bends, at_once) }
+            continue
         }
         let icon = file.boxes_at(group.icons, i, frame.0, layout.icons_lie(eye.zoom()), if layout.icons_turn(eye.zoom()) { -eye.bearing() } else { 0.0 })
         let bent = file.bent_area(group.words, i, layout, eye, frame.1)
