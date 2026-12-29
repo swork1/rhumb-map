@@ -50,3 +50,18 @@ test "the layer or the style can say that a change comes at once, also of a valu
     let _ = s.go_on(1502.0, 0.0)?
     assert radius(s, 0.0) == 8.0
 }
+
+test "setTransition keeps left out parts and validates numbers" {
+    let s = style_with(r#"{"circle-radius": 10}"#, r#"{"duration": 100, "delay": 50}"#)?
+    let _ = s.change(r#"["setTransition", {"duration": 200}]"#)?
+    assert s.to_json().contains(r#""transition":{"delay":50,"duration":200}"#)
+    let _ = s.change(r#"["setTransition", {"delay": 0}]"#)?
+    let _ = s.change(r#"["setPaintProperty", "c", "circle-radius", 20]"#)?
+    assert s.go_on(1000.0, 0.0)? && s.go_on(1100.0, 0.0)? && radius(s, 0.0) == 15.0
+    let bad = try { let _ = s.change(r#"["setTransition", {"duration": -5}]"#)?; "" } catch { BadStyle { at, .. } => at }
+    assert bad == "transition.duration"
+    let bad_kind = try { let _ = s.change(r#"["setTransition", 5]"#)?; "" } catch { BadStyle { at, .. } => at }
+    assert bad_kind == "transition"
+    let _ = s.change(r#"["setTransition", null]"#)?
+    assert !s.to_json().contains("\"transition\"")
+}

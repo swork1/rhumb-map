@@ -281,6 +281,8 @@ export class Map extends Evented<MapEvents> {
   getSky(): SkySpecification | undefined;
   setLight(light?: LightSpecification | null): this;
   getLight(): LightSpecification | undefined;
+  setTransition(transition?: { duration?: number; delay?: number } | null): this;
+  getTransition(): { duration: number; delay: number } | null;
   setGlobalStateProperty(name: string, value: any): this;
   getGlobalState(): { [name: string]: any };
   /** What the page says about one feature, which paint settings use with `["feature-state", name]`. */

@@ -49,3 +49,34 @@ test("getLayerProperty and setLayerProperty read and change every kind of layer 
     errors: ['setLayerProperty: layer "dot" has no property "nope"'],
   });
 });
+
+test("setTransition and getTransition read, merge and validate the style transition", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const map = new Map({ container });
+    const withoutStyle = map.getTransition();
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    map.setStyle({ version: 8, sources: {}, layers: [] });
+    await map.once("load");
+    const usual = map.getTransition();
+    map.setTransition({ duration: 500 });
+    const first = map.getTransition();
+    map.setTransition({ delay: 100 });
+    const second = map.getTransition();
+    map.setTransition({ duration: -1 });
+    map.setTransition(null);
+    const reset = map.getTransition();
+    map.remove();
+    return { withoutStyle, usual, first, second, reset, errors };
+  });
+  assert.deepEqual(seen, {
+    withoutStyle: null,
+    usual: { duration: 300, delay: 0 },
+    first: { duration: 500, delay: 0 },
+    second: { duration: 500, delay: 100 },
+    reset: { duration: 300, delay: 0 },
+    errors: ["setTransition: transition.duration must be from 0 to 100000000"],
+  });
+});
