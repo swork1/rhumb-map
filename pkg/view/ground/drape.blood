@@ -11,8 +11,8 @@ priv const PICTURE_SIDE: f64 = 1024.0
 priv const GROUND_KEEP: u64 = 12
 /// How many nets that are there already to make again in one drawing, while the map moves.
 priv const NETS_MOST: u64 = 3
-/// While the map zooms, pictures stay as they are for so much of a zoom.
-priv const ZOOM_LATE: f64 = 0.2
+/// While the map zooms, pictures stay as they are for so much of a zoom, or until the next whole one, which has other tiles.
+priv const ZOOM_LATE: f64 = 0.5
 /// How many pictures to paint in one drawing. The others wait for the next one.
 priv const PAINTS_MOST: u64 = 1
 
@@ -139,7 +139,8 @@ priv fn net_of(side: f64, meters: |f64, f64| -> f64) -> Vec<f32> {
 pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: Vec<u64>, shown: Vec<Vec<Shown>>, eye: camera.Camera) {
     let .Some(g) = std.mem.take(mut view.ground) else { return }
     // Pictures for one zoom are finished before those for the next one, or some would never have their turn.
-    if !view.motion.moving || !g.behind && (eye.zoom() - g.zoom).abs() > ZOOM_LATE { g.zoom = eye.zoom() }
+    let late = (eye.zoom() - g.zoom).abs() > ZOOM_LATE || eye.zoom().floor() != g.zoom.floor()
+    if !view.motion.moving || !g.behind && late { g.zoom = eye.zoom() }
     let zoom = g.zoom
     let before = steps.len()
     for i in layers { if s.layers[i].source() is .Some(from) { view.fill_tables_of(mut steps, s.layers[i], shown[from], zoom) } }
@@ -158,8 +159,8 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     let drapes: Vec<f32> = []
     let painted: u64 = 0
     let waits = false
-    // A change of the style shows everywhere at once.
-    let most = if g.restyled { std.u64.MAX } else { PAINTS_MOST }
+    // A change of the style shows everywhere at once. While the map moves, one drawing does not both take new heights and paint.
+    let most = if g.restyled { std.u64.MAX } else if g.moving && g.made > 0 { 0 } else { PAINTS_MOST }
     g.restyled = false
     g.stand_ins = std.Set.new()
     for spot in spots {
@@ -189,7 +190,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
                     .Same => {}
                 }
             } else { waits = true }
-            view.make_net(mut g, area, key)
+            if g.moving && painted > 0 && g.nets.contains(key) { view.fading = true } else { view.make_net(mut g, area, key) }
         }
         g.push_drape(mut drapes, spot, eye, view.drawings)
     }
