@@ -29,7 +29,7 @@ function features(count, make) {
   const next = numbers();
   return { type: "FeatureCollection", features: Array.from({ length: count }, () => make(() => next.next().value)) };
 }
-const points = () => features(5000, (n) => ({ type: "Feature", properties: { weight: n() }, geometry: { type: "Point", coordinates: [n() * 0.2 - 0.1, n() * 0.2 - 0.1] } }));
+const points = (count = 5000) => features(count, (n) => ({ type: "Feature", properties: { weight: n() }, geometry: { type: "Point", coordinates: [n() * 0.2 - 0.1, n() * 0.2 - 0.1] } }));
 /** Winding trails with many points. */
 const trails = () => features(200, (n) => {
   let [x, y, way] = [n() * 0.2 - 0.1, n() * 0.2 - 0.1, n() * 6];
@@ -50,6 +50,7 @@ const MAPS = {
   "hillshade on 3D ground": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "hillshade" }, terrain: { source: "s", exaggeration: 1 } }),
   "3D ground alone": () => ({ zoom: 12, pitch: 60, source: dem(), layer: { type: "background", source: undefined, paint: { "background-color": "#9c6" } }, terrain: { source: "s", exaggeration: 1 } }),
   heatmap: () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "heatmap", paint: { "heatmap-weight": ["get", "weight"] } } }),
+  "50000 points in clusters": () => ({ zoom: 11, source: { type: "geojson", cluster: true, data: points(50000) }, layer: { type: "circle", paint: { "circle-radius": ["step", ["coalesce", ["get", "point_count"], 1], 4, 10, 12, 100, 20] } } }),
   "lines that change color": () => ({ zoom: 12, source: { type: "geojson", lineMetrics: true, data: trails() }, layer: { type: "line", paint: { "line-width": 4, "line-gradient": ["interpolate", ["linear"], ["line-progress"], ...Array.from({ length: 20 }, (_, i) => [i / 19, `hsl(${i * 77 % 360}, 80%, 50%)`]).flat()] } } }),
   buildings: () => ({ zoom: 14, pitch: 60, source: { type: "geojson", data: buildings() }, layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" } } }),
   "buildings with a pattern": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-pattern": "bricks" } } }),
@@ -62,10 +63,12 @@ export async function turn({ name, ours }) {
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 800px; height: 600px";
   const style = { version: 8, sources: { s: source }, terrain, layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
+  const start = performance.now();
   const map = new (ours ? rhumb : maplibre).Map({ container, style, zoom, pitch, center: [0, 0], fadeDuration: 0, interactive: false, attributionControl: false });
   const errors = [];
   map.on("error", ({ error }) => errors.push(error.message));
   await map.once("idle");
+  const first = performance.now() - start;
   map.addImage("bricks", { width: 16, height: 16, data: Uint8Array.from({ length: 1024 }, (_, i) => (i % 4 === 3 ? 255 : (i >> 2) % 8 * 20 + 80)) });
   map.triggerRepaint();
   await map.once("idle");
@@ -102,7 +105,7 @@ export async function turn({ name, ours }) {
     taps.push(performance.now() - start);
   }
   const card = gl.getExtension("WEBGL_debug_renderer_info");
-  const told = { times, taps, errors, card: card && gl.getParameter(card.UNMASKED_RENDERER_WEBGL) };
+  const told = { times, taps, first, errors, card: card && gl.getParameter(card.UNMASKED_RENDERER_WEBGL) };
   map.remove();
   container.remove();
   return told;

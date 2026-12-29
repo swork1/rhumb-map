@@ -125,6 +125,7 @@ pub fn Style.read_filter(mut style: Style, value: std.json.Cursor, at: str, mut 
             return .None
         }
     }
+    for word in read.needs.own { fail BadStyle { at: at.clone(), why: "cannot use \"$word\" here" } }
     let new = Filter { text, expression: read }
     if style.free_filters.try_pop() is .Some(i) { style.filters[i] = new; return .Some(i) }
     style.filters.push(new)

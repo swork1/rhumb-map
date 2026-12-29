@@ -9,7 +9,7 @@ pub struct BadData { pub why: str }
 priv const DEGREES_MOST: f64 = 100000.0
 
 pub fn Data.read(text: [u8], options: Options) -> Data fails { BadData } {
-    let data = Data { features: [], shapes: [], options: options.clone() }
+    let data = Data { features: [], shapes: [], options: options.clone(), filter: read_filter(options.filter), clusters: .None }
     try {
         let whole = std.json.Cursor.new(text)
         whole.skip_value()?
@@ -19,7 +19,14 @@ pub fn Data.read(text: [u8], options: Options) -> Data fails { BadData } {
         BadData { why } => fail BadData { why },
         e => fail BadData { why: "is not JSON: ${e.format()}" },
     }
+    if options.joining is .Some(how) { data.join_points(how) }
     data
+}
+
+/// The style was checked before, so a filter that cannot be read is none.
+priv fn read_filter(text: str) -> Option<expression.Expression> {
+    if text == "" { return .None }
+    try { .Some(expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?))?) } catch { expression.Wrong { .. } | expression.NotYet { .. } | std.json.Bad { .. } => .None }
 }
 
 /// The data is a list of features, one of them, or only a shape.
@@ -101,7 +108,9 @@ pub fn Data.add_shape(mut data: Data, json: std.json.Cursor, about: expression.F
         _ => fail BadData { why: "has a shape of type \"$kind\"" },
     }
     if reader.parts.len() == 0 { return }
-    data.features.push(expression.Feature { shape, id: about.id.clone(), names: about.names.clone(), values: about.values.clone(), state: .Null, inside: [] })
+    let feature = expression.Feature { shape, id: about.id.clone(), names: about.names.clone(), values: about.values.clone(), state: .Null, inside: [] }
+    if data.filter is .Some(filter) && !filter.passes(0.0, feature) { return }
+    data.features.push(feature)
     data.shapes.push(Shape { bounds: Bounds.around(reader.parts), parts: reader.parts })
 }
 

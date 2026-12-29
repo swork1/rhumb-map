@@ -312,6 +312,9 @@ priv fn open_start(move bytes: Vec<u8>) -> Start fails { rhumb_tile.Bad } {
     .Map { map }
 }
 
+/// The features of GeoJSON, once they are here.
+pub fn Source.geojson(s: Source) -> Option<view geojson.Data> { if s.data is .Some(data) { .Some(data) } else { .None } }
+
 pub fn Source.is_geojson(s: Source) -> bool { s.cut is .Some(_) }
 pub fn Source.is_mvt(s: Source) -> bool { s.mvt is .Some(_) }
 

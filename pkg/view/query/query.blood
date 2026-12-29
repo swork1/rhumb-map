@@ -172,6 +172,7 @@ priv fn read_more(given: std.json.Cursor) -> Option<expression.Expression> fails
 /// Answers with all features of a source in the tiles that the map has for the screen, whether they are drawn or not: a list as above, without
 /// layers. `text` is JSON: `source` and `sourceLayer` are names, and `filter` can choose some. A feature in several tiles is there more than once.
 pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> str fails { style.BadStyle } {
+    if view.query_cluster(text)? is .Some(answer) { return answer }
     view.asked = true
     let (id, inside, more) = try { read_source_question(text)? } catch {
         style.BadStyle { at, why } => fail style.BadStyle { at, why },

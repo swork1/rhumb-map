@@ -315,6 +315,9 @@ filter/legacy-equality
 filter/mixed-legacy-expression
 filter/modulo
 filter/none
+geojson/clustered
+geojson/clustered-filter
+geojson/clustered-properties
 geojson/external-feature
 geojson/external-linestring
 geojson/inconsistent-winding-order

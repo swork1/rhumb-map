@@ -6,7 +6,9 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
     let credit = ""
     let text: Option<str> = .None
     let options = geojson.Options.usual()
-    let missing = ""
+    let clusters = false
+    let how = geojson.Joining { most_zoom: 0, radius: 50.0, least: 2, sums: [] }
+    let most_zoom: Option<u64> = .None
     let ignored: Vec<str> = []
     let fields = source
     while fields.next_field()? is .Some(field) {
@@ -30,20 +32,31 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
             "tolerance" => { options.tolerance = number(value, "$at.tolerance", 0.0, 512.0)? }
             "generateId" => { options.numbered = is_on(value, "$at.generateId")? }
             "promoteId" => { options.id_from = words(value, "$at.promoteId")? }
-            "cluster" => { if is_on(value, "$at.cluster")? { missing = "cluster of a source" } }
+            "filter" => {
+                if value.kind()? == .Null { continue }
+                options.filter = text_of(value)?
+                check_expression(options.filter, "$at.filter", true, "")?
+            }
+            "cluster" => { clusters = is_on(value, "$at.cluster")? }
+            "clusterMaxZoom" => { most_zoom = .Some(number(value, "$at.clusterMaxZoom", 0.0, 24.0)?.round().to_u64()) }
+            "clusterRadius" => { how.radius = number(value, "$at.clusterRadius", 0.0, 10000.0)? }
+            "clusterMinPoints" => { how.least = std.num.max(number(value, "$at.clusterMinPoints", 0.0, 1000000000.0)?.to_u64(), 2) }
+            "clusterProperties" => { how.sums = read_sums(value, "$at.clusterProperties")? }
             "attribution" => { credit = words(value, "$at.attribution")? }
             "lineMetrics" => { options.measured = is_on(value, "$at.lineMetrics")? }
             "type" => {}
-            // Without `cluster` these say nothing.
-            "clusterRadius" | "clusterMaxZoom" | "clusterMinPoints" | "clusterProperties" => {}
             _ => { ignored.push(key) }
         }
     }
     let .Some(data) = text else { fail BadStyle { at: at.clone(), why: "has no data" } }
+    if clusters {
+        how.most_zoom = most_zoom ?? (if options.most_zoom > 0 { options.most_zoom - 1 } else { 0 })
+        options.joining = .Some(how)
+    }
     KnownSource {
         source: Source { id: "", change: .All, url, credit, geojson: .Some(GeoJson { text: data, options }), raster: .None, vector: .None, heights: .None, id_from: [] },
         text: "",
-        missing,
+        missing: "",
         ignored,
     }
 }
@@ -51,4 +64,36 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
 priv fn is_on(value: std.json.Cursor, at: str) -> bool fails { BadStyle, std.json.Bad } {
     need_kind(value, .Bool, at, "true or false")?
     value.as_bool()?
+}
+
+/// What clusters add up: for each name an expression that joins two values, or only its name such as "+", and one that says what a point gives.
+priv fn read_sums(given: std.json.Cursor, at: str) -> Vec<geojson.Sum> fails { BadStyle, std.json.Bad } {
+    need_kind(given, .Object, at, "an object")?
+    let sums: Vec<geojson.Sum> = []
+    let fields = given
+    while fields.next_field()? is .Some(field) {
+        let name = field.key_str()?
+        let parts: Vec<std.json.Cursor> = []
+        need_kind(field.value, .Array, "$at.$name", "a list of two expressions")?
+        let list = field.value
+        while list.next_elem()? is .Some(one) { parts.push(one) }
+        if parts.len() != 2 { fail BadStyle { at: "$at.$name", why: "must be a list of two expressions" } }
+        let join = text_of(parts[0])?
+        if parts[0].kind()? == .Str { join = "[$join,[\"accumulated\"],[\"get\",${std.json.encode(name.clone())}]]" }
+        let each = text_of(parts[1])?
+        check_expression(join, "$at.$name[0]", false, "accumulated")?
+        check_expression(each, "$at.$name[1]", false, "")?
+        sums.push(geojson.Sum { name, each, join })
+    }
+    sums
+}
+
+/// Fails when this is no filter or expression. `own` is what only it may use.
+priv fn check_expression(text: str, at: str, filter: bool, own: str) fails { BadStyle, std.json.Bad } {
+    let given = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?)
+    let read = try { if filter { expression.Expression.read_filter(given)? } else { expression.Expression.read(given, .Any)? } } catch {
+        expression.Wrong { at: inside, why } => fail BadStyle { at: "$at$inside", why },
+        expression.NotYet { what } => fail BadStyle { at: at.clone(), why: "needs $what, which is not here yet" },
+    }
+    for word in read.needs.own { if word != own { fail BadStyle { at: at.clone(), why: "cannot use \"$word\" here" } } }
 }

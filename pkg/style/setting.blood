@@ -116,7 +116,7 @@ pub fn Setting.color_at(s: Setting, zoom: f64, feature: Option<view expression.F
 
 /// The color where a heatmap is so dense, or so far along a line.
 pub fn Setting.color_along(s: Setting, own: f64) -> color.Color {
-    let value = s.expression.value_at(0.0, .None, own) catch { expression.NoValue { .. } => s.otherwise.clone() }
+    let value = s.expression.value_at(0.0, .None, .Number { n: own }) catch { expression.NoValue { .. } => s.otherwise.clone() }
     if value is .Color { color: c } { c.shown() } else { color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
 }
 

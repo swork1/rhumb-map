@@ -121,7 +121,7 @@ export class Engine {
     return value;
   }
 
-  /** What is drawn in a place, as `pkg/view/query.blood` says: a list, or a text that says what is wrong with the question. */
+  /** What is drawn in a place, as `pkg/view/query/query.blood` says: a list, or a text that says what is wrong with the question. */
   query(question, { width, height }) {
     return this.#answer(memory.withText(JSON.stringify(question), (at, size) => wasm.map_query(this.#map, at, size, width, height) >>> 0));
   }

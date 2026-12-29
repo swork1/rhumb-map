@@ -1,0 +1,219 @@
+/// Points that are near each other become one point at far zooms, a cluster. Zoom by zoom from the closest, each point takes in all that are
+/// near it and still free. Clusters come after the features of the data, and are found in tiles like those.
+namespace geojson
+
+/// How a style wants its points joined.
+@derive(Eq, Show)
+pub struct Joining {
+    /// The closest zoom that has clusters.
+    pub most_zoom: u64,
+    /// How near is near, in pixels of the page.
+    pub radius: f64,
+    /// How many points a cluster has at least.
+    pub least: u64,
+    pub sums: Vec<Sum>,
+}
+
+/// A property of clusters, made from those of their points. Both are expressions in JSON.
+@derive(Eq, Show)
+pub struct Sum {
+    pub name: str,
+    /// What each point gives.
+    pub each: str,
+    /// How `accumulated` and the next one become one.
+    pub join: str,
+}
+
+priv struct Cluster {
+    /// The closest zoom that has it.
+    zoom: u64,
+    /// The features that it took in, which can be clusters too.
+    members: Vec<u64>,
+    count: u64,
+}
+
+pub struct Clusters {
+    /// The number of the first one among the features.
+    first: u64,
+    list: Vec<Cluster>,
+    /// The features at each zoom, from 0 to the first without clusters.
+    levels: Vec<Vec<u64>>,
+}
+
+/// The features that a tile of this zoom can have, or nothing for all.
+pub fn Data.at_zoom(data: Data, zoom: u64) -> Option<view Vec<u64>> {
+    let .Some(c) = data.clusters else { return .None }
+    .Some(c.levels[std.num.min(zoom, c.levels.len() - 1)])
+}
+
+/// Cells are at least this wide, so that their numbers stay small.
+priv const CELL_LEAST: f64 = 0.00000006
+
+/// Makes the clusters of all zooms. Only points that are alone in their feature take part, and nothing else is shown.
+pub fn Data.join_points(mut data: Data, how: Joining) {
+    let sums = Sums.read(how.sums, data.features)
+    let now = [i for i in 0..data.shapes.len() if data.features[i].shape == .Point && data.shapes[i].parts.len() == 1]
+    let made = Clusters { first: data.features.len(), list: [], levels: [now.clone()] }
+    let zoom = how.most_zoom + 1
+    while zoom > 0 {
+        zoom -= 1
+        now = data.join_at(zoom, how, now, mut made, mut sums)
+        made.levels.push(now.clone())
+    }
+    made.levels.reverse()
+    data.clusters = .Some(made)
+}
+
+/// What is left of these points at a zoom.
+priv fn Data.join_at(mut data: Data, zoom: u64, how: Joining, points: Vec<u64>, mut made: Clusters, mut sums: Sums) -> Vec<u64> {
+    let reach = how.radius / TILE / (1u64 << zoom).to_f64()
+    let cell = std.num.max(reach, CELL_LEAST)
+    let spots = [data.shapes[i].parts[0].spots[0] for i in points]
+    // Sorted by cell, so those near a point are in three short rows.
+    let cells: Vec<(i64, u64)> = [(cell_of(spots[n], cell, 0, 0), n) for n in 0..spots.len()]
+    cells.sort()
+    let taken: Vec<bool> = Vec.filled(points.len(), false)
+    let left: Vec<u64> = []
+    for n in 0..points.len() {
+        if taken[n] { continue }
+        taken[n] = true
+        let near: Vec<u64> = []
+        for row in [-1i64, 0, 1] {
+            let last = cell_of(spots[n], cell, 1, row)
+            let at = first_from(cells, cell_of(spots[n], cell, -1, row))
+            while at < cells.len() && cells[at].0 <= last {
+                let other = cells[at].1
+                let (x, y) = (spots[other].x - spots[n].x, spots[other].y - spots[n].y)
+                if !taken[other] && x * x + y * y <= reach * reach { near.push(other) }
+                at += 1
+            }
+        }
+        let own = made.count(points[n])
+        let count = own
+        for other in near { count += made.count(points[other]) }
+        if near.len() == 0 || count < how.least {
+            left.push(points[n])
+            // What a cluster could have taken stays free for no other.
+            if own > 1 { for other in near { taken[other] = true; left.push(points[other]) } }
+            continue
+        }
+        let members: Vec<u64> = [points[n]]
+        for other in near { taken[other] = true; members.push(points[other]) }
+        left.push(data.features.len())
+        data.add_cluster(Cluster { zoom, members, count }, mut made, mut sums)
+    }
+    left
+}
+
+priv fn cell_of(s: Spot, cell: f64, right: i64, down: i64) -> i64 { ((s.y / cell).floor().to_i64() + down) * 68719476736 + (s.x / cell).floor().to_i64() + right }
+
+/// The place of the first cell that is not before this one.
+priv fn first_from(cells: Vec<(i64, u64)>, key: i64) -> u64 {
+    let (low, high) = (0u64, cells.len())
+    while low < high {
+        let middle = (low + high) / 2
+        if cells[middle].0 < key { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+/// How many points of the data a feature stands for.
+pub fn Clusters.count(c: Clusters, i: u64) -> u64 { if i < c.first { 1 } else { c.list[i - c.first].count } }
+
+/// Adds a cluster in the middle of its points.
+priv fn Data.add_cluster(mut data: Data, one: Cluster, mut made: Clusters, mut sums: Sums) {
+    let (x, y) = (0.0f64, 0.0f64)
+    for i in one.members {
+        let s = data.shapes[i].parts[0].spots[0]
+        let part = made.count(i).to_f64() / one.count.to_f64()
+        x += s.x * part
+        y += s.y * part
+    }
+    let parts: Vec<Part> = [Part { spots: [Spot { x, y, weight: STAYS }], hole: false, size: 0.0 }]
+    let id = expression.Value.Number { n: data.features.len().to_f64() }
+    let names = [s.name.clone() for s in sums.list]
+    let values = sums.add(one.members)
+    for (name, value) in [("cluster", expression.Value.Flag { on: true }), ("cluster_id", id.clone()), ("point_count", expression.Value.Number { n: one.count.to_f64() }), ("point_count_abbreviated", short(one.count))] {
+        names.push(name.clone())
+        values.push(value.clone())
+    }
+    data.features.push(expression.Feature { shape: .Point, id, names, values, state: .Null, inside: [] })
+    data.shapes.push(Shape { bounds: Bounds.around(parts), parts })
+    made.list.push(one.clone())
+}
+
+/// Such as 950, "1.2k" or "35k".
+priv fn short(count: u64) -> expression.Value {
+    if count < 1000 { return .Number { n: count.to_f64() } }
+    let thousands = if count < 10000 { ((count + 50) / 100).to_f64() / 10.0 } else { ((count + 500) / 1000).to_f64() }
+    .Text { text: "${expression.Value.Number { n: thousands }.to_text()}k" }
+}
+
+priv struct Summing {
+    name: str,
+    each: expression.Expression,
+    join: expression.Expression,
+}
+
+/// What the clusters add up, and what each feature has of that.
+priv struct Sums {
+    list: Vec<Summing>,
+    of: Vec<Vec<expression.Value>>,
+}
+
+priv fn Sums.read(from: Vec<Sum>, features: Vec<expression.Feature>) -> Sums {
+    let sums = Sums { list: [], of: [] }
+    for s in from {
+        // The style was checked before.
+        if read_any(s.each) is .Some(each) && read_any(s.join) is .Some(join) { sums.list.push(Summing { name: s.name.clone(), each, join }) }
+    }
+    if sums.list.len() > 0 { for f in features { sums.of.push([s.each.value(0.0, .Some(f)) catch { expression.NoValue { .. } => expression.Value.Null } for s in sums.list]) } }
+    sums
+}
+
+priv fn read_any(text: str) -> Option<expression.Expression> {
+    try { .Some(expression.Expression.read(expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?), .Any)?) } catch { expression.Wrong { .. } | expression.NotYet { .. } | std.json.Bad { .. } => .None }
+}
+
+/// The values of a cluster of these.
+priv fn Sums.add(mut sums: Sums, members: Vec<u64>) -> Vec<expression.Value> {
+    if sums.list.len() == 0 { return [] }
+    let names = [s.name.clone() for s in sums.list]
+    let all = sums.of[members[0]].clone()
+    for i in members[1..] {
+        let next = expression.Feature { shape: .Point, id: .Null, names: names.clone(), values: sums.of[i].clone(), state: .Null, inside: [] }
+        for k in 0..all.len() { all[k] = sums.list[k].join.value_at(0.0, .Some(next), all[k]) catch { expression.NoValue { .. } => expression.Value.Null } }
+    }
+    sums.of.push(all.clone())
+    all
+}
+
+priv fn Data.cluster(data: Data, id: u64) -> Option<view Cluster> {
+    let .Some(c) = data.clusters else { return .None }
+    if id < c.first || id - c.first >= c.list.len() { return .None }
+    .Some(c.list[id - c.first])
+}
+
+/// The first zoom at which a cluster is in parts. Nothing when there is no cluster with this id.
+pub fn Data.opens_at(data: Data, id: u64) -> Option<u64> { if data.cluster(id) is .Some(c) { .Some(c.zoom + 1) } else { .None } }
+
+/// The numbers of the features that are in a cluster at that zoom.
+pub fn Data.children(data: Data, id: u64) -> Option<Vec<u64>> { if data.cluster(id) is .Some(c) { .Some(c.members.clone()) } else { .None } }
+
+/// The numbers of so many points of the data that are in a cluster, without the first `skip`.
+pub fn Data.leaves(data: Data, id: u64, most: u64, skip: u64) -> Option<Vec<u64>> {
+    if data.cluster(id) is .None { return .None }
+    let left = skip
+    let found: Vec<u64> = []
+    let next: Vec<u64> = [id]
+    while found.len() < most && next.try_pop() is .Some(i) {
+        if data.cluster(i) is .Some(c) {
+            if c.count <= left { left -= c.count; continue }
+            for k in 0..c.members.len() { next.push(c.members[c.members.len() - 1 - k]) }
+        } else if left > 0 { left -= 1 } else { found.push(i) }
+    }
+    .Some(found)
+}
+
+/// Where a point is in the world, from 0 to 1 to the east and to the south.
+pub fn Data.point(data: Data, i: u64) -> (f64, f64) { let s = data.shapes[i].parts[0].spots[0]; (s.x, s.y) }

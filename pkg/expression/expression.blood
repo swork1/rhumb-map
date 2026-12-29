@@ -10,7 +10,7 @@ pub struct Expression {
 @derive(Eq, std.Json)
 pub struct Needs {
     pub zoom: bool,
-    /// What only one setting knows and this uses: `heatmap-density` or `line-progress`.
+    /// What only one setting knows and this uses: `heatmap-density`, `line-progress` or `accumulated`.
     pub own: Vec<str>,
     /// Whether features can differ. If not, one value counts for all.
     pub feature: bool,
@@ -103,11 +103,11 @@ pub fn Expression.always(e: Expression) -> Option<view Value> { if e.node.op is 
 
 /// Works it out. Without a feature, all that it asks about one is `null`.
 pub fn Expression.value(e: Expression, zoom: f64, feature: Option<view Feature>) -> Value fails { NoValue } {
-    e.value_at(zoom, feature, 0.0)?
+    e.value_at(zoom, feature, .Null)?
 }
 
 /// The same, with what only one setting knows, such as the density of a heatmap at a place.
-pub fn Expression.value_at(e: Expression, zoom: f64, feature: Option<view Feature>, own: f64) -> Value fails { NoValue } {
+pub fn Expression.value_at(e: Expression, zoom: f64, feature: Option<view Feature>, own: Value) -> Value fails { NoValue } {
     let known: Vec<Result<Value, NoValue>> = []
     work_out(e.node, Moment { zoom, feature, own }, mut known)?
 }

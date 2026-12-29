@@ -38,7 +38,13 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
             style.add_source(id, given[2], mut known)?
         }
         "removeSource" => style.remove_source(id, mut known)?,
-        "setData" => style.set_data(id, json_at(given, 2)?, mut known)?,
+        "setData" => style.set_data(id, [("data", json_at(given, 2)?)], .Data, mut known)?,
+        "setClusterOptions" => {
+            if given.len() < 3 { fail BadStyle { at: "the options", why: "are missing" } }
+            let fields: Vec<(str, Option<str>)> = []
+            for name in ["cluster", "clusterMaxZoom", "clusterRadius"] { if given[2].get_field(name)? is .Some(value) { fields.push((name.clone(), .Some(text_of(value)?))) } }
+            style.set_data(id, fields, .All, mut known)?
+        }
         "removeLayer" => {
             let i = style.place_of(id)?
             let _ = style.written.try_remove(i)
@@ -101,17 +107,19 @@ pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource
     }
 }
 
-pub fn Style.set_data(mut style: Style, id: str, data: Option<str>, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+/// Changes these fields of a source with GeoJSON.
+pub fn Style.set_data(mut style: Style, id: str, fields: Vec<(str, Option<str>)>, change: Change, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     for i in 0..known.len() {
         if known[i].source.id != id { continue }
         if known[i].source.geojson is .None { fail BadStyle { at: "source \"$id\"", why: "is not GeoJSON" } }
-        let text = with_field(known[i].text, "data", data)?
+        let text = known[i].text.clone()
+        for (name, value) in fields { text = with_field(text, name, value)? }
         known[i] = know_source(id, std.json.Cursor.new(std.bytes.of_str(text)), "")?
         for j in 0..style.sources.len() {
             if style.sources[j].id != id { continue }
-            let change = style.sources[j].change
+            let before = style.sources[j].change
             style.sources[j] = known[i].with_data()?
-            if change != .All { style.sources[j].change = .Data }
+            style.sources[j].change = if before == .All { .All } else { change }
         }
         return
     }

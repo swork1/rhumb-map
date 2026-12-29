@@ -127,7 +127,7 @@ priv fn View.read_about(view: View, given: expression.Value) -> About fails { st
     About { source: name, layer, id }
 }
 
-priv fn View.file_of(view: View, id: str) -> Option<u64> {
+pub fn View.file_of(view: View, id: str) -> Option<u64> {
     let .Some(s) = view.style else { return .None }
     for i in 0..view.files.len() { if s.sources[i].id == id { return .Some(i) } }
     .None

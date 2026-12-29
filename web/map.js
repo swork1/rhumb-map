@@ -5,6 +5,7 @@ import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
 import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
+import { geojsonSource } from "./geojson_source.js";
 import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
@@ -205,11 +206,8 @@ export class Map extends Moves {
   getSource(id) {
     const source = this.#engine.written("source", id);
     if (source?.type !== "geojson") return source && { id, ...source };
-    const { data, ...rest } = source;
-    // Pages read `_data` too, from before there was `serialize`.
-    const own = { id, ...rest, _data: data, serialize: () => ({ ...rest, data: own._data }),
-      setData: (data) => { this.#change("setData", id, data); own._data = data; return own; } };
-    return own;
+    const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
+    return geojsonSource(id, source, (...call) => this.#change(...call), ask);
   }
 
   /** Where the heights of the ground come from: `{ source, exaggeration }`, or nothing for flat ground. */
