@@ -104,6 +104,12 @@ pub fn Frame.back(f: Frame, x: f64, y: f64) -> (f64, f64) {
     f.eye.on_map((right - f.left) / f.side, (down - f.top) / f.side)
 }
 
+/// The same for something that is so many pixels higher than the middle of the screen.
+pub fn Frame.back_at(f: Frame, x: f64, y: f64, higher: f64) -> (f64, f64) {
+    let (right, down) = f.eye.under_at(x, y, higher)
+    f.eye.on_map((right - f.left) / f.side, (down - f.top) / f.side)
+}
+
 /// The same for a direction on the map before it is tilted, as long as before.
 pub fn Frame.turn(f: Frame, x: f64, y: f64) -> (f64, f64) { f.eye.on_screen(x, y) }
 
