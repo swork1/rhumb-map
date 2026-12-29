@@ -39,22 +39,25 @@ export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZo
     dragPan: new DragPan(dragPan, (opts) => engine.setGlide(opts)), doubleClickZoom: new Switch(doubleClickZoom), scrollZoom: new ScrollZoom(scrollZoom), dragRotate: new Switch(dragRotate),
     touchZoomRotate: new TouchZoomRotate(touchZoomRotate), touchPitch: new Switch(touchPitch),
   };
-  for (const [name, one] of Object.entries(all)) one.isActive = () => engine.isActive(name);
+  for (const [name, one] of Object.entries(all)) {
+    const bit = 1 << ["dragPan", "dragRotate", "touchZoomRotate", "touchPitch", "scrollZoom", "doubleClickZoom"].indexOf(name);
+    one.isActive = () => (engine.call("map_active") & bit) !== 0;
+  }
   const isOn = (name) => all[name].isEnabled();
-  const drags = () => engine.setDragging(isOn("dragPan"), isOn("doubleClickZoom"));
+  const drags = () => engine.call("map_set_dragging", isOn("dragPan") ? 1 : 0, isOn("doubleClickZoom") ? 1 : 0);
   for (const name of ["dragPan", "doubleClickZoom"]) all[name].listen(drags);
 
   // The second is for a double tap that goes on as a drag. Pages also turn that off by its name with a line.
   const [twist, tapDrag] = [new Switch(true), new Switch(true)];
   const twists = () => {
     const on = isOn("touchZoomRotate");
-    engine.setTurning(bearingSnap, on && twist.isEnabled(), on, on && tapDrag.isEnabled(), all.touchZoomRotate.isInMiddle);
+    engine.call("map_set_turning", bearingSnap, on && twist.isEnabled(), on, on && tapDrag.isEnabled(), all.touchZoomRotate.isInMiddle);
   };
   for (const one of [all.touchZoomRotate, twist, tapDrag]) one.listen(twists);
   all.touchZoomRotate.withParts({ Rotation: twist, TapDragZoom: tapDrag })._tapDragZoom = tapDrag;
 
   const [tilt, turn] = [new Switch(pitchWithRotate), new Switch(true)];
-  const tilts = () => engine.setTilting(isOn("touchPitch"), pitchWithRotate && tilt.isEnabled(), turn.isEnabled());
+  const tilts = () => engine.call("map_set_tilting", isOn("touchPitch") ? 1 : 0, pitchWithRotate && tilt.isEnabled() ? 1 : 0, turn.isEnabled() ? 1 : 0);
   for (const one of [all.touchPitch, tilt, turn]) one.listen(tilts);
   all.dragRotate.withParts({ Pitch: tilt, Rotation: turn });
   return all;

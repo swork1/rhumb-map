@@ -89,10 +89,10 @@ export class Map extends ImageCalls {
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
-    this.#engine.limitZoom(minZoom, maxZoom);
-    this.#engine.limitPitch(minPitch, maxPitch);
+    this.#engine.call("map_limit_zoom", minZoom ?? NaN, maxZoom ?? NaN);
+    this.#engine.call("map_limit_pitch", minPitch ?? NaN, maxPitch ?? NaN);
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
-    this.#engine.keepApart(!crossSourceCollisions);
+    this.#engine.call("map_keep_apart", crossSourceCollisions ? 0 : 1);
     this.setFadeDuration(fadeDuration);
     this.#engine.jump(start, zoom, bearing, pitch);
     this.#container.classList.add("mapboxgl-map");
@@ -109,7 +109,7 @@ export class Map extends ImageCalls {
     });
     this.#canvas.element.addEventListener("webglcontextrestored", () => {
       this.#canvas.restore();
-      this.#engine.renewShapes();
+      this.#engine.call("map_renew_shapes");
       this.#uploads.forget();
       this.triggerRepaint();
       this.fire("webglcontextrestored");
@@ -136,7 +136,7 @@ export class Map extends ImageCalls {
         wheel: (x, y, turn, unit, fine) => {
           const { rates: [fingers, wheel], isInMiddle } = this.scrollZoom;
           const middle = this.project(this.getCenter());
-          this.#engine.wheel(...(isInMiddle ? [middle.x, middle.y] : [x, y]), turn * (fine ? fingers : wheel), unit, fine);
+          this.#engine.call("map_wheel", ...(isInMiddle ? [middle.x, middle.y] : [x, y]), turn * (fine ? fingers : wheel), unit, fine ? 1 : 0);
         },
         after: () => this.triggerRepaint(),
         turns: () => this.dragRotate.isEnabled(),
@@ -212,12 +212,12 @@ export class Map extends ImageCalls {
   set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
   #help(name, on) {
     this.#helps[name] = Boolean(on);
-    this.#engine.showHelps(...Object.values(this.#helps));
+    this.#engine.call("map_show_helps", ...Object.values(this.#helps));
     this.triggerRepaint();
   }
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration() { return this.#fades; }
-  setFadeDuration(duration) { this.#fades = duration; this.#engine.fade(duration); return this; }
+  setFadeDuration(duration) { this.#fades = duration; this.#engine.call("map_fade", duration); return this; }
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
   isRotating() { return this.#rotating; }
@@ -284,7 +284,8 @@ export class Map extends ImageCalls {
 
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
   queryTerrainElevation(place, { exaggerated = true } = {}) {
-    const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);
+    const { lng, lat } = LngLat.convert(place);
+    const height = this.#removed ? NaN : this.#engine.call("map_height", lng, lat, exaggerated ? 1 : 0);
     return Number.isNaN(height) ? null : height;
   }
 
@@ -394,7 +395,7 @@ export class Map extends ImageCalls {
   #addRaster(number, image) {
     const size = sizeOf(image);
     this.#canvas.addRaster(number, image);
-    this.#engine.givePicture(number, size);
+    this.#engine.call("map_give_picture", BigInt(number), size.width, size.height);
   }
 
   async #work({ number, job }) {
@@ -442,7 +443,7 @@ export class Map extends ImageCalls {
     if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { calls, complete } = this.#engine.draw(size, this.#canvas.ratio);
-    if (this.#engine.isFading() || this.#repaints) this.triggerRepaint();
+    if (this.#engine.call("map_fading") === 1 || this.#repaints) this.triggerRepaint();
     const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems, tile_errors } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
