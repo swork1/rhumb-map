@@ -170,7 +170,7 @@ pub fn View.text_of(view: View, what: str, id: str) -> str {
         "source" => {
             let text = s.source_text(id) ?? ""
             if text != "" && view.file_of(id) is .Some(i) && view.files[i].source.geojson() is .Some(d) && d.edited {
-                return style.with_field(text, "data", .Some(d.to_geojson())) catch { _ => text }
+                return style.with_field(text, "data", .Some(d.to_geojson())) catch { style.BadStyle { .. } | std.json.Bad { .. } => text }
             }
             text
         }
