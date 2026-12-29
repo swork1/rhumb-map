@@ -150,6 +150,7 @@ pub fn Reader.add_polygon(mut r: Reader, json: std.json.Cursor) fails { BadData,
         // Without its outline, a polygon has nothing.
         if spots.len() < 3 { if first { return } else { continue } }
         if !spots[0].is_at(spots[spots.len() - 1]) { spots.push(spots[0]) }
+        rewind(mut spots, !first)
         weigh(mut spots, r.finest)
         spots.truncate(spots.len() - 1)
         r.parts.push(Part { size: area_of(spots), spots, hole: !first })

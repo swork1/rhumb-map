@@ -58,8 +58,8 @@ void main() {
   lit = vec4(clamp((shade.rgb + 0.03) * bright * dark * looks[1].rgb, 0.3 * (1.0 - looks[1].rgb), vec3(1)), 1) * sizes.z;
 #ifdef PAT
   vec4 rect = look(2), place = look(3), tint = look(4);
-  float ratio = abs(place.z), height = top > 0.0 ? sizes.y : sizes.x;
-  patAt = (roof ? place.xy + point * sizes.w : vec2(place.x + around.y * sizes.w, place.y - height * place.w)) * ratio;
+  float ratio = abs(place.z), elevation = ground + (top > 0.0 ? sizes.y : sizes.x - (split > 0.0 && sizes.x == 0.0 ? 10.0 : 0.0));
+  patAt = (roof ? place.xy + point * sizes.w : vec2(place.x + around.y * sizes.w, place.y - elevation * place.w)) * ratio;
   outRect = rect;
   outTint = tint;
   outLook = vec4(place.z, looks[0].w, faces, sizes.z);

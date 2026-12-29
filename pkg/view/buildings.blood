@@ -106,7 +106,7 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
                     let tint = tint_of(image, b.color_at(zoom, .None), 1.0)
                     for n in looks_of_buildings(b, zoom, .None, tile_z.to_f32()) { steps.push(n) }
                     for n in [slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32()] { steps.push(n) }
-                    for n in [wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(), signed_ratio(image), std.f64.pow(2.0, zoom - 16.0).to_f32()] { steps.push(n) }
+                    for n in [wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(), signed_ratio(image), std.f64.pow(2.0, zoom.floor() - 16.0).to_f32()] { steps.push(n) }
                     for n in tint { steps.push(n) }
                 }
             } else {
