@@ -29,8 +29,8 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
     let on = view.stands_in(q.box, eye)
     // The place of the layer, and how many were found before it.
     let found: Vec<(u64, u64, str)> = []
-    let buildings: Vec<(u64, source.Hit, camera.Spot)> = []
-    let building_at: std.Map<(u64, str), u64> = std.Map.new()
+    let buildings: Vec<(u64, u64, source.Hit, camera.Spot)> = []
+    let building_at: std.Map<(u64, str), Vec<u64>> = std.Map.new()
     for file in 0..view.files.len() {
         if view.files[file].raster is .Some(_) { continue }
         let layers: Vec<u64> = []
@@ -99,13 +99,22 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     if !building && far > reach_of(layer, eye.zoom(), .Some(h.feature)) * at.scale { continue }
                     if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                     if building {
-                        let key = expression.Feature.key(h.feature)
+                        let key = if h.feature.id != .Null { "i:${h.feature.id.to_json()}" } else { "k:${expression.Feature.key(h.feature)}" }
+                        let list = building_at.get_cloned((i, key.clone())) ?? []
                         let inside = inside_tile(h)
-                        if building_at.lookup((i, key.clone())) is .Some(idx) {
-                            if inside && !inside_tile(buildings[idx].1) { std.mem.replace(mut buildings[idx], (i, h.clone(), shown.from)) }
-                        } else {
-                            building_at.insert((i, key), buildings.len())
-                            buildings.push((i, h.clone(), shown.from))
+                        let joined = false
+                        for idx in list {
+                            let old = buildings[idx]
+                            if same_building(old.2, old.1, h, place.key()) {
+                                if inside && !inside_tile(old.2) { std.mem.replace(mut buildings[idx], (i, place.key(), h.clone(), shown.from)) }
+                                joined = true
+                                break
+                            }
+                        }
+                        if !joined {
+                            list.push(buildings.len())
+                            buildings.push((i, place.key(), h.clone(), shown.from))
+                            building_at.insert((i, key), list)
                         }
                         continue
                     }
@@ -115,8 +124,8 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
             }
         }
     }
-    buildings.sort_by { a, b => b.0.cmp(a.0).then(a.1.far.cmp(b.1.far)) }
-    for (i, h, spot) in buildings {
+    buildings.sort_by { a, b => b.0.cmp(a.0).then(a.2.far.cmp(b.2.far)) }
+    for (i, _, h, spot) in buildings {
         let layer = s.layers[i]
         found.push((i, found.len(), describe(h, s.layer_text(layer.id) ?? "null", s.source_id(layer), layer.source_layer(), spot)))
     }
@@ -408,6 +417,15 @@ priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.
         .Line { line: l } => sizes_of(l, zoom, feature)[0].to_f64(),
         .Circle { circle: c } => c.radius.number_at(zoom, feature) + c.edge_width.number_at(zoom, feature),
     }
+}
+
+/// Whether two hits are pieces of the same building.
+priv fn same_building(a: source.Hit, a_tile: u64, b: source.Hit, b_tile: u64) -> bool {
+    if a.feature.id != .Null && b.feature.id != .Null { return a.feature.id == b.feature.id }
+    if a.feature.id != .Null || b.feature.id != .Null { return false }
+    if a_tile == b_tile { return false }
+    if inside_tile(a) && inside_tile(b) { return false }
+    expression.Feature.key(a.feature) == expression.Feature.key(b.feature)
 }
 
 /// Whether all of a feature is inside its tile, not cut off at the border.

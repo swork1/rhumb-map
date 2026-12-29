@@ -176,6 +176,22 @@ test "a building is found on its roof and walls, and not below its base" {
     assert asked(mut v, "{\"box\": [$cx, $cy, $cx, $cy]}")? == "1"
 }
 
+priv const TWINS: str = r#"{"version": 8, "sources": {"b": {"type": "geojson", "data": {"type": "FeatureCollection", "features": [
+    {"type": "Feature", "properties": {"n": 1}, "geometry": {"type": "Polygon", "coordinates": [[[0.001, -0.0005], [0.0015, -0.0005], [0.0015, 0.0005], [0.001, 0.0005], [0.001, -0.0005]]]}},
+    {"type": "Feature", "properties": {"n": 1}, "geometry": {"type": "Polygon", "coordinates": [[[0.002, -0.0005], [0.0025, -0.0005], [0.0025, 0.0005], [0.002, 0.0005], [0.002, -0.0005]]]}}]}}}, "layers": [
+    {"id": "houses", "type": "fill-extrusion", "source": "b", "paint": {"fill-extrusion-height": 100}}]}"#
+
+test "two equal buildings in one tile are both found" {
+    let v = View.new()
+    let _ = v.set_style(TWINS)?
+    v.jump(.None, .Some(14.0), .None, .Some(60.0))
+    let _ = steps(mut v)
+    let eye = v.camera(512.0, 512.0)
+    let (ax, ay) = screen_at(eye, 14, 0.00125, 0.0, 100.0)
+    let (bx, by) = screen_at(eye, 14, 0.00225, 0.0, 100.0)
+    assert asked(mut v, "{\"box\": [$ax, $ay, $bx, $by]}")? == "1 1"
+}
+
 test "on a tilted map, everything is found where it is drawn" {
     let v = View.new()
     let _ = v.set_style(SHAPES)?
