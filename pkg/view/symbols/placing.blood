@@ -120,17 +120,20 @@ priv fn MapFile.sort_turned(mut file: MapFile, mut steps: Vec<f32>, from: camera
     if old.made[at].bearing == eye.bearing() { return }
     let made = old.made[at]
     let frame = eye.tile_at(from)
-    let heights: Vec<(f64, u64)> = []
-    for i in 0..made.spots.len() { heights.push(((frame.turn(made.spots[i].x, made.spots[i].y).1 * STEPS).round(), i)) }
-    // Of features at the same height the first one is on top.
-    heights.sort_by({ (a: (f64, u64), b: (f64, u64)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { made.spots[b.1].feature.cmp(made.spots[a.1].feature).then(a.1.cmp(b.1)) } })
+    let keys: Vec<f64> = Vec.with_capacity(2 * made.spots.len())
+    for spot in made.spots {
+        keys.push((frame.turn(spot.x, spot.y).1 * STEPS).round())
+        // Of features at the same height the first one is on top.
+        keys.push(-spot.feature.to_f64())
+    }
+    let order = sorting.order_of(keys, 2)
     for n in [graphics.SORT, made.held.number.to_f32(), made.held.triangles.to_f32()] { steps.push(n) }
-    for (_, i) in heights {
+    for i in order {
         let end = if i + 1 < made.spots.len() { made.spots[i + 1].corner } else { made.held.triangles }
         for corner in made.spots[i].corner..end { steps.push(corner.to_f32()) }
     }
     let .Some(tile) = file.tiles.remove(key) else { return }
-    tile.made[at].order = [i for (_, i) in heights]
+    tile.made[at].order = order
     tile.made[at].bearing = eye.bearing()
     file.tiles.insert(key, tile)
 }
@@ -141,13 +144,12 @@ priv fn drawn_at(made: Made, i: u64) -> u64 { if i < made.order.len() { made.ord
 /// Labels of a tile that is higher on the screen take their room first. Dragging the map does not change the order, so labels at the
 /// edge between two tiles do not take turns.
 pub fn from_the_top(tiles: Vec<Shown>, eye: camera.Camera) -> Vec<Shown> {
-    let all: Vec<((u64, f64, f64), Shown)> = []
+    let keys: Vec<f64> = []
     for tile in tiles {
         let (x, y) = eye.on_screen(tile.from.x.to_f64() + tile.from.world.to_f64() * (1u64 << tile.from.z).to_f64(), tile.from.y.to_f64())
-        all.push(((tile.from.z, y, x), tile))
+        for n in [tile.from.z.to_f64(), y, x] { keys.push(n) }
     }
-    all.sort_by({ (a: ((u64, f64, f64), Shown), b: ((u64, f64, f64), Shown)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
-    [tile for (_, tile) in all]
+    [tiles[i] for i in sorting.order_of(keys, 3)]
 }
 
 /// The groups of all tiles. `drawn` says that the last drawing had this layer.
@@ -225,9 +227,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         }
     }
     if layout.sort is .Some(_) && !layout.by_height {
-        order.sort_by({ (a: (f64, u64, u64), b: (f64, u64, u64)) -> Ordering =>
-            if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 != b.1 { a.1.cmp(b.1) } else { a.2.cmp(b.2) }
-        })
+        order = [order[i] for i in sorting.order_of([sort for (sort, _, _) in order], 1)]
     }
     for words in [false, true] { go_on_as(mut before, mut lost, words, file, groups, order, clock, NEAR / eye.tile_at(camera.Spot { z: 0, x: 0, y: 0, world: 0 }).side) }
     let icon_by = shift_of(s.icons.translate, eye)
@@ -444,9 +444,8 @@ pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: styl
         if made.order.len() == 0 { all.append_cloned(ranks); continue }
         for rank in 0..made.order.len() { for (i, feature) in ranks { if made.order[rank] == i { all.push((rank, feature)) } } }
     }
-    all.sort_by { a, b => b.0.cmp(a.0) }
     let known = std.Set<u64>.new()
     let features: Vec<u64> = []
-    for (_, feature) in all { if known.insert(feature) { features.push(feature) } }
+    for i in sorting.order_of([-rank.to_f64() for (rank, _) in all], 1) { if known.insert(all[i].1) { features.push(all[i].1) } }
     features
 }

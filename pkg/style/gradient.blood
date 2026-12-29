@@ -17,10 +17,10 @@ priv const SAME: f32 = 0.002
 priv fn stops_of(s: Setting, low: f64, high: f64) -> Vec<Stop> {
     let ends = [place for place in s.expression.places() if place > low && place < high]
     ends.push(high)
-    ends.sort()
     let all: Vec<Stop> = []
     let from = low
-    for to in ends {
+    for i in sorting.order_of(ends, 1) {
+        let to = ends[i]
         if to <= from { continue }
         let first = stop_at(s, from)
         // Up to the next stop, but without it: there the color can be another at once.

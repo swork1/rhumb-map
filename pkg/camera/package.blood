@@ -2,4 +2,5 @@
 Package {
     name: "camera"
     caps: []
+    deps: [Dep { name: "sorting", caps: [] }]
 }

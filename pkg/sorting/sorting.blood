@@ -1,0 +1,28 @@
+/// The compiler makes another copy of its sort for each kind of thing, and each is 10 KB of the download. So all lists that are sorted go
+/// through this one, as numbers.
+namespace sorting
+
+/// Which thing comes first, which second, and so on. Each has `each` numbers in `keys`: the first one counts, and the next ones only when
+/// those before are the same. Things that are the same in all stay as they came.
+pub fn order_of(keys: [f64], each: u64) -> Vec<u64> {
+    let count = keys.len() / each
+    let all = [i for i in 0..count]
+    if is_in_order(keys, each) { return all }
+    all.sort_by({ (a: u64, b: u64) -> Ordering => compare(keys, each, a, b) })
+    all
+}
+
+/// Many lists are in order already.
+priv fn is_in_order(keys: [f64], each: u64) -> bool {
+    for i in 1..keys.len() / each { if compare(keys, each, i - 1, i) == .Greater { return false } }
+    true
+}
+
+priv fn compare(keys: [f64], each: u64, a: u64, b: u64) -> Ordering {
+    for i in 0..each {
+        let (one, other) = (keys[a * each + i], keys[b * each + i])
+        if one < other { return .Less }
+        if one > other { return .Greater }
+    }
+    a.cmp(b)
+}

@@ -155,9 +155,9 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
         g.orders[order] = view.counter
         view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: [0.0], order: order_of_net(order) })
     }
-    let spots = eye.spots(0, camera.ZOOM_MOST.to_u64())
+    let found = eye.spots(0, camera.ZOOM_MOST.to_u64())
     // What is in front comes first, so that nothing behind it shows through, and it is painted first.
-    spots.sort_by({ (a: camera.Spot, b: camera.Spot) -> Ordering => if eye.way_to(a) < eye.way_to(b) { .Less } else if eye.way_to(a) > eye.way_to(b) { .Greater } else { .Equal } })
+    let spots = [found[i] for i in sorting.order_of([eye.way_to(s) for s in found], 1)]
     let drapes: Vec<f32> = []
     let painted: u64 = 0
     let waits = false
@@ -345,8 +345,8 @@ priv fn Ground.let_go(mut g: Ground, now: u64, mut news: News) {
     let unused: Vec<(u64, u64)> = []
     for key in g.used.keys() { if g.used.get_cloned(key) is .Some(used) && used != now && !g.stand_ins.contains(key) { unused.push((used, key)) } }
     if unused.len() <= GROUND_KEEP { return }
-    unused.sort()
-    for i in 0..unused.len() - GROUND_KEEP { g.drop_tile(unused[i].1, mut news) }
+    let order = sorting.order_of([used.to_f64() for (used, _) in unused], 1)
+    for i in 0..unused.len() - GROUND_KEEP { g.drop_tile(unused[order[i]].1, mut news) }
 }
 
 priv fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {

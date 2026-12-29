@@ -24,9 +24,9 @@ pub fn Camera.spots_around(c: Camera, zoom: f64, min: u64, max: u64, finer: f64)
     // An eye that sees more than usual looks further up.
     let tilt = if c.pitch == 0.0 || c.away == AWAY { c.pitch } else { c.pitch + (c.angle() - (0.5 / AWAY).atan() * 360.0 / PI) / 2.0 }
     let found = if tilt <= (if c.relief.times == 0.0 || finer > 0.0 { EVEN_MOST } else { EVEN_MOST_HILLY }) { c.spots_of(std.num.min(std.num.max(zoom, 0.0).to_u64(), max)) } else { c.spots_by_distance(zoom, min, max, finer) }
-    found.sort_by({ (a: (f64, Spot), b: (f64, Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
-    if c.pitch != 0.0 && found.len() > TILTED_MOST { found.truncate(TILTED_MOST) }
-    [spot for (_, spot) in found]
+    let order = sorting.order_of([far for (far, _) in found], 1)
+    if c.pitch != 0.0 && order.len() > TILTED_MOST { order.truncate(TILTED_MOST) }
+    [found[i].1 for i in order]
 }
 
 /// All tiles of a zoom that can be seen, and how far they are from the middle.

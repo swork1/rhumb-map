@@ -67,8 +67,8 @@ pub fn Mvt.tidy(mut m: Mvt, keep_bytes: u64, active: std.Set<u64>) {
         unused.push((m.used.get_cloned(key) ?? 0, key, tile.size))
     }
     if total <= keep_bytes { return }
-    unused.sort()
-    for (_, key, size) in unused {
+    for i in sorting.order_of([used.to_f64() for (used, _, _) in unused], 1) {
+        let (_, key, size) = unused[i]
         if total <= keep_bytes { return }
         m.drop(key)
         total -= size
