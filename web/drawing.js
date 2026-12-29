@@ -5,7 +5,7 @@ import { makeProgram } from "./programs.js";
 const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP] = [1, 2, 3, 4, 5, 6, 7, 8];
 const [DEEP, HIDES_NOTHING, EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64, 128];
 const [ALL, MARKED, MARKS] = [0, 1, 2];
-const SMALLER = 2;
+const [SMALLER, CLOSEST] = [2, 4];
 const WHOLE = -1;
 
 export class Drawing {
@@ -26,7 +26,7 @@ export class Drawing {
     this.#kinds = [[gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE], [gl.ALPHA, gl.ALPHA, gl.UNSIGNED_BYTE], [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
       bright ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], [gl.R32F, gl.RED, gl.FLOAT], [gl.RGBA32F, gl.RGBA, gl.FLOAT]];
     const sides = gl.getExtension("EXT_texture_filter_anisotropic");
-    this.#sharp = sides && [sides.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT))];
+    this.#sharp = sides && [sides.TEXTURE_MAX_ANISOTROPY_EXT, gl.getParameter(sides.MAX_TEXTURE_MAX_ANISOTROPY_EXT)];
     this.#shapes.set(WHOLE, this.#points(2, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])));
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
@@ -252,15 +252,15 @@ export class Drawing {
   /** Says how the picture in use is read. */
   #read(picture, how) {
     const gl = this.#gl;
-    if (how === SMALLER && !picture.small) {
+    if (how >= SMALLER && !picture.small) {
       gl.generateMipmap(gl.TEXTURE_2D);
       picture.small = true;
     }
     if (picture.read === how) return;
     picture.read = how;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, [gl.NEAREST, gl.LINEAR, gl.LINEAR_MIPMAP_LINEAR][how]);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, [gl.NEAREST, gl.LINEAR, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR_MIPMAP_NEAREST, gl.LINEAR_MIPMAP_NEAREST][how]);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, how ? gl.LINEAR : gl.NEAREST);
-    if (how === SMALLER && this.#sharp) gl.texParameterf(gl.TEXTURE_2D, ...this.#sharp);
+    if (how >= SMALLER && this.#sharp) gl.texParameterf(gl.TEXTURE_2D, this.#sharp[0], how === CLOSEST ? 1 : this.#sharp[1]);
   }
 
   /** What is drawn next goes to this picture, or for 0 to the screen. */

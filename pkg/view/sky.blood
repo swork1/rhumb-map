@@ -6,16 +6,25 @@ priv const FOG_PITCH: f64 = 60.0
 priv const FOG_COMES: f64 = 10.0
 
 pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bool) {
-    let .Some(sky) = s.sky else { return }
-    let .Some((begin, end, behind)) = eye.horizon() else { return }
+    let .Some((begin, end)) = eye.horizon() else { return }
+    let .Some(sky) = s.sky else {
+        // Without a sky, the page is seen above the ground.
+        if over && end < eye.above() {
+            for n in [graphics.SKY, 2.0] { steps.push(n) }
+            for i in 0..20u64 { steps.push(if i == 12 { begin.to_f32() } else if i == 13 { end.to_f32() } else { 0.0 }) }
+        }
+        return
+    }
     let fog = std.num.min(std.num.max((eye.pitch() - FOG_PITCH) / FOG_COMES, 0.0), 1.0)
     let half = eye.tall() / 2.0
     if fog == 0.0 && end >= eye.above() { return }
     let zoom = eye.zoom()
+    let depths = eye.depths()
+    let all = 1.0 / (1.0 - depths.sea / depths.far)
     steps.push(graphics.SKY)
     steps.push(if over { 1.0 } else { 0.0 })
     for color in [sky.color.color_at(zoom, .None), sky.horizon.color_at(zoom, .None), sky.fog.color_at(zoom, .None)] {
         for n in [color.r, color.g, color.b, color.a] { steps.push(n) }
     }
-    for n in [begin, end, sky.blend.number_at(zoom, .None) * half, fog, sky.fog_from.number_at(zoom, .None), sky.horizon_from.number_at(zoom, .None), behind] { steps.push(n.to_f32()) }
+    for n in [begin, end, sky.blend.number_at(zoom, .None) * half, fog, sky.fog_from.number_at(zoom, .None), sky.horizon_from.number_at(zoom, .None), all, all * depths.sea] { steps.push(n.to_f32()) }
 }

@@ -16,7 +16,8 @@ void main() {
     vec4 sky = mix(colors[0], colors[1], near * near);
     result = vec4(sky.rgb * sky.a, sky.a);
   } else {
-    vec4 fog = over ? fog_at(up / marks.y) : vec4(0.0);
+    if (!over || marks.w == 0.0) discard;
+    vec4 fog = fog_at(up / marks.y);
     result = vec4(fog.rgb * fog.a, fog.a);
   }
 }

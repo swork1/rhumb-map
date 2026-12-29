@@ -110,6 +110,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | --- | --- |
 | `pkg/graphics/` | Soft edges, letters and icons that can have any color, placing them on a tilted map (`symbol_*.vertex.glsl`), dashes, blending whole layers |
 | `pkg/graphics/relief.blood` | The height of a pixel, and its color between two stops |
+| `pkg/camera/horizon.blood`, `pkg/view/sky.blood` | How far can be seen, and how thick the fog is (`mercator_camera_math.ts`, `sky_program.ts`, `fog.fragment.glsl`) |
 | `pkg/graphics/hillshade.blood`, `pkg/view/hills/` | Shading hills, slopes at low zooms, tile borders |
 | `pkg/graphics/heatmap.blood`, `pkg/view/heatmap.blood` | The curve of a point, the size of its square, the smaller picture, the colors |
 | `pkg/line/line.blood` | When one kind of turn becomes another |

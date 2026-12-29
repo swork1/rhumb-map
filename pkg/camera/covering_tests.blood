@@ -1,7 +1,7 @@
 namespace camera
 
 test "photos over hills have one zoom until the map is tilted far, and then stay sharp further away" {
-    let hills = Relief { base: 1200.0, low: 1200.0, high: 3500.0, times: 1.5 }
+    let hills = Relief { base: 1200.0, low: 1200.0, high: 3500.0, deepest: 1200.0, times: 1.5 }
     let eye = Camera.new(Center { lon: -109.5, lat: 38.5 }, 10.4, 408.0, 845.0).on_ground(hills)
     for pitch in [35.0f64, 45.0, 60.0] {
         let spots = eye.tilted(pitch).spots_around(11.9, 0, 19, 2.0)

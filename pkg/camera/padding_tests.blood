@@ -32,7 +32,7 @@ test "a map with room at its side is a part of a wider one" {
 
 test "with room at the edges, WebGL draws flat and high ground where the page finds it" {
     let flat = Camera.beside(AT, 9.0, 800.0, 600.0, EDGES).facing(35.0)
-    let relief = Relief { base: 500.0, low: 0.0, high: 3000.0, times: 2.0 }
+    let relief = Relief { base: 500.0, low: 0.0, high: 3000.0, deepest: 0.0, times: 2.0 }
     for eye in [flat, flat.tilted(50.0), flat.tilted(50.0).on_ground(relief)] {
         for spot in eye.spots(0, 14) {
             let m = eye.shifted(eye.matrix(spot), 12.0, -30.0)

@@ -23,6 +23,8 @@ pub struct Ground {
     /// The lowest and the highest of what could be seen in the last drawing.
     low: f64,
     high: f64,
+    /// The lowest of the tile of heights in the middle of the screen, or 0 without one.
+    deepest: f64,
     /// The zoom that the pictures of the ground are for.
     zoom: f64,
     /// Some pictures still wait to be painted for that.
@@ -54,7 +56,7 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
     source.id = from.source.clone()
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0 }
+    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, deepest: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0 }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
@@ -66,6 +68,8 @@ pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, dr
     g.note_zooms()
     let (x, y) = eye.spot_at_middle()
     if g.meters_at(x, y) is .Some(meters) { g.base = meters }
+    g.deepest = 0.0
+    if g.grid_over(x, y) is .Some((z, column, row)) && g.grids.get_view(tiles.tile_key(z, column, row)) is .Some(grid) { g.deepest = grid.range.0 }
     g.measure(eye, times)
     settled
 }
@@ -74,7 +78,7 @@ pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, dr
 pub fn Ground.relief(g: Ground, eye: camera.Camera, times: f64) -> camera.Relief {
     let (x, y) = eye.spot_at_middle()
     let base = g.held ?? g.meters_at(x, y) ?? g.base
-    camera.Relief { base, low: std.num.min(g.low, base), high: std.num.max(g.high, base), times }
+    camera.Relief { base, low: std.num.min(g.low, base), high: std.num.max(g.high, base), deepest: g.deepest, times }
 }
 
 /// Looks for the lowest and the highest ground around what can be seen. What is between the places where it looks may be a little
@@ -115,21 +119,26 @@ priv fn Ground.note_zooms(mut g: Ground) {
     for z in zooms { g.zooms = (std.num.min(g.zooms.0, z), std.num.max(g.zooms.1, z)) }
 }
 
-/// How high the ground is at a place of the world, from 0 to 1, in meters. Nothing when that is not known yet.
-pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
+/// The closest tile of heights with a place of the world, from 0 to 1: its zoom, column and row.
+priv fn Ground.grid_over(g: Ground, x: f64, y: f64) -> Option<(u64, u64, u64)> {
     if !(y >= 0.0 && y <= 1.0) { return .None }
-    let inside = x - x.floor()
     let (least, z) = g.zooms
     loop {
         let side = (1u64 << z).to_f64()
-        let column = std.num.min((inside * side).to_u64(), (1u64 << z) - 1)
+        let column = std.num.min(((x - x.floor()) * side).to_u64(), (1u64 << z) - 1)
         let row = std.num.min((y * side).to_u64(), (1u64 << z) - 1)
-        if g.grids.get_view(tiles.tile_key(z, column, row)) is .Some(grid) {
-            return .Some(g.between(grid, z, column, row, inside * side - column.to_f64(), y * side - row.to_f64()))
-        }
+        if g.grids.contains(tiles.tile_key(z, column, row)) { return .Some((z, column, row)) }
         if z <= least { return .None }
         z -= 1
     }
+}
+
+/// How high the ground is at a place of the world, from 0 to 1, in meters. Nothing when that is not known yet.
+pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
+    let .Some((z, column, row)) = g.grid_over(x, y) else { return .None }
+    let .Some(grid) = g.grids.get_view(tiles.tile_key(z, column, row)) else { return .None }
+    let side = (1u64 << z).to_f64()
+    .Some(g.between(grid, z, column, row, (x - x.floor()) * side - column.to_f64(), y * side - row.to_f64()))
 }
 
 /// The heights at the points of a tile: `many` rows of `many`, the first at `left` and `top`, with `step` from one to the next.

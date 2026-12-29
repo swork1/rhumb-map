@@ -3,9 +3,8 @@ namespace camera
 
 /// How long the equator is, in meters.
 priv const AROUND: f64 = 40030228.884
-/// What is nearer to the eye than this is not drawn on ground with hills, and what is further than that neither. 1 is the way to the middle of the screen.
+/// What is nearer to the eye than this is not drawn on ground with hills. 1 is the way to the middle of the screen.
 priv const NEAR_END: f64 = 0.02
-priv const FAR_END: f64 = 40.0
 
 /// The heights of the ground that can be seen, in meters.
 @derive(Copy, Eq, Show)
@@ -14,11 +13,13 @@ pub struct Relief {
     pub base: f64,
     pub low: f64,
     pub high: f64,
+    /// The lowest of the whole tile of heights in the middle.
+    pub deepest: f64,
     /// How many times as high as it is the ground is drawn. 0 for flat ground.
     pub times: f64,
 }
 
-pub const FLAT: Relief = Relief { base: 0.0, low: 0.0, high: 0.0, times: 0.0 }
+pub const FLAT: Relief = Relief { base: 0.0, low: 0.0, high: 0.0, deepest: 0.0, times: 0.0 }
 
 pub fn Camera.on_ground(c: Camera, relief: Relief) -> Camera { Camera { relief, ..c } }
 
@@ -92,12 +93,12 @@ pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f6
 pub fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
     let (right, down) = (x - c.middle().0, y - c.middle().1)
     let nearer = higher * c.up / (c.height * c.away)
-    let at = (down * (1.0 - nearer) + higher * c.lean) / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
+    let at = (down * (1.0 - nearer) + higher * c.lean) / std.num.max(c.up + down * c.lean_of(), c.up / c.depths().far)
     (right * std.num.max(1.0 - at * c.lean_of() - nearer, 0.0), at)
 }
 
 /// Whether the ground is seen at this height of the screen, and not only sky.
-pub fn Camera.is_below_sky(c: Camera, y: f64) -> bool { c.pitch == 0.0 || c.up + (y - c.middle().1) * c.lean_of() > c.up / FAR }
+pub fn Camera.is_below_sky(c: Camera, y: f64) -> bool { c.pitch == 0.0 || c.up + (y - c.middle().1) * c.lean_of() > c.up / c.depths().far }
 
 /// How the ground under a point of the screen is searched: in so many steps, and then halfway between two of them so many times.
 priv const LOOK_STEPS: u64 = 400
@@ -109,9 +110,10 @@ pub fn Camera.ground_at(c: Camera, x: f64, y: f64, meters: |f64, f64| -> Option<
     let (rise, world, base) = (c.rise(), c.world(), c.relief.base)
     if rise == 0.0 { return .None }
     let last = NEAR_END
+    let far = c.depths().far
     for i in 1..=LOOK_STEPS {
         // Steps get longer further away, as everything gets smaller there.
-        let away = NEAR_END * (FAR_END / NEAR_END).pow(i.to_f64() / LOOK_STEPS.to_f64())
+        let away = NEAR_END * (far / NEAR_END).pow(i.to_f64() / LOOK_STEPS.to_f64())
         let (at, high) = c.place_away(x, y, away, world)
         if ((meters(at.0, at.1) ?? base) - base) * rise < high { last = away; continue }
         let (free, hit) = (last, away)
@@ -212,7 +214,7 @@ pub fn Camera.sight(c: Camera) -> Sight {
     let (middle, lean, nearer) = (c.middle(), c.lean_of(), c.up / (c.height * c.away))
     // The way from the eye, like the edges: it gets less to the front and up.
     let away = [c.sin * lean, -c.cos * lean, -nearer, 1.0]
-    let edges = [[0.0f64, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, -NEAREST], [0.0, 0.0, 0.0, FAR]]
+    let edges = [[0.0f64, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, -NEAREST], [0.0, 0.0, 0.0, c.depths().far]]
     let right = [c.cos, c.sin, 0.0, 0.0]
     let below = [-c.sin * c.up, c.cos * c.up, -c.lean, 0.0]
     for i in 0..4u64 {
@@ -242,6 +244,9 @@ pub fn Camera.with_heights(c: Camera, matrix: [f32; 16]) -> [f32; 16] { c.raisin
 /// The same for buildings. Their heights are always drawn as they are, so that of the ground has to be multiplied by [[Camera.times]] before.
 pub fn Camera.with_buildings(c: Camera, matrix: [f32; 16]) -> [f32; 16] { c.raising(matrix, c.pixels_of_meter(), c.relief.base * c.relief.times) }
 
+/// How many meters the edges of a tile hang down, to hide gaps to the next one: a fifth of a tile of this zoom at the equator.
+pub fn Camera.hang(c: Camera) -> f64 { AROUND / 5.0 / std.f64.pow(2.0, std.num.max(c.zoom, 0.0)) / c.relief.times }
+
 /// How many times as high as it is the ground is drawn.
 pub fn Camera.times(c: Camera) -> f64 { c.relief.times }
 
@@ -257,9 +262,10 @@ priv fn Camera.raising(c: Camera, matrix: [f32; 16], rise: f64, base: f64) -> [f
     new[12] -= (base * x * nearer).to_f32()
     new[13] -= (base * above).to_f32()
     new[15] -= (base * nearer).to_f32()
-    let slope = ((FAR_END + NEAR_END) / (FAR_END - NEAR_END)).to_f32()
+    let far = c.depths().far
+    let slope = ((far + NEAR_END) / (far - NEAR_END)).to_f32()
     for i in 0..4u64 { new[4 * i + 2] = slope * new[4 * i + 3] }
-    new[14] -= (2.0 * FAR_END * NEAR_END / (FAR_END - NEAR_END)).to_f32()
+    new[14] -= (2.0 * far * NEAR_END / (far - NEAR_END)).to_f32()
     new
 }
 

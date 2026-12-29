@@ -110,7 +110,7 @@ vec4 on_ground(vec4 from, vec2 place, vec2 by) {
 pub const FOG: str = r#"
 uniform vec4 colors[3]; // of the sky, the horizon and the fog
 uniform vec4 marks; // where the sky begins, where the ground ends, how high the sky changes its color, how thick the fog is
-uniform vec3 from; // where the fog begins, where it takes the color of the horizon, and how much of the way to the end of the ground is behind the middle
+uniform vec4 from; // where the fog begins, where it takes the color of the horizon, and how to get there from how far something is
 vec4 fog_at(float d) {
   float thick = clamp((d - from.x) / max(1.0 - from.x, 0.000001), 0.0, 1.0);
   float far = from.y < 1.0 ? smoothstep(from.y, 1.0, d) : 0.0;

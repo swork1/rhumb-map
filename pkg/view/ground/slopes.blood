@@ -69,7 +69,7 @@ pub fn Slopes.at(s: Slopes, x: f64, y: f64) -> f64 {
     let (right, down) = (inside(x) * PARTS.to_f64(), inside(y) * PARTS.to_f64())
     let (i, j) = (std.num.min(right.to_u64(), PARTS - 1), std.num.min(down.to_u64(), PARTS - 1))
     let (across, along) = (right - i.to_f64(), down - j.to_f64())
-    // The first point of each row, and the first row, hang down.
+    // The first point of each row, and the first row, are drawn lower.
     let first = (j + 1) * POINTS + i + 1
     let above = s.all[first].to_f64() * (1.0 - across) + s.all[first + 1].to_f64() * across
     let below = s.all[first + POINTS].to_f64() * (1.0 - across) + s.all[first + POINTS + 1].to_f64() * across
