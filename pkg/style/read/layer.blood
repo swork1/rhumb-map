@@ -51,34 +51,35 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
         fail BadStyle { at: "$at.filter", why: "can use \"${seen.needs.own[0]}\" only for a layer of type \"symbol\"" }
     }
     let look: Option<Look> = .None
+    let props = LayerProps.new()
     match drawn_as {
-        "background" => { look = background(paint, at, mut missing)? }
+        "background" => { look = background(paint, at, mut missing, mut props)? }
         "fill" => {
-            look = read_fill(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_fill(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "circle" => {
-            look = read_circle(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_circle(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "symbol" => {
-            look = read_symbol(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_symbol(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "line" => {
-            look = read_line(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_line(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "raster" => {
-            look = read_raster(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_raster(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "fill-extrusion" => {
-            look = read_building(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_building(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "hillshade" => {
-            look = read_hillshade(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_hillshade(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "color-relief" => {
-            look = read_relief(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_relief(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         "heatmap" => {
-            look = read_heatmap(paint, layout, from, known, at, mut missing, mut style)?
+            look = read_heatmap(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
         _ => { missing.push("type \"$drawn_as\"") }
     }
@@ -87,7 +88,7 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
     if missing.len() > 0 { return (name, .None) }
     let .Some(l) = look else { return (name, .None) }
     style.layer_count += 1
-    (name.clone(), .Some(Layer { id: name, number: style.layer_count, version: style.layer_count, min_zoom, max_zoom, look: l }))
+    (name.clone(), .Some(Layer { id: name, number: style.layer_count, version: style.layer_count, min_zoom, max_zoom, look: l, props }))
 }
 
 /// Whether a setting of a layer is in its `"layout"`. All others are in `"paint"`.
@@ -150,9 +151,10 @@ pub fn Style.read_filter(mut style: Style, value: std.json.Cursor, at: str, mut 
 }
 
 /// The number of what features are sorted by, or `.None` when it is the same for all. Layers with the same one share it.
-pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) -> Option<u64> fails { BadStyle, std.json.Bad } {
+pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>, mut props: LayerProps) -> Option<u64> fails { BadStyle, std.json.Bad } {
     let sort = Setting.number(0.0, -std.f64.INFINITY, std.f64.INFINITY)
     sort.read(value, place, key, mut missing)?
+    if sort.is_given() { props.layout.push((key.clone(), sort.clone())) }
     if !sort.expression.needs.feature { return .None }
     let text = text_of(value)?
     for i in 0..style.sorts.len() { if style.sorts[i].text == text { return .Some(i) } }
@@ -163,12 +165,12 @@ pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key
 }
 
 /// Reads a layout that has nothing but `key`, what features are sorted by.
-pub fn Style.read_only_sort(mut style: Style, layout: Option<std.json.Cursor>, at: str, key: str, mut missing: Vec<str>) -> Option<u64> fails { BadStyle, std.json.Bad } {
+pub fn Style.read_only_sort(mut style: Style, layout: Option<std.json.Cursor>, at: str, key: str, mut missing: Vec<str>, mut props: LayerProps) -> Option<u64> fails { BadStyle, std.json.Bad } {
     let found: Option<u64> = .None
     let .Some(settings) = layout else { return found }
     while tiles.next_member(mut settings)? is .Some(field) {
         let name = field.key.clone()
-        if name == key { found = style.read_sort(field.value, "$at.layout", key, mut missing)? }
+        if name == key { found = style.read_sort(field.value, "$at.layout", key, mut missing, mut props)? }
         else if name != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(name) }
     }
     found

@@ -1,6 +1,38 @@
 /// A setting of a layer. Its value can change with the zoom, and most can differ by feature.
 namespace style
 
+/// The paint and layout settings that a layer gives, for query answers.
+pub struct LayerProps {
+    paint: Vec<(str, Setting)>,
+    layout: Vec<(str, Setting)>,
+}
+
+pub fn LayerProps.new() -> LayerProps { LayerProps { paint: [], layout: [] } }
+
+pub fn LayerProps.add_paint(mut p: LayerProps, own: Named) {
+    for one in own.query_settings() { p.paint.push(one.clone()) }
+}
+
+pub fn LayerProps.add_layout(mut p: LayerProps, own: Named) {
+    for one in own.query_settings() { p.layout.push(one.clone()) }
+}
+
+/// What the looks of its features depend on, including what a query answer needs to work out.
+pub fn Layer.needs(layer: Layer) -> expression.Needs {
+    let of = match layer.look {
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } => Option<expression.Needs>.None,
+        .Fill { fill: f } => f.by_feature.clone(),
+        .Line { line: l } => l.by_feature.clone(),
+        .Circle { circle: c } => c.by_feature.clone(),
+        .Building { building: b } => b.by_feature.clone(),
+        .Heatmap { heatmap: h } => h.by_feature.clone(),
+    }
+    let all = of ?? expression.Needs.nothing()
+    for (_, s) in layer.props.paint { all.join(s.needs()) }
+    for (_, s) in layer.props.layout { all.join(s.needs()) }
+    all
+}
+
 /// How a style writes it, when that is not only as its type.
 @derive(Copy, Eq)
 priv enum Form {
@@ -292,4 +324,108 @@ priv fn is_places(value: expression.Value) -> bool {
 /// Names of fonts or other words, and not an expression that gives some.
 priv fn are_names(items: Vec<expression.Value>) -> bool {
     items.len() > 0 && items.all({ item => item is .Text { .. } }) && !(items[0].to_text() == "get" || items[0].to_text() == "var")
+}
+
+/// The layer as JSON for a query answer, with paint and layout worked out for this feature, its state and the zoom.
+pub fn Style.layer_answer(style: Style, layer: Layer, zoom: f64, feature: view expression.Feature) -> str fails { BadStyle } {
+    try { layer_answer_text(style, layer, zoom, feature)? } catch {
+        BadStyle { at, why } => fail BadStyle { at, why },
+        std.json.Bad { .. } => fail BadStyle { at: "layer \"${layer.id}\"", why: "is not JSON" },
+    }
+}
+
+priv fn layer_answer_text(style: Style, layer: Layer, zoom: f64, feature: view expression.Feature) -> str fails { BadStyle, std.json.Bad } {
+    let raw = style.layer_text(layer.id) ?? "{}"
+    let parts: Vec<str> = []
+    let saw_paint = false
+    let saw_layout = false
+    let fields = std.json.Cursor.new(std.bytes.of_str(raw))
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
+        match key {
+            "paint" => {
+                saw_paint = true
+                parts.push("\"paint\":${answer_props(field.value, layer.props.paint, zoom, feature)?}")
+            }
+            "layout" => {
+                saw_layout = true
+                parts.push("\"layout\":${answer_props(field.value, layer.props.layout, zoom, feature)?}")
+            }
+            "id" | "type" | "source" | "source-layer" | "metadata" | "minzoom" | "maxzoom" | "filter" => {
+                parts.push("${std.json.encode(key)}:${text_of(field.value)?}")
+            }
+            _ => {}
+        }
+    }
+    if !saw_paint { parts.push("\"paint\":{}") }
+    if !saw_layout { parts.push("\"layout\":{}") }
+    "{${std.text.join(parts, ",")}}"
+}
+
+priv fn answer_props(raw: std.json.Cursor, settings: Vec<(str, Setting)>, zoom: f64, feature: view expression.Feature) -> str fails { BadStyle, std.json.Bad } {
+    let parts: Vec<str> = []
+    let fields = raw
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
+        let value = if answer_setting_at(settings, key) is .Some(i) {
+            answer_value(settings[i].1.value(zoom, .Some(feature)))
+        } else { text_of(field.value)? }
+        parts.push("${std.json.encode(key)}:$value")
+    }
+    "{${std.text.join(parts, ",")}}"
+}
+
+priv fn answer_setting_at(settings: Vec<(str, Setting)>, key: str) -> Option<u64> {
+    for i in 0..settings.len() { if settings[i].0 == key { return .Some(i) } }
+    .None
+}
+
+priv fn answer_value(value: expression.Value) -> str {
+    match value {
+        .Null => "null",
+        .Number { n } => answer_number(n),
+        .Flag { on } => if on { "true" } else { "false" },
+        .Text { text } => std.json.encode(text),
+        .Color { color: c } => answer_color(c),
+        .Image { names } => answer_image(names),
+        .List { items } => "[${std.text.join([answer_value(item) for item in items], ",")}]",
+        .Object { names, values } => {
+            let parts = ["${std.json.encode(names[i])}:${answer_value(values[i])}" for i in 0..names.len()]
+            "{${std.text.join(parts, ",")}}"
+        }
+        .Formatted { sections } => answer_formatted(sections),
+    }
+}
+
+priv fn answer_number(n: f64) -> str {
+    if !n.is_finite() { return "null" }
+    if n == 0.0 { return "0" }
+    if n.abs() <= 9007199254740992.0 && n == n.trunc() { return "${n.to_i64()}" }
+    "$n"
+}
+
+/// A color as the object that MapLibre puts in a feature's layer, with the channels multiplied by alpha.
+priv fn answer_color(c: color.Color) -> str {
+    let shown = c.shown()
+    let a = shown.a.to_f64()
+    "{\"r\":${answer_number(shown.r.to_f64() * a)},\"g\":${answer_number(shown.g.to_f64() * a)},\"b\":${answer_number(shown.b.to_f64() * a)},\"a\":${answer_number(a)}}"
+}
+
+priv fn answer_image(names: Vec<str>) -> str {
+    let name = if names.len() > 0 { names[0].clone() } else { "" }
+    "{\"name\":${std.json.encode(name)},\"available\":false}"
+}
+
+priv fn answer_formatted(sections: Vec<expression.Section>) -> str {
+    let parts: Vec<str> = []
+    for s in sections {
+        let text = if s.images.len() > 0 { "" } else { s.text.clone() }
+        let image = if s.images.len() > 0 { answer_image(s.images) } else { "null" }
+        let scale = if s.scale is .Some(n) { answer_number(n) } else { "null" }
+        let fontStack = if s.fonts is .Some(f) { std.json.encode(f) } else { "null" }
+        let textColor = if s.color is .Some(c) { answer_color(c) } else { "null" }
+        let verticalAlign = if s.align is .Some(a) { std.json.encode(a) } else { "null" }
+        parts.push("{\"text\":${std.json.encode(text)},\"image\":$image,\"scale\":$scale,\"fontStack\":$fontStack,\"textColor\":$textColor,\"verticalAlign\":$verticalAlign}")
+    }
+    "{\"sections\":[${std.text.join(parts, ",")}]}"
 }

@@ -100,10 +100,12 @@ priv fn read_raster(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_raster_source(from, known, at, mut missing)?
     if from.filter is .Some(_) { missing.push("filter for raster") }
     let own = read_paint(paint, at, named(RASTER), mut missing)?
+    props.add_paint(own)
     read_no_layout(layout, mut missing)?
     if missing.len() > 0 { return .None }
     .Some(.Raster { raster: Raster {

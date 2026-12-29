@@ -154,6 +154,8 @@ pub struct Layer {
     pub min_zoom: f64,
     pub max_zoom: f64,
     pub look: Look,
+    /// What the style writes for paint and layout, for query answers.
+    props: LayerProps,
 }
 
 /// How a layer is drawn. A layer that cannot be drawn right is left out, and `Style.unsupported` says so.
@@ -442,19 +444,6 @@ pub fn Layer.source_layer(layer: Layer) -> str {
         .Building { building: b } => b.source_layer.clone(),
         .Heatmap { heatmap: h } => h.source_layer.clone(),
     }
-}
-
-/// What the looks of its features depend on. For icons and words that is nothing here.
-pub fn Layer.needs(layer: Layer) -> expression.Needs {
-    let of = match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } => Option<expression.Needs>.None,
-        .Fill { fill: f } => f.by_feature.clone(),
-        .Line { line: l } => l.by_feature.clone(),
-        .Circle { circle: c } => c.by_feature.clone(),
-        .Building { building: b } => b.by_feature.clone(),
-        .Heatmap { heatmap: h } => h.by_feature.clone(),
-    }
-    of ?? expression.Needs.nothing()
 }
 
 /// Whether any of its looks differ by feature.

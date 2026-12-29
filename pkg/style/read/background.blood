@@ -8,8 +8,9 @@ priv const BACKGROUND: [(str, Usual, bool); 3] = [
 ]
 
 /// `missing` says what it needs that cannot be drawn yet.
-priv fn background(paint: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> Option<Look> fails { BadStyle, std.json.Bad } {
+priv fn background(paint: Option<std.json.Cursor>, at: str, mut missing: Vec<str>, mut props: LayerProps) -> Option<Look> fails { BadStyle, std.json.Bad } {
     let own = read_paint(paint, at, named(BACKGROUND), mut missing)?
+    props.add_paint(own)
     .Some(.Background { background: Background {
         color: own.get("background-color"), opacity: own.get("background-opacity"), pattern: own.given("background-pattern"),
     } })

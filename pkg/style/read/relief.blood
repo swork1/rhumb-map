@@ -16,10 +16,12 @@ priv fn read_relief(
     at: str,
     mut missing: Vec<str>,
     mut style: Style,
+    mut props: LayerProps,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_heights_source(from, known, at, mut missing)?
     if from.filter is .Some(_) { missing.push("filter for color-relief") }
     let own = read_paint(paint, at, named(RELIEF), mut missing)?
+    props.add_paint(own)
     read_no_layout(layout, mut missing)?
     if missing.len() > 0 { return .None }
     let shade = own.get("color-relief-color")
