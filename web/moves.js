@@ -42,8 +42,8 @@ export class Moves extends Evented {
   getZoom() { return this.#engine.where(this.#size())[2]; }
   getMinZoom() { return this.#engine.where(this.#size())[3]; }
   getMaxZoom() { return this.#engine.where(this.#size())[4]; }
-  setMinZoom(zoom) { return this.#limit(() => this.#engine.call("map_limit_zoom", zoom ?? 0, NaN)); }
-  setMaxZoom(zoom) { return this.#limit(() => this.#engine.call("map_limit_zoom", NaN, zoom ?? 22)); }
+  setMinZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(zoom ?? 0, undefined)); }
+  setMaxZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(undefined, zoom ?? 22)); }
 
   /** The area that the map stays in, or `null`. */
   getMaxBounds() { return this.#area && copyOf(this.#area); }
@@ -65,8 +65,8 @@ export class Moves extends Evented {
   getPitch() { return this.#engine.where(this.#size())[7]; }
   getMinPitch() { return this.#engine.where(this.#size())[8]; }
   getMaxPitch() { return this.#engine.where(this.#size())[9]; }
-  setMinPitch(pitch) { return this.#limit(() => this.#engine.call("map_limit_pitch", pitch ?? 0, NaN)); }
-  setMaxPitch(pitch) { return this.#limit(() => this.#engine.call("map_limit_pitch", NaN, pitch ?? 60)); }
+  setMinPitch(pitch) { return this.#limit(() => this.#engine.limitPitch(pitch ?? 0, undefined)); }
+  setMaxPitch(pitch) { return this.#limit(() => this.#engine.limitPitch(undefined, pitch ?? 60)); }
 
   /** Moves smoothly. `web/trip.js` lists the options. */
   easeTo(options, data) { return this.#go(false, options, data); }
@@ -120,7 +120,7 @@ export class Moves extends Evented {
 
   /** The map stays where it is now. */
   stop() {
-    if (!this.#isRemoved()) this.#changed(this.#engine.events("map_stop"));
+    if (!this.#isRemoved()) this.#changed(this.#engine.stop());
     return this;
   }
 
@@ -138,7 +138,7 @@ export class Moves extends Evented {
   setVerticalFieldOfView(angle, data) {
     if (this.#isRemoved()) return this;
     const before = this.getVerticalFieldOfView();
-    this.#engine.call("map_set_sight", angle ?? NaN);
+    this.#engine.setSight(angle ?? NaN);
     if (Math.abs(this.getVerticalFieldOfView() - before) < 1e-9) return this;
     this.triggerRepaint();
     this.#changed(["movestart", "move", "moveend"], data);
@@ -155,9 +155,7 @@ export class Moves extends Evented {
   setFreeCameraOptions({ position, orientation }, data) {
     if (this.#isRemoved()) return this;
     const [pitch, bearing] = orientation ? anglesOf(orientation) : [this.getPitch(), this.getBearing()];
-    const { x, y, z } = position ?? this.#eye();
-    const { width, height } = this.#size();
-    const events = this.#engine.events("map_put_eye", x, y, z, bearing, pitch, width, height);
+    const events = this.#engine.putEye(position ?? this.#eye(), bearing, pitch, this.#size());
     this.triggerRepaint();
     this.#changed(events, data);
     return this;
@@ -182,17 +180,16 @@ export class Moves extends Evented {
 
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
-    const { lng, lat } = LngLat.convert(place);
-    const [x, y] = this.#engine.doubles("map_point", 2, lng, lat, this.#size().width, this.#size().height);
+    const [x, y] = this.#engine.point(LngLat.convert(place), this.#size());
     return { x, y };
   }
 
   /** The place on the earth at a point of the map. */
-  unproject(point) { return new LngLat(...this.#engine.doubles("map_place", 2, ...pointOf(point), this.#size().width, this.#size().height)); }
+  unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
   /** Whether a point of the screen shows ground and not sky. */
-  isPointOnSurface(point) { return !this.#isRemoved() && this.#engine.call("map_on_surface", ...pointOf(point), this.#size().width, this.#size().height) === 1; }
+  isPointOnSurface(point) { return !this.#isRemoved() && this.#engine.onSurface(...pointOf(point), this.#size()); }
 
-  #limitPlace({ width = 0, height = 0 } = {}) { this.#engine.call("map_limit_place", ...(this.#area?.toArray().flat() ?? [NaN, NaN, NaN, NaN]), this.#copies ? 1 : 0, width, height); }
+  #limitPlace(size) { this.#engine.limitPlace(this.#area?.toArray().flat(), this.#copies, size); }
 
   /** Sets a limit, and goes to where it moves the map. */
   #limit(set) {
@@ -221,9 +218,8 @@ export class Moves extends Evented {
   jumpTo({ center, zoom, bearing, pitch, padding, ...rest }, data) {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
-    if (padding !== undefined) this.#engine.call("map_pad", ...readPadding(padding, this.#edges()));
-    const place = center && LngLat.convert(center);
-    const events = this.#engine.events("map_jump", place?.lng ?? NaN, place?.lat ?? NaN, zoom ?? NaN, bearing ?? NaN, pitch ?? NaN);
+    if (padding !== undefined) this.#engine.pad(readPadding(padding, this.#edges()));
+    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch);
     this.triggerRepaint();
     this.#changed(events, data);
     return this;

@@ -90,25 +90,25 @@ export class Map extends ImageCalls {
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
-    this.#engine.call("map_limit_zoom", minZoom ?? NaN, maxZoom ?? NaN);
-    this.#engine.call("map_limit_pitch", minPitch ?? NaN, maxPitch ?? NaN);
-    this.#engine.withText("map_choose_fonts", JSON.stringify([localFontFamily || "", localIdeographFontFamily || ""]));
-    this.#engine.call("map_keep_apart", crossSourceCollisions ? 0 : 1);
+    this.#engine.limitZoom(minZoom, maxZoom);
+    this.#engine.limitPitch(minPitch, maxPitch);
+    this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
+    this.#engine.keepApart(!crossSourceCollisions);
     this.setFadeDuration(fadeDuration);
-    this.#engine.events("map_jump", start?.lng ?? NaN, start?.lat ?? NaN, zoom ?? NaN, bearing ?? NaN, pitch ?? NaN);
+    this.#engine.jump(start, zoom, bearing, pitch);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
-    this.#uploads = new Uploads(this.#canvas, (number, answer) => this.#engine.withText("map_give_job", answer, BigInt(number)) === 1);
+    this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {
       originalEvent.preventDefault();
       if (!this.#removed) this.fire("webglcontextlost", { originalEvent });
     });
     this.#canvas.element.addEventListener("webglcontextrestored", () => {
       this.#canvas.restore();
-      this.#engine.call("map_renew_shapes");
+      this.#engine.renewShapes();
       this.#uploads.forget();
       this.triggerRepaint();
       this.fire("webglcontextrestored");
@@ -131,11 +131,11 @@ export class Map extends ImageCalls {
     this.boxZoom = new BoxZoom(interactive && boxZoom, this, this.#holder, clickTolerance, this.#pointing.signal);
     if (interactive) {
       this.#input = new Input(this.#holder, {
-        finger: (what, id, x, y, time) => this.#engine.call("map_finger", ["down", "move", "up", "lost", "turn", "touch", "finger"].indexOf(what), id, x, y, time, this.#size().width, this.#size().height),
+        finger: (...given) => this.#engine.finger(...given, this.#size()),
         wheel: (x, y, turn, unit, fine) => {
           const { rates: [fingers, wheel], isInMiddle } = this.scrollZoom;
           const middle = this.project(this.getCenter());
-          this.#engine.call("map_wheel", ...(isInMiddle ? [middle.x, middle.y] : [x, y]), turn * (fine ? fingers : wheel), unit, fine ? 1 : 0);
+          this.#engine.wheel(...(isInMiddle ? [middle.x, middle.y] : [x, y]), turn * (fine ? fingers : wheel), unit, fine);
         },
         after: () => this.triggerRepaint(),
         turns: () => this.dragRotate.isEnabled(),
@@ -202,12 +202,12 @@ export class Map extends ImageCalls {
   set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
   #help(name, on) {
     this.#helps[name] = Boolean(on);
-    this.#engine.call("map_show_helps", ...Object.values(this.#helps));
+    this.#engine.showHelps(...Object.values(this.#helps));
     this.triggerRepaint();
   }
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration() { return this.#fades; }
-  setFadeDuration(duration) { this.#fades = duration; this.#engine.call("map_fade", duration); return this; }
+  setFadeDuration(duration) { this.#fades = duration; this.#engine.fade(duration); return this; }
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
   isRotating() { return this.#rotating; }
@@ -268,14 +268,13 @@ export class Map extends ImageCalls {
     const source = this.#engine.written("source", id);
     if (["image", "canvas", "video"].includes(source?.type)) return this.#placed.source(id, source);
     if (source?.type !== "geojson") return source && { id, ...source };
-    const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.ask("map_query_source", question, this.#size().width, this.#size().height));
+    const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
     return geojsonSource(id, source, (...call) => this.#change(...call), ask, () => this.#engine.written("source", id)?.data);
   }
 
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
   queryTerrainElevation(place, { exaggerated = true } = {}) {
-    const { lng, lat } = LngLat.convert(place);
-    const height = this.#removed ? NaN : this.#engine.call("map_height", lng, lat, exaggerated ? 1 : 0);
+    const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);
     return Number.isNaN(height) ? null : height;
   }
 
@@ -290,7 +289,7 @@ export class Map extends ImageCalls {
   #change(...call) {
     if (this.#removed) return this;
     if (!this.#styled) throw new Error(`${call[0]}: the style is not loaded yet`);
-    const { error, unsupported } = this.#engine.ask("map_change", call);
+    const { error, unsupported } = this.#engine.change(...call);
     unsupported.forEach(warn);
     this.triggerRepaint();
     if (error) this.fire("error", { error: new Error(`${call[0]}: ${error}`) });
@@ -308,7 +307,7 @@ export class Map extends ImageCalls {
     if (this.#removed || !this.#styled) return [];
     const points = !place ? undefined : Array.isArray(place) && typeof place[0] !== "number" ? place : [place, place];
     const { layers, filter } = options ?? {};
-    return this.#found("queryRenderedFeatures", this.#engine.ask("map_query", { box: points?.flatMap(pointOf), layers, filter }, this.#size().width, this.#size().height));
+    return this.#found("queryRenderedFeatures", this.#engine.query({ box: points?.flatMap(pointOf), layers, filter }, this.#size()));
   }
 
   /**
@@ -317,7 +316,7 @@ export class Map extends ImageCalls {
    */
   querySourceFeatures(source, { sourceLayer, filter } = {}) {
     if (this.#removed || !this.#styled) return [];
-    return this.#found("querySourceFeatures", this.#engine.ask("map_query_source", { source, sourceLayer, filter }, this.#size().width, this.#size().height));
+    return this.#found("querySourceFeatures", this.#engine.querySource({ source, sourceLayer, filter }, this.#size()));
   }
 
   #found(call, found) {
@@ -331,7 +330,7 @@ export class Map extends ImageCalls {
   #ask() {
     if (this.#asked || this.#removed) return;
     this.#asked = true;
-    this.#engine.ask("map_query", { layers: [] }, this.#size().width, this.#size().height);
+    this.#engine.query({ layers: [] }, this.#size());
     this.triggerRepaint();
   }
 
@@ -385,7 +384,7 @@ export class Map extends ImageCalls {
   #addRaster(number, image) {
     const size = sizeOf(image);
     this.#canvas.addRaster(number, image);
-    this.#engine.call("map_give_picture", BigInt(number), size.width, size.height);
+    this.#engine.givePicture(number, size);
   }
 
   async #work({ number, job }) {
@@ -433,7 +432,7 @@ export class Map extends ImageCalls {
     if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { calls, complete } = this.#engine.draw(size, this.#canvas.ratio);
-    if (this.#engine.call("map_fading") === 1 || this.#repaints) this.triggerRepaint();
+    if (this.#engine.isFading() || this.#repaints) this.triggerRepaint();
     const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems, tile_errors } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
