@@ -1,0 +1,8 @@
+namespace view
+
+test "sorted circles of several tiles are drawn together" {
+    // Tiles that follow each other with nothing between are drawn at once.
+    assert turns_of([[(1.0, 6), (2.0, 12), (5.0, 18)], [(3.0, 6), (5.0, 12)]], [18, 12]) == [(0, 0, 12), (1, 0, 6), (0, 12, 18), (1, 6, 12)]
+    assert turns_of([[(1.0, 6), (2.0, 12)]], [12]) == [(0, 0, 12)]
+    assert turns_of([[], []], [6, 12]) == [(0, 0, 6), (1, 0, 12)]
+}

@@ -22,7 +22,7 @@ pub fn Source.hits(
     let found: Vec<Hit> = []
     let all = expression.Needs.everything()
     if choice.looks is .Some(more) { all.join(more) }
-    let only_filter = Choice { looks: .None, ..choice }
+    let only_filter = Choice { looks: .None, sort: .None, ..choice }
     if s.data is .Some(data) && s.piece is .Some(piece) {
         let shapes = piece.layer.shapes
         let to_pass = if choice.filter is .Some(filter) { areas_on(filter.needs, place) } else { [] }

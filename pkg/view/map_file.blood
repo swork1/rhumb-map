@@ -87,6 +87,8 @@ pub struct Wanted {
     pub kind: Kind,
     /// Which of the style's filters the features go through.
     pub filter: Option<u64>,
+    /// Which of the style's [[style.Style.sorts]] puts them in order. Icons and words have that in their layout.
+    pub sort: Option<u64>,
     /// It is what a tile had at another zoom, and stays only until it faded.
     pub old: bool,
     pub source_layer: str,
@@ -120,7 +122,7 @@ priv struct Made {
     groups: Vec<expression.Feature>,
     /// The layers that have a table for these groups on the graphics card, and what it is for.
     tables: std.Map<u64, TableFor>,
-    /// For icons and words that are sorted over all tiles, as [[Squares]] says.
+    /// For circles, icons and words that are sorted over all tiles, as [[Squares]] says.
     runs: Vec<(f64, u64)>,
     /// The places of its icons or words, as [[Squares]] says, and for each table which of them show, as the graphics card knows it.
     spots: Vec<Spot>,
@@ -193,6 +195,7 @@ pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64
 /// Whether its shapes are different at another zoom.
 pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
     if w.filter is .Some(n) && s.filters[n].expression.needs.zoom { return true }
+    if w.sort is .Some(n) && s.sorts[n].expression.needs.zoom { return true }
     if w.ends() is .Some(n) { return s.ends[n].needs.zoom }
     if w.kind is .Icons { layout } { return s.layouts[layout].needs.zoom || s.layouts[layout].has_lines() }
     w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.needs.zoom || s.layouts[layout].has_lines() || words.text.has_images() && words.size.needs().zoom)

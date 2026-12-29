@@ -119,3 +119,11 @@ test "ends and corners can differ by feature and by zoom" {
         assert refused is .Err(_)
     }
 }
+
+test "lines can be sorted, and layers share the order" {
+    let s = Style.from_json(with_lines(r#", "layout": {"line-sort-key": ["get", "n"]}"#))?
+    assert s.layers[0].sort() == .Some(0) && s.sorts.len() == 1
+    let _ = s.change(r#"["setLayoutProperty", "a", "line-sort-key", 3]"#)?
+    // The same for all is no order.
+    assert s.layers[0].sort() is .None && s.free_sorts == [0]
+}

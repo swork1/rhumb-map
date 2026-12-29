@@ -62,7 +62,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                 if q.filter is .Some(more) { needs.join(more.needs) }
                 let choice = source.Choice {
                     filter: if layer.filter() is .Some(n) { .Some(s.filters[n].expression) } else { .None },
-                    zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false,
+                    sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false,
                 }
                 if layer.look is .Symbol { symbol } {
                     let labels = view.files[file].labels_in(q.box, shown.from, symbol, s.layouts[symbol.layout], layer.number, view.ground, eye)
@@ -193,7 +193,7 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
         if !done.insert(place.key()) { continue }
         let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
         let needs = if more is .Some(filter) { filter.needs.clone() } else { expression.Needs.nothing() }
-        let choice = source.Choice { filter: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false }
+        let choice = source.Choice { filter: .None, sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false }
         let hits = view.files[file].source.hits(number, place, source_layer, choice, view.files[file].states) { _, _, _, _ => Option<f64>.Some(0.0) }
         for h in hits {
             if more is .Some(filter) && !filter.passes(eye.zoom(), h.feature) { continue }

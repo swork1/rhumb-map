@@ -5,7 +5,7 @@ namespace view
 priv const TALL: f64 = 100.0
 priv const RADIANS: f64 = 0.017453292519943295
 
-priv fn wanted_buildings(b: style.Building) -> Wanted { Wanted { source_layer: b.source_layer.clone(), kind: .Buildings, filter: b.filter, old: false } }
+priv fn wanted_buildings(b: style.Building) -> Wanted { Wanted { source_layer: b.source_layer.clone(), kind: .Buildings, filter: b.filter, sort: .None, old: false } }
 
 /// How high the buildings of a source are at least expected to be, in meters.
 priv fn height_of_buildings(s: style.Style, source: u64, zoom: f64) -> f64 {

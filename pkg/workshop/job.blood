@@ -22,6 +22,8 @@ pub struct Wish {
     pub source_layer: str,
     /// A filter as the style writes it. Empty for none.
     pub filter: str,
+    /// What the features are sorted by, as the style writes it. Empty for nothing.
+    pub sort: str,
     pub looks: Option<expression.Needs>,
     pub measured: bool,
     pub offset: bool,
@@ -58,6 +60,9 @@ priv struct Told {
     length: u64,
     order: u64,
     groups: Vec<str>,
+    /// Its [[Points.runs]].
+    keys: Vec<f64>,
+    ends: Vec<u64>,
 }
 
 @derive(std.Json)
@@ -76,6 +81,7 @@ pub struct News {
     /// How many bytes it has.
     pub size: u64,
     pub groups: Vec<expression.Feature>,
+    pub runs: Vec<(f64, u64)>,
 }
 
 pub fn Job.to_bytes(job: Job, tile: Vec<u8>) -> Vec<u8> {
@@ -111,13 +117,17 @@ pub fn do_job(bytes: [u8]) -> Done {
             let .Some(read) = read_filter(w.filter) else { continue }
             Option<expression.Expression>.Some(read)
         }
+        let sort = if w.sort == "" { Option<expression.Expression>.None } else {
+            let .Some(read) = read_sort(w.sort) else { continue }
+            Option<expression.Expression>.Some(read)
+        }
         let ends = if w.ends == "" { Option<line.Ends>.None } else {
             let .Some(read) = read_ends(w.ends) else { continue }
             Option<line.Ends>.Some(read)
         }
         let groups = source.Groups.new()
         let choice = source.Choice {
-            filter: if filter is .Some(f) { .Some(f) } else { .None }, zoom: job.zoom,
+            filter: if filter is .Some(f) { .Some(f) } else { .None }, sort: if sort is .Some(e) { .Some(e) } else { .None }, zoom: job.zoom,
             looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset,
         }
         let points = make(from, number, place, w.kind, w.source_layer, if ends is .Some(e) { .Some(e) } else { .None }, choice, mut groups)
@@ -127,6 +137,12 @@ pub fn do_job(bytes: [u8]) -> Done {
 }
 
 /// The style read it before, so it can be read.
+priv fn read_sort(text: str) -> Option<expression.Expression> {
+    try { .Some(expression.Expression.read(expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?), .Number)?) } catch {
+        std.json.Bad { .. } | expression.Wrong { .. } | expression.NotYet { .. } => .None
+    }
+}
+
 priv fn read_ends(text: str) -> Option<line.Ends> {
     try { .Some(line.Ends.read(text)?) } catch { std.json.Bad { .. } | expression.Wrong { .. } | expression.NotYet { .. } => .None }
 }
@@ -142,6 +158,7 @@ pub fn Done.to_json(done: Done) -> str {
     std.json.encode(Answer {
         shapes: [Told {
             number: m.number, each: m.points.each, triangles: m.points.triangles, drawn: m.points.drawn(), size: m.points.size(), length: m.points.numbers.len(), order: m.points.order.len(), groups: [f.to_json() for f in m.groups],
+            keys: [key for (key, _) in m.points.runs], ends: [end for (_, end) in m.points.runs],
         } for m in done.shapes],
         problem: done.problem.clone(),
     })
@@ -154,7 +171,9 @@ pub fn read_answer(text: str) -> (Vec<News>, str) fails { std.json.Bad } {
     for t in answer.shapes {
         let groups: Vec<expression.Feature> = []
         for g in t.groups { groups.push(expression.Feature.from_json(g)?) }
-        shapes.push(News { number: t.number, each: t.each, triangles: t.triangles, drawn: t.drawn, size: t.size, groups })
+        let runs: Vec<(f64, u64)> = []
+        for i in 0..std.num.min(t.keys.len(), t.ends.len()) { runs.push((t.keys[i], t.ends[i])) }
+        shapes.push(News { number: t.number, each: t.each, triangles: t.triangles, drawn: t.drawn, size: t.size, groups, runs })
     }
     (shapes, answer.problem)
 }

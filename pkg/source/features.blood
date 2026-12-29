@@ -5,6 +5,8 @@ namespace source
 @derive(Copy)
 pub struct Choice {
     pub filter: Option<view expression.Expression>,
+    /// A number for each feature. Those with more of it are drawn later.
+    pub sort: Option<view expression.Expression>,
     pub zoom: f64,
     /// What the looks of a feature depend on. Without it, all look the same.
     pub looks: Option<view expression.Needs>,
@@ -67,6 +69,40 @@ priv fn choose_own(choice: Choice, place: rhumb_tile.Place, data: geojson.Data, 
         chosen.push(.Some(groups.number_of(one)))
     }
     chosen
+}
+
+/// What is made of the features of a layer.
+pub struct Chosen {
+    /// For each feature the number of its group, or `.None` when it is not taken.
+    pub groups: Vec<Option<u64>>,
+    /// The features in the order in which they are drawn, after what they are sorted by. Empty to take them as they come.
+    pub order: Vec<(f64, u64)>,
+    /// How many features came before, in other layers with the same name.
+    pub before: u64,
+}
+
+/// Puts them in order. Those that are the same stay as they come.
+priv fn order_of(sort: expression.Expression, zoom: f64, count: u64, about: |u64| -> expression.Feature) -> Vec<(f64, u64)> {
+    let order: Vec<(f64, u64)> = []
+    for i in 0..count {
+        let value = sort.value(zoom, .Some(about(i))) catch { expression.NoValue { .. } => expression.Value.Null }
+        order.push((if value is .Number { n } && n.is_finite() { n } else { 0.0 }, i))
+    }
+    order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) } })
+    order
+}
+
+priv fn order_in(choice: Choice, place: rhumb_tile.Place, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Vec<(f64, u64)> {
+    let .Some(sort) = choice.sort else { return [] }
+    let columns = columns_for(sort.needs, place, id_from, words, layer)
+    order_of(sort, choice.zoom, layer.shapes.features.len(), { i => feature(words, layer, columns, i) })
+}
+
+/// The same for a tile of GeoJSON.
+priv fn order_in_own(choice: Choice, place: rhumb_tile.Place, data: geojson.Data, piece: geojson.Piece) -> Vec<(f64, u64)> {
+    let .Some(sort) = choice.sort else { return [] }
+    let areas = areas_on(sort.needs, place)
+    order_of(sort, choice.zoom, piece.of.len(), { i => expression.Feature { inside: inside_of(areas, piece.layer, i), ..data.features[piece.of[i]].clone() } })
 }
 
 priv fn passes(filter: expression.Expression, zoom: f64, f: expression.Feature, areas: Vec<expression.Area>, layer: rhumb_tile.Layer, i: u64) -> bool {

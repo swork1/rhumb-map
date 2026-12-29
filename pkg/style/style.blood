@@ -17,6 +17,9 @@ pub struct Style {
     pub filters: Vec<Filter>,
     free_filters: Vec<u64>,
     /// How the icons and words of symbol layers lie, each once, like the filters.
+    /// What features are sorted by. Those with more of it are drawn later.
+    pub sorts: Vec<Filter>,
+    free_sorts: Vec<u64>,
     pub ends: Vec<line.Ends>,
     free_ends: Vec<u64>,
     pub layouts: Vec<Layout>,
@@ -135,7 +138,7 @@ pub struct GeoJson {
     pub options: geojson.Options,
 }
 
-/// Which features a layer shows.
+/// Which features a layer shows, or what they are sorted by.
 pub struct Filter {
     /// As the style writes it.
     text: str,
@@ -223,6 +226,7 @@ pub struct Fill {
     pub source_layer: str,
     /// Which of the style's filters it has.
     pub filter: Option<u64>,
+    pub sort: Option<u64>,
     color: Setting,
     opacity: Setting,
     pub pattern: Option<Setting>,
@@ -239,6 +243,7 @@ pub struct Line {
     pub source: u64,
     pub source_layer: str,
     pub filter: Option<u64>,
+    pub sort: Option<u64>,
     pub kind: line.Kind,
     /// Which of the style's [[Style.ends]] it has, if they differ by zoom or feature.
     pub ends: Option<u64>,
@@ -318,6 +323,7 @@ pub struct Circle {
     pub source: u64,
     pub source_layer: str,
     pub filter: Option<u64>,
+    pub sort: Option<u64>,
     color: Setting,
     opacity: Setting,
     pub radius: Setting,
@@ -392,6 +398,9 @@ pub fn Layer.source(layer: Layer) -> Option<u64> {
 }
 
 /// Which of the style's filters it has.
+/// Which of the style's `sorts` it has.
+pub fn Layer.sort(layer: Layer) -> Option<u64> { match layer.look { .Fill { fill: f } => f.sort, .Line { line: l } => l.sort, .Circle { circle: c } => c.sort, _ => .None } }
+
 pub fn Layer.filter(layer: Layer) -> Option<u64> {
     match layer.look {
         .Background { .. } | .Raster { .. } | .Hillshade { .. } => .None,

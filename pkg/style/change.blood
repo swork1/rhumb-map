@@ -193,13 +193,19 @@ pub fn Style.read_again(mut style: Style, id: str, text: str, known: Vec<KnownSo
     style.put_layer(Written { id: id.clone(), text: text.clone() }, drawn, before)?
 }
 
-/// Makes room for other filters, layouts and ends of lines. What was made with one that is not used any more has to go before the next change.
+/// Makes room for other filters, orders, layouts and ends of lines. What was made with one that is not used any more has to go before the next change.
 pub fn Style.free_unused(mut style: Style) {
     style.free_filters = []
     for i in 0..style.filters.len() {
         if style.layers.any({ l => l.filter() == .Some(i) }) { continue }
         style.filters[i].text = ""
         style.free_filters.push(i)
+    }
+    style.free_sorts = []
+    for i in 0..style.sorts.len() {
+        if style.layers.any({ l => l.sort() == .Some(i) }) { continue }
+        style.sorts[i].text = ""
+        style.free_sorts.push(i)
     }
     style.free_ends = []
     for i in 0..style.ends.len() {

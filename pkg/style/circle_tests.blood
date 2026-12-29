@@ -29,7 +29,7 @@ test "a circle has all that the style says" {
 
 test "circles that cannot be drawn yet are left out" {
     for (settings, want) in [
-        (r#", "layout": {"circle-sort-key": 1}"#, "circle-sort-key"),
+        (r#", "layout": {"circle-other": 1}"#, "circle-other"),
     ] {
         let s = Style.from_json(with_circles(settings))?
         assert s.layers.len() == 0

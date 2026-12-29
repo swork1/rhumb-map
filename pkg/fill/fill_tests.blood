@@ -21,7 +21,7 @@ priv fn layer() -> rhumb_tile.Layer {
 
 test "an area gives its triangles and closed edges, and a line gives nothing" {
     let f = Fill.new(false)
-    f.add(layer(), [.Some(0), .Some(0)])
+    f.add(layer(), [.Some(0), .Some(0)], [])
     // The triangle has the points of the outline.
     assert f.points == [0.0, 0.0, 1.0, 0.0, 0.0, 0.5]
     assert f.triangles == [0, 1, 2]
@@ -30,13 +30,23 @@ test "an area gives its triangles and closed edges, and a line gives nothing" {
 
 test "a feature that is not taken gives nothing" {
     let f = Fill.new(false)
-    f.add(layer(), [.None, .Some(0)])
+    f.add(layer(), [.None, .Some(0)], [])
     assert f.points.len() == 0 && f.triangles.len() == 0 && f.edges.len() == 0
 }
 
 test "with groups, each point says which one it is in" {
     let f = Fill.new(true)
-    f.add(layer(), [.Some(4), .Some(0)])
+    f.add(layer(), [.Some(4), .Some(0)], [])
     assert f.points == [0.0, 0.0, 4.0, 1.0, 0.0, 4.0, 0.0, 0.5, 4.0]
     assert f.edges.len() == 6 && f.each() == 3
+}
+
+test "areas are drawn in the order that is given" {
+    let two = layer()
+    two.shapes.features[1] = two.shapes.features[0]
+    let f = Fill.new(true)
+    f.add(two, [.Some(0), .Some(1)], [])
+    let g = Fill.new(true)
+    g.add(two, [.Some(0), .Some(1)], [(1.0, 1), (2.0, 0)])
+    assert f.points[2] == 0.0 && g.points[2] == 1.0 && f.points.len() == g.points.len()
 }

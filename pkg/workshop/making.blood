@@ -21,6 +21,8 @@ pub struct Points {
     pub order: Vec<u32>,
     /// So many of what is drawn are corners of triangles. The rest are ends of edges.
     pub triangles: u64,
+    /// Of circles that are sorted, as [[circle.Circles]] says.
+    pub runs: Vec<(f64, u64)>,
 }
 
 /// How many points are drawn.
@@ -40,20 +42,20 @@ pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kin
             let triangles = areas.triangles.len()
             let order = areas.triangles.clone()
             order.append_cloned(areas.edges)
-            Points { each: areas.each(), numbers: areas.points, order, triangles }
+            Points { each: areas.each(), numbers: areas.points, order, triangles, runs: [] }
         }
         .Buildings => {
             let buildings = from.buildings(number, place, name, choice, mut groups)
-            Points { each: buildings.each(), triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles }
+            Points { each: buildings.each(), triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles, runs: [] }
         }
         .Lines { kind: k } => {
             let lines = from.lines(number, place, name, k, ends, choice, mut groups)
-            Points { each: lines.each(), triangles: lines.order.len(), numbers: lines.corners, order: lines.order }
+            Points { each: lines.each(), triangles: lines.order.len(), numbers: lines.corners, order: lines.order, runs: [] }
         }
         .Circles => {
             let circles = from.circles(number, place, name, choice, mut groups)
             let each = circles.each()
-            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners, order: [] }
+            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners, order: [], runs: circles.runs }
         }
     }
 }

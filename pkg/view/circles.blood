@@ -1,7 +1,7 @@
 /// Drawing the circles of a layer.
 namespace view
 
-priv fn wanted_circles(c: style.Circle) -> Wanted { Wanted { source_layer: c.source_layer.clone(), kind: .Circles, filter: c.filter, old: false } }
+priv fn wanted_circles(c: style.Circle) -> Wanted { Wanted { source_layer: c.source_layer.clone(), kind: .Circles, filter: c.filter, sort: c.sort, old: false } }
 
 priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
     let inside = times_alpha(c.color_at(zoom, feature))
@@ -14,7 +14,8 @@ priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expres
 
 priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, c: style.Circle, layer: u64, ground: Option<Ground>, eye: camera.Camera) {
     let looks = looks_of_circles(c, eye.zoom(), .None)
-    let differs = c.by_feature is .Some(_)
+    let table = if c.by_feature is .Some(_) { Option<u64>.Some(layer) } else { Option<u64>.None }
+    let all: Vec<Ready> = []
     if ground is .Some(_) {
         let by = shift_of(c.translate, eye)
         let drawn: Vec<camera.Spot> = []
@@ -23,22 +24,47 @@ priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown:
             if drawn.contains(tile.from) { continue }
             drawn.push(tile.from)
             let .Some(held) = file.held(place_of(tile.from), wanted_circles(c)) else { continue }
-            stand_on(mut steps, ground, tile.from)
             let matrix = eye.with_heights(eye.shifted(eye.matrix(tile.from), by.0, by.1))
-            add_circles_of(mut steps, Ready { place: place_of(tile.from), world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix }, looks, if differs { .Some(layer) } else { .None })
+            all.push(Ready { place: place_of(tile.from), world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix })
         }
-        return
+    } else {
+        // On huge screens there are more tiles than marks. Then each tile is drawn by itself.
+        let sorts = c.sort is .Some(_) && shown.len() <= MARK_MOST
+        ready(mut steps, mut marks, file, shown, c.source, wanted_circles(c), shift_of(c.translate, eye), eye) { mut list, r =>
+            // A circle may reach into the next tile. Only what stands in for another tile stays inside.
+            let free = Ready { mark: if r.whole { 0 } else { r.mark }, ..r }
+            if sorts { all.push(free) } else { add_circles_of(mut list, free, 0, r.held.triangles, looks, table) }
+        }
     }
-    ready(mut steps, mut marks, file, shown, c.source, wanted_circles(c), shift_of(c.translate, eye), eye) { mut list, r =>
-        // A circle may reach into the next tile. Only what stands in for another tile stays inside.
-        add_circles_of(mut list, Ready { mark: if r.whole { 0 } else { r.mark }, ..r }, looks, if differs { .Some(layer) } else { .None })
+    for (i, first, end) in turns_of([if c.sort is .Some(_) { file.runs(r.place, wanted_circles(c)) } else { [] } for r in all], [r.held.triangles for r in all]) {
+        let r = all[i]
+        stand_on(mut steps, ground, camera.Spot { z: r.place.z, x: r.place.x, y: r.place.y, world: r.world })
+        add_circles_of(mut steps, r, first, end - first, looks, table)
     }
 }
 
+/// Which tile is drawn when, and from which corner to which. `runs` says for each tile what its corners are sorted by, and `counts` how many it has.
+priv fn turns_of(runs: Vec<Vec<(f64, u64)>>, counts: Vec<u64>) -> Vec<(u64, u64, u64)> {
+    if runs.len() < 2 || runs.all({ one => one.len() == 0 }) { return [(i, 0, counts[i]) for i in 0..counts.len()] }
+    // What it is sorted by, the tile, then from where to where.
+    let all: Vec<(f64, u64, u64, u64)> = []
+    for i in 0..runs.len() {
+        let first: u64 = 0
+        for (key, end) in runs[i] { all.push((key, i, first, end)); first = end }
+    }
+    all.sort_by({ (a: (f64, u64, u64, u64), b: (f64, u64, u64, u64)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) } })
+    let turns: Vec<(u64, u64, u64)> = []
+    for (_, i, first, end) in all {
+        let last = turns.len()
+        if last > 0 && turns[last - 1].0 == i { turns[last - 1].2 = end } else { turns.push((i, first, end)) }
+    }
+    turns
+}
+
 /// With a `layer`, the looks are in its table.
-priv fn add_circles_of(mut steps: Vec<f32>, r: Ready, looks: [f32; 12], layer: Option<u64>) {
-    if layer is .Some(number) { add_points_by(mut steps, graphics.CIRCLES_BY, r, 0, r.held.triangles, number); return }
-    for n in [graphics.CIRCLES, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32()] { steps.push(n) }
+priv fn add_circles_of(mut steps: Vec<f32>, r: Ready, first: u64, count: u64, looks: [f32; 12], layer: Option<u64>) {
+    if layer is .Some(number) { add_points_by(mut steps, graphics.CIRCLES_BY, r, first, count, number); return }
+    for n in [graphics.CIRCLES, r.held.number.to_f32(), first.to_f32(), count.to_f32(), r.mark.to_f32()] { steps.push(n) }
     for n in looks { steps.push(n) }
     for n in r.matrix { steps.push(n) }
 }
