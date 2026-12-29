@@ -220,12 +220,19 @@ combinations/symbol-translucent--raster-translucent
 combinations/symbol-translucent--symbol-translucent
 debug/collision-icon-text-line-translate
 debug/collision-icon-text-point-translate
+debug/collision-lines
 debug/collision-lines-large-font
 debug/collision-lines-notocjk
+debug/collision-lines-pitched
+debug/collision-lines-pitched-2
 debug/collision-lines-simple-words
 debug/collision-lines-simple-words-pitched
 debug/collision-overscaled
 debug/collision-pitched
+debug/collision-text-translate/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-map
+debug/collision-text-translate/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-viewport
+debug/collision-text-translate/rotation-alignment-map/pitch-alignment-viewport/text-translate-anchor-map
+debug/collision-text-translate/rotation-alignment-map/pitch-alignment-viewport/text-translate-anchor-viewport
 debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-map
 debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-viewport
 debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-map
@@ -500,6 +507,7 @@ icon-image/property-function
 icon-image/stretchable
 icon-image/token
 icon-no-cross-source-collision/default
+icon-offset/pitched-offset
 icon-opacity/property-function
 icon-opacity/text-only
 icon-overlap/always
@@ -1353,6 +1361,7 @@ text-justify/right
 text-keep-upright/line-placement-false
 text-keep-upright/line-placement-true
 text-keep-upright/line-placement-true-offset
+text-keep-upright/line-placement-true-pitched
 text-keep-upright/line-placement-true-rotated
 text-keep-upright/line-placement-true-text-anchor
 text-keep-upright/point-placement-align-map-false
@@ -1415,11 +1424,16 @@ text-overlap/always
 text-overlap/cooperative
 text-overlap/default
 text-overlap/never
+text-pitch-alignment/auto-text-rotation-alignment-map
 text-pitch-alignment/auto-text-rotation-alignment-viewport
+text-pitch-alignment/auto-text-rotation-alignment-viewport-glyph
+text-pitch-alignment/map-text-rotation-alignment-map
 text-pitch-alignment/map-text-rotation-alignment-viewport
 text-pitch-alignment/viewport-overzoomed
 text-pitch-alignment/viewport-overzoomed-single-glyph
+text-pitch-alignment/viewport-text-rotation-alignment-map
 text-pitch-alignment/viewport-text-rotation-alignment-viewport
+text-pitch-scaling/line-half
 text-radial-offset/basic
 text-rotate/anchor-bottom
 text-rotate/anchor-left
@@ -1457,6 +1471,7 @@ text-translate-anchor/map
 text-translate-anchor/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-map
 text-translate-anchor/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-viewport
 text-translate-anchor/rotation-alignment-map/pitch-alignment-viewport/text-translate-anchor-map
+text-translate-anchor/rotation-alignment-map/pitch-alignment-viewport/text-translate-anchor-viewport
 text-translate-anchor/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-map
 text-translate-anchor/rotation-alignment-viewport/pitch-alignment-map/text-translate-anchor-viewport
 text-translate-anchor/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-map
@@ -1473,6 +1488,7 @@ text-variable-anchor-offset/icon-image-offset
 text-variable-anchor-offset/icon-text-fit-collision-box
 text-variable-anchor-offset/no-animate-zoom
 text-variable-anchor-offset/pitched
+text-variable-anchor-offset/pitched-with-map
 text-variable-anchor-offset/rotated
 text-variable-anchor-offset/rotated-with-map
 text-variable-anchor-offset/single-justification
@@ -1491,6 +1507,7 @@ text-variable-anchor/icon-image-all-anchors
 text-variable-anchor/no-animate-zoom
 text-variable-anchor/pitched
 text-variable-anchor/pitched-offset
+text-variable-anchor/pitched-with-map
 text-variable-anchor/rotated
 text-variable-anchor/rotated-with-map
 text-variable-anchor/single-justification
