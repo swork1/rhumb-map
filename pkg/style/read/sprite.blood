@@ -13,9 +13,9 @@ pub struct Sprite {
 /// One address, or a list of sheets that each have an id. The names of the icons in the one called "default" stay as they are.
 /// Returns the resolved sprites and, when resolution changed any URL, the rewritten JSON text for `getStyle()`.
 priv fn read_sprites(value: std.json.Cursor, base: str) -> (Vec<Sprite>, Option<str>) fails { BadStyle, std.json.Bad } {
-    if value.kind()? == .Null { return ([], .None) }
-    if value.kind()? == .Str {
-        let raw = value.as_str()?
+    if tiles.kind_of(value)? == .Null { return ([], .None) }
+    if tiles.kind_of(value)? == .Str {
+        let raw = tiles.str_of(value)?
         let url = tiles.resolve_url(base, raw)
         let rewritten = if url != raw { Option<str>.Some(std.json.encode(url.clone())) } else { Option<str>.None }
         return ([Sprite { prefix: "", url }], rewritten)
@@ -25,11 +25,11 @@ priv fn read_sprites(value: std.json.Cursor, base: str) -> (Vec<Sprite>, Option<
     let items: Vec<str> = []
     let changed = false
     let list = value
-    while list.next_elem()? is .Some(one) {
+    while tiles.next_item(mut list)? is .Some(one) {
         let at = "sprite[${all.len()}]"
         need_kind(one, .Object, at, "an object")?
-        let .Some(id) = one.get_field("id")? else { fail BadStyle { at, why: "has no id" } }
-        let .Some(url_val) = one.get_field("url")? else { fail BadStyle { at, why: "has no url" } }
+        let .Some(id) = tiles.member(one, "id")? else { fail BadStyle { at, why: "has no id" } }
+        let .Some(url_val) = tiles.member(one, "url")? else { fail BadStyle { at, why: "has no url" } }
         let name = words(id, "$at.id")?
         let prefix = if name == "default" { "" } else { "$name:" }
         if all.any({ s => s.prefix == prefix }) { fail BadStyle { at: "$at.id", why: "is \"$name\", like an earlier one" } }

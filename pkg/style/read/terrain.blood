@@ -6,10 +6,10 @@ priv fn read_heights_source(source: std.json.Cursor, at: str, base: str) -> Know
     let custom = heights.Encoding { red: 1.0, green: 1.0, blue: 1.0, base: 0.0 }
     let kind = "mapbox"
     let fields = source
-    while fields.next_field()? is .Some(field) {
+    while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
-        let key = field.key_str()?
-        if !is_of_heights(key) || value.kind()? == .Null { continue }
+        let key = field.key.clone()
+        if !is_of_heights(key) || tiles.kind_of(value)? == .Null { continue }
         let place = "$at.$key"
         match key {
             "encoding" => { kind = words(value, place)? }
@@ -33,13 +33,13 @@ priv fn is_of_heights(key: str) -> bool { key == "encoding" || key == "redFactor
 
 /// Reads `terrain`. Nothing when it is `null`, or cannot be used yet, which `missing` says then.
 priv fn read_terrain(value: std.json.Cursor, known: Vec<KnownSource>, mut missing: Vec<str>) -> Option<Terrain> fails { BadStyle, std.json.Bad } {
-    if value.kind()? == .Null { return .None }
+    if tiles.kind_of(value)? == .Null { return .None }
     need_kind(value, .Object, "terrain", "an object")?
     let id: Option<str> = .None
     let exaggeration = Setting.number(1.0, 0.0, 1000.0).for_all()
     let fields = value
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         match key {
             "source" => { id = .Some(words(field.value, "terrain.source")?) }
             "exaggeration" => exaggeration.read(field.value, "terrain", key, mut missing)?,

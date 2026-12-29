@@ -19,23 +19,23 @@ priv fn read_relief(
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
+        while tiles.next_member(mut settings)? is .Some(field) {
             let value = field.value
-            let key = field.key_str()?
+            let key = field.key.clone()
             match key {
                 "color-relief-color" => shade.read(value, place, key, mut missing)?,
                 "color-relief-opacity" => opacity.read(value, place, key, mut missing)?,
                 "resampling" => resampling.read(value, place, key, mut missing)?,
                 // How fast a later change shows. A new style shows at once.
-                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
             }
         }
     }
     if layout is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
-            let key = field.key_str()?
-            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        while tiles.next_member(mut settings)? is .Some(field) {
+            let key = field.key.clone()
+            if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
         }
     }
     if missing.len() > 0 { return .None }

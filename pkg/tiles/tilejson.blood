@@ -52,7 +52,7 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
     whole.skip_value()?
     if !whole.at_end() { fail BadTileJson { why: "has something after the TileJSON object" } }
     let root = std.json.Cursor.new(bytes)
-    if root.kind()? != .Object { fail BadTileJson { why: "TileJSON must be an object" } }
+    if kind_of(root)? != .Object { fail BadTileJson { why: "TileJSON must be an object" } }
     let spec = Spec.empty()
     let token = query_param(base_url, "token")
     let inside = inside_of(base_url)
@@ -62,17 +62,17 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
     let lod_min: Option<u64> = .None
     let lod_max: Option<u64> = .None
     let fields = root
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         let value = field.value
-        if value.kind()? == .Null { continue }
+        if kind_of(value)? == .Null { continue }
         match key {
             "tiles" => {
-                if value.kind()? != .Array { fail BadTileJson { why: "TileJSON tiles must be a list" } }
+                if kind_of(value)? != .Array { fail BadTileJson { why: "TileJSON tiles must be a list" } }
                 let list = value
-                while list.next_elem()? is .Some(one) {
-                    if one.kind()? != .Str { fail BadTileJson { why: "TileJSON tiles must be strings" } }
-                    let raw = one.as_str()?
+                while next_item(mut list)? is .Some(one) {
+                    if kind_of(one)? != .Str { fail BadTileJson { why: "TileJSON tiles must be strings" } }
+                    let raw = str_of(one)?
                     let url = resolve_url(inside, raw)
                     if is_relative_url(raw) && token is .Some(tok) && tok != "" {
                         url = with_query_param(url, "token", tok)
@@ -86,16 +86,16 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
             "scheme" => { spec.scheme = .Some(read_scheme(value)?) }
             "tileSize" => { spec.tile_size = .Some(read_tile_size(value, "tileSize")?) }
             "attribution" => {
-                if value.kind()? != .Str { fail BadTileJson { why: "TileJSON attribution must be text" } }
-                spec.credit = .Some(value.as_str()?)
+                if kind_of(value)? != .Str { fail BadTileJson { why: "TileJSON attribution must be text" } }
+                spec.credit = .Some(str_of(value)?)
             }
             "copyrightText" => {
-                if value.kind()? != .Str { fail BadTileJson { why: "TileJSON copyrightText must be text" } }
-                arcgis_credit = .Some(value.as_str()?)
+                if kind_of(value)? != .Str { fail BadTileJson { why: "TileJSON copyrightText must be text" } }
+                arcgis_credit = .Some(str_of(value)?)
             }
             "tileMap" => {
-                if value.kind()? != .Str { fail BadTileJson { why: "TileJSON tileMap must be text" } }
-                if value.as_str()? != "" { spec.has_tile_map = true }
+                if kind_of(value)? != .Str { fail BadTileJson { why: "TileJSON tileMap must be text" } }
+                if str_of(value)? != "" { spec.has_tile_map = true }
             }
             "tileInfo" => {
                 let (rows, lo, hi) = read_tile_info(value)?
@@ -126,7 +126,7 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
 }
 
 priv fn read_zoom(value: std.json.Cursor, name: str) -> u64 fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
+    if kind_of(value)? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
     let n = value.as_f64()?
     if !(n >= 0.0) { fail BadTileJson { why: "TileJSON $name must not be below 0" } }
     // Some servers promise more than any map shows.
@@ -134,31 +134,31 @@ priv fn read_zoom(value: std.json.Cursor, name: str) -> u64 fails { BadTileJson,
 }
 
 priv fn read_tile_size(value: std.json.Cursor, name: str) -> f64 fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
+    if kind_of(value)? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
     let n = value.as_f64()?
     if !(n >= TILE_LEAST && n <= 4096.0) { fail BadTileJson { why: "TileJSON $name must be from 64 to 4096" } }
     n
 }
 
 priv fn read_tile_info(value: std.json.Cursor) -> (Option<f64>, Option<u64>, Option<u64>) fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Object { fail BadTileJson { why: "TileJSON tileInfo must be an object" } }
+    if kind_of(value)? != .Object { fail BadTileJson { why: "TileJSON tileInfo must be an object" } }
     let rows: Option<f64> = .None
     let lod_min: Option<u64> = .None
     let lod_max: Option<u64> = .None
     let fields = value
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         let v = field.value
-        if v.kind()? == .Null { continue }
+        if kind_of(v)? == .Null { continue }
         match key {
             "rows" => { rows = .Some(read_tile_size(v, "tileInfo.rows")?) }
             "spatialReference" => { check_web_mercator(v, "tileInfo.spatialReference")? }
             "lods" => {
-                if v.kind()? != .Array { fail BadTileJson { why: "TileJSON tileInfo.lods must be a list" } }
+                if kind_of(v)? != .Array { fail BadTileJson { why: "TileJSON tileInfo.lods must be a list" } }
                 let list = v
-                while list.next_elem()? is .Some(one) {
-                    if one.kind()? != .Object { fail BadTileJson { why: "TileJSON tileInfo.lods entries must be objects" } }
-                    if one.get_field("level")? is .Some(level) && level.kind()? != .Null {
+                while next_item(mut list)? is .Some(one) {
+                    if kind_of(one)? != .Object { fail BadTileJson { why: "TileJSON tileInfo.lods entries must be objects" } }
+                    if member(one, "level")? is .Some(level) && kind_of(level)? != .Null {
                         let z = read_zoom(level, "tileInfo.lods.level")?
                         lod_min = if lod_min is .Some(lo) { .Some(std.num.min(lo, z)) } else { .Some(z) }
                         lod_max = if lod_max is .Some(hi) { .Some(std.num.max(hi, z)) } else { .Some(z) }
@@ -172,17 +172,17 @@ priv fn read_tile_info(value: std.json.Cursor) -> (Option<f64>, Option<u64>, Opt
 }
 
 priv fn read_extent(value: std.json.Cursor) -> [f64; 4] fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Object { fail BadTileJson { why: "TileJSON fullExtent must be an object" } }
+    if kind_of(value)? != .Object { fail BadTileJson { why: "TileJSON fullExtent must be an object" } }
     let xmin: Option<f64> = .None
     let ymin: Option<f64> = .None
     let xmax: Option<f64> = .None
     let ymax: Option<f64> = .None
     let has_sr = false
     let fields = value
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         let v = field.value
-        if v.kind()? == .Null { continue }
+        if kind_of(v)? == .Null { continue }
         match key {
             "xmin" => { xmin = .Some(read_extent_num(v, "xmin")?) }
             "ymin" => { ymin = .Some(read_extent_num(v, "ymin")?) }
@@ -204,21 +204,21 @@ priv fn read_extent(value: std.json.Cursor) -> [f64; 4] fails { BadTileJson, std
 }
 
 priv fn read_extent_num(value: std.json.Cursor, name: str) -> f64 fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON fullExtent.$name must be a number" } }
+    if kind_of(value)? != .Number { fail BadTileJson { why: "TileJSON fullExtent.$name must be a number" } }
     let n = value.as_f64()?
     if !(n == n && n.abs() < 1e12) { fail BadTileJson { why: "TileJSON fullExtent.$name must be a finite number" } }
     n
 }
 
 priv fn check_web_mercator(value: std.json.Cursor, name: str) fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Object { fail BadTileJson { why: "TileJSON $name must be an object" } }
+    if kind_of(value)? != .Object { fail BadTileJson { why: "TileJSON $name must be an object" } }
     let wkid: Option<i64> = .None
     let latest_wkid: Option<i64> = .None
     let fields = value
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         let v = field.value
-        if v.kind()? == .Null { continue }
+        if kind_of(v)? == .Null { continue }
         match key {
             "wkid" => { wkid = .Some(read_wkid(v, "$name.wkid")?) }
             "latestWkid" => { latest_wkid = .Some(read_wkid(v, "$name.latestWkid")?) }
@@ -231,7 +231,7 @@ priv fn check_web_mercator(value: std.json.Cursor, name: str) fails { BadTileJso
 }
 
 priv fn read_wkid(value: std.json.Cursor, name: str) -> i64 fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
+    if kind_of(value)? != .Number { fail BadTileJson { why: "TileJSON $name must be a number" } }
     let n = value.as_f64()?
     if !(n == n && n.abs() < 1e9 && n == n.trunc()) { fail BadTileJson { why: "TileJSON $name must be a whole number" } }
     n.to_i64()
@@ -247,8 +247,8 @@ priv fn mercator_lat(y: f64) -> f64 {
 }
 
 priv fn read_scheme(value: std.json.Cursor) -> Scheme fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Str { fail BadTileJson { why: "TileJSON scheme must be \"xyz\" or \"tms\"" } }
-    match value.as_str()? {
+    if kind_of(value)? != .Str { fail BadTileJson { why: "TileJSON scheme must be \"xyz\" or \"tms\"" } }
+    match str_of(value)? {
         "xyz" => Scheme.Xyz,
         "tms" => Scheme.Tms,
         _ => fail BadTileJson { why: "TileJSON scheme must be \"xyz\" or \"tms\"" },
@@ -256,11 +256,11 @@ priv fn read_scheme(value: std.json.Cursor) -> Scheme fails { BadTileJson, std.j
 }
 
 priv fn read_bounds(value: std.json.Cursor) -> [f64; 4] fails { BadTileJson, std.json.Bad } {
-    if value.kind()? != .Array { fail BadTileJson { why: "TileJSON bounds must be four numbers" } }
+    if kind_of(value)? != .Array { fail BadTileJson { why: "TileJSON bounds must be four numbers" } }
     let list = value
     let nums: Vec<f64> = []
-    while list.next_elem()? is .Some(one) {
-        if one.kind()? != .Number { fail BadTileJson { why: "TileJSON bounds must be four numbers" } }
+    while next_item(mut list)? is .Some(one) {
+        if kind_of(one)? != .Number { fail BadTileJson { why: "TileJSON bounds must be four numbers" } }
         let n = one.as_f64()?
         if !(n == n && n.abs() < 1e9) { fail BadTileJson { why: "TileJSON bounds must be finite numbers" } }
         nums.push(n)

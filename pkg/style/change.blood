@@ -23,7 +23,7 @@ pub fn Style.follow_well(mut style: Style, call: str, mut known: Vec<KnownSource
 pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     let given: Vec<std.json.Cursor> = []
     let list = std.json.Cursor.new(std.bytes.of_str(call))
-    while list.next_elem()? is .Some(one) { given.push(one) }
+    while tiles.next_item(mut list)? is .Some(one) { given.push(one) }
     if given.len() < 2 { fail BadStyle { at: "the call", why: "has nothing to change" } }
     let what = words(given[0], "the call")?
     if what == "addLayer" { return style.add_layer(text_of(given[1])?, text_at(given, 2)?, mut known)? }
@@ -48,7 +48,7 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
         "setClusterOptions" => {
             if given.len() < 3 { fail BadStyle { at: "the options", why: "are missing" } }
             let fields: Vec<(str, Option<str>)> = []
-            for name in ["cluster", "clusterMaxZoom", "clusterRadius"] { if given[2].get_field(name)? is .Some(value) { fields.push((name.clone(), .Some(text_of(value)?))) } }
+            for name in ["cluster", "clusterMaxZoom", "clusterRadius"] { if tiles.member(given[2], name)? is .Some(value) { fields.push((name.clone(), .Some(text_of(value)?))) } }
             style.set_data(id, fields, .All, mut known)?
         }
         "setImage" => {
@@ -109,8 +109,8 @@ priv fn Style.add_source(mut style: Style, id: str, json: std.json.Cursor, mut k
 pub fn Style.remove_source(mut style: Style, id: str, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     if !known.any({ k => k.source.id == id }) { fail BadStyle { at: "source \"$id\"", why: "is not in the style" } }
     for layer in style.written {
-        let .Some(source) = std.json.Cursor.new(std.bytes.of_str(layer.text)).get_field("source")? else { continue }
-        if source.kind()? == .Str && source.as_str()? == id { fail BadStyle { at: "source \"$id\"", why: "is used by layer \"${layer.id}\"" } }
+        let .Some(source) = tiles.member(std.json.Cursor.new(std.bytes.of_str(layer.text)), "source")? else { continue }
+        if tiles.kind_of(source)? == .Str && tiles.str_of(source)? == id { fail BadStyle { at: "source \"$id\"", why: "is used by layer \"${layer.id}\"" } }
     }
     if style.terrain is .Some(t) && t.source == id { fail BadStyle { at: "source \"$id\"", why: "is used by the terrain" } }
     known.retain({ k => k.source.id != id })
@@ -142,12 +142,12 @@ pub fn Style.set_data(mut style: Style, id: str, fields: Vec<(str, Option<str>)>
 pub fn Style.add_layer(mut style: Style, given: str, before: Option<str>, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     let text = given.clone()
     need_kind(std.json.Cursor.new(std.bytes.of_str(text)), .Object, "the layer", "an object")?
-    let .Some(name) = std.json.Cursor.new(std.bytes.of_str(text)).get_field("id")? else { fail BadStyle { at: "the layer", why: "has no id" } }
+    let .Some(name) = tiles.member(std.json.Cursor.new(std.bytes.of_str(text)), "id")? else { fail BadStyle { at: "the layer", why: "has no id" } }
     let id = words(name, "the id of the layer")?
     if style.written.any({ l => l.id == id }) { fail BadStyle { at: "layer \"$id\"", why: "is in the style already" } }
     if before is .Some(other) { let _ = style.place_of(other)? }
     let sources = known.len()
-    if std.json.Cursor.new(std.bytes.of_str(text)).get_field("source")? is .Some(source) && source.kind()? == .Object {
+    if tiles.member(std.json.Cursor.new(std.bytes.of_str(text)), "source")? is .Some(source) && tiles.kind_of(source)? == .Object {
         style.add_source(id, source, mut known)?
         text = with_field(text, "source", .Some(std.json.encode(id.clone())))?
     }

@@ -3,14 +3,14 @@ namespace style
 
 /// Reads `sky`. Nothing when it is `null`.
 priv fn read_sky(value: std.json.Cursor, mut missing: Vec<str>) -> Option<Sky> fails { BadStyle, std.json.Bad } {
-    if value.kind()? == .Null { return .None }
+    if tiles.kind_of(value)? == .Null { return .None }
     need_kind(value, .Object, "sky", "an object")?
     let color = Setting.colored(136.0 / 255.0, 198.0 / 255.0, 252.0 / 255.0).for_all()
     let horizon = Setting.colored(1.0, 1.0, 1.0).for_all()
     let sky = Sky { color, horizon: horizon.clone(), fog: horizon, blend: Setting.number(0.8, 0.0, 1.0).for_all(), fog_from: Setting.number(0.5, 0.0, 1.0).for_all(), horizon_from: Setting.number(0.8, 0.0, 1.0).for_all() }
     let fields = value
-    while fields.next_field()? is .Some(field) {
-        let key = field.key_str()?
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let key = field.key.clone()
         match key {
             "sky-color" => sky.color.read(field.value, "sky", key, mut missing)?,
             "horizon-color" => sky.horizon.read(field.value, "sky", key, mut missing)?,

@@ -3,8 +3,8 @@ namespace style
 
 /// Reads `state`: an object with the default of each value.
 priv fn read_state(root: std.json.Cursor) -> expression.Value fails { BadStyle, std.json.Bad } {
-    let .Some(value) = root.get_field("state")? else { return .Object { names: [], values: [] } }
-    if value.kind()? == .Null { return .Object { names: [], values: [] } }
+    let .Some(value) = tiles.member(root, "state")? else { return .Object { names: [], values: [] } }
+    if tiles.kind_of(value)? == .Null { return .Object { names: [], values: [] } }
     need_kind(value, .Object, "state", "an object")?
     defaults_in(expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?))
 }

@@ -16,9 +16,9 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
     let from = From { source: .None, layer: .None, filter: .None }
     let missing: Vec<str> = []
     let fields = layer
-    while fields.next_field()? is .Some(field) {
+    while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
-        let key = field.key_str()?
+        let key = field.key.clone()
         match key {
             "id" => { id = .Some(words(value, "$at.id")?) }
             "type" => { kind = .Some(words(value, "$at.type")?) }
@@ -98,8 +98,8 @@ priv fn is_layer_type(kind: str) -> bool {
 }
 
 priv fn is_hidden(layout: std.json.Cursor, at: str, mut missing: Vec<str>) -> bool fails { BadStyle, std.json.Bad } {
-    let .Some(visibility) = layout.get_field("visibility")? else { return false }
-    if visibility.kind()? == .Array {
+    let .Some(visibility) = tiles.member(layout, "visibility")? else { return false }
+    if tiles.kind_of(visibility)? == .Array {
         let given = expression.Value.from_json(std.json.Value.parse_bytes(visibility.raw()?)?)
         let read = expression.Expression.read(given, .Text) catch {
             expression.Wrong { at: inside, why } => fail BadStyle { at: "$at.layout.visibility$inside", why },
@@ -116,7 +116,7 @@ priv fn is_hidden(layout: std.json.Cursor, at: str, mut missing: Vec<str>) -> bo
 
 /// The number of a filter in the style. Layers with the same one share it.
 pub fn Style.read_filter(mut style: Style, value: std.json.Cursor, at: str, mut missing: Vec<str>) -> Option<u64> fails { BadStyle, std.json.Bad } {
-    if value.kind()? == .Null { return .None }
+    if tiles.kind_of(value)? == .Null { return .None }
     let raw = value.raw()?
     let text = std.text.from_utf8_slice(raw) catch { std.Malformed { .. } => fail BadStyle { at: at.clone(), why: "is not UTF-8" } }
     for i in 0..style.filters.len() { if style.filters[i].text == text { return .Some(i) } }
@@ -152,10 +152,10 @@ pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key
 pub fn Style.read_only_sort(mut style: Style, layout: Option<std.json.Cursor>, at: str, key: str, mut missing: Vec<str>) -> Option<u64> fails { BadStyle, std.json.Bad } {
     let found: Option<u64> = .None
     let .Some(settings) = layout else { return found }
-    while settings.next_field()? is .Some(field) {
-        let name = field.key_str()?
+    while tiles.next_member(mut settings)? is .Some(field) {
+        let name = field.key.clone()
         if name == key { found = style.read_sort(field.value, "$at.layout", key, mut missing)? }
-        else if name != "visibility" && field.value.kind()? != .Null { missing.push(name) }
+        else if name != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(name) }
     }
     found
 }

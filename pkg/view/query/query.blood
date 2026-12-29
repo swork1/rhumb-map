@@ -149,17 +149,17 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
 priv fn read_question(text: str, width: f64, height: f64) -> Question fails { style.BadStyle, std.json.Bad } {
     let given = std.json.Cursor.new(std.bytes.of_str(text))
     let q = Question { box: hit.Box { left: 0.0, top: 0.0, right: width, bottom: height }, layers: .None, filter: .None }
-    if given.get_field("box")? is .Some(json) && json.kind()? == .Array {
+    if tiles.member(given, "box")? is .Some(json) && tiles.kind_of(json)? == .Array {
         let list = json
         let n: Vec<f64> = []
-        while list.next_elem()? is .Some(one) { if one.kind()? == .Number { n.push(one.as_f64()?) } }
+        while tiles.next_item(mut list)? is .Some(one) { if tiles.kind_of(one)? == .Number { n.push(one.as_f64()?) } }
         if n.len() != 4 { fail style.BadStyle { at: "the place", why: "must be a point, or two of them" } }
         q.box = hit.Box.between((n[0], n[1]), (n[2], n[3]))
     }
-    if given.get_field("layers")? is .Some(json) && json.kind()? == .Array {
+    if tiles.member(given, "layers")? is .Some(json) && tiles.kind_of(json)? == .Array {
         let list = json
         let ids: Vec<str> = []
-        while list.next_elem()? is .Some(one) { if one.kind()? == .Str { ids.push(one.as_str()?) } }
+        while tiles.next_item(mut list)? is .Some(one) { if tiles.kind_of(one)? == .Str { ids.push(tiles.str_of(one)?) } }
         q.layers = .Some(ids)
     }
     q.filter = read_more(given)?
@@ -168,7 +168,7 @@ priv fn read_question(text: str, width: f64, height: f64) -> Question fails { st
 
 /// One more filter for the features, if there is one.
 priv fn read_more(given: std.json.Cursor) -> Option<expression.Expression> fails { style.BadStyle, std.json.Bad } {
-    if given.get_field("filter")? is .Some(json) && json.kind()? != .Null {
+    if tiles.member(given, "filter")? is .Some(json) && tiles.kind_of(json)? != .Null {
         return .Some(try { expression.Expression.read_filter(expression.Value.from_json(std.json.Value.parse_bytes(json.raw()?)?))? } catch {
             expression.Wrong { at, why } => fail style.BadStyle { at: "the filter$at", why },
             expression.NotYet { what } => fail style.BadStyle { at: "the filter", why: "has $what, which is not supported yet" },
@@ -215,7 +215,7 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
 priv fn read_source_question(text: str) -> (str, str, Option<expression.Expression>) fails { style.BadStyle, std.json.Bad } {
     let given = std.json.Cursor.new(std.bytes.of_str(text))
     let names = ["", ""]
-    for (i, key) in [(0u64, "source"), (1u64, "sourceLayer")] { if given.get_field(key)? is .Some(json) && json.kind()? == .Str { names[i] = json.as_str()? } }
+    for (i, key) in [(0u64, "source"), (1u64, "sourceLayer")] { if tiles.member(given, key)? is .Some(json) && tiles.kind_of(json)? == .Str { names[i] = tiles.str_of(json)? } }
     (names[0].clone(), names[1].clone(), read_more(given)?)
 }
 

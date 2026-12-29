@@ -11,13 +11,13 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
     let most_zoom: Option<u64> = .None
     let ignored: Vec<str> = []
     let fields = source
-    while fields.next_field()? is .Some(field) {
+    while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
-        let key = field.key_str()?
+        let key = field.key.clone()
         match key {
-            "data" => match value.kind()? {
+            "data" => match tiles.kind_of(value)? {
                 .Str => {
-                    let raw = value.as_str()?
+                    let raw = tiles.str_of(value)?
                     url = tiles.resolve_url(base, raw)
                     text = .Some("")
                 }
@@ -33,7 +33,7 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
             "generateId" => { options.numbered = is_on(value, "$at.generateId")? }
             "promoteId" => { options.id_from = words(value, "$at.promoteId")? }
             "filter" => {
-                if value.kind()? == .Null { continue }
+                if tiles.kind_of(value)? == .Null { continue }
                 options.filter = text_of(value)?
                 check_expression(options.filter, "$at.filter", true, "")?
             }
@@ -71,12 +71,12 @@ priv fn read_sums(given: std.json.Cursor, at: str) -> Vec<geojson.Sum> fails { B
     need_kind(given, .Object, at, "an object")?
     let sums: Vec<geojson.Sum> = []
     let fields = given
-    while fields.next_field()? is .Some(field) {
-        let name = field.key_str()?
+    while tiles.next_member(mut fields)? is .Some(field) {
+        let name = field.key.clone()
         let parts: Vec<std.json.Cursor> = []
         need_kind(field.value, .Array, "$at.$name", "a list of two expressions")?
         let list = field.value
-        while list.next_elem()? is .Some(one) { parts.push(one) }
+        while tiles.next_item(mut list)? is .Some(one) { parts.push(one) }
         if parts.len() != 2 { fail BadStyle { at: "$at.$name", why: "must be a list of two expressions" } }
         let join = text_of(parts[0])?
         if parts[0].kind()? == .Str { join = "[$join,[\"accumulated\"],[\"get\",${std.json.encode(name.clone())}]]" }

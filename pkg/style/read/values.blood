@@ -2,12 +2,12 @@
 namespace style
 
 priv fn need_kind(value: std.json.Cursor, kind: std.json.Kind, at: str, what: str) fails { BadStyle, std.json.Bad } {
-    if value.kind()? != kind { fail BadStyle { at: at.clone(), why: "must be $what" } }
+    if tiles.kind_of(value)? != kind { fail BadStyle { at: at.clone(), why: "must be $what" } }
 }
 
 priv fn words(value: std.json.Cursor, at: str) -> str fails { BadStyle, std.json.Bad } {
     need_kind(value, .Str, at, "text")?
-    value.as_str()?
+    tiles.str_of(value)?
 }
 
 priv fn number(value: std.json.Cursor, at: str, low: f64, high: f64) -> f64 fails { BadStyle, std.json.Bad } {
@@ -21,7 +21,7 @@ priv fn read_center(value: std.json.Cursor, at: str) -> (f64, f64) fails { BadSt
     need_kind(value, .Array, at, "a list")?
     let list = value
     let parts: Vec<f64> = []
-    while list.next_elem()? is .Some(part) { parts.push(number(part, at, -100000.0, 100000.0)?) }
+    while tiles.next_item(mut list)? is .Some(part) { parts.push(number(part, at, -100000.0, 100000.0)?) }
     if parts.len() != 2 { fail BadStyle { at: at.clone(), why: "must have a longitude and a latitude" } }
     (parts[0], parts[1])
 }
@@ -29,7 +29,7 @@ priv fn read_center(value: std.json.Cursor, at: str) -> (f64, f64) fails { BadSt
 /// Whether the setting is a plain value. `null` is the same as leaving it out. Anything that is worked out for each zoom or
 /// feature is not there yet, and goes in `missing`.
 priv fn is_plain(value: std.json.Cursor, key: str, mut missing: Vec<str>) -> bool fails { std.json.Bad } {
-    match value.kind()? {
+    match tiles.kind_of(value)? {
         .Null => false,
         .Array | .Object => {
             missing.push("an expression or function for $key")

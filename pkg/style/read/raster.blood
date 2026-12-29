@@ -6,11 +6,11 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
     let missing = ""
     let ignored: Vec<str> = []
     let fields = source
-    while fields.next_field()? is .Some(field) {
+    while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
-        let key = field.key_str()?
+        let key = field.key.clone()
         if key == "type" || key == "volatile" || !for_vector && is_of_heights(key) || for_vector && key == "promoteId" { continue }
-        if value.kind()? == .Null { continue }
+        if tiles.kind_of(value)? == .Null { continue }
         match key {
             "url" => {
                 let raw = words(value, "$at.url")?
@@ -19,7 +19,7 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
             "tiles" => {
                 need_kind(value, .Array, "$at.tiles", "a list")?
                 let list = value
-                while list.next_elem()? is .Some(one) {
+                while tiles.next_item(mut list)? is .Some(one) {
                     let raw = words(one, "$at.tiles")?
                     spec.tiles.push(tiles.resolve_url(base, raw))
                 }
@@ -34,7 +34,7 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
                 need_kind(value, .Array, "$at.bounds", "four numbers")?
                 let list = value
                 let nums: Vec<f64> = []
-                while list.next_elem()? is .Some(one) { nums.push(number(one, "$at.bounds", -180.0, 180.0)?) }
+                while tiles.next_item(mut list)? is .Some(one) { nums.push(number(one, "$at.bounds", -180.0, 180.0)?) }
                 if nums.len() != 4 { fail BadStyle { at: "$at.bounds", why: "must be four numbers" } }
                 let (w, s, e, n) = (nums[0], nums[1], nums[2], nums[3])
                 if s < -90.0 || s > 90.0 || n < -90.0 || n > 90.0 || s > n {
@@ -105,9 +105,9 @@ priv fn read_raster(
     let place = "$at.paint"
     if paint is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
+        while tiles.next_member(mut settings)? is .Some(field) {
             let value = field.value
-            let key = field.key_str()?
+            let key = field.key.clone()
             match key {
                 "raster-opacity" => r.opacity.read(value, place, key, mut missing)?,
                 "raster-layer-blend" => r.blend.way.read(value, place, key, mut missing)?,
@@ -118,15 +118,15 @@ priv fn read_raster(
                 "raster-contrast" => r.contrast.read(value, place, key, mut missing)?,
                 "raster-resampling" | "resampling" => r.resampling.read(value, place, key, mut missing)?,
                 "raster-fade-duration" => r.fade_duration.read(value, place, key, mut missing)?,
-                _ => { if value.kind()? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
+                _ => { if tiles.kind_of(value)? != .Null && !key.ends_with("-transition") { missing.push(key.clone()) } }
             }
         }
     }
     if layout is .Some(object) {
         let settings = object
-        while settings.next_field()? is .Some(field) {
-            let key = field.key_str()?
-            if key != "visibility" && field.value.kind()? != .Null { missing.push(key) }
+        while tiles.next_member(mut settings)? is .Some(field) {
+            let key = field.key.clone()
+            if key != "visibility" && tiles.kind_of(field.value)? != .Null { missing.push(key) }
         }
     }
     if missing.len() > 0 { return .None }
