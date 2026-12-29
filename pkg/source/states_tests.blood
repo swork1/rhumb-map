@@ -1,0 +1,47 @@
+namespace source
+
+priv fn said(name: str, n: f64) -> expression.Value { .Object { names: [name.clone()], values: [.Number { n }] } }
+
+test "what is said about a feature adds up, and is forgotten in parts" {
+    let s = States.new()
+    s.add("a", "1", said("x", 1.0))
+    s.add("a", "1", said("y", 2.0))
+    s.add("a", "1", said("x", 3.0))
+    assert s.about("a", "1").to_json() == r#"{"x":3,"y":2}"#
+    assert s.about("b", "1") == .Null && s.about("a", "2") == .Null
+    s.remove("a", .Some("1"), .Some("x"))
+    assert s.about("a", "1").to_json() == r#"{"y":2}"#
+    s.remove("a", .Some("1"), .None)
+    assert s.about("a", "1") == .Null
+    s.add("a", "2", said("x", 1.0))
+    s.remove("a", .None, .None)
+    assert s.about("a", "2") == .Null
+}
+
+test "only real changes count, and too many are not followed" {
+    let s = States.new()
+    s.add("a", "1", said("x", 1.0))
+    s.add("b", "7", said("x", 1.0))
+    s.add("a", "1", said("x", 1.0))
+    s.remove("a", .Some("5"), .None)
+    s.remove("c", .None, .None)
+    assert s.version == 2
+    assert s.since(0, "a") == .Some(["1"]) && s.since(1, "a") == .Some([]) && s.since(1, "b") == .Some(["7"])
+    for i in 0..20u64 { s.add("a", "$i", said("x", 9.0)) }
+    assert s.since(0, "a") is .None && s.since(s.version - 1, "a") == .Some(["19"])
+    s.remove("a", .None, .None)
+    assert s.since(s.version - 1, "a") is .None && s.since(s.version, "a") == .Some([])
+}
+
+test "an id is the same as a number and as text" {
+    let ids: Vec<expression.Value> = [.Number { n: 1.0 }, .Text { text: "1" }, .Null, .Text { text: "1.0" }, .Number { n: 9007199254740992.0 }]
+    let all = [expression.Feature { shape: .Point, id: id.clone(), names: [], values: [], state: .Null } for id in ids]
+    assert with_id(all, "1") == [0, 1]
+    assert with_id(all, "1.0") == [3]
+    assert with_id(all, "") == []
+    assert with_id(all, "9007199254740992") == [4]
+    let s = States.new()
+    s.add("", "1", said("x", 5.0))
+    for i in 0..all.len() { s.tell("", mut all[i]) }
+    assert [f.state is .Null for f in all] == [false, false, true, true, true]
+}

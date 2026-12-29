@@ -3,22 +3,25 @@ namespace view
 
 /// Changes the style, as `Style.change` in `pkg/style/change.blood` says. Returns what cannot be drawn yet.
 pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle } {
+    if call.starts_with("[\"setFeatureState\"") || call.starts_with("[\"removeFeatureState\"") { view.change_state(call)?; return [] }
     let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
     let done = try s.change(call)
     for i in 0..s.sources.len() {
         let change = s.sources[i].change
         if change == .Nothing { continue }
         s.sources[i].change = .Nothing
-        if i == view.files.len() { view.files.push(MapFile.new(s.sources[i], mut view.news)) }
+        if i == view.files.len() { view.files.push(MapFile.new(s.sources[i], mut view.news)); view.use_early(s.sources[i].id, i) }
         else if change == .Data { view.files[i].change_data(s.sources[i], mut view.news) }
         else {
             view.files[i].drop_tiles(mut view.news)
             view.files[i].drop_raster(mut view.news.gone_pictures, mut view.news.cancel)
             view.files[i].drop_vector(mut view.news.cancel)
             view.files[i] = MapFile.new(s.sources[i], mut view.news)
+            view.use_early(s.sources[i].id, i)
         }
         s.sources[i].forget_data()
     }
+    for id in view.early.keys() { if s.source_text(id) is .None { let _ = view.early.remove(id) } }
     if std.mem.take(mut view.ground) is .Some(g) { g.restyled = true; view.ground = .Some(g) }
     if s.terrain_is_new { view.renew_ground(s); s.terrain_is_new = false }
     view.style = .Some(s)
@@ -73,3 +76,68 @@ pub fn MapFile.keep_only(mut file: MapFile, wanted: Vec<Making>, mut news: News)
         file.tiles.insert(key, tile)
     }
 }
+
+/// The feature that the page says something about: `source`, `sourceLayer` and `id`.
+priv struct About {
+    source: str,
+    layer: str,
+    /// As text. Without one, it is about all of the layer.
+    id: Option<str>,
+}
+
+/// Follows `["setFeatureState", about, object]` or `["removeFeatureState", about, name]`. No shape has to be made again for that.
+priv fn View.change_state(mut view: View, call: str) fails { style.BadStyle } {
+    let given = try { expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(call))?) } catch {
+        std.json.Bad { .. } => fail style.BadStyle { at: "what was given", why: "is not JSON" },
+    }
+    let .List { items } = given else { return }
+    let about = view.read_about(if items.len() > 1 { items[1].clone() } else { .Null })?
+    let more = if items.len() > 2 { items[2].clone() } else { expression.Value.Null }
+    if items[0].to_text() == "setFeatureState" {
+        let .Some(id) = about.id else { fail style.BadStyle { at: "the feature", why: "has no id" } }
+        if !(more is .Object { .. }) { fail style.BadStyle { at: "the state", why: "must be an object" } }
+        view.with_states(about.source) { mut states => states.add(about.layer, id, more) }
+        return
+    }
+    let name: Option<str> = if more is .Text { text } && text != "" { .Some(text.clone()) } else { .None }
+    if name is .Some(_) && about.id is .None { fail style.BadStyle { at: "the feature", why: "has no id" } }
+    view.with_states(about.source) { mut states => states.remove(about.layer, about.id, name) }
+}
+
+/// What the page said about a feature, as JSON. `text` is the JSON of an [[About]].
+pub fn View.state_of(view: View, text: str) -> str {
+    let about = try { view.read_about(expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?))? } catch { std.json.Bad { .. } | style.BadStyle { .. } => { return "" } }
+    let .Some(id) = about.id else { return "" }
+    let state = if view.file_of(about.source) is .Some(i) { view.files[i].states.about(about.layer, id) }
+        else if view.early.get_view(about.source) is .Some(states) { states.about(about.layer, id) } else { expression.Value.Null }
+    if state is .Null { "" } else { state.to_json() }
+}
+
+priv fn View.read_about(view: View, given: expression.Value) -> About fails { style.BadStyle } {
+    let .Some(s) = view.style else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
+    let .Object { names, values } = given else { fail style.BadStyle { at: "the feature", why: "must be an object" } }
+    let name = if expression.find(names, values, "source") is .Some(value) { value.to_text() } else { "" }
+    if s.source_text(name) is .None { fail style.BadStyle { at: "source \"$name\"", why: "is not in the style" } }
+    let layer = if expression.find(names, values, "sourceLayer") is .Some(value) { value.to_text() } else { "" }
+    let is_geojson = s.is_geojson(name)
+    if is_geojson && layer != "" { fail style.BadStyle { at: "source \"$name\"", why: "is GeoJSON, which has no \"sourceLayer\"" } }
+    if !is_geojson && layer == "" { fail style.BadStyle { at: "source \"$name\"", why: "needs a \"sourceLayer\"" } }
+    let id: Option<str> = if expression.find(names, values, "id") is .Some(value) && !(value is .Null) { .Some(value.to_text()) } else { .None }
+    About { source: name, layer, id }
+}
+
+priv fn View.file_of(view: View, id: str) -> Option<u64> {
+    let .Some(s) = view.style else { return .None }
+    for i in 0..view.files.len() { if s.sources[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// A source that no layer uses yet has no file.
+priv fn View.with_states(mut view: View, id: str, change: |mut source.States|) {
+    if view.file_of(id) is .Some(i) { change(mut view.files[i].states); return }
+    let states = view.early.remove(id) ?? source.States.new()
+    change(mut states)
+    view.early.insert(id.clone(), states)
+}
+
+priv fn View.use_early(mut view: View, id: str, i: u64) { if view.early.remove(id) is .Some(states) { view.files[i].states = states } }

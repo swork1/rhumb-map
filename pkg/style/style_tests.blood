@@ -167,3 +167,15 @@ test "relative style addresses resolve against the style URL and update getStyle
     assert plain.to_json().contains(r#""sprite":"../sprites/sprite""#)
     assert plain.to_json().contains(r#""data": "./p.geojson""#)
 }
+
+priv fn trouble_with(part: str) -> str {
+    let layer = r#"{"id": "a", "type": "symbol", "source": "s", PART}"#.replace("PART", part)
+    let style = r#"{"version": 8, "sources": {"s": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [LAYER]}"#.replace("LAYER", layer)
+    try { Style.from_json(style)?; "" } catch { BadStyle { at, why } => "$at $why" }
+}
+
+test "what a page says about a feature changes only how it looks" {
+    assert trouble_with(r#""paint": {"icon-opacity": ["number", ["feature-state", "on"], 1]}"#) == ""
+    assert trouble_with(r#""layout": {"icon-size": ["number", ["feature-state", "on"], 1]}"#).ends_with("cannot use \"feature-state\" here")
+    assert trouble_with(r#""filter": ["boolean", ["feature-state", "on"], true]"#).ends_with("cannot use \"feature-state\"")
+}

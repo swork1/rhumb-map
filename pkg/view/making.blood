@@ -136,7 +136,7 @@ priv fn MapFile.find(mut file: MapFile, place: rhumb_tile.Place, wanted: Vec<Mak
     let is_mvt = file.source.is_mvt()
     for w in wanted {
         let layer = w.of.source_layer.clone()
-        if is_mvt { questions.push(source.Question { layer: layer.clone(), needs: expression.Needs { zoom: false, density: false, feature: false, id: false, names: [], all: false } }) }
+        if is_mvt { questions.push(source.Question { layer: layer.clone(), needs: expression.Needs.nothing() }) }
         if w.of.filter is .Some(n) { questions.push(source.Question { layer: layer.clone(), needs: s.filters[n].expression.needs.clone() }) }
         if w.looks is .Some(needs) { questions.push(source.Question { layer, needs: needs.clone() }) }
     }

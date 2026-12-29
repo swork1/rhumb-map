@@ -35,7 +35,7 @@ test "a fill pattern has no outline and can differ by feature" {
     let f = first_fill(Style.from_json(with_areas(FILE, r#", "source-layer": "land", "paint": {"fill-pattern": ["step", ["zoom"], "a", 2, ["get", "p"]], "fill-outline-color": "red"}"#))?)?
     let .Some(p) = f.pattern else { fail std.Malformed { at: 0 } }
     assert p.images_at(1.0, .None) == ["a"]
-    let feat = expression.Feature { shape: .Area, id: .Null, names: ["p"], values: [.Text { text: "b" }] }
+    let feat = expression.Feature { shape: .Area, id: .Null, names: ["p"], values: [.Text { text: "b" }], state: .Null }
     assert p.images_at(2.0, .Some(feat)) == ["b"]
     assert f.edges_at(2.0, .Some(feat)) is .None
     assert f.by_feature is .Some(_)

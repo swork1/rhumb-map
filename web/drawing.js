@@ -115,7 +115,9 @@ export class Drawing {
         for (const name of Object.keys(how)) gl.pixelStorei(gl[name], 0);
       } else if (call === WRITE) {
         const [number, table, x, y, width, height] = take(6);
-        this.#write(number, table, x, y, width, height, new Uint8Array(take(width * height)));
+        const { kind, type } = this.#find(number, table);
+        const pixels = take(width * height * (kind === gl.RGBA ? 4 : 1));
+        this.#write(number, table, x, y, width, height, type === gl.FLOAT ? pixels : new Uint8Array(pixels));
       } else if (call === ORDER) {
         const [number, count] = take(2);
         const shape = this.#shapes.get(number);
@@ -234,12 +236,12 @@ export class Drawing {
     const [inside, kind, type] = this.#kinds[holds];
     const all = numbers.length === 0 ? null : type === gl.UNSIGNED_BYTE ? new Uint8Array(numbers) : numbers;
     gl.texImage2D(gl.TEXTURE_2D, 0, inside, width, height, 0, kind, type, all);
-    picture.kind = kind;
+    [picture.kind, picture.type] = [kind, type];
   }
 
   #write(number, table, x, y, width, height, pixels) {
-    const { kind } = this.#bind(number, table);
-    this.#gl.texSubImage2D(this.#gl.TEXTURE_2D, 0, x, y, width, height, kind, this.#gl.UNSIGNED_BYTE, pixels);
+    const { kind, type } = this.#bind(number, table);
+    this.#gl.texSubImage2D(this.#gl.TEXTURE_2D, 0, x, y, width, height, kind, type, pixels);
   }
 
   /** Says how the picture in use is read. */

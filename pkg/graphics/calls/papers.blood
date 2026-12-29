@@ -107,6 +107,21 @@ pub fn Teller.fill_picture(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         t.fill_table(steps[at + 1], steps[at + 2], steps[at + 4..next])
         return next
     }
+    if step == TABLE_PART {
+        let next = at + 6 + steps[at + 5].to_u64()
+        let (from, each) = (at + 6, steps[at + 5].to_u64() / 4)
+        let width = std.num.min(steps[at + 3].to_u64() * each, ROW)
+        // It can go on in the next row.
+        let done: u64 = 0
+        while done < each {
+            let place = steps[at + 4].to_u64() * each + done
+            let count = std.num.min(each - done, width - place % width)
+            t.say([WRITE, steps[at + 1], steps[at + 2], (place % width).to_f32(), (place / width).to_f32(), count.to_f32(), 1.0])
+            t.say(steps[from + 4 * done..from + 4 * (done + count)])
+            done += count
+        }
+        return next
+    }
     if step == ATLAS {
         let letters = steps[at + 1] != 0.0
         t.fill(if letters { LETTER_ATLAS } else { ICON_ATLAS }, 0.0, if letters { LETTERS } else { COLORS }, (steps[at + 2], steps[at + 3]), [])

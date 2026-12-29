@@ -99,7 +99,7 @@ pub fn Value.to_json(value: Value) -> str {
 /// Whole numbers have no point.
 priv fn number_text(n: f64) -> str {
     if n == 0.0 { return "0" }
-    if n.is_finite() && n.abs() < 9000000000000000.0 && n == n.trunc() { return "${n.to_i64()}" }
+    if n.is_finite() && n.abs() <= 9007199254740992.0 && n == n.trunc() { return "${n.to_i64()}" }
     "$n"
 }
 

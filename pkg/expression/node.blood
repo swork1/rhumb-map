@@ -27,6 +27,8 @@ pub enum Op {
     Has
     Id
     Properties
+    /// What the page says about the feature under a name.
+    State
     /// Point, line or area.
     Shape
 

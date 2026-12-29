@@ -87,6 +87,42 @@ test("many changes leave nothing behind on the graphics card", async () => {
   assert.ok(made - dropped < 6, `${made} made, ${dropped} dropped`);
 });
 
+test("a page says something about one feature, and only that looks different", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    const area = (id, west) => ({ type: "Feature", id, properties: {}, geometry: { type: "Polygon", coordinates: [[[west, -40], [west + 40, -40], [west + 40, 40], [west, 40], [west, -40]]] } });
+    const map = new Map({ container, style: { version: 8, sources: {}, layers: [] }, preserveDrawingBuffer: true });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    map.addSource("areas", { type: "geojson", data: { type: "FeatureCollection", features: [area(1, -45), area("2", 5)] } });
+    map.setFeatureState({ source: "areas", id: 2 }, { on: true }); // No layer uses it yet.
+    map.addLayer({ id: "areas", type: "fill", source: "areas", paint: { "fill-color": ["case", ["boolean", ["feature-state", "on"], false], "#ff0000", "#0000ff"] } });
+    const look = async () => {
+      await map.once("idle");
+      const gl = map.getCanvas().getContext("webgl2");
+      return [41, 59].map((x) => { const pixel = new Uint8Array(4); gl.readPixels(x, 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return pixel.slice(0, 3).join(); }).join(" ");
+    };
+    const looks = [await look()];
+    map.setFeatureState({ source: "areas", id: 1 }, { on: true, count: 3 });
+    looks.push(await look());
+    const states = [map.getFeatureState({ source: "areas", id: "1" }), map.queryRenderedFeatures([41, 50])[0].state];
+    map.removeFeatureState({ source: "areas", id: 1 }, "on");
+    looks.push(await look());
+    map.removeFeatureState({ source: "areas" });
+    looks.push(await look());
+    states.push(map.getFeatureState({ source: "areas", id: 1 }));
+    map.setFeatureState({ source: "other", id: 1 }, { on: true });
+    map.setFeatureState({ source: "areas" }, { on: true });
+    map.remove();
+    return { looks, states, errors };
+  });
+  assert.deepEqual(seen.looks, ["0,0,255 255,0,0", "255,0,0 255,0,0", "0,0,255 255,0,0", "0,0,255 0,0,255"]);
+  assert.deepEqual(seen.states, [{ on: true, count: 3 }, { on: true, count: 3 }, {}]);
+  assert.deepEqual(seen.errors, ['setFeatureState: source "other" is not in the style', "setFeatureState: the feature has no id"]);
+});
+
 test("a page gives the style values that its layers use", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));

@@ -8,7 +8,7 @@ priv fn read(text: str, want: Type) -> Expression fails { Wrong, NotYet, std.jso
 priv fn trail() -> Feature {
     Feature {
         shape: .Line, id: .Number { n: 7.0 }, names: ["level", "name"],
-        values: [.Number { n: 3.0 }, .Text { text: "Ridge Path" }],
+        values: [.Number { n: 3.0 }, .Text { text: "Ridge Path" }], state: .Null,
     }
 }
 
@@ -94,7 +94,7 @@ test "a wrong filter says where" {
 
 priv fn image_name(json: str, tokens: bool) -> str {
     let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(json)) catch { std.json.Bad { .. } => std.json.Value.Null })
-    let feature = Feature { shape: .Point, id: .Null, names: ["kind", "n"], values: [.Text { text: "peak" }, .Number { n: 3.0 }] }
+    let feature = Feature { shape: .Point, id: .Null, names: ["kind", "n"], values: [.Text { text: "peak" }, .Number { n: 3.0 }], state: .Null }
     let read = try { if tokens { Expression.read_with_tokens(given, .Image)? } else { Expression.read(given, .Image)? } } catch {
         Wrong { why, .. } => { return why }
         NotYet { what } => { return what }

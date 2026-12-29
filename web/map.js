@@ -234,6 +234,12 @@ export class Map extends Moves {
   setGlobalStateProperty(name, value) { return this.#change("setGlobalStateProperty", name, value); }
   getGlobalState() { return this.#engine.written("state") ?? {}; }
 
+  /** What the page says about one feature, which paint settings use with `["feature-state", name]`: `{ source, sourceLayer, id }`, and an object. */
+  setFeatureState(feature, state) { return this.#change("setFeatureState", feature, state); }
+  getFeatureState(feature) { return this.#engine.written("feature", JSON.stringify(feature)) ?? {}; }
+  /** Forgets what is under this name, or all about the feature, or without an `id` about all of the layer. */
+  removeFeatureState(feature, name) { return this.#change("removeFeatureState", feature, name); }
+
   addSource(id, source) { return this.#change("addSource", id, source); }
   removeSource(id) { return this.#change("removeSource", id); }
   /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */

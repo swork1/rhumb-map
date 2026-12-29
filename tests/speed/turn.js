@@ -30,9 +30,10 @@ function features(count, make) {
   return { type: "FeatureCollection", features: Array.from({ length: count }, () => make(() => next.next().value)) };
 }
 const points = () => features(5000, (n) => ({ type: "Feature", properties: { weight: n() }, geometry: { type: "Point", coordinates: [n() * 0.2 - 0.1, n() * 0.2 - 0.1] } }));
+let count = 0;
 const buildings = () => features(5000, (n) => {
   const [x, y, w, h] = [n() * 0.08 - 0.04, n() * 0.08 - 0.04, 0.0002 + n() * 0.0003, 0.0002 + n() * 0.0003];
-  return { type: "Feature", properties: { height: 10 + 60 * n() }, geometry: { type: "Polygon", coordinates: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]] } };
+  return { type: "Feature", id: count++ % 5000, properties: { height: 10 + 60 * n() }, geometry: { type: "Polygon", coordinates: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]] } };
 });
 
 const picture = await hills(); // A short address: a library can copy it for each tile.
@@ -45,11 +46,12 @@ const MAPS = {
   heatmap: () => ({ zoom: 12, source: { type: "geojson", data: points() }, layer: { type: "heatmap", paint: { "heatmap-weight": ["get", "weight"] } } }),
   buildings: () => ({ zoom: 14, pitch: 60, source: { type: "geojson", data: buildings() }, layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" } } }),
   "buildings with a pattern": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-pattern": "bricks" } } }),
+  "one of 5000 areas after the other in another color": () => ({ zoom: 13, still: true, source: { type: "geojson", data: buildings() }, layer: { type: "fill", paint: { "fill-color": ["case", ["boolean", ["feature-state", "on"], false], "#f00", "#c96"] } } }),
 };
 export const names = () => Object.keys(MAPS);
 
 export async function turn({ name, ours }) {
-  const { zoom, pitch = 0, source, layer, terrain } = MAPS[name]();
+  const { zoom, pitch = 0, still, source, layer, terrain } = MAPS[name]();
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 800px; height: 600px";
   const style = { version: 8, sources: { s: source }, terrain, layers: [{ id: "back", type: "background", paint: { "background-color": "#eee" } }, { id: "it", source: "s", ...layer }] };
@@ -63,18 +65,25 @@ export async function turn({ name, ours }) {
   const gl = map.getCanvas().getContext("webgl2");
   const one = new Uint8Array(4);
   const times = [];
+  let before = 0; // what the change before the picture took
   // All that a library does for a picture is in here. Reading a pixel waits until the graphics card is done as well.
   const real = window.requestAnimationFrame;
   window.requestAnimationFrame = (run) => real.call(window, (now) => {
     const start = performance.now();
     run(now);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
-    times.push(performance.now() - start);
+    times.push(performance.now() - start + before);
   });
   for (let i = 0; i < STEPS; i++) {
     const part = i / STEPS;
+    if (still) {
+      const start = performance.now();
+      map.removeFeatureState({ source: "s", id: i * 7 }, "on");
+      map.setFeatureState({ source: "s", id: i * 7 + 7 }, { on: true });
+      before = performance.now() - start;
+    }
     // Over new places, closer, and around.
-    map.jumpTo({ center: [0.06 * Math.sin(6.28 * part), 0.04 * part], zoom: zoom + 1.5 * Math.sin(3.14 * part), bearing: 90 * part });
+    else map.jumpTo({ center: [0.06 * Math.sin(6.28 * part), 0.04 * part], zoom: zoom + 1.5 * Math.sin(3.14 * part), bearing: 90 * part });
     await new Promise((done) => real.call(window, done));
   }
   window.requestAnimationFrame = real;

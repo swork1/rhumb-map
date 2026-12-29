@@ -11,7 +11,7 @@ test "a heatmap takes its radius, weight and intensity from the style and the fe
     assert looks_of_heatmap(h, 3.0, .None) == [12.0, 0.5, 0.0, 0.0]
     let d = heatmap_style(r#"{"heatmap-radius": ["get", "r"], "heatmap-weight": ["get", "w"]}"#)?
     let .Heatmap { heatmap: hd } = d.layers[0].look else { fail std.Malformed { at: 0 } }
-    let feature = expression.Feature { shape: .Point, id: .Null, names: ["r", "w"], values: [.Number { n: 12.0 }, .Number { n: 0.5 }] }
+    let feature = expression.Feature { shape: .Point, id: .Null, names: ["r", "w"], values: [.Number { n: 12.0 }, .Number { n: 0.5 }], state: .Null }
     assert looks_of_heatmap(hd, 3.0, .Some(feature)) == [12.0, 0.5, 0.0, 0.0]
     assert wanted_heatmap(h).kind == .Circles && wanted_heatmap(h).source_layer == "a"
 }

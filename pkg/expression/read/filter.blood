@@ -6,7 +6,9 @@ namespace expression
 pub fn Expression.read_filter(json: Value) -> Expression fails { Wrong, NotYet } {
     let scope = Scope { names: [], types: [] }
     let node = if is_new(json) { read_node(json, .Flag, .Check, mut scope, "")? } else { read_old(json, "")? }
-    Expression { needs: needs_of(node), node }
+    let needs = needs_of(node)
+    if needs.state { fail Wrong { at: "", why: "cannot use \"feature-state\"" } }
+    Expression { needs, node }
 }
 
 pub fn Expression.passes(filter: Expression, zoom: f64, feature: Feature) -> bool {

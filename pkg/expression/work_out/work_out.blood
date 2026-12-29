@@ -42,6 +42,10 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
         .Id => if at.feature is .Some(f) { f.id.clone() } else { .Null },
         .Shape => .Text { text: if at.feature is .Some(f) { f.shape.name() } else { "Unknown" } },
         .Properties => if at.feature is .Some(f) { .Object { names: f.names.clone(), values: f.values.clone() } } else { .Object { names: [], values: [] } },
+        .State => {
+            let name = text(work_out(args[0], at, mut known)?)?
+            if at.feature is .Some(f) && f.state is .Object { names, values } && find(names, values, name) is .Some(v) { v.to_owned() } else { .Null }
+        }
         .Get | .Has => {
             let name = text(work_out(args[0], at, mut known)?)?
             let found: Option<Value> = .None

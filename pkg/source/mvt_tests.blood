@@ -71,7 +71,7 @@ priv fn make_raw_layer(name: str, version: u32, extent: u32, kind: u64, commands
 }
 
 priv fn q(layer: str) -> Question {
-    Question { layer: layer.clone(), needs: expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true } }
+    Question { layer: layer.clone(), needs: expression.Needs.everything() }
 }
 
 test "decodes MVT v2 lazily with all property types, duplicate keys, ids, and polygon holes" {
@@ -89,7 +89,7 @@ test "decodes MVT v2 lazily with all property types, duplicate keys, ids, and po
 
     // Triangulates polygons only when folded.
     s.fold_layer("roads")
-    let hits = s.hits(0, place, "roads", Choice { filter: .None, zoom: 1.0, looks: .None, measured: false, offset: false }) { _, _, _, _ => Option<f64>.Some(0.0) }
+    let hits = s.hits(0, place, "roads", Choice { filter: .None, zoom: 1.0, looks: .None, measured: false, offset: false }, States.new()) { _, _, _, _ => Option<f64>.Some(0.0) }
     assert hits.len() == 3
     let f0 = hits[0].feature
     assert f0.id == .Number { n: 0.0 }
@@ -136,7 +136,7 @@ test "handles unknown geometry, no extent, zeros at the end, far coordinates, an
     // Unknown geometry type 4.
     s.give_mvt(place.key(), make_raw_layer("a", 2, 4096, 4, [9, 0, 0]))?
     assert s.find(place, [q("a")])? == .Tile { number: 0 }
-    assert s.hits(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
+    assert s.hits(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, States.new()) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
     // Without an extent it is 4096. Zeros after the last layer do no harm.
     let padded = make_raw_layer("a", 2, 0, 1, [9, 4096, 4096])
     for _ in 0..50 { padded.push(0) }
@@ -148,7 +148,7 @@ test "handles unknown geometry, no extent, zeros at the end, far coordinates, an
     let far = mvt.zigzag(MAX_COORD + 50).to_u32()
     s.give_mvt(place.key(), make_raw_layer("a", 2, 4096, 1, [9, far, 0]))?
     assert s.find(place, [q("a")])? == .Tile { number: 0 }
-    assert s.hits(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
+    assert s.hits(0, place, "a", Choice { filter: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, States.new()) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
 }
 
 test "unpacks gzip and zlib tiles and rejects decompression bombs" {

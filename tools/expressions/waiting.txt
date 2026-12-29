@@ -4,7 +4,6 @@ distance
 distance-from-camera
 elevation
 equal/collator-value
-feature-state
 filter/bearing
 filter/distance-from-camera
 filter/distance-from-camera-range

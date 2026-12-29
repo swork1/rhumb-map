@@ -16,7 +16,7 @@ pub struct Hit {
 /// The features in the layers with this name that go through the filter, and that `measure` gives a distance for. It gets their numbers too. The tile is the
 /// one that was found last.
 pub fn Source.hits(
-    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice,
+    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, states: States,
     measure: |rhumb_tile.Layer, rhumb_tile.Feature, || -> expression.Feature, u64| -> Option<f64>,
 ) -> Vec<Hit> {
     let found: Vec<Hit> = []
@@ -25,14 +25,14 @@ pub fn Source.hits(
         for i in 0..shapes.features.len() {
             let about = data.features[piece.of[i]]
             if choice.filter is .Some(filter) && !filter.passes(choice.zoom, about) { continue }
-            let .Some(far) = measure(piece.layer, shapes.features[i], { => about.clone() }, i) else { continue }
-            found.push(Hit { number: i, feature: about.clone(), shapes: only_shape(shapes, i), extent: piece.layer.extent, far })
+            let .Some(far) = measure(piece.layer, shapes.features[i], { => told(states, "", about) }, i) else { continue }
+            found.push(Hit { number: i, feature: told(states, "", about), shapes: only_shape(shapes, i), extent: piece.layer.extent, far })
         }
         return found
     }
     if s.mvt is .Some(m) {
         if m.current is .Some(key) && m.tiles.get_view(key) is .Some(tile) {
-            let all = expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true }
+            let all = expression.Needs.everything()
             let before: u64 = 0
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
@@ -40,8 +40,8 @@ pub fn Source.hits(
                 let columns = columns_for(all, tile.words, layer)
                 for i in 0..layer.shapes.features.len() {
                     if chosen[i] is .None { continue }
-                    let .Some(far) = measure(layer, layer.shapes.features[i], { => feature(tile.words, layer, columns, i) }, before + i) else { continue }
-                    found.push(Hit { number: before + i, feature: feature(tile.words, layer, columns, i), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
+                    let .Some(far) = measure(layer, layer.shapes.features[i], { => told(states, name, feature(tile.words, layer, columns, i)) }, before + i) else { continue }
+                    found.push(Hit { number: before + i, feature: told(states, name, feature(tile.words, layer, columns, i)), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
                 }
                 before += layer.shapes.features.len()
             }
@@ -49,7 +49,7 @@ pub fn Source.hits(
         return found
     }
     let .Some(map) = s.map else { return found }
-    let all = expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true }
+    let all = expression.Needs.everything()
     let before: u64 = 0
     for lane in map.lanes(number) {
         let .Some(tile) = lane.tile(place) else { continue }
@@ -59,13 +59,20 @@ pub fn Source.hits(
             let columns = columns_for(all, map.words, layer)
             for i in 0..layer.shapes.features.len() {
                 if chosen[i] is .None { continue }
-                let .Some(far) = measure(layer, layer.shapes.features[i], { => feature(map.words, layer, columns, i) }, before + i) else { continue }
-                found.push(Hit { number: before + i, feature: feature(map.words, layer, columns, i), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
+                let .Some(far) = measure(layer, layer.shapes.features[i], { => told(states, name, feature(map.words, layer, columns, i)) }, before + i) else { continue }
+                found.push(Hit { number: before + i, feature: told(states, name, feature(map.words, layer, columns, i)), shapes: only_shape(layer.shapes, i), extent: layer.extent, far })
             }
             before += layer.shapes.features.len()
         }
     }
     found
+}
+
+/// The feature with what the page says about it.
+priv fn told(states: States, layer: str, f: expression.Feature) -> expression.Feature {
+    let one = f.clone()
+    states.tell(layer, mut one)
+    one
 }
 
 /// One feature on its own, without its triangles.

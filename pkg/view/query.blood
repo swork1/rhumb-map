@@ -67,7 +67,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                     let numbers = std.Set<u64>.new()
                     for n in labels { let _ = numbers.insert(n) }
                     let hits: std.Map<u64, source.Hit> = std.Map.new()
-                    let named = view.files[file].source.hits(number, place, layer.source_layer(), choice) { _, _, _, n => if numbers.contains(n) { Option<f64>.Some(0.0) } else { Option<f64>.None } }
+                    let named = view.files[file].source.hits(number, place, layer.source_layer(), choice, view.files[file].states) { _, _, _, n => if numbers.contains(n) { Option<f64>.Some(0.0) } else { Option<f64>.None } }
                     for h in named { hits.insert(h.number, h.clone()) }
                     for n in labels {
                         let .Some(h) = hits.get_view(n) else { continue }
@@ -83,7 +83,7 @@ pub fn View.query(mut view: View, text: str, width: f64, height: f64) -> str fai
                 let .Some(at) = target else { continue }
                 let building = layer.look is .Building { .. }
                 let tall = view.files[file].tall
-                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice) { tile, feature, make, _ =>
+                let hits = view.files[file].source.hits(number, place, layer.source_layer(), choice, view.files[file].states) { tile, feature, make, _ =>
                     if layer.look is .Building { building: b } {
                         measure_building(at, view.ground, b, tall, tile.shapes, tile.extent, feature, make, eye.zoom(), eye)
                     } else {
@@ -190,7 +190,7 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
         if !done.insert(place.key()) { continue }
         let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
         let choice = source.Choice { filter: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .None, measured: false, offset: false }
-        let hits = view.files[file].source.hits(number, place, source_layer, choice) { _, _, _, _ => Option<f64>.Some(0.0) }
+        let hits = view.files[file].source.hits(number, place, source_layer, choice, view.files[file].states) { _, _, _, _ => Option<f64>.Some(0.0) }
         for h in hits {
             if more is .Some(filter) && !filter.passes(eye.zoom(), h.feature) { continue }
             found.push(describe(h, "", id, source_layer, camera.Spot { world: 0, ..shown.from }))
@@ -232,7 +232,7 @@ priv fn all_of(wanted: Vec<Making>) -> Vec<source.Question> {
     let all: Vec<source.Question> = []
     for w in wanted {
         if all.any({ q => q.layer == w.of.source_layer }) { continue }
-        all.push(source.Question { layer: w.of.source_layer.clone(), needs: expression.Needs { zoom: false, density: false, feature: true, id: true, names: [], all: true } })
+        all.push(source.Question { layer: w.of.source_layer.clone(), needs: expression.Needs.everything() })
     }
     all
 }
@@ -478,9 +478,10 @@ priv fn describe(h: source.Hit, layer: str, source_id: str, source_layer: str, s
     let id = if f.id is .Null { "" } else { "\"id\":${f.id.to_json()}," }
     let properties = expression.Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()
     let source = std.json.encode(source_id)
+    let state = if f.state is .Null { "{}" } else { f.state.to_json() }
     let from = if source_layer == "" { "" } else { ",\"sourceLayer\":${std.json.encode(source_layer)}" }
     let drawn = if layer == "" { "" } else { ",\"layer\":$layer" }
-    "{\"type\":\"Feature\",$id\"properties\":$properties,\"geometry\":{\"type\":\"$kind\",\"coordinates\":$coordinates}$drawn,\"source\":$source$from,\"state\":{}}"
+    "{\"type\":\"Feature\",$id\"properties\":$properties,\"geometry\":{\"type\":\"$kind\",\"coordinates\":$coordinates}$drawn,\"source\":$source$from,\"state\":$state}"
 }
 
 /// One part is a shape of its own, and more are a list.

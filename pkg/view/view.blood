@@ -13,6 +13,8 @@ pub struct View {
     motion: Motion,
     /// The map files and GeoJSON of the style, in the same order.
     files: Vec<MapFile>,
+    /// What the page says about features of sources that no layer uses yet, by the id of the source.
+    early: std.Map<str, source.States>,
     /// Nothing when it is flat.
     ground: Option<Ground>,
     news: News,
@@ -104,7 +106,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
@@ -141,6 +143,7 @@ pub fn View.set_style_from(mut view: View, text: str, base: str) -> Vec<str> fai
     view.told = std.Set.new()
     view.sheets = [Sheet.new(s) for s in new.sprites]
     view.files = [MapFile.new(s, mut view.news) for s in new.sources]
+    view.early = std.Map.new()
     view.renew_ground(new)
     new.terrain_is_new = false
     for i in 0..new.sources.len() { new.sources[i].change = .Nothing; new.sources[i].forget_data() }
@@ -152,7 +155,7 @@ pub fn View.set_style_from(mut view: View, text: str, base: str) -> Vec<str> fai
 /// A part of the style as JSON: "layer" or "source" with this id, or else all of it. Empty when it is not there.
 pub fn View.text_of(view: View, what: str, id: str) -> str {
     let .Some(s) = view.style else { return "" }
-    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), "state" => s.state_text(), _ => s.to_json() }
+    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), "state" => s.state_text(), "feature" => view.state_of(id), _ => s.to_json() }
 }
 
 pub fn View.take_news(mut view: View) -> News {

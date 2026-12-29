@@ -16,7 +16,7 @@ test "a symbol layer has icons, and how they lie" {
     assert s.unsupported.len() == 0
     let .Symbol { symbol: look } = s.layers[0].look else { fail std.Malformed { at: 0 } }
     let layout = s.layouts[look.layout].clone()
-    let peak = expression.Feature { shape: .Point, id: .Null, names: ["kind"], values: [.Text { text: "peak" }] }
+    let peak = expression.Feature { shape: .Point, id: .Null, names: ["kind"], values: [.Text { text: "peak" }], state: .Null }
     assert layout.image.images_at(3.0, .Some(peak)) == ["peak-15"]
     assert layout.offset.pair_at(3.0, .None) == (3.0, -4.0)
     assert layout.align.word_at(3.0, .None) == "top"
@@ -78,7 +78,7 @@ test "words have a text, fonts and looks of their own" {
     assert !layout.has_icons() && layout.by_height
     let .Some(words) = layout.words else { fail std.Malformed { at: 0 } }
     let .Some(shade) = look.words else { fail std.Malformed { at: 0 } }
-    let five = expression.Feature { shape: .Point, id: .Null, names: ["n"], values: [.Number { n: 5.0 }] }
+    let five = expression.Feature { shape: .Point, id: .Null, names: ["n"], values: [.Number { n: 5.0 }], state: .Null }
     assert words.text.sections_at(3.0, .Some(five)) == [expression.Section.plain("5")] && words.text.sections_at(3.0, .None) == [expression.Section.plain("")]
     assert words.fonts.fonts_at(3.0, .None) == "A,B" && words.manners.touch == .Always
     assert words.needs.names == ["n"] && shade.has_halo() && !look.icons.has_halo()
