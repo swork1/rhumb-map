@@ -22,7 +22,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
-  "accessToken"]; // Nothing here needs one, but pages may give it.
+  "globalState", "accessToken"]; // Nothing here needs one, but pages may give it.
 
 export class Map extends Moves {
   #engine;
@@ -41,9 +41,8 @@ export class Map extends Moves {
   #styled = false;
   #complete = false; // the last drawing had everything
   #loaded = false;
-  #moving = false;
-  #zooming = false;
-  #rotating = false;
+  #moving = false; #zooming = false; #rotating = false;
+  #globalState; // what the page gives to each style
   #added; // what the page adds to the events of this movement
   #input;
   #pointing = new AbortController();
@@ -62,7 +61,8 @@ export class Map extends Moves {
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
-      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest } = options;
+      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState } = options;
+    this.#globalState = globalState;
     this.#downloads = new Downloads(transformRequest);
     this.#loads = new Downloads(transformRequest);
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
@@ -170,22 +170,22 @@ export class Map extends Moves {
   isStyleLoaded() { return this.#styled; }
   loaded() { return this.#styled && this.#complete && this.#frame === 0; }
 
-  /** Takes a style, or the address of one. */
-  setStyle(style) {
+  /** Takes a style, or the address of one, and the values for `["global-state", name]`. Without those, it gets the ones of the option. */
+  setStyle(style, { globalState = this.#globalState } = {}) {
     if (this.#removed) return this;
     this.#downloads.stop();
     this.#styled = false;
     this.#engine.image("leave");
-    this.#readStyle(style, this.#turn = {});
+    this.#readStyle(style, globalState, this.#turn = {});
     return this;
   }
 
-  async #readStyle(style, turn) {
+  async #readStyle(style, globalState, turn) {
     try {
       // The page can still add listeners after `new Map(...)`, also when the style is there already.
       const json = await (typeof style === "string" ? this.#downloads.text(style) : JSON.stringify(style, withoutElements));
       if (turn !== this.#turn) return;
-      const { error, unsupported } = this.#engine.setStyle(json, typeof style === "string" ? style : "");
+      const { error, unsupported } = this.#engine.setStyle(json, typeof style === "string" ? style : "", globalState);
       if (error) throw new Error(`cannot use this style: ${error}`);
       this.#canvas.forgetShapes();
       this.#uploads.forget();

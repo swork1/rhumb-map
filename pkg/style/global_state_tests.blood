@@ -34,3 +34,9 @@ test "only the filter that uses a value changes with it" {
 test "a wrong state is refused" {
     assert try { Style.from_json(r#"{"version": 8, "state": 5, "sources": {}, "layers": []}"#)?; "" } catch { BadStyle { at, .. } => at } == "state"
 }
+
+test "a page can give values along with the style" {
+    let s = Style.from_json_at(STYLE, "", r#"{"wide": 7, "sort": null, "other": true}"#)?
+    assert width_of(s) == 7.0 && s.state_text().contains("\"other\":true") && s.state_text().contains("\"sort\":\"a\"")
+    assert s.change(r#"["setGlobalStateProperty", "wide", null]"#)?.len() == 0 && width_of(s) == 3.0
+}

@@ -163,8 +163,15 @@ test("a page gives the style values that its layers use", async () => {
     seen.push(await look(), map.getGlobalState(), map.getPaintProperty("back", "background-color"));
     map.setGlobalStateProperty("color", null);
     seen.push(await look());
+    const style = map.getStyle();
+    map.setStyle(style, { globalState: { color: "#0000ff" } });
+    seen.push(await look());
     map.remove();
+    const other = new Map({ container, style, globalState: { color: "#ffff00" } });
+    await other.once("load");
+    seen.push(other.getGlobalState());
+    other.remove();
     return seen;
   });
-  assert.deepEqual(seen, ["255,0,0,255", { color: "#ff0000" }, "0,255,0,255", { color: "#00ff00" }, ["global-state", "color"], "255,0,0,255"]);
+  assert.deepEqual(seen, ["255,0,0,255", { color: "#ff0000" }, "0,255,0,255", { color: "#00ff00" }, ["global-state", "color"], "255,0,0,255", "0,0,255,255", { color: "#ffff00" }]);
 });
