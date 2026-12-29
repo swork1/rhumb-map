@@ -44,6 +44,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
             let layer = s.layers[i]
             if layer.source() != .Some(file) || !layer.shows(eye.zoom()) { continue }
             if q.layers is .Some(ids) && !ids.contains(layer.id) { continue }
+            answers.insert(i, s.prepare_layer(layer, eye.zoom(), available)?)
             layers.push(i)
         }
         if layers.len() == 0 { continue }
@@ -63,6 +64,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
             let number: Option<u64> = .None
             for i in layers {
                 let layer = s.layers[i]
+                let .Some(p) = answers.get_view(i) else { continue }
                 if layer.look is .Symbol { symbol } {
                     // It can stand in for several tiles.
                     if done.contains((i, shown.from)) { continue }
@@ -94,7 +96,9 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                         let .Some(h) = hits.get_view(n) else { continue }
                         if q.filter is .Some(more) && !more.passes(eye.zoom(), h.feature) { continue }
                         if !known.insert((i, place.key(), n)) { continue }
-                        add_found(mut body, mut found, s, layer, i, mut answers, eye.zoom(), h.feature, h.shapes, 0, h.extent, available, s.source_id(layer), layer.source_layer(), shown.from)?
+                        let start = body.len()
+                        push_feature(mut body, h.feature, h.shapes, 0, h.extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), shown.from)
+                        found.push((i, start, body.len() - start))
                     }
                     continue
                 }
@@ -131,15 +135,11 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                         }
                     }
                 } else {
-                    if answers.get_view(i) is .None {
-                        let p = s.prepare_layer(layer, eye.zoom(), available)?
-                        answers.insert(i, p)
-                    }
                     let place_key = place.key()
                     let far_limit = most * at.scale
                     let fixed_reach = if reach_is_fixed(layer, eye.zoom()) { Option<f64>.Some(reach_of(layer, eye.zoom(), .None) * at.scale) } else { Option<f64>.None }
                     view.files[file].source.hits_each(found_tile, place, layer.source_layer(), choice, view.files[file].states, near,
-                        { tile, feature, _ => at.measure(view.ground, layer, tile, feature, eye.zoom(), far_limit) },
+                        { tile, feature, _, _ => at.measure(view.ground, layer, tile, feature, eye.zoom(), far_limit) },
                         { _tile, feature, shapes, shape_at, extent, far0, number =>
                             let far = if layer.look is .Line { line: l } && l.offset.needs().feature {
                                 at.offset_distance(view.ground, shapes, shape_at, extent, l.offset.number_at(eye.zoom(), .Some(feature)) * at.scale)
@@ -147,7 +147,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                             let reach = if fixed_reach is .Some(r) { r } else { reach_of(layer, eye.zoom(), .Some(feature)) * at.scale }
                             let passes = if q.filter is .Some(more) { more.passes(eye.zoom(), feature) } else { true }
                             if far <= reach && passes {
-                                if (single_tile || known.insert((i, place_key, number))) && answers.get_view(i) is .Some(p) {
+                                if single_tile || known.insert((i, place_key, number)) {
                                     let start = body.len()
                                     push_feature(mut body, feature, shapes, shape_at, extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), shown.from)
                                     found.push((i, start, body.len() - start))
@@ -167,15 +167,10 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
         for n in sorting.order_of(order_b, 1) {
             let (i, _, h, spot) = buildings[n]
             let layer = s.layers[i]
+            let .Some(p) = answers.get_view(i) else { continue }
             low = std.num.min(low, i)
             let start = body.len()
-            if answers.get_view(i) is .Some(p) {
-                push_feature(mut body, h.feature, h.shapes, 0, h.extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), spot)
-            } else {
-                let p = s.prepare_layer(layer, eye.zoom(), available)?
-                push_feature(mut body, h.feature, h.shapes, 0, h.extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), spot)
-                answers.insert(i, p)
-            }
+            push_feature(mut body, h.feature, h.shapes, 0, h.extent, p, eye.zoom(), available, s.source_id(layer), layer.source_layer(), spot)
             entries.push((low, h.far, start, body.len() - start))
         }
     }
@@ -193,23 +188,6 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
     }
     out.push_byte(']')
     out.into_str() catch { std.Malformed { .. } => "[]" }
-}
-
-/// Prepares a layer once for this query, then writes a feature with its layer into `body`.
-priv fn add_found(
-    mut body: std.bytes.Bytes, mut found: Vec<(u64, u64, u64)>, s: style.Style, layer: style.Layer, i: u64,
-    mut answers: std.Map<u64, style.PreparedLayer>, zoom: f64, feature: expression.Feature, shapes: rhumb_tile.Shapes,
-    shape_at: u64, extent: i64, available: Vec<str>, source_id: str, source_layer: str, spot: camera.Spot,
-) fails { style.BadStyle } {
-    let start = body.len()
-    if answers.get_view(i) is .Some(p) {
-        push_feature(mut body, feature, shapes, shape_at, extent, p, zoom, available, source_id, source_layer, spot)
-    } else {
-        let p = s.prepare_layer(layer, zoom, available)?
-        push_feature(mut body, feature, shapes, shape_at, extent, p, zoom, available, source_id, source_layer, spot)
-        answers.insert(i, p)
-    }
-    found.push((i, start, body.len() - start))
 }
 
 priv fn read_question(text: str, width: f64, height: f64) -> Question fails { style.BadStyle, std.json.Bad } {

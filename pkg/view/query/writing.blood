@@ -60,27 +60,22 @@ priv fn push_geometry(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, shape_a
         }
         count_of
     } else { 0 }
-    if kind == rhumb_tile.POINT && count == 1 {
-        b.push_str("{\"type\":\"Point\",\"coordinates\":")
-        push_point(mut b, shapes, whole.parts.start, spot, span)
-        b.push_byte('}')
-        return
-    }
-    let name = if kind == rhumb_tile.POINT {
-        "MultiPoint"
+    let is_point = kind == rhumb_tile.POINT
+    let name = if is_point {
+        if count == 1 { "Point" } else { "MultiPoint" }
     } else if kind == 2 {
         if count == 1 { "LineString" } else { "MultiLineString" }
     } else if polygons == 1 { "Polygon" } else { "MultiPolygon" }
     b.push_str("{\"type\":\"")
     b.push_str(name)
     b.push_str("\",\"coordinates\":")
-    if kind == rhumb_tile.POINT {
-        b.push_byte('[')
+    if is_point {
+        if count > 1 { b.push_byte('[') }
         for i in 0..count {
             if i > 0 { b.push_byte(',') }
             push_point(mut b, shapes, whole.parts.start + i, spot, span)
         }
-        b.push_byte(']')
+        if count > 1 { b.push_byte(']') }
     } else if kind == 2 {
         if count == 1 {
             b.push_byte('[')
