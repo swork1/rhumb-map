@@ -1,0 +1,49 @@
+/// Ends and corners that differ by zoom or from line to line.
+namespace line
+
+/// What a style writes for them, where that is more than one value for the whole layer.
+pub struct Ends {
+    /// A JSON object with the settings by their names. The same text means the same.
+    pub text: str,
+    pub needs: expression.Needs,
+    cap: Option<expression.Expression>,
+    join: Option<expression.Expression>,
+    miter_limit: Option<expression.Expression>,
+    round_limit: Option<expression.Expression>,
+}
+
+pub fn Ends.read(text: str) -> Ends fails { expression.Wrong, expression.NotYet, std.json.Bad } {
+    let ends = Ends { text: text.clone(), needs: expression.Needs.nothing(), cap: .None, join: .None, miter_limit: .None, round_limit: .None }
+    let .Object { names, values } = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) else { return ends }
+    for i in 0..names.len() {
+        let e = expression.Expression.read(values[i], if names[i].ends_with("-limit") { .Number } else { .Text })?
+        ends.needs.join(e.needs)
+        match names[i] {
+            "line-cap" => { ends.cap = .Some(e) }
+            "line-join" => { ends.join = .Some(e) }
+            "line-miter-limit" => { ends.miter_limit = .Some(e) }
+            _ => { ends.round_limit = .Some(e) }
+        }
+    }
+    ends
+}
+
+/// What the lines of a feature look like. What the ends say nothing about is as in `usual`.
+pub fn Ends.kind_of(ends: Ends, usual: Kind, zoom: f64, feature: Option<view expression.Feature>) -> Kind {
+    let kind = usual
+    if ends.cap is .Some(e) { kind.cap = match text_of(e, zoom, feature) { "butt" => .Butt, "round" => .Round, "square" => .Square, _ => usual.cap } }
+    if ends.join is .Some(e) { kind.join = match text_of(e, zoom, feature) { "bevel" => .Bevel, "round" => .Round, "miter" => .Miter, _ => usual.join } }
+    if ends.miter_limit is .Some(e) { kind.miter_limit = number_of(e, zoom, feature) ?? usual.miter_limit }
+    if ends.round_limit is .Some(e) { kind.round_limit = number_of(e, zoom, feature) ?? usual.round_limit }
+    kind
+}
+
+priv fn text_of(e: expression.Expression, zoom: f64, feature: Option<view expression.Feature>) -> str {
+    let value = e.value(zoom, feature) catch { expression.NoValue { .. } => expression.Value.Null }
+    value.to_text()
+}
+
+priv fn number_of(e: expression.Expression, zoom: f64, feature: Option<view expression.Feature>) -> Option<f64> {
+    let value = e.value(zoom, feature) catch { expression.NoValue { .. } => expression.Value.Null }
+    if value is .Number { n } && n == n { .Some(n) } else { .None }
+}

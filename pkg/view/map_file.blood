@@ -70,7 +70,8 @@ pub struct Held {
 @derive(Copy, Eq)
 pub enum Kind {
     Areas
-    Lines { kind: line.Kind }
+    /// `ends` is which of the style's [[line.Ends]] they have, if they differ.
+    Lines { kind: line.Kind, ends: Option<u64> }
     Circles
     Buildings
     /// With one of the layouts of the style.
@@ -192,6 +193,7 @@ pub fn MapFile.zoom_in(file: MapFile, place: rhumb_tile.Place, zoom: f64) -> f64
 /// Whether its shapes are different at another zoom.
 pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
     if w.filter is .Some(n) && s.filters[n].expression.needs.zoom { return true }
+    if w.ends() is .Some(n) { return s.ends[n].needs.zoom }
     if w.kind is .Icons { layout } { return s.layouts[layout].needs.zoom || s.layouts[layout].has_lines() }
     w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.needs.zoom || s.layouts[layout].has_lines() || words.text.has_images() && words.size.needs().zoom)
 }
@@ -205,6 +207,8 @@ pub fn Wanted.needs_letters(w: Wanted, s: style.Style) -> bool {
 pub fn Wanted.needs_images(w: Wanted, s: style.Style) -> bool {
     w.kind is .Icons { .. } || w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.text.has_images() || s.layouts[layout].has_lines() && s.layouts[layout].has_icons())
 }
+
+pub fn Wanted.ends(w: Wanted) -> Option<u64> { if w.kind is .Lines { ends, .. } { ends } else { .None } }
 
 pub fn Wanted.words_layout(w: Wanted) -> Option<u64> {
     match w.kind { .Words { layout } => .Some(layout), .WordImages { layout } => .Some(layout), _ => .None }

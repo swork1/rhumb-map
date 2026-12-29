@@ -172,37 +172,40 @@ pub fn Source.fold_layer(mut s: Source, name: str) {
 /// The areas in the layers with this name, in a tile that was found.
 pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Fill {
     let areas = fill.Fill.new(choice.looks is .Some(_))
-    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => areas.add(layer, chosen) }
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _, _ => areas.add(layer, chosen) }
     areas
 }
 
 /// The buildings in the layers with this name, in a tile that was found. They need the same as [[Source.areas]].
 pub fn Source.buildings(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Buildings {
     let buildings = fill.Buildings.new(choice.measured)
-    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => buildings.add(layer, chosen) }
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _, _ => buildings.add(layer, chosen) }
     buildings
 }
 
-/// The lines in the layers with this name, and the outlines of their areas, in a tile that was found.
-pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, choice: Choice, mut groups: Groups) -> line.Lines {
+/// The lines in the layers with this name, and the outlines of their areas, in a tile that was found. `ends` says how those of a feature differ from `kind`.
+pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, ends: Option<view line.Ends>, choice: Choice, mut groups: Groups) -> line.Lines {
     let lines = line.Lines.new(kind, if choice.offset || kind.graded { .Offset } else if choice.measured { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
     if s.piece is .Some(piece) { lines.know(piece.ways) }
     lines.enlarge((2.0f64).pow(choice.zoom - place.z.to_f64()))
-    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => lines.add(layer, chosen) }
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _, features =>
+        if ends is .Some(e) { lines.differ(if features.len() == 0 { [e.kind_of(kind, choice.zoom, .None)] } else { [e.kind_of(kind, choice.zoom, .Some(f)) for f in features] }) }
+        lines.add(layer, chosen)
+    }
     lines
 }
 
 /// A circle for each point in the layers with this name, in a tile that was found.
 pub fn Source.circles(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> circle.Circles {
     let circles = circle.Circles.new(choice.looks is .Some(_))
-    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _ => circles.add(layer, chosen) }
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, _, _ => circles.add(layer, chosen) }
     circles
 }
 
 /// Where icons go in the layers with this name, in a tile that was found.
 pub fn Source.anchors(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> Vec<symbol.Anchor> {
     let anchors: Vec<symbol.Anchor> = []
-    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, before =>
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, before, _ =>
         let start = anchors.len()
         symbol.add_anchors(mut anchors, layer, chosen)
         for i in start..anchors.len() { anchors[i].feature += before }
@@ -213,7 +216,7 @@ pub fn Source.anchors(s: Source, number: u64, place: rhumb_tile.Place, name: str
 /// The lines that icons and words go along in the layers with this name, in a tile that was found.
 pub fn Source.routes(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> Vec<symbol.Route> {
     let routes: Vec<symbol.Route> = []
-    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, before =>
+    s.each_layer(number, place, name, choice, mut groups) { layer, chosen, before, _ =>
         let start = routes.len()
         symbol.add_routes(mut routes, layer, chosen)
         for i in start..routes.len() { routes[i].feature += before }
@@ -221,17 +224,22 @@ pub fn Source.routes(s: Source, number: u64, place: rhumb_tile.Place, name: str,
     routes
 }
 
-/// The layers with this name in a tile that was found, with the group of each feature, and how many features came before. GeoJSON has one layer, without a name.
+/// The layers with this name in a tile that was found, with the group of each feature, how many features came before, and the features that stand for the groups. GeoJSON has one layer, without a name.
 priv fn Source.each_layer(
-    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups, use: |rhumb_tile.Layer, Vec<Option<u64>>, u64|,
+    s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups, use: |rhumb_tile.Layer, Vec<Option<u64>>, u64, Vec<expression.Feature>|,
 ) {
-    if s.data is .Some(data) && s.piece is .Some(piece) { use(piece.layer, choose_own(choice, place, data, piece, mut groups), 0); return }
+    if s.data is .Some(data) && s.piece is .Some(piece) {
+        let chosen = choose_own(choice, place, data, piece, mut groups)
+        use(piece.layer, chosen, 0, groups.features)
+        return
+    }
     if s.mvt is .Some(m) {
         if m.current is .Some(key) && m.tiles.get_view(key) is .Some(tile) {
             let before: u64 = 0
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
-                use(layer, choose(choice, place, s.id_of(name), tile.words, layer, mut groups), before)
+                let chosen = choose(choice, place, s.id_of(name), tile.words, layer, mut groups)
+                use(layer, chosen, before, groups.features)
                 before += layer.shapes.features.len()
             }
         }
@@ -243,7 +251,8 @@ priv fn Source.each_layer(
         let .Some(tile) = lane.tile(place) else { continue }
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
-            use(layer, choose(choice, place, s.id_of(name), map.words, layer, mut groups), before)
+            let chosen = choose(choice, place, s.id_of(name), map.words, layer, mut groups)
+            use(layer, chosen, before, groups.features)
             before += layer.shapes.features.len()
         }
     }

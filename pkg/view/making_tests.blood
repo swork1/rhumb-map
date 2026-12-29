@@ -44,3 +44,25 @@ test "only what shows near the zoom of a tile is made" {
     v.zoom = .Some(3.0)
     assert v.draw(512.0, 512.0).complete && v.take_news().shapes.len() > 2
 }
+
+/// How many corners the shape of two straight lines has, with this for their ends.
+priv fn corners_with(cap: str, zoom: f64) -> u64 fails { style.BadStyle } {
+    let line = "{\"type\": \"Feature\", \"properties\": {\"cap\": \"CAP\"}, \"geometry\": {\"type\": \"LineString\", \"coordinates\": [[-20, 0], [20, 0]]}}"
+    let data = "{\"type\": \"FeatureCollection\", \"features\": [${line.replace("CAP", "round")}, ${line.replace("CAP", "butt")}]}"
+    let v = View.new()
+    let _ = v.set_style("{\"version\": 8, \"center\": [0, 0], \"zoom\": $zoom, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": $data}}, \"layers\": [{\"id\": \"a\", \"type\": \"line\", \"source\": \"s\", \"layout\": {\"line-cap\": $cap}}]}")?
+    assert v.draw(64.0, 64.0).complete
+    let sum: u64 = 0
+    for s in v.take_news().shapes { sum += s.numbers.len() / s.each }
+    sum
+}
+
+test "the ends of lines can differ by feature and by zoom" {
+    assert corners_with("\"butt\"", 0.0)? == 8 && corners_with("\"round\"", 0.0)? == 16
+    assert corners_with("[\"get\", \"cap\"]", 0.0)? == 12
+    // A line that is given nothing useful has the usual ends.
+    assert corners_with("[\"get\", \"none\"]", 0.0)? == 8
+    let by_zoom = "[\"step\", [\"zoom\"], \"butt\", 1, \"round\"]"
+    assert corners_with(by_zoom, 0.0)? == 8
+    assert corners_with(by_zoom, 1.0)? == corners_with("\"round\"", 1.0)?
+}

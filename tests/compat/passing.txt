@@ -536,6 +536,9 @@ line-blur/literal
 line-blur/property-function
 line-cap/butt
 line-cap/default
+line-cap/global-state
+line-cap/line-dasharray/property-function
+line-cap/property-function
 line-cap/round
 line-cap/square
 line-color/default
@@ -580,10 +583,13 @@ line-join/bevel-transparent
 line-join/default
 line-join/miter
 line-join/miter-transparent
+line-join/property-function
+line-join/property-function-dasharray
 line-join/round
 line-join/round-transparent
 line-layer-opacity/default
 line-miter-limit/default
+line-miter-limit/property-function
 line-offset/default
 line-offset/function
 line-offset/literal
@@ -620,6 +626,8 @@ line-pitch/pitch15
 line-pitch/pitch30
 line-pitch/pitchAndBearing
 line-round-limit/default
+line-round-limit/global-state
+line-round-limit/property-function
 line-translate/default
 line-translate/literal
 line-triangulation/default

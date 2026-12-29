@@ -311,7 +311,7 @@ priv fn add_making(mut all: Vec<Making>, new: Making) {
 }
 
 priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter, old: false } }
-priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind }, filter: l.filter, old: false } }
+priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind, ends: l.ends }, filter: l.filter, old: false } }
 
 priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y } }
 
@@ -382,7 +382,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let zoom = eye.zoom()
     let dashes = dashes_at(l, zoom)
     if dashes is .Some(d) {
-        for n in [graphics.DASHES, d.length.to_f32(), if l.kind.cap == .Round { 1.0f32 } else { 0.0 }, d.ends.len().to_f32()] { steps.push(n) }
+        for n in [graphics.DASHES, d.length.to_f32(), if l.has_round_dashes(zoom) { 1.0f32 } else { 0.0 }, d.ends.len().to_f32()] { steps.push(n) }
         for (start, end) in d.ends { steps.push(start.to_f32()); steps.push(end.to_f32()) }
     }
     let dashed = dashes is .Some(_)
@@ -417,7 +417,7 @@ priv fn add_dashed(mut steps: Vec<f32>, r: Ready, zoom: f64) {
 
 priv fn dashes_at(l: style.Line, zoom: f64) -> Option<line.Dashes> {
     let .Some(setting) = l.dashes else { return .None }
-    line.Dashes.of(setting.numbers_at(zoom.floor()), l.kind.cap == .Round)
+    line.Dashes.of(setting.numbers_at(zoom.floor()), l.has_round_dashes(zoom))
 }
 
 /// A line without a width is clear.

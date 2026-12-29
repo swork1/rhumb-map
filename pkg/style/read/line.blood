@@ -3,6 +3,7 @@ namespace style
 
 /// Wider lines than this are a mistake.
 priv const WIDTH_MOST: f64 = 10000.0
+priv const LIMIT_MOST: f64 = 1000.0
 
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
 priv fn read_line(
@@ -15,7 +16,8 @@ priv fn read_line(
     mut style: Style,
 ) -> Option<Look> fails { BadStyle, std.json.Bad } {
     check_source(from, known, at, mut missing)?
-    let kind = line_kind(layout, at, mut missing)?
+    let shape = read_shape(layout, at, mut missing)?
+    let kind = shape.kind()
     let shade = Setting.black()
     let opacity = Setting.number(1.0, 0.0, 1.0)
     let gradient = Setting.gradient()
@@ -65,48 +67,84 @@ priv fn read_line(
         shade = Setting.black()
     }
     if missing.len() > 0 { return .None }
-    let by_feature = needs_of(if patterned { [shade, opacity, width, gap, blur, offset, pattern] } else { [shade, opacity, width, gap, blur, offset] })
+    // Lines with other ends are in other groups.
+    let by_feature = needs_of([shade, opacity, width, gap, blur, offset, pattern, shape.cap, shape.join, shape.miter_limit, shape.round_limit])
     .Some(.Line { line: Line {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
-        kind, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate,
+        kind, ends: style.use_ends(shape.varied), cap: shape.cap, color: shade, opacity, pattern: if patterned { .Some(pattern) } else { .None }, width, gap, blur, offset, by_feature, translate,
         gradient: if kind.graded { stops_of(gradient) } else { [] }, dashes: if dashed && !patterned { .Some(dashes) } else { .None },
     } })
 }
 
-priv fn line_kind(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> line.Kind fails { BadStyle, std.json.Bad } {
-    let kind = line.Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05, graded: false }
-    let .Some(object) = layout else { return kind }
+/// Ends and corners, from the layout of a layer.
+priv struct Shape {
+    cap: Setting,
+    join: Setting,
+    miter_limit: Setting,
+    round_limit: Setting,
+    /// The names of those that differ by zoom or feature, and what the style writes for them.
+    varied: Vec<str>,
+}
+
+priv fn read_shape(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>) -> Shape fails { BadStyle, std.json.Bad } {
+    let shape = Shape {
+        cap: Setting.word(["butt", "round", "square"]), join: Setting.word(["miter", "bevel", "round"]),
+        miter_limit: Setting.number(2.0, 0.0, LIMIT_MOST), round_limit: Setting.number(1.05, 0.0, LIMIT_MOST), varied: [],
+    }
+    let .Some(object) = layout else { return shape }
+    let place = "$at.layout"
     let settings = object
     while settings.next_field()? is .Some(field) {
         let value = field.value
         let key = field.key_str()?
-        let place = "$at.layout.$key"
-        match key {
-            "visibility" => {}
-            "line-cap" => {
-                if is_plain(value, key, mut missing)? {
-                    kind.cap = match words(value, place)? {
-                        "butt" => line.Cap.Butt,
-                        "round" => line.Cap.Round,
-                        "square" => line.Cap.Square,
-                        _ => fail BadStyle { at: place.clone(), why: "must be \"butt\", \"round\" or \"square\"" },
-                    }
-                }
+        let varies = match key {
+            "visibility" => false,
+            "line-cap" => shape.cap.read_ends(value, place, key, mut missing)?,
+            "line-join" => shape.join.read_ends(value, place, key, mut missing)?,
+            "line-miter-limit" => shape.miter_limit.read_ends(value, place, key, mut missing)?,
+            "line-round-limit" => shape.round_limit.read_ends(value, place, key, mut missing)?,
+            _ => {
+                if value.kind()? != .Null { missing.push(key.clone()) }
+                false
             }
-            "line-join" => {
-                if is_plain(value, key, mut missing)? {
-                    kind.join = match words(value, place)? {
-                        "bevel" => line.Join.Bevel,
-                        "round" => line.Join.Round,
-                        "miter" => line.Join.Miter,
-                        _ => fail BadStyle { at: place.clone(), why: "must be \"bevel\", \"round\" or \"miter\"" },
-                    }
-                }
-            }
-            "line-miter-limit" => { if is_plain(value, key, mut missing)? { kind.miter_limit = number(value, place, 0.0, 1000.0)? } }
-            "line-round-limit" => { if is_plain(value, key, mut missing)? { kind.round_limit = number(value, place, 0.0, 1000.0)? } }
-            _ => { if value.kind()? != .Null { missing.push(key.clone()) } }
         }
+        if varies { shape.varied.push("${std.json.encode(key.clone())}:${text_of(value)?}") }
     }
-    kind
+    shape
 }
+
+/// Reads a setting, and returns whether it differs by zoom or feature.
+priv fn Setting.read_ends(mut s: Setting, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) -> bool fails { BadStyle, std.json.Bad } {
+    s.read(value, place, key, mut missing)?
+    s.expression.needs.zoom || s.expression.needs.feature
+}
+
+/// What counts for all its lines. For what differs, it is what a line has when the style gives it nothing.
+priv fn Shape.kind(shape: Shape) -> line.Kind {
+    line.Kind {
+        cap: match shape.cap.steady_word() { "round" => .Round, "square" => .Square, _ => .Butt },
+        join: match shape.join.steady_word() { "bevel" => .Bevel, "round" => .Round, _ => .Miter },
+        miter_limit: shape.miter_limit.steady_number(2.0), round_limit: shape.round_limit.steady_number(1.05), graded: false,
+    }
+}
+
+priv fn Setting.is_steady(s: Setting) -> bool { !s.expression.needs.zoom && !s.expression.needs.feature }
+priv fn Setting.steady_word(s: Setting) -> str { if s.is_steady() { s.word_at(0.0, .None) } else { "" } }
+priv fn Setting.steady_number(s: Setting, usual: f64) -> f64 { if s.is_steady() { s.number_at(0.0, .None) } else { usual } }
+
+/// The number of these ends in the style. Layers with the same ones share them.
+priv fn Style.use_ends(mut style: Style, varied: Vec<str>) -> Option<u64> {
+    if varied.len() == 0 { return .None }
+    let text = "{${std.text.join(varied, ",")}}"
+    for i in 0..style.ends.len() { if style.ends[i].text == text { return .Some(i) } }
+    // They were read before, so nothing can be wrong with them.
+    let new = try { line.Ends.read(text)? } catch {
+        expression.Wrong { .. } | expression.NotYet { .. } | std.json.Bad { .. } => { return .None }
+    }
+    if style.free_ends.try_pop() is .Some(i) { style.ends[i] = new; return .Some(i) }
+    style.ends.push(new)
+    .Some(style.ends.len() - 1)
+}
+
+/// Dashes are round like the ends. Where those differ from line to line, dashes are not.
+pub fn Line.has_round_dashes(l: Line, zoom: f64) -> bool { !l.cap.expression.needs.feature && l.cap.word_at(zoom.floor(), .None) == "round" }
