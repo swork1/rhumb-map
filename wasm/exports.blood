@@ -161,6 +161,10 @@ pub fn map_limit_pitch(map: u64, least: f64, most: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_pitch(least, most) }
 }
 
+/// How many degrees the screen shows from top to bottom.
+@export("map_set_sight")
+pub fn map_set_sight(map: u64, angle: f64) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.sight = if angle == angle { .Some(angle) } else { .None } } }
+
 /// Keeps the map inside an area, in degrees, or lets it go everywhere when one of them is not a number. The world is drawn again beside
 /// itself with `copies` 1, and once with 0.
 @export("map_limit_place")
@@ -233,8 +237,8 @@ pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
     let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left]
-    for i in 0..std.num.min(out.len(), 14) { out[i] = parts[i] }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle()]
+    for i in 0..std.num.min(out.len(), 15) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. `state` is a JSON object with the page's values for the whole style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

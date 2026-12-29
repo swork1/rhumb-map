@@ -36,9 +36,11 @@ pub fn Letters.spot(mut all: Letters, stack: str, code: u64) -> Option<shelves.S
 
 /// Starts over with an empty atlas if there was no room for a letter. All words have to be made again then.
 pub fn Letters.make_room(mut all: Letters) {
-    if !all.atlas.full { return }
-    all.atlas = Atlas { start: all.atlas.start + 1, ..Atlas.new() }
+    if all.atlas.full { all.start_over() }
 }
+
+/// All letters lose their places.
+pub fn Letters.start_over(mut all: Letters) { all.atlas = Atlas { start: all.atlas.start + 1, ..Atlas.new() } }
 
 /// The graphics card lost everything.
 pub fn Letters.renew(mut all: Letters) { all.atlas.room.renew() }

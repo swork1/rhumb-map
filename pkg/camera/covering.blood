@@ -21,7 +21,9 @@ pub fn Camera.spots(c: Camera, min: u64, max: u64) -> Vec<Spot> { c.spots_around
 pub fn Camera.spots_around(c: Camera, zoom: f64, min: u64, max: u64, finer: f64) -> Vec<Spot> {
     if c.width <= 0.0 || c.height <= 0.0 { return [] }
     if std.num.max(zoom, 0.0).floor() < min.to_f64() { return [] }
-    let found = if c.pitch <= (if c.relief.times == 0.0 || finer > 0.0 { EVEN_MOST } else { EVEN_MOST_HILLY }) { c.spots_of(std.num.min(std.num.max(zoom, 0.0).to_u64(), max)) } else { c.spots_by_distance(zoom, min, max, finer) }
+    // An eye that sees more than usual looks further up.
+    let tilt = if c.pitch == 0.0 || c.away == AWAY { c.pitch } else { c.pitch + (c.angle() - (0.5 / AWAY).atan() * 360.0 / PI) / 2.0 }
+    let found = if tilt <= (if c.relief.times == 0.0 || finer > 0.0 { EVEN_MOST } else { EVEN_MOST_HILLY }) { c.spots_of(std.num.min(std.num.max(zoom, 0.0).to_u64(), max)) } else { c.spots_by_distance(zoom, min, max, finer) }
     found.sort_by({ (a: (f64, Spot), b: (f64, Spot)) -> Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
     if c.pitch != 0.0 && found.len() > TILTED_MOST { found.truncate(TILTED_MOST) }
     [spot for (_, spot) in found]
@@ -75,7 +77,7 @@ pub fn Camera.quarters(c: Camera, spot: Spot) -> Vec<Spot> {
 /// `z + 1 > zoom + log2(far / distance) + log2(above / distance) / 2`.
 priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64, finer: f64) -> Vec<(f64, Spot)> {
     let (area, sight, world) = (c.area(), c.sight(), c.world())
-    let far = c.height * AWAY
+    let far = c.height * c.away
     let above = far * c.up
     let (east, south) = c.on_map(0.0, far * c.lean)
     // The same without logarithms, for the distance to the power of 6, and half the width of the tile to the power of 4.

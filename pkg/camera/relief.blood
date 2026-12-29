@@ -41,7 +41,7 @@ pub fn Camera.rise(c: Camera) -> f64 {
 pub fn Camera.pixels_of_meter(c: Camera) -> f64 { c.world() / AROUND * (PI * (1.0 - 2.0 * c.y)).cosh() }
 
 /// How much nearer a pixel further up is.
-pub fn Camera.nearer_up(c: Camera) -> f64 { if c.height > 0.0 { c.up / (c.height * AWAY) } else { 0.0 } }
+pub fn Camera.nearer_up(c: Camera) -> f64 { if c.height > 0.0 { c.up / (c.height * c.away) } else { 0.0 } }
 
 /// Whether the map before it is tilted looks the same as on the screen.
 pub fn Camera.is_even(c: Camera) -> bool { c.pitch == 0.0 && c.relief.times == 0.0 }
@@ -71,8 +71,8 @@ pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f6
     let (right, down) = f.turn(x * f.side, y * f.side)
     let at = (f.left + right, f.top + down)
     // From there to the eye.
-    let way = (-at.0, c.height * AWAY * c.lean - at.1)
-    let up = c.height * AWAY * c.up - f.higher
+    let way = (-at.0, c.height * c.away * c.lean - at.1)
+    let up = c.height * c.away * c.up - f.higher
     let long = way.0.hypot(way.1)
     let most = (c.relief.high - c.relief.base) * rise - f.higher
     if most <= 0.0 || up <= 0.0 { return false }
@@ -91,7 +91,7 @@ pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f6
 /// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.
 pub fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
     let (right, down) = (x - c.middle().0, y - c.middle().1)
-    let nearer = higher * c.up / (c.height * AWAY)
+    let nearer = higher * c.up / (c.height * c.away)
     let at = (down * (1.0 - nearer) + higher * c.lean) / std.num.max(c.up + down * c.lean_of(), c.up / FAR)
     (right * std.num.max(1.0 - at * c.lean_of() - nearer, 0.0), at)
 }
@@ -128,7 +128,7 @@ pub fn Camera.ground_at(c: Camera, x: f64, y: f64, meters: |f64, f64| -> Option<
 
 /// What is so far from the eye behind a point of the screen: its place in the world, and how many pixels it is higher than the middle.
 priv fn Camera.place_away(c: Camera, x: f64, y: f64, away: f64, world: f64) -> ((f64, f64), f64) {
-    let (below, behind) = ((y - c.middle().1) * away, c.height * AWAY * (away - 1.0))
+    let (below, behind) = ((y - c.middle().1) * away, c.height * c.away * (away - 1.0))
     let (east, south) = c.on_map((x - c.middle().0) * away, below * c.up - behind * c.lean)
     ((c.x + east / world, c.y + south / world), -behind * c.up - below * c.lean)
 }
@@ -152,12 +152,12 @@ pub fn Camera.holding_at(c: Camera, place: (f64, f64), meters: f64, x: f64, y: f
 
 /// The place of the world under the eye, and how many meters high the eye is, in the heights of the ground.
 pub fn Camera.place_of_eye(c: Camera) -> ((f64, f64), f64) {
-    let (east, south) = c.on_map(0.0, c.height * AWAY * c.lean)
+    let (east, south) = c.on_map(0.0, c.height * c.away * c.lean)
     ((c.x + east / c.world(), c.y + south / c.world()), c.relief.base + c.up * c.meters_to_middle())
 }
 
 /// How far the eye is from the middle of the screen, in the same meters.
-pub fn Camera.meters_to_middle(c: Camera) -> f64 { c.height * AWAY / c.rise() }
+pub fn Camera.meters_to_middle(c: Camera) -> f64 { c.height * c.away / c.rise() }
 
 pub fn Camera.base(c: Camera) -> f64 { c.relief.base }
 
@@ -171,7 +171,7 @@ pub fn Camera.zoom_at(c: Camera, place: (f64, f64), meters: f64) -> f64 {
 pub fn Camera.box_with_hills(c: Camera) -> [f64; 4] {
     let (low, high) = c.lowest_and_highest()
     // Ground as high as the eye is seen from there to the horizon.
-    let most = 0.8 * c.height * AWAY / c.up
+    let most = 0.8 * c.height * c.away / c.up
     let all = around(c.corners())
     for level in [low, high] {
         let higher = std.num.min(level, most)
@@ -209,7 +209,7 @@ pub struct Sight {
 
 pub fn Camera.sight(c: Camera) -> Sight {
     let (low, high) = c.lowest_and_highest()
-    let (middle, lean, nearer) = (c.middle(), c.lean_of(), c.up / (c.height * AWAY))
+    let (middle, lean, nearer) = (c.middle(), c.lean_of(), c.up / (c.height * c.away))
     // The way from the eye, like the edges: it gets less to the front and up.
     let away = [c.sin * lean, -c.cos * lean, -nearer, 1.0]
     let edges = [[0.0f64, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, -NEAREST], [0.0, 0.0, 0.0, FAR]]
@@ -248,7 +248,7 @@ pub fn Camera.times(c: Camera) -> f64 { c.relief.times }
 /// `rise` is how many pixels a meter is, and `base` how many meters high the middle of the screen is.
 priv fn Camera.raising(c: Camera, matrix: [f32; 16], rise: f64, base: f64) -> [f32; 16] {
     let new = matrix
-    let (above, nearer) = (2.0 * rise * c.lean / c.height, -rise * c.up / (c.height * AWAY))
+    let (above, nearer) = (2.0 * rise * c.lean / c.height, -rise * c.up / (c.height * c.away))
     let (x, y) = c.aside()
     above += y * nearer
     new[8] = (x * nearer).to_f32()
@@ -274,5 +274,5 @@ pub fn Camera.way_to(c: Camera, spot: Spot) -> f64 {
 pub fn Camera.over(spot: Spot, zoom: f64) -> Camera {
     let across = (1u64 << spot.z).to_f64()
     let side = TILE * std.f64.pow(2.0, zoom) / across
-    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, relief: FLAT, tall: 0.0, limits: FREE }
+    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
 }

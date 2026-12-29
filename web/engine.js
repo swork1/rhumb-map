@@ -54,6 +54,8 @@ export class Engine {
 
   limitPitch(least = NaN, most = NaN) { wasm.map_limit_pitch(this.#map, least, most); }
 
+  setSight(angle) { wasm.map_set_sight(this.#map, angle); }
+
   /** Keeps the map inside `[west, south, east, north]`, if there is one. */
   limitPlace(area = [NaN, NaN, NaN, NaN], copies = true, { width, height } = { width: 0, height: 0 }) { wasm.map_limit_place(this.#map, ...area, copies ? 1 : 0, width, height); }
 
@@ -100,7 +102,7 @@ export class Engine {
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
   where({ width, height }) {
     if (this.#map === undefined) return this.#last;
-    return memory.doubles(14, (at, size) => wasm.map_where(this.#map, width, height, at, size));
+    return memory.doubles(15, (at, size) => wasm.map_where(this.#map, width, height, at, size));
   }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
