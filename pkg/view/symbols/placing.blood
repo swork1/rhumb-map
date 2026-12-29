@@ -276,6 +276,7 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         let now = if keep_side && i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
         // Its icon can keep words along a line from showing that have room.
         let free = rooms.shown && box_near && bent is .Some(_) && crowd.has_room(words[0], words_manners.touch)
+        crowd.tile = g
         let found = crowd.place(icon, layout.manners, words, words_manners, now) { is_behind_hills(ground, frame.0, x, y, eye) }
         if rooms.shown {
             if icon_boxes.len() > 0 { add_room(mut rooms.icons, icon_boxes[if icon_boxes.len() > 1 { found.side } else { 0 }], icon_near && found.icon, false, rooms.ratio) }
@@ -303,6 +304,9 @@ priv fn MapFile.lies_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, 
     (seen.0 + 100.0 * y, seen.1 + 1000.0 * x)
 }
 
+/// A box's side in steps of 1/16 of a pixel, cut off towards zero, as a map keeps the box of a label.
+priv fn cut_to_tile(n: f64) -> f64 { (n * 16.0).trunc() / 16.0 }
+
 /// The boxes on the screen that an icon or words can have, turned around their place.
 /// The second value is false when the place is too far away to show.
 priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turns: bool, eye: camera.Camera, varies: bool) -> (Vec<symbol.Area>, bool) {
@@ -313,7 +317,11 @@ priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame,
     let near = perspective_at(frame, spot) >= PERSPECTIVE_LEAST
     let turn = if turns { -eye.bearing() + if !lying && !eye.is_even() { leaning(spot, frame, eye) } else { 0.0 } } else { 0.0 }
     let size = if lying && varies { 1.0 } else { size_on(frame, spot, lying) }
-    let areas = [symbol.Area.of(if lying { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { c.box.turned(spot.turn + turn).shrunk(1.0 / size).moved(at) }) for c in made.choices[spot.group]]
+    let areas = [symbol.Area.of(if lying { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else {
+        let box = c.box.turned(spot.turn + turn)
+        let cut = symbol.Box { left: cut_to_tile(box.left), top: cut_to_tile(box.top), right: cut_to_tile(box.right), bottom: cut_to_tile(box.bottom) }
+        cut.shrunk(1.0 / size).moved(at)
+    }) for c in made.choices[spot.group]]
     (areas, near)
 }
 
