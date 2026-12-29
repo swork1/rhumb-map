@@ -24,6 +24,7 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
     for id in view.early.keys() { if s.source_text(id) is .None { let _ = view.early.remove(id) } }
     if std.mem.take(mut view.ground) is .Some(g) { g.restyled = true; view.ground = .Some(g) }
     if s.terrain_is_new { view.renew_ground(s); s.terrain_is_new = false }
+    view.let_go_of_gradients({ g => !s.layers.any({ layer => layer.number == g.layer }) })
     view.style = .Some(s)
     for i in 0..view.files.len() {
         if view.files[i].raster is .Some(_) { continue }

@@ -32,7 +32,8 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
             "promoteId" => { options.id_from = words(value, "$at.promoteId")? }
             "cluster" => { if is_on(value, "$at.cluster")? { missing = "cluster of a source" } }
             "attribution" => { credit = words(value, "$at.attribution")? }
-            "type" | "lineMetrics" => {}
+            "lineMetrics" => { options.measured = is_on(value, "$at.lineMetrics")? }
+            "type" => {}
             // Without `cluster` these say nothing.
             "clusterRadius" | "clusterMaxZoom" | "clusterMinPoints" | "clusterProperties" => {}
             _ => { ignored.push(key) }

@@ -230,3 +230,17 @@ test "a tilt stays within its limits, and tells its start and its end" {
     v.jump(.None, .None, .None, .Some(0.0))
     assert v.camera(512.0, 512.0).pitch() == 20.0
 }
+
+test "the colors along a line are sent once, and let go with the layer" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "center": [0, 0], "zoom": 0, "sources": {"s": {"type": "geojson", "lineMetrics": true, "data": {"type": "LineString", "coordinates": [[-90, 0], [90, 0]]}}},
+        "layers": [{"id": "l", "type": "line", "source": "s", "paint": {"line-gradient": ["step", ["line-progress"], "red", 0.5, "blue"]}}]}"#)?
+    let first = steps(mut v)
+    assert first[5] == graphics.GRADIENT_STOPS && first[7] == 32.0
+    assert steps(mut v)[5] != graphics.GRADIENT_STOPS
+    let _ = v.change(r#"["setPaintProperty", "l", "line-gradient", ["step", ["line-progress"], "red", 0.7, "blue"]]"#)?
+    let second = steps(mut v)
+    assert second[5] == graphics.GRADIENT_STOPS && v.take_news().gone_pictures == [first[6].to_u64()]
+    let _ = v.change(r#"["removeLayer", "l"]"#)?
+    assert v.take_news().gone_pictures == [second[6].to_u64()]
+}

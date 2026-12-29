@@ -10,8 +10,8 @@ pub struct Expression {
 @derive(Eq, std.Json)
 pub struct Needs {
     pub zoom: bool,
-    /// Whether it uses `heatmap-density`.
-    pub density: bool,
+    /// What only one setting knows and this uses: `heatmap-density` or `line-progress`.
+    pub own: Vec<str>,
     /// Whether features can differ. If not, one value counts for all.
     pub feature: bool,
     pub id: bool,
@@ -106,10 +106,10 @@ pub fn Expression.value(e: Expression, zoom: f64, feature: Option<view Feature>)
     e.value_at(zoom, feature, 0.0)?
 }
 
-/// The same, with the density of a heatmap at a place.
-pub fn Expression.value_at(e: Expression, zoom: f64, feature: Option<view Feature>, density: f64) -> Value fails { NoValue } {
+/// The same, with what only one setting knows, such as the density of a heatmap at a place.
+pub fn Expression.value_at(e: Expression, zoom: f64, feature: Option<view Feature>, own: f64) -> Value fails { NoValue } {
     let known: Vec<Result<Value, NoValue>> = []
-    work_out(e.node, Moment { zoom, feature, density }, mut known)?
+    work_out(e.node, Moment { zoom, feature, own }, mut known)?
 }
 
 /// Settings of a style may use the zoom only in one place: as the input of a `step` or `interpolate` that is not inside
@@ -138,13 +138,25 @@ priv fn leads_with_zoom(node: Node) -> bool {
     }
 }
 
+/// Where its value can change at once or in another way, by what only one setting knows.
+pub fn Expression.places(e: Expression) -> Vec<f64> {
+    let all: Vec<f64> = []
+    add_places(mut all, e.node)
+    all
+}
+
+priv fn add_places(mut all: Vec<f64>, node: Node) {
+    if node.op is .Step { stops } | .Between { stops, .. } && node.args[0].op is .Own { .. } { all.append_cloned(stops) }
+    for arg in node.args { add_places(mut all, arg) }
+}
+
 priv fn needs_of(node: Node) -> Needs {
     let needs = Needs.nothing()
     needs.add(node)
     needs
 }
 
-pub fn Needs.nothing() -> Needs { Needs { zoom: false, density: false, feature: false, id: false, state: false, names: [], all: false, areas: [] } }
+pub fn Needs.nothing() -> Needs { Needs { zoom: false, own: [], feature: false, id: false, state: false, names: [], all: false, areas: [] } }
 
 /// All that a map says about a feature.
 pub fn Needs.everything() -> Needs { Needs { feature: true, id: true, all: true, ..Needs.nothing() } }
@@ -152,19 +164,19 @@ pub fn Needs.everything() -> Needs { Needs { feature: true, id: true, all: true,
 /// All that either needs.
 pub fn Needs.join(mut needs: Needs, other: Needs) {
     needs.zoom = needs.zoom || other.zoom
-    needs.density = needs.density || other.density
     needs.feature = needs.feature || other.feature
     needs.id = needs.id || other.id
     needs.state = needs.state || other.state
     needs.all = needs.all || other.all
     for area in other.areas { if !needs.areas.any({ a => a.number == area.number }) { needs.areas.push(area.clone()) } }
+    for word in other.own { if !needs.own.contains(word) { needs.own.push(word.clone()) } }
     for name in other.names { if !needs.names.contains(name) { needs.names.push(name.clone()) } }
 }
 
 priv fn Needs.add(mut needs: Needs, node: Node) {
     match node.op {
         .Zoom => { needs.zoom = true }
-        .Density => { needs.density = true }
+        .Own { word } => { if !needs.own.contains(word) { needs.own.push(word.clone()) } }
         .Shape => { needs.feature = true }
         .Id => { needs.feature = true; needs.id = true }
         .Within { area } => {

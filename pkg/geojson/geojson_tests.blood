@@ -138,3 +138,17 @@ test "areas that cross themselves or lie flat do not stop the map" {
         piece.fold_areas()
     }
 }
+
+test "each piece of a line knows which part of the whole it is" {
+    let text = shape("LineString", "[[-90, 0], [90, 0], [90, 10], [90, 0]]")
+    assert Data.read(std.bytes.of_str(text), Options.usual())?.piece(WORLD).ways == []
+    let options = Options { measured: true, buffer: 0.0, ..Options.usual() }
+    let line = Data.read(std.bytes.of_str(shape("LineString", "[[-90, 0], [90, 0]]")), options)?
+    assert line.piece(WORLD).ways == [(0.0, 1.0)]
+    assert line.piece(rhumb_tile.Place { z: 1, x: 0, y: 0 }).ways == [(0.0, 0.5)]
+    assert line.piece(rhumb_tile.Place { z: 1, x: 1, y: 0 }).ways == [(0.5, 1.0)]
+    // Out of the tile and in again.
+    let bent = Data.read(std.bytes.of_str(shape("LineString", "[[-90, 0], [90, 0], [90, 0.001], [-90, 0.001]]")), options)?
+    let ways = bent.piece(rhumb_tile.Place { z: 1, x: 0, y: 0 }).ways
+    assert ways.len() == 2 && ways[0].0 == 0.0 && (ways[0].1 - 0.25).abs() < 0.0001 && (ways[1].0 - 0.75).abs() < 0.0001 && (ways[1].1 - 1.0).abs() < 0.0001
+}

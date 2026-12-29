@@ -547,6 +547,15 @@ line-gap-width/default
 line-gap-width/function
 line-gap-width/literal
 line-gap-width/property-function
+line-gradient/color-interpolation-oklab
+line-gradient/color-interpolation-oklch
+line-gradient/color-interpolation-rgb-hcl-lab
+line-gradient/color-interpolation-transparent
+line-gradient/gradient
+line-gradient/gradient-step-zoomed
+line-gradient/gradient-step-zoomed-cross-continental
+line-gradient/gradient-tile-boundaries
+line-gradient/translucent
 line-join/bevel
 line-join/bevel-transparent
 line-join/default

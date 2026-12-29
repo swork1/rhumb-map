@@ -1,0 +1,39 @@
+namespace style
+
+/// The stops of a layer of lines with these settings, or what is missing.
+priv fn graded(paint: str, source: str) -> (Vec<Stop>, Vec<str>) fails { BadStyle, std.Malformed } {
+    let s = Style.from_json("{\"version\": 8, \"sources\": {\"s\": {\"type\": \"geojson\", $source \"data\": {\"type\": \"FeatureCollection\", \"features\": []}}}, \"layers\": [{\"id\": \"a\", \"type\": \"line\", \"source\": \"s\", \"paint\": $paint}]}")?
+    if s.layers.len() == 0 { return ([], s.unsupported.clone()) }
+    let l = first_line(s)?
+    assert l.kind.graded == (l.gradient.len() > 0)
+    (l.gradient.clone(), s.unsupported.clone())
+}
+
+priv const MEASURED: str = "\"lineMetrics\": true,"
+
+test "colors that change evenly need only the stops of the style" {
+    let (stops, _) = graded(r#"{"line-gradient": ["interpolate", ["linear"], ["line-progress"], 0, "rgba(255, 0, 0, 0)", 0.5, "lime", 1, "blue"]}"#, MEASURED)?
+    assert [s.place for s in stops] == [0.0, 0.5, 1.0]
+    assert stops[0].color.a == 0.0 && stops[1].color.g == 1.0 && stops[2].color.b == 1.0
+}
+
+test "a step is a sharp border, and other ways between colors get more stops" {
+    let (steps, _) = graded(r#"{"line-gradient": ["step", ["line-progress"], "red", 0.25, "lime", 2, "blue"]}"#, MEASURED)?
+    assert [s.place for s in steps] == [0.0, 0.25, 0.25, 1.0]
+    assert steps[1].color.r == 1.0 && steps[2].color.g == 1.0 && steps[3].color.g == 1.0
+    let (bent, _) = graded(r#"{"line-gradient": ["interpolate-hcl", ["exponential", 3], ["line-progress"], 0, "red", 1, "blue"]}"#, MEASURED)?
+    assert bent.len() > 8 && bent.len() < 200
+    for i in 1..bent.len() { assert bent[i - 1].place < bent[i].place }
+}
+
+test "colors along a line need a source that measures its lines, and may use nothing else" {
+    let plain = r#"{"line-gradient": ["step", ["line-progress"], "red", 0.5, "blue"]}"#
+    assert graded(plain, "")?.1 == ["layer \"a\": line-gradient for a source without lineMetrics"]
+    // An image counts for more.
+    assert graded(r#"{"line-pattern": "a", "line-gradient": ["step", ["line-progress"], "red", 0.5, "blue"]}"#, "")? == ([], [])
+    for paint in [r#"{"line-gradient": ["get", "a"]}"#, r#"{"line-gradient": ["step", ["zoom"], "red", 3, "blue"]}"#, r#"{"line-color": ["step", ["line-progress"], "red", 0.5, "blue"]}"#,
+        r#"{"line-gradient": ["step", ["heatmap-density"], "red", 0.5, "blue"]}"#] {
+        let refused = try { let _ = graded(paint, MEASURED)?; false } catch { BadStyle { .. } => true, std.Malformed { .. } => false }
+        assert refused
+    }
+}

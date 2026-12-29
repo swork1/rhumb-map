@@ -9,7 +9,7 @@ test "GeoJSON can be in the style or somewhere else" {
     assert inside.unsupported.len() == 0 && inside.layers.len() == 1
     let .Some(own) = inside.sources[0].geojson else { fail std.NotFound {} }
     assert own.text == r#"{"type": "Point"}"#
-    assert own.options == geojson.Options { most_zoom: 4, buffer: 0.0, tolerance: 1.5, numbered: true, id_from: "" }
+    assert own.options == geojson.Options { most_zoom: 4, buffer: 0.0, tolerance: 1.5, numbered: true, id_from: "", measured: false }
     let outside = Style.from_json(with_line(r#"{"type": "geojson", "data": "/a.geojson", "cluster": false, "clusterRadius": 9, "promoteId": "n"}"#))?
     assert outside.sources[0].url == "/a.geojson"
     let .Some(there) = outside.sources[0].geojson else { fail std.NotFound {} }

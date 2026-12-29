@@ -43,6 +43,8 @@ pub struct View {
     pub fading: bool,
     /// The numbers of the layers of which the last drawing had icons or words.
     last_layers: Vec<u64>,
+    /// The colors along lines that the graphics card has.
+    gradients: Vec<Gradient>,
     /// Counts the drawings.
     drawings: u64,
     /// How many hillshade tables were made in this drawing.
@@ -106,7 +108,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [] } }
@@ -147,6 +149,7 @@ pub fn View.set_style_from(mut view: View, text: str, base: str) -> Vec<str> fai
     view.renew_ground(new)
     new.terrain_is_new = false
     for i in 0..new.sources.len() { new.sources[i].change = .Nothing; new.sources[i].forget_data() }
+    view.let_go_of_gradients({ _ => true })
     view.style = .Some(new)
     for i in 0..view.files.len() { let wanted = view.wanted(i); view.files[i].wish(wanted) }
     unsupported

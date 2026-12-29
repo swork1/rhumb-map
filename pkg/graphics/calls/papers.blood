@@ -122,6 +122,11 @@ pub fn Teller.fill_picture(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         }
         return next
     }
+    if step == GRADIENT_STOPS {
+        let next = at + 3 + steps[at + 2].to_u64()
+        t.fill_table(steps[at + 1], 0.0, steps[at + 3..next])
+        return next
+    }
     if step == ATLAS {
         let letters = steps[at + 1] != 0.0
         t.fill(if letters { LETTER_ATLAS } else { ICON_ATLAS }, 0.0, if letters { LETTERS } else { COLORS }, (steps[at + 2], steps[at + 3]), [])

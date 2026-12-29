@@ -1,6 +1,14 @@
 /// Draws one layer that lies flat on the map: a background, areas, lines or pictures.
 namespace view
 
+/// The colors along the lines of a layer, as a picture with this number. `version` is that of the layer.
+@derive(Copy)
+priv struct Gradient {
+    layer: u64,
+    version: u64,
+    picture: u64,
+}
+
 /// Brings the looks of the features of a layer up to date, for all tiles in `shown`.
 pub fn View.fill_tables_of(mut view: View, mut steps: Vec<f32>, layer: style.Layer, shown: Vec<Shown>, zoom: f64) {
     match layer.look {
@@ -19,6 +27,7 @@ pub fn View.fill_tables_of(mut view: View, mut steps: Vec<f32>, layer: style.Lay
             }
         }
         .Line { line: l } => {
+            if l.kind.graded { view.fill_gradient(mut steps, layer, l.gradient) }
             let .Some(needs) = l.by_feature else { return }
             if l.pattern is .Some(p) {
                 let stock = std.mem.replace(mut view.stock, Stock.new())
@@ -42,6 +51,21 @@ pub fn View.fill_tables_of(mut view: View, mut steps: Vec<f32>, layer: style.Lay
     }
 }
 
+/// Sends the colors along the lines of a layer when they are new.
+priv fn View.fill_gradient(mut view: View, mut steps: Vec<f32>, layer: style.Layer, stops: Vec<style.Stop>) {
+    if view.gradients.any({ g => g.layer == layer.number && g.version == layer.version }) { return }
+    view.let_go_of_gradients({ g => g.layer == layer.number })
+    view.counter += 1
+    view.gradients.push(Gradient { layer: layer.number, version: layer.version, picture: view.counter })
+    for n in [graphics.GRADIENT_STOPS, view.counter.to_f32(), (8 * stops.len()).to_f32()] { steps.push(n) }
+    for s in stops { for n in [s.place.to_f32(), stops.len().to_f32(), 0.0, 0.0, s.color.r, s.color.g, s.color.b, s.color.a] { steps.push(n) } }
+}
+
+pub fn View.let_go_of_gradients(mut view: View, which: |Gradient| -> bool) {
+    for g in view.gradients { if which(g) { view.news.gone_pictures.push(g.picture) } }
+    view.gradients.retain({ g => !which(g) })
+}
+
 /// Pictures that came just now fade in, as `clock` says.
 pub fn View.draw_flat(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera) {
     match layer.look {
@@ -51,7 +75,7 @@ pub fn View.draw_flat(mut view: View, mut steps: Vec<f32>, mut marks: Marks, lay
         }
         .Line { line: l } => {
             if l.pattern is .Some(p) { add_line_pattern(mut steps, mut marks, view.files[l.source], shown, l, p, layer.number, eye, mut view.stock) }
-            else { add_line(mut steps, mut marks, view.files[l.source], shown, l, layer.number, eye) }
+            else { add_line(mut steps, mut marks, view.files[l.source], shown, l, layer.number, view.gradients, eye) }
         }
         .Raster { raster: r } => {
             if std.mem.take(mut view.files[r.source].raster) is .Some(src) {

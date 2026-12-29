@@ -27,15 +27,28 @@ priv fn far(points: Vec<(i64, i64)>) -> Vec<f32> { far_when(1.0, points) }
 
 /// The same when the tile is drawn so many times as large as usual.
 priv fn far_when(larger: f64, points: Vec<(i64, i64)>) -> Vec<f32> {
+    let lines = line_of(larger, points, .None)
+    [lines.corners[n.to_u64() * lines.each() + NUMBERS + 1] for n in lines.order]
+}
+
+/// The line itself. With `way`, it is that part of a longer one.
+priv fn line_of(larger: f64, points: Vec<(i64, i64)>, way: Option<(f64, f64)>) -> Lines {
     let shapes = rhumb_tile.Shapes.new()
     shapes.points = [rhumb_tile.Point { x, y } for (x, y) in points]
     shapes.parts = [rhumb_tile.Part { points: rhumb_tile.Run { start: 0, end: points.len() }, closed: false, role: .Outline }]
     let none = rhumb_tile.Run { start: 0, end: 0 }
     shapes.features = [rhumb_tile.Feature { kind: LINE, parts: rhumb_tile.Run { start: 0, end: 1 }, triangles: none, parent: .None }]
-    let lines = Lines.new(Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05 }, .GroupAndDistance)
+    let lines = Lines.new(Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05, graded: way is .Some(_) }, .GroupAndDistance)
+    if way is .Some(part) { lines.know([part]) }
     lines.enlarge(larger)
     lines.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
-    [lines.corners[n.to_u64() * lines.each() + NUMBERS + 1] for n in lines.order]
+    lines
+}
+
+test "each corner knows how far along the whole line it is" {
+    let lines = line_of(1.0, [(0, 0), (40, 30), (90, 30)], .Some((0.5, 0.75)))
+    let last = lines.each() - 2
+    assert [lines.corners[n.to_u64() * lines.each() + last] for n in lines.order] == [0.5, 0.5, 0.625, 0.5, 0.625, 0.625, 0.625, 0.625, 0.75, 0.625, 0.75, 0.75]
 }
 
 test "each corner knows how far along the line it is" {
