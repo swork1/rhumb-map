@@ -9,6 +9,28 @@ test "heights between the points of a tile are mixed" {
     assert s.at(-1.0, 0.0) == 0.0 && s.at(2.0, std.f64.NAN) == 1280.0
 }
 
+test "a building over a tile border stands at the same height in both tiles" {
+    let g = Ground.new(style.Style.from_json(HILLS)?.terrain ?? { fail std.Malformed { at: 0 } })
+    let pixels: Vec<u8> = []
+    for y in 0..8u64 { for x in 0..8u64 { pixels.push(128); pixels.push((x * 10 + y * 20).to_u8()); pixels.push(0); pixels.push(255) } }
+    let .Some(grid) = heights.Grid.read(8, 8, pixels, heights.TERRARIUM) else { fail std.Malformed { at: 0 } }
+    g.grids.insert(tiles.tile_key(0, 0, 0), grid)
+    // Two pieces of one building, cut where the tile below meets the one above it.
+    let south = [rhumb_tile.Point { x: 10, y: -10 }, rhumb_tile.Point { x: 30, y: -10 }, rhumb_tile.Point { x: 30, y: 20 }, rhumb_tile.Point { x: 10, y: 20 }]
+    let north = [rhumb_tile.Point { x: 10, y: 80 }, rhumb_tile.Point { x: 30, y: 80 }, rhumb_tile.Point { x: 30, y: 110 }, rhumb_tile.Point { x: 10, y: 110 }]
+    let (sx, sy) = fill.ground_middle(south, 100.0)
+    let (nx, ny) = fill.ground_middle(north, 100.0)
+    assert sx == nx && sy == 0.0 && ny == 1.0
+    let (below, above) = (camera.Spot { z: 1, x: 1, y: 1, world: 0 }, camera.Spot { z: 1, x: 1, y: 0, world: 0 })
+    let (from_below, from_above) = (g.under(below), g.under(above))
+    let a = Slopes { number: 1, from: from_below, all: g.net(below, from_below), used: 0 }
+    let b = Slopes { number: 1, from: from_above, all: g.net(above, from_above), used: 0 }
+    let height = a.at(sx, sy)
+    assert (height - b.at(nx, ny)).abs() < 0.000001
+    // The ground is a slope here.
+    assert (a.at(0.8, sy) - height).abs() > 0.1
+}
+
 test "icons, words and circles get the heights of their tiles once" {
     let v = View.new()
     let _ = v.set_style(r#"{"version": 8, "zoom": 1, "sources": {"t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"},

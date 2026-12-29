@@ -112,6 +112,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/graphics/circles.blood`, `pkg/graphics/ground.blood` | How visible a circle behind hills is, and the depth of the ground in a picture (`circle.vertex.glsl`, `circle.fragment.glsl`, `_prelude.vertex.glsl`, `draw_circle.ts`) |
 | `pkg/graphics/relief.blood` | The height of a pixel, and its color between two stops |
 | `pkg/camera/horizon.blood`, `pkg/view/sky.blood` | How far can be seen, and how thick the fog is (`mercator_camera_math.ts`, `sky_program.ts`, `fog.fragment.glsl`) |
+| `pkg/camera/covering.blood` | How coarse far tiles are at other fields of view (`covering_tiles.ts`) |
 | `pkg/graphics/hillshade.blood`, `pkg/view/hills/` | Shading hills, slopes at low zooms, tile borders |
 | `pkg/graphics/heatmap.blood`, `pkg/view/heatmap.blood` | The curve of a point, the size of its square, the smaller picture, the colors |
 | `pkg/line/line.blood` | When one kind of turn becomes another |
