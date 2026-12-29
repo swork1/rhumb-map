@@ -18,6 +18,12 @@ test "letters follow a line around a corner, and do not leave it" {
     assert is_near(line.lie(on, 16.0, -4.0), 14.0, -2.0, 90.0)
 }
 
+test "a line offset from the place of a text turns its first part from the place to the next corner" {
+    let (line, on) = (Line { points: [(0.0, 0.0), (1.0, 0.0)] }, Spot { at: (0.5, 0.01), after: 0, side: 100.0, right: (1.0, 0.0), down: (0.0, 1.0) })
+    let len: f64 = 2501.0f64.sqrt()
+    assert is_near(line.lie(on, -20.0, 10.0), -1010.0 / len, 480.0 / len, (1.0f64).atan2(50.0) * 180.0 / std.f64.PI)
+}
+
 test "a line that turns straight back keeps letters in order" {
     let (line, on) = (Line { points: [(0.0, 0.0), (0.5, 0.0), (0.0, 0.0)] }, Spot { at: (0.4, 0.0), after: 0, side: 100.0, right: (1.0, 0.0), down: (0.0, 1.0) })
     let found = [line.lie(on, far, 5.0) for far in [0.0f64, 5.0, 9.0]]

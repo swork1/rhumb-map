@@ -75,4 +75,16 @@ test "a tile that is shown larger is cut, and each part gets places of its own" 
     assert found.lines.len() == 2 && found.lines[1].points == [(0.5, 0.25), (1.0, 0.25)] && found.anchors[2].line == 1
     // What does not cross a part is not in it.
     assert by_part([route([(0.1, 0.1), (0.2, 0.2)], 0), route([(0.6, 0.1), (0.6, 0.9)], 0)], 2) == [[0], [1], [], [1]]
+    // A line with only its middle also gets one place in each part.
+    let middle = Along { spacing: .None, ..how }
+    let found = places_along([route([(-0.5, 0.25), (1.5, 0.25)], 0)], [label("a", 40.0)], middle)
+    assert [(a.x * 1024.0).round().to_i64() for a in found.anchors] == [256, 768]
+}
+
+test "a place is kept on the steps of a tile" {
+    let found = places_along([route([(0.1, 0.2), (0.8, 0.2)], 0)], [label("a", 40.0)], Along { side: 512.0, larger: 1.0, parts: 1, spacing: .None, turn: 45.0 })
+    assert found.anchors.len() == 1
+    // The middle is 0.45 of the tile, which is 3686.4 steps of 8192.
+    assert (found.anchors[0].x * 512.0 - 230.375).abs() < 0.000001
+    assert (found.anchors[0].y * 512.0 - 102.375).abs() < 0.000001
 }

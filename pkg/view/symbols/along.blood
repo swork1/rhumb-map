@@ -31,7 +31,7 @@ pub fn MapFile.places_of(
     let middle = layout.placement.word_at(zoom, .None) == "line-center"
     let larger = (2.0f64).pow(zoom - place.z.to_f64())
     let along = symbol.Along {
-        side: TILE_WIDTH * larger, larger, parts: if middle || file.source.is_geojson() { 1 } else { parts_at(zoom, place.z.to_f64()) }, spacing: if middle { .None } else { .Some(layout.spacing.number_at(zoom, .None)) },
+        side: TILE_WIDTH * larger, larger, parts: if file.source.is_geojson() { 1 } else { parts_at(zoom, place.z.to_f64()) }, spacing: if middle { .None } else { .Some(layout.spacing.number_at(zoom, .None)) },
         turn: if layout.words is .Some(words) { words.bend.number_at(zoom, .None) } else { 360.0 },
     }
     symbol.places_along(routes, labels, along)
