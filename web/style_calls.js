@@ -1,0 +1,52 @@
+// The calls of a page that read and change the style of a map. What they do is worked out in `pkg/style`.
+
+import { Moves } from "./moves.js";
+
+export class StyleCalls extends Moves {
+  #engine;
+  #change;
+
+  /** `change` takes the name of a call and what it was given, and returns the map. The rest is for `Moves`. */
+  constructor(engine, { change, ...rest }) {
+    super(engine, rest);
+    this.#engine = engine;
+    this.#change = change;
+  }
+
+  getStyle() { return this.#engine.written("style"); }
+  getLayer(id) { return this.#engine.written("layer", id); }
+  getFilter(id) { return this.getLayer(id)?.filter; }
+  getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
+  getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }
+
+  /** Where the heights of the ground come from: `{ source, exaggeration }`, or nothing for flat ground. */
+  setTerrain(terrain) { return this.#change("setTerrain", terrain); }
+  getTerrain() { return this.getStyle()?.terrain ?? null; }
+
+  /** What is above the horizon of a tilted map, and its fog: `sky` of a style, or nothing. */
+  setSky(sky) { return this.#change("setSky", sky); }
+  getSky() { return this.getStyle()?.sky; }
+
+  /** The light that falls on buildings: `light` of a style, or nothing for the usual one. */
+  setLight(light) { return this.#change("setLight", light); }
+  getLight() { return this.getStyle()?.light; }
+
+  /** Values for all of the style, which its layers use with `["global-state", name]`. `null` is the default that the style has. */
+  setGlobalStateProperty(name, value) { return this.#change("setGlobalStateProperty", name, value); }
+  getGlobalState() { return this.#engine.written("state") ?? {}; }
+
+  /** What the page says about one feature, which paint settings use with `["feature-state", name]`: `{ source, sourceLayer, id }`, and an object. */
+  setFeatureState(feature, state) { return this.#change("setFeatureState", feature, state); }
+  getFeatureState(feature) { return this.#engine.written("feature", JSON.stringify(feature)) ?? {}; }
+  /** Forgets what is under this name, or all about the feature, or without an `id` about all of the layer. */
+  removeFeatureState(feature, name) { return this.#change("removeFeatureState", feature, name); }
+
+  /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
+  addLayer(layer, before) { return this.#change("addLayer", layer, before); }
+  moveLayer(id, before) { return this.#change("moveLayer", id, before); }
+  removeLayer(id) { return this.#change("removeLayer", id); }
+  setLayerZoomRange(id, least, most) { return this.#change("setLayerZoomRange", id, least, most); }
+  setFilter(id, filter) { return this.#change("setFilter", id, filter); }
+  setPaintProperty(id, name, value) { return this.#change("setPaintProperty", id, name, value); }
+  setLayoutProperty(id, name, value) { return this.#change("setLayoutProperty", id, name, value); }
+}

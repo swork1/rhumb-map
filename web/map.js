@@ -10,27 +10,30 @@ import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
 import { Engine } from "./engine.js";
 import { geojsonSource } from "./geojson_source.js";
+import { Hash } from "./hash.js";
 import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
 import { Keyboard } from "./keyboard.js";
-import { Moves, warn } from "./moves.js";
+import { warn } from "./moves.js";
 import { loadPicture, Pictures, pixelsOf, sizeOf } from "./pictures.js";
 import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
+import { StyleCalls } from "./style_calls.js";
 import { makeSwitches } from "./switches.js";
 import { Uploads } from "./uploads.js";
+import { version } from "./version.js";
 import { WORDS } from "./words.js";
 
 const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "minPitch", "maxPitch", "maxBounds", "renderWorldCopies", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
-  "cooperativeGestures", "locale", "globalState", "accessToken"]; // Nothing here needs one, but pages may give it.
+  "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "accessToken"]; // Nothing here needs one, but pages may give it.
 
-export class Map extends Moves {
+export class Map extends StyleCalls {
   #engine;
   #data;
   #canvas;
@@ -49,6 +52,8 @@ export class Map extends Moves {
   #loaded = false;
   #moving = false; #zooming = false; #rotating = false;
   #words;
+  #fades;
+  #repaints = false;
   #globalState; // what the page gives to each style
   #added; // what the page adds to the events of this movement
   #input;
@@ -62,7 +67,7 @@ export class Map extends Moves {
   constructor(options) {
     const engine = new Engine();
     super(engine, { size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed, snap: options.bearingSnap ?? 7,
-      maxBounds: options.maxBounds, copies: options.renderWorldCopies });
+      maxBounds: options.maxBounds, copies: options.renderWorldCopies, calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call) });
     this.#engine = engine;
     this.#data = new DataEvents(this, engine, () => this.#removed);
     for (const [name, value] of Object.entries(options)) {
@@ -70,7 +75,7 @@ export class Map extends Moves {
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
-      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, cooperativeGestures = false, locale } = options;
+      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, cooperativeGestures = false, locale, hash = false } = options;
     this.#globalState = globalState;
     this.#words = { ...WORDS, ...locale };
     this.#downloads = new Downloads(transformRequest);
@@ -82,7 +87,7 @@ export class Map extends Moves {
     this.#engine.limitPitch(minPitch, maxPitch);
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
     this.#engine.keepApart(!crossSourceCollisions);
-    this.#engine.fade(fadeDuration);
+    this.setFadeDuration(fadeDuration);
     this.#engine.jump(start, zoom, bearing, pitch);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
@@ -104,7 +109,11 @@ export class Map extends Moves {
       this.fire("webglcontextrestored");
     });
     this.#fit();
-    if (bounds) this.jumpTo(this.cameraForBounds(bounds, { bearing, ...fitBoundsOptions }) ?? {});
+    const address = hash ? new Hash(hash === true ? "" : hash) : undefined;
+    address?.follow(this, this.#pointing.signal);
+    const there = address?.read();
+    if (there) this.jumpTo(there);
+    else if (bounds) this.jumpTo(this.cameraForBounds(bounds, { bearing, ...fitBoundsOptions }) ?? {});
     if (trackResize) this.#canvas.follow(this.#container, () => this.resize());
     listenToPointing(this, this.#holder, { tolerance: clickTolerance, signal: this.#pointing.signal, prevented: (event) => {
       if (this.#removed) return;
@@ -118,9 +127,14 @@ export class Map extends Moves {
     if (interactive) {
       this.#input = new Input(this.#holder, {
         finger: (...given) => this.#engine.finger(...given, this.#size()),
-        wheel: (...given) => this.#engine.wheel(...given),
+        wheel: (x, y, turn, unit, fine) => {
+          const { rates: [fingers, wheel], isInMiddle } = this.scrollZoom;
+          const middle = this.project(this.getCenter());
+          this.#engine.wheel(...(isInMiddle ? [middle.x, middle.y] : [x, y]), turn * (fine ? fingers : wheel), unit, fine);
+        },
         after: () => this.triggerRepaint(),
         turns: () => this.dragRotate.isEnabled(),
+        turnKey: options.pitchRotateKey,
         wheels: (event) => this.scrollZoom.isEnabled() && this.cooperativeGestures.letsWheel(event),
         isGentle: () => this.cooperativeGestures.isNeeded(),
         takes: (event) => this.boxZoom.begin(event),
@@ -160,6 +174,15 @@ export class Map extends Moves {
   getContainer() { return this.#container; }
   /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */
   _getUIString(name) { return this.#words[name] ?? name; }
+  getCooperativeGestures() { return this.cooperativeGestures?.isEnabled() ?? false; }
+  setCooperativeGestures(on) { this.cooperativeGestures?.[on ? "enable" : "disable"](); return this; }
+  get version() { return version; }
+  /** Whether the map draws again and again, also when nothing changes. */
+  get repaint() { return this.#repaints; }
+  set repaint(on) { this.#repaints = Boolean(on); this.triggerRepaint(); }
+  /** How long words and icons take to come or go, in milliseconds. */
+  getFadeDuration() { return this.#fades; }
+  setFadeDuration(duration) { this.#fades = duration; this.#engine.fade(duration); return this; }
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
   isRotating() { return this.#rotating; }
@@ -180,6 +203,8 @@ export class Map extends Moves {
   }
   areTilesLoaded() { return this.#styled && this.#data.areTilesLoaded(); }
   loaded() { return this.#styled && this.#complete && this.#frame === 0; }
+  /** Whether nothing moves, comes or changes any more. */
+  idle() { return this.loaded() && !this.#moving; }
 
   /** Takes a style, or the address of one, and the values for `["global-state", name]`. Without those, it gets the ones of the option. */
   setStyle(style, { globalState = this.#globalState } = {}) {
@@ -213,12 +238,6 @@ export class Map extends Moves {
     if (turn === this.#turn) this.fire("style.load");
   }
 
-  getStyle() { return this.#engine.written("style"); }
-  getLayer(id) { return this.#engine.written("layer", id); }
-  getFilter(id) { return this.getLayer(id)?.filter; }
-  getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
-  getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }
-
   /** What a source is, or `undefined`. GeoJSON can be changed with its `setData`. */
   getSource(id) {
     const source = this.#engine.written("source", id);
@@ -228,33 +247,11 @@ export class Map extends Moves {
     return geojsonSource(id, source, (...call) => this.#change(...call), ask);
   }
 
-  /** Where the heights of the ground come from: `{ source, exaggeration }`, or nothing for flat ground. */
-  setTerrain(terrain) { return this.#change("setTerrain", terrain); }
-  getTerrain() { return this.getStyle()?.terrain ?? null; }
-
-  /** What is above the horizon of a tilted map, and its fog: `sky` of a style, or nothing. */
-  setSky(sky) { return this.#change("setSky", sky); }
-  getSky() { return this.getStyle()?.sky; }
-
-  /** The light that falls on buildings: `light` of a style, or nothing for the usual one. */
-  setLight(light) { return this.#change("setLight", light); }
-  getLight() { return this.getStyle()?.light; }
-
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
   queryTerrainElevation(place, { exaggerated = true } = {}) {
     const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);
     return Number.isNaN(height) ? null : height;
   }
-
-  /** Values for all of the style, which its layers use with `["global-state", name]`. `null` is the default that the style has. */
-  setGlobalStateProperty(name, value) { return this.#change("setGlobalStateProperty", name, value); }
-  getGlobalState() { return this.#engine.written("state") ?? {}; }
-
-  /** What the page says about one feature, which paint settings use with `["feature-state", name]`: `{ source, sourceLayer, id }`, and an object. */
-  setFeatureState(feature, state) { return this.#change("setFeatureState", feature, state); }
-  getFeatureState(feature) { return this.#engine.written("feature", JSON.stringify(feature)) ?? {}; }
-  /** Forgets what is under this name, or all about the feature, or without an `id` about all of the layer. */
-  removeFeatureState(feature, name) { return this.#change("removeFeatureState", feature, name); }
 
   addSource(id, source) { this.#placed.take(id, source); return this.#change("addSource", id, source); }
   removeSource(id) {
@@ -262,15 +259,6 @@ export class Map extends Moves {
     if (!this.#engine.written("source", id)) this.#placed.forget(id);
     return this;
   }
-  /** `before` is the id of the layer that comes on top of it. Without one, it goes on top of all. */
-  addLayer(layer, before) { return this.#change("addLayer", layer, before); }
-  moveLayer(id, before) { return this.#change("moveLayer", id, before); }
-  removeLayer(id) { return this.#change("removeLayer", id); }
-  setLayerZoomRange(id, least, most) { return this.#change("setLayerZoomRange", id, least, most); }
-  setFilter(id, filter) { return this.#change("setFilter", id, filter); }
-  setPaintProperty(id, name, value) { return this.#change("setPaintProperty", id, name, value); }
-  setLayoutProperty(id, name, value) { return this.#change("setLayoutProperty", id, name, value); }
-
   /**
    * Adds an image for layers to use: an element, an `ImageBitmap`, an `ImageData`, or an object with a width, height and data. The
    * options are those of an image in the sheet of a style, such as `pixelRatio` and `sdf`. The images go when the map gets another style.
@@ -459,7 +447,7 @@ export class Map extends Moves {
     if (this.#uploads.send((this.#moving ? 2 : 8) * 1024 * 1024)) this.triggerRepaint();
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { calls, complete } = this.#engine.draw(size, this.#canvas.ratio);
-    if (this.#engine.isFading()) this.triggerRepaint();
+    if (this.#engine.isFading() || this.#repaints) this.triggerRepaint();
     const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);

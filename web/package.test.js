@@ -15,8 +15,9 @@ const browser = await openBrowser({ files: { "/tile.mvt": readFileSync(join(stre
 after(() => browser.close());
 
 test("the package has what it names, and no tests", () => {
-  const { exports } = JSON.parse(readFileSync(join(folder, "package.json")));
+  const { exports, version } = JSON.parse(readFileSync(join(folder, "package.json")));
   for (const file of Object.values(exports)) assert.ok(existsSync(join(folder, file)), file);
+  assert.match(readFileSync(join(folder, "version.js"), "utf8"), new RegExp(`"${version}"`));
   assert.deepEqual(readdirSync(folder).filter((name) => name.includes(".test.")), []);
   assert.doesNotMatch(readFileSync(join(folder, "workshop_thread.js"), "utf8"), /^(import|export)\b/m);
 });

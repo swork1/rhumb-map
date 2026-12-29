@@ -27,10 +27,10 @@ export function listenToPointing(map, holder, { tolerance, signal, prevented }) 
     return { x: clientX - left, y: clientY - top };
   };
   let pressed;
-  const tell = (event, points) => {
-    if (points.length === 0 || !map.listens(event.type)) return;
+  const tell = (event, points, type = event.type) => {
+    if (points.length === 0 || !map.listens(type)) return;
     const told = new PointingEvent(map, event, points);
-    map.fire(event.type, told);
+    map.fire(type, told);
     if (told.defaultPrevented) prevented(event);
   };
   for (const type of MOUSE) {
@@ -39,6 +39,8 @@ export function listenToPointing(map, holder, { tolerance, signal, prevented }) 
       if (type === "mousedown") pressed = { ...point, button: event.button };
       // Browsers also tell a click or ask for a menu at the end of a drag.
       if ((type === "click" || type === "contextmenu" && pressed?.button === 2) && pressed && Math.hypot(point.x - pressed.x, point.y - pressed.y) > tolerance) return;
+      // For what has to be done before any other listener hears of the click, such as closing a popup.
+      if (type === "click") tell(event, [point], "preclick");
       tell(event, [point]);
     }, { signal, passive: false });
   }

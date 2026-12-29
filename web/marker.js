@@ -27,9 +27,11 @@ export class Marker extends Evented {
   #place;
   #box;
   #popup;
+  #wasOpen; // the popup, before a click
   #grip; // where it is held, while it is dragged
-  #listeners = { move: () => this.#put(), resize: () => this.#put(), remove: () => this.remove(), click: ({ originalEvent }) => {
-    if (this.#box.contains(originalEvent.target)) this.togglePopup();
+  #listeners = { move: () => this.#put(), resize: () => this.#put(), remove: () => this.remove(), preclick: () => { this.#wasOpen = this.#popup?.isOpen(); }, click: ({ originalEvent }) => {
+    // The popup may have closed because of this click already.
+    if (this.#box.contains(originalEvent.target) && this.#wasOpen === this.#popup?.isOpen()) this.togglePopup();
   } };
 
   constructor(options = {}) {

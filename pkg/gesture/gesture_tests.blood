@@ -198,7 +198,7 @@ test "two fingers that go up side by side tilt the map, and nothing else" {
     // One above the other, apart from each other, or when the page does not want it, they do not.
     for (x, y, up, on) in [(110.0f64, 300.0f64, 1.0f64, true), (200.0, 210.0, -1.0, true), (200.0, 210.0, 1.0, false)] {
         let other = Gesture.new()
-        other.let_tilt(on, true)
+        other.let_tilt(on, true, true)
         other.down(1, 100.0, 200.0, 0.0)
         other.down(2, x, y, 0.0)
         for i in 1..=40 {

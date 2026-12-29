@@ -98,6 +98,8 @@ pub struct Gesture {
     leaning: Leaning,
     /// Whether the mouse tilts the map while it turns it, and whether it did so since it came down.
     tilts: bool,
+    /// Whether it turns the map then.
+    turns: bool,
     tilted: bool,
     /// The mouse, while it was pressed to turn the map, and whether it does.
     turner: Option<Finger>,
@@ -111,13 +113,15 @@ pub struct Gesture {
     /// How much zooming is still to do, and around which point.
     closer: f64,
     around: (f64, f64),
+    /// Because of a wheel, and not of two taps.
+    wheeled: bool,
     /// When the last step of a throw or zoom was.
     stepped: Option<f64>,
 }
 
 pub fn Gesture.new() -> Gesture {
     Gesture {
-        fingers: [], tap: .None, tapped: .None, dragging: false, drags: true, taps: true, gentle: false, twists: true, pinches: true, twist: 0.0, twisting: false, leans: true, leaning: .No, tilts: true, tilted: false, turner: .None, turning: false, left: 0.0, traces: [], speed: (0.0, 0.0), closer: 0.0, around: (0.0, 0.0),
+        fingers: [], tap: .None, tapped: .None, dragging: false, drags: true, taps: true, gentle: false, twists: true, pinches: true, twist: 0.0, twisting: false, leans: true, leaning: .No, tilts: true, turns: true, wheeled: false, tilted: false, turner: .None, turning: false, left: 0.0, traces: [], speed: (0.0, 0.0), closer: 0.0, around: (0.0, 0.0),
         stepped: .None,
     }
 }
@@ -139,10 +143,23 @@ pub fn Gesture.is_turning(g: Gesture) -> bool { g.twisting || g.turning || g.lef
 /// Whether fingers or the mouse tilt the map.
 pub fn Gesture.is_tilting(g: Gesture) -> bool { g.leaning == .Yes || g.tilted }
 
-/// Says whether two fingers may tilt the map, and whether the mouse does while it turns it.
-pub fn Gesture.let_tilt(mut g: Gesture, fingers: bool, mouse: bool) {
+/// What moves the map now, with a bit for each: one finger or the mouse that drags it, the mouse that turns it, two fingers that zoom and
+/// turn it, two that tilt it, a wheel, and two taps.
+pub fn Gesture.active(g: Gesture) -> u32 {
+    let all: u32 = 0
+    if g.is_dragging() && g.fingers.len() == 1 { all = all | 1 }
+    if g.turning { all = all | 2 }
+    if g.is_dragging() && g.fingers.len() > 1 { all = all | 4 }
+    if g.leaning == .Yes { all = all | 8 }
+    if g.closer != 0.0 { all = all | if g.wheeled { 16u32 } else { 32u32 } }
+    all
+}
+
+/// Says whether two fingers may tilt the map, and whether the mouse tilts and turns it.
+pub fn Gesture.let_tilt(mut g: Gesture, fingers: bool, mouse: bool, turns: bool) {
     g.leans = fingers
     g.tilts = mouse
+    g.turns = turns
     g.leaning = .No
     g.tilted = false
 }
@@ -162,7 +179,7 @@ pub fn Gesture.let_twist(mut g: Gesture, on: bool, pinches: bool) {
 }
 
 /// Stops everything. Fingers that are still there do nothing until they come down again.
-pub fn Gesture.stop(mut g: Gesture) { g = Gesture { drags: g.drags, taps: g.taps, twists: g.twists, pinches: g.pinches, leans: g.leans, tilts: g.tilts, ..Gesture.new() } }
+pub fn Gesture.stop(mut g: Gesture) { g = Gesture { drags: g.drags, taps: g.taps, twists: g.twists, pinches: g.pinches, leans: g.leans, tilts: g.tilts, turns: g.turns, ..Gesture.new() } }
 
 pub fn Gesture.down(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) { g.come_down(id, x, y, time, false) }
 
@@ -211,7 +228,7 @@ pub fn Gesture.moved(mut g: Gesture, id: i64, x: f64, y: f64, time: f64) -> Move
         if !g.turning && ((x - t.x) * (x - t.x) + (y - t.y) * (y - t.y)).sqrt() <= SHAKE { return Move.none() }
         // Like a drag, it starts without a jump.
         let turned = g.turning
-        let turn = if turned { (x - t.x) * TURN } else { 0.0 }
+        let turn = if turned && g.turns { (x - t.x) * TURN } else { 0.0 }
         g.turning = true
         g.turner = .Some(Finger { id, x, y })
         let tilt = if g.tilts && turned { (t.y - y) * TILT } else { 0.0 }
@@ -328,6 +345,7 @@ priv fn Gesture.count_tap(mut g: Gesture, tap: Trace) {
     if g.tapped is .Some(old) && tap.time - old.time <= TAP_TIME && far(old, tap.x, tap.y) <= TAP_NEAR {
         g.tapped = .None
         g.closer = 1.0
+        g.wheeled = false
         g.around = (tap.x, tap.y)
         return
     }
@@ -353,6 +371,7 @@ pub fn Gesture.wheel(mut g: Gesture, x: f64, y: f64, turn: f64, fine: bool) {
     let closer = -turn / if fine { 100.0 } else { 300.0 }
     if g.closer == 0.0 && g.left == 0.0 { g.stepped = .None }
     g.speed = (0.0, 0.0)
+    g.wheeled = true
     g.closer += std.num.max(-WHEEL_MOST, std.num.min(WHEEL_MOST, closer))
     g.around = (x, y)
 }

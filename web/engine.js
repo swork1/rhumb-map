@@ -57,7 +57,11 @@ export class Engine {
   /** Keeps the map inside `[west, south, east, north]`, if there is one. */
   limitPlace(area = [NaN, NaN, NaN, NaN], copies = true, { width, height } = { width: 0, height: 0 }) { wasm.map_limit_place(this.#map, ...area, copies ? 1 : 0, width, height); }
 
-  setTilting(fingers, mouse) { wasm.map_set_tilting(this.#map, fingers ? 1 : 0, mouse ? 1 : 0); }
+  /** Whether fingers tilt the map, and whether the mouse tilts and turns it. */
+  setTilting(fingers, mouse, turns) { wasm.map_set_tilting(this.#map, fingers ? 1 : 0, mouse ? 1 : 0, turns ? 1 : 0); }
+
+  /** Whether the map moves now because of "dragPan", or another of these. */
+  isActive(name) { return (wasm.map_active(this.#map) & (1 << ["dragPan", "dragRotate", "touchZoomRotate", "touchPitch", "scrollZoom", "doubleClickZoom"].indexOf(name))) !== 0; }
 
   setDragging(drags, taps) { wasm.map_set_dragging(this.#map, drags ? 1 : 0, taps ? 1 : 0); }
 

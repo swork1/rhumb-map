@@ -9,6 +9,17 @@ export class Switch {
   listen(changed) {
     this.#changed = changed;
     changed(this.#on);
+    return this;
+  }
+
+  /** Gives parts of this their own calls. With `{ Pitch: part }` those are `enablePitch`, `disablePitch` and `isPitchEnabled`. */
+  withParts(parts) {
+    for (const [name, part] of Object.entries(parts)) {
+      this[`enable${name}`] = () => part.enable();
+      this[`disable${name}`] = () => part.disable();
+      this[`is${name}Enabled`] = () => part.isEnabled();
+    }
+    return this;
   }
 
   enable() { this.#set(true); }
