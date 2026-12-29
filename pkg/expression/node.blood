@@ -21,7 +21,7 @@ pub enum Op {
     Zoom
     /// What the page or the style gave for everything.
     Given { value: Value }
-    /// What only one setting knows, from 0 to 1: how dense a heatmap is, or how far along a line something is.
+    /// What only one setting knows: how dense a heatmap is or how far along a line something is, from 0 to 1, or what a cluster has so far.
     Own { word: str }
     Get
     Has

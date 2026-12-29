@@ -248,7 +248,7 @@ pub fn map_change(map: u64, call: [u8]) -> u32 {
     }
 }
 
-/// Finds features on a screen of this size, as `pkg/view/query.blood` says. Returns the length of the answer, which `map_answer`
+/// Finds features on a screen of this size, as `pkg/view/query/query.blood` says. Returns the length of the answer, which `map_answer`
 /// gives: a list of GeoJSON features, or a text that says what is wrong with the question.
 @export("map_query")
 pub fn map_query(map: u64, question: [u8], width: f64, height: f64) -> u32 {

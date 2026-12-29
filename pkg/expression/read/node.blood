@@ -122,7 +122,7 @@ priv fn fold(move node: Node, at: str) -> Node fails { Wrong } {
     }
     for a in node.args { if !(a.op is .Constant { .. }) { return node } }
     let known: Vec<Result<Value, NoValue>> = []
-    let value = work_out(node, Moment { zoom: 0.0, feature: .None, own: 0.0 }, mut known) catch {
+    let value = work_out(node, Moment { zoom: 0.0, feature: .None, own: Value.Null }, mut known) catch {
         NoValue { why } => fail Wrong { at: at.clone(), why },
     }
     Node { type: node.type.clone(), op: .Constant { value }, args: [] }

@@ -1,0 +1,66 @@
+namespace geojson
+
+/// Points at these longitudes, with their place in the list as the property `n`.
+priv fn joined(at: Vec<f64>, how: Joining) -> Data fails { BadData } {
+    let list = ["{\"type\": \"Feature\", \"properties\": {\"n\": $i}, \"geometry\": {\"type\": \"Point\", \"coordinates\": [${at[i]}, 0]}}" for i in 0..at.len()]
+    Data.read(std.bytes.of_str("{\"type\": \"FeatureCollection\", \"features\": [${std.text.join(list, ",")}]}"), Options { joining: .Some(how.clone()), ..Options.usual() })?
+}
+
+priv fn usual() -> Joining { Joining { most_zoom: 3, radius: 50.0, least: 2, sums: [] } }
+
+priv fn at(z: u64) -> rhumb_tile.Place { rhumb_tile.Place { z, x: 0, y: 0 } }
+
+test "points that are near become one, until a zoom where they are not" {
+    // At zoom 0, 10 degrees are 14 pixels.
+    let data = joined([-90.0, -80.0, 60.0], usual())?
+    assert data.piece(at(0)).of == [3, 2]
+    // Twice as far each time: at zoom 2, they are 57 pixels apart.
+    assert data.opens_at(3) == .Some(2) && data.opens_at(2) == .None && data.opens_at(4) == .None
+    assert data.piece(rhumb_tile.Place { z: 2, x: 1, y: 2 }).of == [0, 1]
+    assert data.children(3) == .Some([0, 1])
+    let one = data.features[3]
+    assert one.id == .Number { n: 3.0 } && one.names == ["cluster", "cluster_id", "point_count", "point_count_abbreviated"]
+    assert [v.to_text() for v in one.values] == ["true", "3", "2", "2"]
+    assert (data.point(3).0 - (0.5 - 85.0 / 360.0)).abs() < 0.0000001
+}
+
+test "clusters join too, and know all their points" {
+    let data = joined([0.0, 5.0, 25.0, 30.0], usual())?
+    let whole = data.piece(at(0)).of
+    assert whole.len() == 1 && data.features[whole[0]].values[2].to_text() == "4"
+    assert data.children(whole[0]) is .Some(list) && list.len() == 2
+    assert data.leaves(whole[0], 10, 0) == .Some([0, 1, 2, 3])
+    assert data.leaves(whole[0], 2, 1) == .Some([1, 2]) && data.leaves(whole[0], 5, 3) == .Some([3]) && data.leaves(whole[0], 5, 9) == .Some([])
+    assert data.leaves(0, 10, 0) == .None
+}
+
+test "a cluster has at least as many points as the style says" {
+    let points: Vec<f64> = [0.0, 1.0, 2.0]
+    assert joined(points, Joining { least: 3, ..usual() })?.piece(at(0)).of == [3]
+    assert joined(points, Joining { least: 4, ..usual() })?.piece(at(0)).of == [0, 1, 2]
+    assert joined([0.0, 0.0], Joining { radius: 0.0, ..usual() })?.piece(at(0)).of == [2]
+}
+
+test "clusters add up what their points have" {
+    let sums: Vec<Sum> = [
+        Sum { name: "all", each: "[\"get\", \"n\"]", join: "[\"+\", [\"accumulated\"], [\"get\", \"all\"]]" },
+        Sum { name: "most", each: "[\"*\", 2, [\"get\", \"n\"]]", join: "[\"max\", [\"accumulated\"], [\"get\", \"most\"]]" },
+    ]
+    let data = joined([0.0, 5.0, 25.0, 30.0], Joining { sums, ..usual() })?
+    let one = data.features[data.piece(at(0)).of[0]]
+    assert one.names[0..2].to_vec() == ["all", "most"] && [v.to_text() for v in one.values[0..2]] == ["6", "6"]
+}
+
+test "large numbers of points are written short" {
+    assert [short(n).to_text() for n in [999u64, 1000, 1249, 9950, 10000, 35400]] == ["999", "1k", "1.2k", "10k", "10k", "35k"]
+}
+
+test "a filter keeps some features, and only single points are joined" {
+    let text = r#"{"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"a": 1}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "properties": {"a": 2}, "geometry": {"type": "Point", "coordinates": [0, 0]}},
+        {"type": "Feature", "properties": {"a": 2}, "geometry": {"type": "LineString", "coordinates": [[0, 0], [9, 9]]}}]}"#
+    let some = Options { filter: "[\"==\", [\"get\", \"a\"], 2]", ..Options.usual() }
+    assert Data.read(std.bytes.of_str(text), some)?.features.len() == 2
+    assert Data.read(std.bytes.of_str(text), Options { joining: .Some(usual()), ..Options.usual() })?.piece(at(0)).of == [3]
+}

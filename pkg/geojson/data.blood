@@ -16,9 +16,13 @@ pub struct Options {
     pub id_from: str,
     /// Pieces of lines know which part of the whole line they are.
     pub measured: bool,
+    /// Which features to keep, as a filter in JSON. Empty for all.
+    pub filter: str,
+    /// How to make clusters, if at all.
+    pub joining: Option<Joining>,
 }
 
-pub fn Options.usual() -> Options { Options { most_zoom: 18, buffer: 128.0, tolerance: 0.375, numbered: false, id_from: "", measured: false } }
+pub fn Options.usual() -> Options { Options { most_zoom: 18, buffer: 128.0, tolerance: 0.375, numbered: false, id_from: "", measured: false, filter: "", joining: .None } }
 
 pub struct Data {
     /// What expressions can know about each feature. A feature with several shapes is here once for each.
@@ -26,6 +30,9 @@ pub struct Data {
     /// Of the same features, in the same order.
     shapes: Vec<Shape>,
     options: Options,
+    /// The same as in its options.
+    filter: Option<expression.Expression>,
+    clusters: Option<Clusters>,
 }
 
 pub fn Data.most_zoom(data: Data) -> u64 { data.options.most_zoom }

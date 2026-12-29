@@ -1,0 +1,44 @@
+/// Says what is in a cluster of points.
+namespace view
+
+/// How many points of a cluster are told at once, when the page wants all of them.
+priv const LEAVES_MOST: f64 = 10000000.0
+
+/// Answers a question about a cluster in JSON: `source` is the name of its source, `cluster` its id, and `what` is "zoom" for the first zoom at
+/// which it is in parts, "children" for those parts, or "leaves" for its points: `most` of them, without the first `skip`. Nothing for other questions.
+pub fn View.query_cluster(view: View, text: str) -> Option<str> fails { style.BadStyle } {
+    let given = try { expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?) } catch { std.json.Bad { .. } => { return .None } }
+    let .Object { names, values } = given else { return .None }
+    if !names.contains("what") { return .None }
+    let name = if expression.find(names, values, "source") is .Some(value) { value.to_text() } else { "" }
+    let id = number_in(names, values, "cluster")
+    let missing = style.BadStyle { at: "source \"$name\"", why: "has no cluster ${expression.Value.Number { n: id }.to_text()}" }
+    let .Some(i) = view.file_of(name) else { fail missing }
+    let .Some(data) = view.files[i].source.geojson() else { fail missing }
+    if !(id >= 0.0) { fail missing }
+    let what = if expression.find(names, values, "what") is .Some(value) { value.to_text() } else { "" }
+    let number = id.to_u64()
+    if what == "zoom" {
+        let .Some(zoom) = data.opens_at(number) else { fail missing }
+        return .Some("$zoom")
+    }
+    let found = if what == "children" { data.children(number) } else {
+        data.leaves(number, number_in(names, values, "most").to_u64(), number_in(names, values, "skip").to_u64())
+    }
+    let .Some(list) = found else { fail missing }
+    .Some("[${std.text.join([told(data, one) for one in list], ",")}]")
+}
+
+priv fn number_in(names: Vec<str>, values: Vec<expression.Value>, name: str) -> f64 {
+    if expression.find(names, values, name) is .Some(.Number { n }) && n == n { std.num.clamp(n, -1.0, LEAVES_MOST) } else { LEAVES_MOST }
+}
+
+/// A point as GeoJSON.
+priv fn told(data: geojson.Data, i: u64) -> str {
+    let f = data.features[i]
+    let (x, y) = data.point(i)
+    let place = (camera.Spot { z: 0, x: 0, y: 0, world: 0 }).place_at(x, y)
+    let id = if f.id is .Null { "" } else { "\"id\":${f.id.to_json()}," }
+    let properties = expression.Value.Object { names: f.names.clone(), values: f.values.clone() }.to_json()
+    "{\"type\":\"Feature\",$id\"properties\":$properties,\"geometry\":{\"type\":\"Point\",\"coordinates\":[${place.lon},${place.lat}]}}"
+}

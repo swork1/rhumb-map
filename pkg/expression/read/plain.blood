@@ -26,6 +26,7 @@ priv fn signature(name: str, count: u64) -> Option<Signature> {
         "zoom" => takes(.Zoom, [], .Number),
         "heatmap-density" => takes(.Own { word: "heatmap-density" }, [], .Number),
         "line-progress" => takes(.Own { word: "line-progress" }, [], .Number),
+        "accumulated" => takes(.Own { word: "accumulated" }, [], .Any),
         "get" => takes(.Get, if count == 2 { [.Text, .Object] } else { [.Text] }, .Any),
         "has" => takes(.Has, if count == 2 { [.Text, .Object] } else { [.Text] }, .Flag),
         "id" => takes(.Id, [], .Any),
@@ -97,7 +98,7 @@ priv fn plain(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
 /// The expressions of the spec that are not here yet.
 priv fn is_known(name: str) -> bool {
     match name {
-        "accumulated" | "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" => true,
+        "bearing" | "collator" | "distance" | "distance-from-camera" | "elevation" => true,
         "is-supported-script" | "number-format" => true,
         "pitch" | "resolved-locale" => true,
         _ => false,

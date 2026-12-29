@@ -9,7 +9,7 @@ test "GeoJSON can be in the style or somewhere else" {
     assert inside.unsupported.len() == 0 && inside.layers.len() == 1
     let .Some(own) = inside.sources[0].geojson else { fail std.NotFound {} }
     assert own.text == r#"{"type": "Point"}"#
-    assert own.options == geojson.Options { most_zoom: 4, buffer: 0.0, tolerance: 1.5, numbered: true, id_from: "", measured: false }
+    assert own.options == geojson.Options { most_zoom: 4, buffer: 0.0, tolerance: 1.5, numbered: true, id_from: "", measured: false, filter: "", joining: .None }
     let outside = Style.from_json(with_line(r#"{"type": "geojson", "data": "/a.geojson", "cluster": false, "clusterRadius": 9, "promoteId": "n"}"#))?
     assert outside.sources[0].url == "/a.geojson"
     let .Some(there) = outside.sources[0].geojson else { fail std.NotFound {} }
@@ -20,4 +20,25 @@ test "a source of GeoJSON has data, and settings that are right" {
     assert error(with_line(r#"{"type": "geojson"}"#)) == "sources.s has no data"
     assert error(with_line(r#"{"type": "geojson", "data": 42}"#)) == "sources.s.data must be GeoJSON, or the address of it"
     assert error(with_line(r#"{"type": "geojson", "data": "/a", "cluster": 1}"#)) == "sources.s.cluster must be true or false"
+}
+
+/// How the points of a source with these settings are joined.
+priv fn joining(more: str) -> Option<geojson.Joining> fails { BadStyle, std.Malformed } {
+    let s = Style.from_json("{\"version\": 8, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\": {\"type\": \"Point\", \"coordinates\": [0, 0]}$more}}, \"layers\": [{\"id\": \"a\", \"type\": \"circle\", \"source\": \"s\"}]}")?
+    let .Some(g) = s.sources[0].geojson else { fail std.Malformed { at: 0 } }
+    g.options.joining.clone()
+}
+
+test "clusters are as the style says, and what is wrong with them is told" {
+    assert joining(", \"clusterRadius\": 10")? is .None
+    let usual = geojson.Joining { most_zoom: 17, radius: 50.0, least: 2, sums: [] }
+    assert joining(", \"cluster\": true")? == .Some(usual)
+    let sums: Vec<geojson.Sum> = [geojson.Sum { name: "a", each: "[\"get\", \"b\"]", join: "[\"+\",[\"accumulated\"],[\"get\",\"a\"]]" }]
+    assert joining(r#", "cluster": true, "clusterRadius": 10, "clusterMaxZoom": 5, "clusterMinPoints": 4, "clusterProperties": {"a": ["+", ["get", "b"]]}"#)?
+        == .Some(geojson.Joining { most_zoom: 5, radius: 10.0, least: 4, sums })
+    for bad in [r#", "clusterProperties": {"a": ["+"]}"#, r#", "clusterProperties": {"a": ["no", 1]}"#, r#", "clusterProperties": {"a": ["+", ["accumulated"]]}"#,
+        r#", "filter": ["no", 1]"#, r#", "filter": ["accumulated"]"#] {
+        let refused = try { let _ = joining(bad)?; false } catch { BadStyle { .. } => true, std.Malformed { .. } => false }
+        std.test.assert_eq(bad, refused, true)
+    }
 }

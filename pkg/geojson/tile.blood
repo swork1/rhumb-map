@@ -21,7 +21,10 @@ pub fn Data.piece(data: Data, place: rhumb_tile.Place) -> Piece {
     let ways: Vec<(f64, f64)> = []
     let last = place.z >= data.options.most_zoom
     let off = if last { 0.0 } else { data.options.off_at(place.z) }
-    for i in 0..data.shapes.len() {
+    let some = data.at_zoom(place.z)
+    let count = if some is .Some(list) { list.len() } else { data.shapes.len() }
+    for n in 0..count {
+        let i = if some is .Some(list) { list[n] } else { n }
         for world in [-1.0f64, 0.0, 1.0] {
             let left = place.x.to_f64() * side + world
             let top = place.y.to_f64() * side
