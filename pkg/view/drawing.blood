@@ -53,7 +53,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let tiles: Vec<Vec<Shown>> = []
     for i in 0..view.files.len() {
         if view.files[i].raster is .Some(r) {
-            shown.push([Shown { area: spot, from: spot } for spot in r.spots(view.files[i].tile_eye(eye))])
+            shown.push([Shown { area: spot, from: spot } for spot in r.spots(eye)])
             tiles.push([])
             continue
         }
@@ -223,7 +223,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         }
         view.files[i].tall = std.num.max(view.files[i].tall, height_of_buildings(s, i, eye.zoom()))
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let settled = r.load(view.files[i].tile_eye(eye), view.ratio, now, mut by.news, mut by.counter)
+            let settled = r.load(eye, view.ratio, now, mut by.news, mut by.counter)
             view.files[i].raster = .Some(r)
             view.files[i].settled = settled
             if !settled { complete = false }
@@ -259,7 +259,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         let spots = view.files[i].spots(eye)
         view.files[i].make_room(spots, view.asked)
         let here = true
-        let tile_zoom = view.files[i].tile_eye(eye).zoom()
+        let tile_zoom = eye.zoom()
         for spot in spots {
             if !view.files[i].load(place_of(spot), wanted, s, tile_zoom, mut by) { here = false }
         }

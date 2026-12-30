@@ -83,13 +83,14 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
     let texts: Vec<str> = []
     while tiles.next_item(mut list)? is .Some(value) { texts.push(text_of(value)?) }
     for i in 0..texts.len() {
-        if layer_id_of(texts[i].clone())? is .Some(id) { style.written.push(Written { id, text: texts[i].clone() }) }
+        if layer_id_of(texts[i].clone())? is .Some(id) { style.written.push(Written { id, text: texts[i].clone(), custom: false }) }
     }
     let ids: std.Set<str> = std.Set.new()
     for i in 0..texts.len() {
         let at = "layers[$i]"
-        let (id, layer) = read_layer(texts[i].clone(), at, known, mut style)?
+        let (id, layer, custom) = read_layer(texts[i].clone(), at, known, mut style)?
         if !ids.insert(id.clone()) { fail BadStyle { at: "$at.id", why: "is \"$id\", like an earlier layer" } }
+        if custom { let place = style.place_of(id.clone())?; style.written[place].custom = true }
         if layer is .Some(l) { style.layers.push(l) }
     }
     style.known = known

@@ -1,0 +1,82 @@
+/// The place of a map in the address of its page, as `zoom/latitude/longitude/bearing/pitch`.
+namespace camera
+
+/// The place in `hash`, behind `start`, as a JSON list of its numbers, or "" when there is none.
+pub fn hash_read(hash: str, start: str) -> str {
+    for part in parts_of(hash) {
+        if !is_own(part, start) { continue }
+        let own = if start.len > 0 { part[start.len..part.len].clone() } else { part.clone() }
+        if !is_place(own) { return "" }
+        let numbers = own.split("/")
+        let zoom = number_at(numbers[0].clone()) ?? 0.0
+        let lat = number_at(numbers[1].clone()) ?? 0.0
+        let lng = number_at(numbers[2].clone()) ?? 0.0
+        let bearing = if numbers.len() >= 4 { number_at(numbers[3].clone()) ?? 0.0 } else { 0.0 }
+        let pitch = if numbers.len() >= 5 { number_at(numbers[4].clone()) ?? 0.0 } else { 0.0 }
+        return "[${number_text(zoom)},${number_text(lat)},${number_text(lng)},${number_text(bearing)},${number_text(pitch)}]"
+    }
+    ""
+}
+
+/// `hash` with the place written from these numbers, or with the place of `start` removed when `zoom` is NaN.
+pub fn hash_write(hash: str, start: str, zoom: f64, lng: f64, lat: f64, bearing: f64, pitch: f64) -> str {
+    let parts = parts_of(hash)
+    let own = if zoom == zoom { "$start${place_text(zoom, lng, lat, bearing, pitch)}" } else { "" }
+    let at = -1i64
+    for i in 0..parts.len() {
+        if is_own(parts[i], start) { at = i.to_i64(); break }
+    }
+    if at >= 0 {
+        if own == "" { let _ = parts.try_remove(at.to_u64()) } else { parts[at.to_u64()] = own }
+    } else if own != "" { parts.push(own) }
+    if parts.len() == 0 { return "" }
+    "#${std.text.join(parts, "&")}"
+}
+
+priv fn parts_of(hash: str) -> Vec<str> {
+    let body = if hash.starts_with("#") { hash[1..hash.len].clone() } else { hash.clone() }
+    let parts: Vec<str> = []
+    for part in body.split("&") { if part.len > 0 { parts.push(part.clone()) } }
+    parts
+}
+
+priv fn is_own(part: str, start: str) -> bool {
+    if start.len > 0 { part.starts_with(start) } else { is_place(part) }
+}
+
+priv fn is_place(text: str) -> bool {
+    let numbers = text.split("/")
+    if numbers.len() < 3 || numbers.len() > 5 { return false }
+    for n in numbers { if number_at(n) is .None { return false } }
+    let lat = number_at(numbers[1]) ?? 0.0
+    lat.abs() <= 90.0
+}
+
+priv fn number_at(text: str) -> Option<f64> {
+    if text.len == 0 { return .None }
+    let n = std.num.parse_f64(text) catch { std.Malformed { .. } => return .None }
+    if !n.is_finite() { return .None }
+    .Some(n)
+}
+
+priv fn place_text(zoom: f64, lng: f64, lat: f64, bearing: f64, pitch: f64) -> str {
+    let raw = ((512.0 * std.f64.pow(2.0, zoom)) / 180.0).log10().ceil()
+    let digits = if raw > 0.0 { raw.to_i64() } else { 0 }
+    let places = [rounded(zoom, 2), rounded(lat, digits), rounded(lng, digits), rounded(bearing, 1), rounded(pitch, 0)]
+    let count = 5u64
+    while count > 3 && places[count - 1] == 0.0 { count -= 1 }
+    std.text.join([number_text(places[i]) for i in 0..count], "/")
+}
+
+priv fn rounded(n: f64, digits: i64) -> f64 {
+    let scale = std.f64.pow(10.0, digits.to_f64())
+    let scaled = (n * scale).round() / scale
+    if scaled == 0.0 { 0.0 } else { scaled }
+}
+
+priv fn number_text(n: f64) -> str {
+    if n == 0.0 { return "0" }
+    let text: str = ""
+    std.text.push_f64_shortest_compact(mut text, n)
+    text
+}

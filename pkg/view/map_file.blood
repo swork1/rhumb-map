@@ -33,8 +33,6 @@ pub struct MapFile {
     lost: Vec<Lost>,
     /// The highest of its buildings that was drawn so far, in meters.
     tall: f64,
-    /// Where the camera was when loading its tiles was stopped. Nothing when it is not stopped.
-    paused_eye: Option<camera.Camera>,
 }
 
 @derive(Copy)
@@ -193,17 +191,8 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
             rhumb_tile.Bad { why } => { note_source_problem(mut news, from.id, "the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { id: from.id.clone(), url: from.url.clone(), source, raster, placed: if from.placed is .Some(place) { .Some(Placed.new(from.id, place)) } else { .None }, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, waits: true, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0, paused_eye: .None }
+    MapFile { id: from.id.clone(), url: from.url.clone(), source, raster, placed: if from.placed is .Some(place) { .Some(Placed.new(from.id, place)) } else { .None }, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, waits: true, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
 }
-
-/// Stops loading its tiles, keeping the ones that it has, until [[MapFile.resume]].
-pub fn MapFile.pause(mut file: MapFile, eye: camera.Camera) { if file.paused_eye is .None { file.paused_eye = .Some(eye) } }
-
-/// Starts loading its tiles again, for where the camera is now.
-pub fn MapFile.resume(mut file: MapFile) { file.paused_eye = .None }
-
-/// The camera that picks its tiles: where it was stopped, or where it is.
-pub fn MapFile.tile_eye(file: MapFile, eye: camera.Camera) -> camera.Camera { file.paused_eye ?? eye }
 
 /// Whether it has pictures, and no shapes.
 pub fn MapFile.has_pictures(file: MapFile) -> bool { file.raster is .Some(_) || file.placed is .Some(_) }
@@ -306,7 +295,7 @@ pub fn View.renew_shapes(mut view: View) {
 }
 
 /// The camera for its tiles. High buildings can be seen when their ground is not on the screen.
-pub fn MapFile.eye(file: MapFile, eye: camera.Camera) -> camera.Camera { file.tile_eye(eye).with_tall(file.tall) }
+pub fn MapFile.eye(file: MapFile, eye: camera.Camera) -> camera.Camera { eye.with_tall(file.tall) }
 
 /// The tiles of the file that can be seen. None before its start is here.
 pub fn MapFile.spots(file: MapFile, eye: camera.Camera) -> Vec<camera.Spot> {

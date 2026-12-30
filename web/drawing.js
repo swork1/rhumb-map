@@ -1,10 +1,13 @@
 // Does with WebGL what the WebAssembly says. `pkg/graphics/calls/calls.blood` has what each number means.
+
 import { makeProgram } from "./programs.js";
+
 const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP, CUSTOM] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const [DEEP, EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64];
 const [ALL, MARKED, MARKS] = [0, 1, 2];
 const [SMALLER, CLOSEST] = [2, 4];
 const WHOLE = -1;
+
 export class Drawing {
   #gl;
   #programs = []; // those that were needed so far
@@ -17,6 +20,7 @@ export class Drawing {
   #kinds; // how WebGL calls what a picture can hold
   #sharp; // how to let pictures stay sharp when they are seen from the side. Most graphics cards can do that.
   #rooms = []; // for the marks of pictures
+
   #target = [null, 0, 0]; // what is drawn on, and its size in pixels
   constructor(gl, canvas) {
     this.#gl = gl;
@@ -29,17 +33,20 @@ export class Drawing {
     this.#shapes.set(WHOLE, this.#points(2, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])));
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
+
   /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
   add({ number, each, points, order }) {
     this.#shapes.set(number, this.#points(each, points, order));
   }
+
   /** The same with only the room for them, which `fill` fills a part at a time. */
   open({ number, each, points, order }) {
     this.#shapes.set(number, this.#points(each, points.byteLength, order, order.byteLength));
   }
+
   /** `part` is a part of the points or of the order, which starts at number `from` there. */
   fill(number, from, part) {
     const gl = this.#gl;
@@ -49,6 +56,7 @@ export class Drawing {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferSubData(kind, part.BYTES_PER_ELEMENT * from, part);
   }
+
   /** Lets go of a shape. */
   drop(number) {
     const { buffer, turns, list, tables } = this.#shapes.get(number);
@@ -58,6 +66,7 @@ export class Drawing {
     this.#gl.deleteVertexArray(list);
     this.#shapes.delete(number);
   }
+
   /** Puts a decoded picture of a tile on the graphics card. */
   addRaster(number, bitmap) {
     const gl = this.#gl;
@@ -66,6 +75,7 @@ export class Drawing {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
+
   dropRaster(number) {
     const picture = this.#pictures.get(number);
     if (!picture) return;
@@ -73,48 +83,38 @@ export class Drawing {
     this.#gl.deleteFramebuffer(picture.frame ?? null);
     this.#pictures.delete(number);
   }
+
   /** Lets go of all that belongs to tiles. The atlases stay. */
   forget() {
     for (const number of this.#shapes.keys()) if (number > 0) this.drop(number);
     for (const number of this.#pictures.keys()) if (number > 0) this.dropRaster(number);
   }
-  /** Puts the graphics card back the way this drawing expects it, after a custom layer or at the start of a frame with one. */
-  #baseState() {
+
+  /** Blends the way `how` says: overdraw adds up, and a picture of a layer stays whole. */
+  #blend(how) {
     const gl = this.#gl;
-    gl.bindVertexArray(null);
+    if (how & 128) {
+      if (how & 256) gl.blendFunc(gl.ONE, gl.ONE);
+      else { gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE); gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0); }
+    } else gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
+  }
+  /** Puts the graphics card back the way this drawing expects it, after a custom layer or at the start of a frame with one. */
+  #baseState(how = 0) {
+    const gl = this.#gl; gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
     for (const name of ["ARRAY_BUFFER", "PIXEL_UNPACK_BUFFER"]) gl.bindBuffer(gl[name], null);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, null);
     for (const name of ["SCISSOR_TEST", "CULL_FACE", "STENCIL_TEST", "SAMPLE_ALPHA_TO_COVERAGE", "POLYGON_OFFSET_FILL"]) gl.disable(gl[name]);
-    gl.cullFace(gl.BACK);
-    gl.frontFace(gl.CCW);
-    gl.stencilMask(0xFFFFFFFF);
-    gl.stencilFunc(gl.ALWAYS, 0, 0xFF);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-    gl.enable(gl.BLEND);
-    gl.blendEquation(gl.FUNC_ADD);
-    gl.blendColor(0, 0, 0, 0);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.colorMask(true, true, true, true);
-    gl.depthMask(true);
-    gl.depthRange(0, 1);
-    gl.depthFunc(gl.LEQUAL);
+    gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); gl.stencilMask(0xFFFFFFFF); gl.stencilFunc(gl.ALWAYS, 0, 0xFF); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); this.#blend(how);
+    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.depthRange(0, 1); gl.depthFunc(gl.LEQUAL);
     for (const [name, value] of [["UNPACK_ALIGNMENT", 1], ["UNPACK_ROW_LENGTH", 0], ["UNPACK_SKIP_PIXELS", 0], ["UNPACK_SKIP_ROWS", 0], ["UNPACK_PREMULTIPLY_ALPHA_WEBGL", false], ["UNPACK_FLIP_Y_WEBGL", false]]) gl.pixelStorei(gl[name], value);
-    this.#samplers ??= gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
-    for (let unit = 0; unit < this.#samplers; unit++) gl.bindSampler(unit, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]);
-    gl.viewport(0, 0, this.#target[1], this.#target[2]);
-    this.#program = null;
-    this.#how = null;
-    this.#marks = [ALL, -1];
+    this.#samplers ??= gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS); for (let unit = 0; unit < this.#samplers; unit++) gl.bindSampler(unit, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]); gl.viewport(0, 0, this.#target[1], this.#target[2]);
+    this.#program = null; this.#how = null; this.#marks = [ALL, -1];
   }
   /** `pages` are the pictures of the page, by number. */
   follow(calls, pages) {
     const gl = this.#gl;
-    if (this.canvas.custom.any()) {
-      this.#target = [null, gl.drawingBufferWidth, gl.drawingBufferHeight];
-      this.#baseState();
-    }
+    if (this.canvas.custom.any()) { this.#target = [null, gl.drawingBufferWidth, gl.drawingBufferHeight]; this.#baseState(); }
     let at = 0;
     const take = (count) => calls.subarray(at, at += count);
     while (at < calls.length) {
@@ -161,6 +161,7 @@ export class Drawing {
       }
     }
   }
+
   /** Draws, and says where the next call is. */
   #draw(calls, from) {
     const gl = this.#gl;
@@ -200,6 +201,7 @@ export class Drawing {
     } else gl.drawArrays(kind, first, count);
     return end;
   }
+
   /** Gives numbers to the program in use. */
   #give({ at, type }, calls, from, count) {
     const gl = this.#gl;
@@ -210,6 +212,7 @@ export class Drawing {
     else if (type === gl.FLOAT_VEC3) gl.uniform3fv(at, calls, from, count);
     else gl.uniform1i(at, calls[from]);
   }
+
   /** Draws or prerenders a custom layer, and puts back what its code may have changed. */
   #customCall(calls, at) {
     const gl = this.#gl;
@@ -217,21 +220,9 @@ export class Drawing {
     const id = new TextDecoder().decode(Uint8Array.from(calls.subarray(at + 3, at + 3 + len)));
     at += 3 + len;
     const extra = mode === 2 ? calls.subarray(at, at += 6) : undefined;
-    this.#baseState();
-    if (how & 128) {
-      gl.blendFuncSeparate(gl.CONSTANT_COLOR, gl.ONE, gl.CONSTANT_COLOR, gl.ONE);
-      gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0);
-    }
-    if (how & DEEP) {
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LEQUAL);
-    } else gl.disable(gl.DEPTH_TEST);
-    try {
-      if (mode === 3) this.canvas.custom.prerender(gl, id);
-      else this.canvas.custom.draw(gl, id, mode, extra);
-    } finally {
-      this.#baseState();
-    }
+    this.#baseState(how);
+    if (how & DEEP) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
+    try { if (mode === 3) this.canvas.custom.prerender(gl, id); else this.canvas.custom.draw(gl, id, mode, extra); } finally { this.#baseState(); }
     return at;
   }
   #set(how) {
@@ -244,13 +235,9 @@ export class Drawing {
     if (changed & EXACT) gl.depthFunc(how & EXACT ? gl.EQUAL : gl.LEQUAL);
     if (changed & FRONT) turn(gl.CULL_FACE, how & FRONT);
     if (changed & UNSEEN) { const seen = !(how & UNSEEN); gl.colorMask(seen, seen, seen, seen); }
-    if (changed & (ADDS | SCREENS | REPLACES | 384)) {
-      if (how & 128) {
-        if (how & 256) gl.blendFunc(gl.ONE, gl.ONE);
-        else { gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE); gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0); }
-      } else gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
-    }
+    if (changed & (ADDS | SCREENS | REPLACES | 384)) this.#blend(how);
   }
+
   #stay(marks, mark) {
     const gl = this.#gl;
     const [before, old] = this.#marks;
@@ -261,7 +248,9 @@ export class Drawing {
     gl.stencilFunc(marks === MARKS ? gl.ALWAYS : gl.EQUAL, mark, 255);
     if (before !== marks) gl.stencilOp(gl.KEEP, gl.KEEP, marks === MARKED ? gl.KEEP : marks === MARKS ? gl.REPLACE : gl.INCR);
   }
+
   #find(number, table) { return table ? this.#shapes.get(number)?.tables.get(table) : this.#pictures.get(number); }
+
   /** Gets a picture ready to be filled. The first time, it makes one. */
   #bind(number, table) {
     const gl = this.#gl;
@@ -279,6 +268,7 @@ export class Drawing {
     picture.small = false;
     return picture;
   }
+
   #make(number, table, holds, width, height, stays, numbers) {
     const gl = this.#gl;
     const picture = this.#bind(number, table);
@@ -289,10 +279,12 @@ export class Drawing {
     gl.texImage2D(gl.TEXTURE_2D, 0, inside, width, height, 0, kind, type, all);
     [picture.kind, picture.type] = [kind, type];
   }
+
   #write(number, table, x, y, width, height, pixels) {
     const { kind, type } = this.#bind(number, table);
     this.#gl.texSubImage2D(this.#gl.TEXTURE_2D, 0, x, y, width, height, kind, type, pixels);
   }
+
   /** Says how the picture in use is read. */
   #read(picture, how) {
     const gl = this.#gl;
@@ -306,6 +298,7 @@ export class Drawing {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, how ? gl.LINEAR : gl.NEAREST);
     if (how >= SMALLER && this.#sharp) gl.texParameterf(gl.TEXTURE_2D, this.#sharp[0], how === CLOSEST ? 1 : this.#sharp[1]);
   }
+
   /** What is drawn next goes to this picture, or for 0 to the screen. */
   #aim(number, table, width, height, marked) {
     const gl = this.#gl;
@@ -324,6 +317,7 @@ export class Drawing {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture.texture, 0);
     if (room) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, room.buffer);
   }
+
   /** `points` and `room` can also be only how many bytes there will be. */
   #points(each, points, order = [], room = order) {
     const gl = this.#gl;

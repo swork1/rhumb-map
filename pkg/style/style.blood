@@ -60,6 +60,7 @@ pub struct Style {
 pub struct Written {
     id: str,
     text: str,
+    custom: bool,
 }
 
 pub struct Source {

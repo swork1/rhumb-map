@@ -1,0 +1,92 @@
+/// When a downloaded tile expires, from its response headers.
+namespace source
+
+/// When a downloaded tile expires, in milliseconds since the page started, or 0 for never. `control` is its `cache-control`
+/// header, `until` its `expires` header, `wall` the time of the page in milliseconds since 1970, and `page` the time it started.
+pub fn cache_expiry(control: str, until: str, wall: f64, page: f64, tile: bool, refresh: bool) -> f64 {
+    if !tile || !refresh { return 0.0 }
+    let left = if control.trim() != "" {
+        let .Some(seconds) = max_age(control) else { return 0.0 }
+        seconds * 1000.0
+    } else {
+        let .Some(at) = http_date(until) else { return 0.0 }
+        at - wall
+    }
+    if left > 0.0 { page + left } else { 0.0 }
+}
+
+/// The seconds of `max-age=` in a `cache-control` header, or nothing.
+priv fn max_age(control: str) -> Option<f64> {
+    let lower = control.lower()
+    let .Some(at) = std.text.find_sub_in(lower, 0, lower.len, "max-age=") else { return .None }
+    let from = at + 8
+    let value: f64 = 0.0
+    let digits = 0u64
+    while from + digits < lower.len {
+        let b = lower.byte(from + digits)
+        if b < '0' || b > '9' { break }
+        if value < 1.0e15 { value = value * 10.0 + (b - '0').to_f64() }
+        digits += 1
+    }
+    if digits == 0 { return .None }
+    .Some(value)
+}
+
+/// The milliseconds since 1970 of an HTTP date, or nothing when it is not one.
+priv fn http_date(text: str) -> Option<f64> {
+    let words = text.replace(",", " ").replace("-", " ").split_whitespace()
+    let month_at: Option<u64> = .None
+    let month = 0u64
+    for i in 0..words.len() {
+        let found = month_of(words[i])
+        if found > 0 { month_at = .Some(i); month = found; break }
+    }
+    let .Some(mi) = month_at else { return .None }
+    let imf = mi > 0 && number_of(words[mi - 1]) is .Some(_)
+    if (imf && mi + 2 >= words.len()) || (!imf && mi + 3 >= words.len()) { return .None }
+    let day_text = if imf { words[mi - 1].clone() } else { words[mi + 1].clone() }
+    let year_text = if imf { words[mi + 1].clone() } else { words[mi + 3].clone() }
+    let .Some(day) = number_of(day_text) else { return .None }
+    let .Some(found_year) = number_of(year_text) else { return .None }
+    if day < 1 || day > 31 { return .None }
+    let year = if year_text.len <= 2 { if found_year < 50 { 2000 + found_year } else { 1900 + found_year } } else { found_year }
+    let .Some((hour, minute, second)) = time_of(words[mi + 2]) else { return .None }
+    let y = year.to_f64()
+    let m = month.to_f64()
+    let y2 = if m <= 2.0 { y - 1.0 } else { y }
+    let era = ((if y2 >= 0.0 { y2 } else { y2 - 399.0 }) / 400.0).floor()
+    let yoe = y2 - era * 400.0
+    let mp = m + (if m > 2.0 { -3.0 } else { 9.0 })
+    let doy = ((153.0 * mp + 2.0) / 5.0).floor() + day.to_f64() - 1.0
+    let doe = yoe * 365.0 + (yoe / 4.0).floor() - (yoe / 100.0).floor() + doy
+    let days = era * 146097.0 + doe - 719468.0
+    .Some(days * 86400000.0 + hour.to_f64() * 3600000.0 + minute.to_f64() * 60000.0 + second.to_f64() * 1000.0)
+}
+
+priv fn month_of(name: str) -> u64 {
+    match name.lower() {
+        "jan" => 1, "feb" => 2, "mar" => 3, "apr" => 4, "may" => 5, "jun" => 6,
+        "jul" => 7, "aug" => 8, "sep" => 9, "oct" => 10, "nov" => 11, "dec" => 12, _ => 0,
+    }
+}
+
+priv fn number_of(text: str) -> Option<u64> {
+    if text.len == 0 || text.len > 4 { return .None }
+    let value = 0u64
+    for i in 0..text.len {
+        let b = text.byte(i)
+        if b < '0' || b > '9' { return .None }
+        value = value * 10 + (b - '0').to_u64()
+    }
+    .Some(value)
+}
+
+priv fn time_of(text: str) -> Option<(u64, u64, u64)> {
+    let parts = text.split(":")
+    if parts.len() != 3 { return .None }
+    let .Some(hour) = number_of(parts[0]) else { return .None }
+    let .Some(minute) = number_of(parts[1]) else { return .None }
+    let .Some(second) = number_of(parts[2]) else { return .None }
+    if hour > 23 || minute > 59 || second > 60 { return .None }
+    .Some((hour, minute, second))
+}

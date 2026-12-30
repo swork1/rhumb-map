@@ -1,0 +1,19 @@
+namespace camera
+
+test "a page address reads a place, with or without a name" {
+    assert hash_read("#5/10/20/30/40", "") == "[5,10,20,30,40]"
+    assert hash_read("#4/-1/-2", "") == "[4,-1,-2,0,0]"
+    assert hash_read("#a=1&map=4/95/2", "map=") == ""
+    assert hash_read("#a=1&map=4/2/95", "map=") == "[4,2,95,0,0]"
+    assert hash_read("#a=1&map=4/2/95", "other=") == ""
+    assert hash_read("#a=1&map=not/place", "map=") == ""
+    assert hash_read("#a=1&map=4/95/2/3/4/5", "map=") == ""
+}
+
+test "a page address keeps the other parts and writes the place" {
+    assert hash_write("#a=1&map=x/y/z", "map=", 6.123, 12.3456789, -5.4321, 0.0, 0.0) == "#a=1&map=6.12/-5.432/12.346"
+    assert hash_write("", "", 4.0, -2.0, -1.0, 0.0, 0.0) == "#4/-1/-2"
+    assert hash_write("#a=1&map=4/95/2", "map=", std.f64.NAN, 0.0, 0.0, 0.0, 0.0) == "#a=1"
+    assert hash_write("#a=1", "map=", std.f64.NAN, 0.0, 0.0, 0.0, 0.0) == "#a=1"
+    assert hash_write("#map=4/95/2", "map=", 5.0, 20.0, 10.0, 30.0, 40.0) == "#map=5/10/20/30/40"
+}

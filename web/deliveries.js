@@ -1,7 +1,9 @@
 // Downloads what the engine orders, and gives it to the engine or the graphics card.
+
 import { readPicture } from "./pictures.js";
+
 /** Whatever goes wrong is told to the engine. Returns whether it got an answer: not when the download was stopped, or the map is gone. */
-export async function deliver({ number, url, start, end, picture, raster, heights, tile, kind, letter, font }, { engine, downloads, placed, pictures, fonts, addRaster, isRemoved, again }) {
+export async function deliver({ number, url, start, end, picture, raster, heights, tile, kind, letter, font }, { engine, downloads, placed, pictures, fonts, addRaster, isRemoved }) {
   if (tile && !raster) engine.expectWork();
   try {
     if (kind === "Page") {

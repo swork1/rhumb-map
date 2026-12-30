@@ -51,10 +51,17 @@ test "other layers still name what they do not use" {
     assert unknown.layers.len() == 0 && unknown.unsupported == ["layer \"b\": nonsense"]
 }
 
+test "a style leaves custom layers out, and a custom layer still has its text" {
+    let s = Style.from_json(custom_with_layers(r#"{"id": "a", "type": "background"}, {"id": "mine", "type": "custom", "renderingMode": "3d"}"#))?
+    let json = s.to_json()
+    assert json.contains("\"a\"") && !json.contains("\"mine\"")
+    assert s.layer_text("mine") == .Some(r#"{"id": "mine", "type": "custom", "renderingMode": "3d"}"#)
+}
+
 test "a custom layer can be added, moved and removed" {
     let s = Style.from_json(custom_with_layers(r#"{"id": "a", "type": "background"}"#))?
     let _ = s.change(r#"["addLayer", {"id": "mine", "type": "custom", "renderingMode": "3d"}, "a"]"#)?
-    assert s.layers.len() == 2 && s.layers[0].id == "mine"
+    assert s.layers.len() == 2 && s.layers[0].id == "mine" && !s.to_json().contains("\"mine\"")
     let .Custom { custom: c } = s.layers[0].look else { fail std.Malformed { at: 0 } }
     assert c.is3d
     let _ = s.change(r#"["moveLayer", "mine"]"#)?
