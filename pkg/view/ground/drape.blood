@@ -6,6 +6,13 @@ namespace view
 priv const PARTS: u64 = 128
 /// With one more point on each side, which hangs down to hide gaps between tiles.
 priv const POINTS: u64 = PARTS + 3
+/// How many parts of a tile beyond it the heights of what stands on it reach, in parts of [[PARTS]]. Keep in step with
+/// `HEIGHT_MARGIN` in `pkg/graphics/parts.blood`.
+pub const HEIGHT_MARGIN: u64 = 32
+/// How many heights there are on a side for what stands on the ground, with two more around.
+priv const HEIGHT_SAMPLES: u64 = PARTS + 2 * HEIGHT_MARGIN + 1
+/// How many points that wider net has on a side, with two more around it.
+pub const HEIGHT_POINTS: u64 = HEIGHT_SAMPLES + 2
 priv const PICTURE_SIDE: f64 = 1024.0
 /// How many pictures and nets to keep that are not on the screen.
 priv const GROUND_KEEP: u64 = 12
@@ -134,6 +141,41 @@ priv fn net_of(meters: |f64, f64| -> f64) -> Vec<f32> {
         let row = std.num.min(std.num.max(j, 1) - 1, PARTS).to_f64()
         for i in 0..POINTS {
             all.push(meters(std.num.min(std.num.max(i, 1) - 1, PARTS).to_f64(), row).to_f32())
+        }
+    }
+    all
+}
+
+/// The heights of all points of the wider net that what stands on the ground uses: those of [[Ground.net]], and
+/// [[HEIGHT_MARGIN]] parts beyond each side, so that a building over a tile's side stands on the true ground.
+pub fn Ground.heights_net(g: Ground, spot: camera.Spot, from: From) -> Vec<f32> {
+    let side = 1.0 / (1u64 << spot.z).to_f64()
+    let step = 1.0 / PARTS.to_f64()
+    let reach = HEIGHT_MARGIN.to_f64() * step
+    match from {
+        .Tile { key, .. } => {
+            if g.grids.get_view(key) is .Some(grid) {
+                let at = tiles.key_spot(key)
+                let part = 1.0 / (1u64 << (spot.z - at.z)).to_f64()
+                let left = (spot.x - (at.x << (spot.z - at.z))).to_f64()
+                let top = (spot.y - (at.y << (spot.z - at.z))).to_f64()
+                let rows = g.rows(grid, at.z, at.x, at.y, (left - reach) * part, (top - reach) * part, step * part, HEIGHT_SAMPLES)
+                return wide_net_of { column, row => rows[(row * HEIGHT_SAMPLES.to_f64() + column).to_u64()] }
+            }
+        }
+        .Parts => { return wide_net_of { column, row => g.meters_at((spot.x.to_f64() + (column - HEIGHT_MARGIN.to_f64()) * step) * side, std.num.min((spot.y.to_f64() + (row - HEIGHT_MARGIN.to_f64()) * step) * side, 1.0)) ?? g.base } }
+        .Sea => { return wide_net_of { _, _ => 0.0 } }
+        .Nothing => {}
+    }
+    wide_net_of { _, _ => g.base }
+}
+
+priv fn wide_net_of(meters: |f64, f64| -> f64) -> Vec<f32> {
+    let all: Vec<f32> = Vec.with_capacity(HEIGHT_POINTS * HEIGHT_POINTS)
+    for j in 0..HEIGHT_POINTS {
+        let row = std.num.min(std.num.max(j, 1) - 1, HEIGHT_SAMPLES - 1).to_f64()
+        for i in 0..HEIGHT_POINTS {
+            all.push(meters(std.num.min(std.num.max(i, 1) - 1, HEIGHT_SAMPLES - 1).to_f64(), row).to_f32())
         }
     }
     all
@@ -326,12 +368,9 @@ pub fn View.make_net(mut view: View, mut g: Ground, area: camera.Spot, key: u64)
         if view.motion.moving && g.made >= NETS_MOST { view.fading = true; return }
         view.news.gone.push(old.number)
     }
-    // What stands on this tile may have needed the same heights.
-    let known: Option<Vec<f32>> = .None
-    if g.slopes.get_view(key) is .Some(slopes) && slopes.from == from && slopes.used == view.drawings { known = .Some(slopes.all.clone()) }
     g.made += 1
     view.counter += 1
-    view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: known ?? g.net(area, from), order: [] })
+    view.news.shapes.push(Shape { number: view.counter, each: 1, numbers: g.net(area, from), order: [] })
     g.nets.insert(key, Net { number: view.counter, from, moving: g.order_for(area, from) })
 }
 

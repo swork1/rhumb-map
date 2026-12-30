@@ -68,6 +68,7 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
     if !differs && b.pattern is .Some(p) && pick_pattern(p, zoom, .None, mut stock) is .None { return }
     let by = shift_of(b.translate, eye)
     let lit = light_on_map(light, eye)
+    let ao = [b.ao_wall_intensity.number_at(zoom, .None).to_f32(), b.ao_wall_radius.number_at(zoom, .None).to_f32()]
     let clear = !b.opacity.is_always(1.0) || patterned
     // The marks of the tiles are in the way of counting how often a pixel was drawn.
     if clear { steps.push(graphics.NO_TILES); marks = Marks.new() }
@@ -87,7 +88,7 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
                 if b.pattern is .Some(p) { for n in pattern_of_building(b, p, zoom, tile.from, .None, mut stock) { steps.push(n) } }
             }
             for n in lit { steps.push(n) }
-            for n in [if b.darker.flag_at(zoom) { 1.0f32 } else { 0.0 }, eye.times().to_f32(), 0.0, 0.0, 0.0] { steps.push(n) }
+            for n in [if b.darker.flag_at(zoom) { 1.0f32 } else { 0.0 }, eye.times().to_f32(), ao[0], ao[1], 0.0, 0.0, 0.0, 0.0, 0.0] { steps.push(n) }
             for n in eye.with_buildings(eye.shifted(eye.matrix(tile.from), by.0, by.1)) { steps.push(n) }
         }
     }

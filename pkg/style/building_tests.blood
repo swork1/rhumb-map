@@ -22,3 +22,40 @@ test "a light with a mistake is refused" {
         assert refused.starts_with("light.")
     }
 }
+
+test "walls darken near the ground, and that can follow the zoom" {
+    let s = Style.from_json(r##"{"version": 8, "sources": {"a": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [
+        {"id": "plain", "type": "fill-extrusion", "source": "a"},
+        {"id": "dark", "type": "fill-extrusion", "source": "a", "paint": {
+            "fill-extrusion-ambient-occlusion-wall-intensity": ["interpolate", ["linear"], ["zoom"], 10, 0, 12, 1],
+            "fill-extrusion-ambient-occlusion-wall-radius": 7,
+            "fill-extrusion-ambient-occlusion-ground-intensity": 0.25,
+            "fill-extrusion-ambient-occlusion-ground-radius": 4}}]}"##)?
+    let .Building { building: plain } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert plain.ao_wall_intensity.number_at(3.0, .None) == 0.0 && plain.ao_wall_radius.number_at(3.0, .None) == 3.0
+    assert plain.ao_ground_intensity.number_at(3.0, .None) == 0.0 && plain.ao_ground_radius.number_at(3.0, .None) == 3.0
+    let .Building { building: dark } = s.layers[1].look else { fail std.Malformed { at: 0 } }
+    assert dark.ao_wall_intensity.number_at(11.0, .None) == 0.5 && dark.ao_wall_radius.number_at(3.0, .None) == 7.0
+    assert dark.ao_ground_intensity.number_at(3.0, .None) == 0.25 && dark.ao_ground_radius.number_at(3.0, .None) == 4.0
+    let _ = s.change(r##"["setPaintProperty", "dark", "fill-extrusion-ambient-occlusion-wall-intensity", 0.75]"##)?
+    let .Building { building: dark } = s.layers[1].look else { fail std.Malformed { at: 0 } }
+    assert dark.ao_wall_intensity.number_at(3.0, .None) == 0.75
+    let _ = s.change(r##"["setPaintProperty", "dark", "fill-extrusion-ambient-occlusion-wall-intensity", null]"##)?
+    let .Building { building: dark } = s.layers[1].look else { fail std.Malformed { at: 0 } }
+    assert dark.ao_wall_intensity.number_at(3.0, .None) == 0.0
+}
+
+test "ambient occlusion values out of range, or by feature, are refused" {
+    let cases = [
+        (r##""fill-extrusion-ambient-occlusion-wall-intensity": 2"##, "must be from 0 to 1"),
+        (r##""fill-extrusion-ambient-occlusion-wall-intensity": ["get", "x"]"##, "cannot differ by feature"),
+        (r##""fill-extrusion-ambient-occlusion-wall-radius": -1"##, "must be at least 0"),
+        (r##""fill-extrusion-ambient-occlusion-ground-intensity": 1.5"##, "must be from 0 to 1"),
+        (r##""fill-extrusion-ambient-occlusion-ground-radius": -2"##, "must be at least 0"),
+    ]
+    for (paint, why) in cases {
+        let text = "{\"version\": 8, \"sources\": {\"a\": {\"type\": \"geojson\", \"data\": {\"type\": \"FeatureCollection\", \"features\": []}}}, \"layers\": [{\"id\": \"b\", \"type\": \"fill-extrusion\", \"source\": \"a\", \"paint\": {$paint}}]}"
+        let said = try { let _ = Style.from_json(text)?; "nothing" } catch { BadStyle { at, why: reason } => "$at $reason" }
+        assert said.starts_with("layers[0].paint.fill-extrusion-ambient-occlusion-") && said.ends_with(why)
+    }
+}

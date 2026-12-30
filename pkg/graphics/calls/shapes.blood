@@ -103,14 +103,14 @@ priv fn Teller.draw_buildings(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let light = at + if layer != 0.0 { 4 } else if patterned { 24 } else { 12u64 }
     let with = WITH_BUILDING + if layer != 0.0 { BY } else { 0.0 } + if patterned { PAT } else { 0.0 }
     let how = DEEP + FRONT + if t.pass == 1.0 { UNSEEN } else if t.pass == 2.0 { EXACT } else { 0.0 }
-    t.draw_how(with, how, if t.pass == 2.0 { ONCE } else { ALL }, 0.0, (shape, 0.0, steps[at + 2]), CORNERS, steps[light + 12..light + 28])
+    t.draw_how(with, how, if t.pass == 2.0 { ONCE } else { ALL }, 0.0, (shape, 0.0, steps[at + 2]), CORNERS, steps[light + 16..light + 32])
     if layer != 0.0 { t.show(LOOKS_TABLE, shape, layer, NEAREST) } else {
         t.give(COLOR, steps[at + 4..at + 8])
         t.give(SIZES, steps[at + 8..at + 12])
         if patterned { t.give(PATTERNS, steps[at + 12..at + 24]) }
     }
-    t.give(LOOKS, steps[light..light + 12])
+    t.give(LOOKS, steps[light..light + 16])
     if patterned { t.show(FROM_ATLAS, ICON_ATLAS, 0.0, SMOOTH) }
     t.give_ground()
-    light + 28
+    light + 32
 }

@@ -1,7 +1,7 @@
 /// Layers of type `fill-extrusion`: areas with walls and a roof.
 namespace style
 
-priv const BUILDING: [(str, Usual, bool); 8] = [
+priv const BUILDING: [(str, Usual, bool); 12] = [
     ("fill-extrusion-color", .Black, EACH),
     ("fill-extrusion-opacity", PART, EACH),
     ("fill-extrusion-height", .Number { n: 0.0, low: 0.0, high: std.f64.INFINITY }, EACH),
@@ -10,6 +10,10 @@ priv const BUILDING: [(str, Usual, bool); 8] = [
     ("fill-extrusion-pattern", .Image, EACH),
     ("fill-extrusion-translate", .Pair, ALL),
     ("fill-extrusion-translate-anchor", MOVED, ALL),
+    ("fill-extrusion-ambient-occlusion-wall-intensity", .Number { n: 0.0, low: 0.0, high: 1.0 }, ALL),
+    ("fill-extrusion-ambient-occlusion-wall-radius", .Number { n: 3.0, low: 0.0, high: std.f64.INFINITY }, ALL),
+    ("fill-extrusion-ambient-occlusion-ground-intensity", .Number { n: 0.0, low: 0.0, high: 1.0 }, ALL),
+    ("fill-extrusion-ambient-occlusion-ground-radius", .Number { n: 3.0, low: 0.0, high: std.f64.INFINITY }, ALL),
 ]
 
 priv const BUILDING_LAYOUT: [(str, Usual, bool); 1] = [
@@ -53,5 +57,9 @@ priv fn read_building(
         height: own.get("fill-extrusion-height"), base: own.get("fill-extrusion-base"), darker: own.get("fill-extrusion-vertical-gradient"),
         pattern: own.given("fill-extrusion-pattern"), by_feature: own.needs(), translate: own.shift("fill-extrusion"),
         round, round_key: Setting.key(round),
+        ao_wall_intensity: own.get("fill-extrusion-ambient-occlusion-wall-intensity"),
+        ao_wall_radius: own.get("fill-extrusion-ambient-occlusion-wall-radius"),
+        ao_ground_intensity: own.get("fill-extrusion-ambient-occlusion-ground-intensity"),
+        ao_ground_radius: own.get("fill-extrusion-ambient-occlusion-ground-radius"),
     } })
 }
