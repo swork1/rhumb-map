@@ -4,47 +4,50 @@ priv const HILLS: str = r##"{"version": 8, "transition": {"duration": 0}, "zoom"
     "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}
 }, "terrain": {"source": "t"}, "layers": [{"id": "b", "type": "background", "paint": {"background-color": "#f00"}}]}"##
 
-/// How often a step is in the list, when there is only a background.
-priv fn count(steps: Vec<f32>, what: f32) -> u64 {
-    let (at, found) = (0u64, 0u64)
+/// Where the next step starts, for the steps of a map of hills. After any other step, the end of the list.
+priv fn next_step(steps: Vec<f32>, at: u64) -> u64 {
+    let step = steps[at]
+    if step == graphics.CLEAR || step == graphics.TILT || step == graphics.COVER { at + 5 }
+    else if step == graphics.PICTURE { at + 4 }
+    else if step == graphics.PICTURE_DONE { at + 1 }
+    else if step == graphics.SEEN_THROUGH { at + 2 }
+    else if step == graphics.SKY { at + 22 }
+    else if step == graphics.DRAPE { at + 26 }
+    else if step == graphics.HILLSHADE { at + 82 }
+    else if step == graphics.SLOPES { let side = steps[at + 2].to_u64(); at + 5 + side * side }
+    else { steps.len() }
+}
+
+/// Where each step starts.
+priv fn starts(steps: Vec<f32>) -> Vec<u64> {
+    let (at, found) = (0u64, Vec.new<u64>())
     while at < steps.len() {
-        if steps[at] == what { found += 1 }
-        at += if steps[at] == graphics.CLEAR || steps[at] == graphics.COVER { 5 } else if steps[at] == graphics.PICTURE { 4 } else if steps[at] == graphics.PICTURE_DONE { 1 } else if steps[at] == graphics.TILT { 5 } else if steps[at] == graphics.DRAPE { 26 } else if steps[at] == graphics.SLOPES { let side = steps[at + 2].to_u64(); 5 + side * side } else if steps[at] == graphics.HILLSHADE { 82 } else { 1000000 }
+        found.push(at)
+        at = next_step(steps, at)
     }
+    found
+}
+
+/// How often a step is in the list.
+priv fn count(steps: Vec<f32>, what: f32) -> u64 {
+    let found = 0u64
+    for at in starts(steps) { if steps[at] == what { found += 1 } }
     found
 }
 
 /// How many slope tables are sent before the first picture.
 priv fn slopes_at_start(steps: Vec<f32>) -> u64 {
-    let (at, found) = (0u64, 0u64)
-    while at < steps.len() {
-        if steps[at] == graphics.CLEAR || steps[at] == graphics.TILT { at += 5 }
-        else if steps[at] == graphics.SLOPES {
-            let side = steps[at + 2].to_u64()
-            at += 5 + side * side
-            found += 1
-        } else { break }
+    let found = 0u64
+    for at in starts(steps) {
+        if steps[at] == graphics.SLOPES { found += 1 } else if steps[at] != graphics.CLEAR && steps[at] != graphics.TILT { break }
     }
     found
 }
 
 /// The numbers of the pictures painted in this drawing.
 priv fn painted(steps: Vec<f32>) -> Vec<u64> {
-    let (at, found) = (0u64, Vec.new<u64>())
-    while at < steps.len() {
-        let step = steps[at]
-        if step == graphics.CLEAR || step == graphics.TILT || step == graphics.COVER { at += 5 }
-        else if step == graphics.SLOPES {
-            let side = steps[at + 2].to_u64()
-            at += 5 + side * side
-        } else if step == graphics.PICTURE {
-            found.push(steps[at + 1].to_u64())
-            at += 4
-        } else if step == graphics.PICTURE_DONE { at += 1 }
-        else if step == graphics.HILLSHADE { at += 82 }
-        else if step == graphics.DRAPE { at += 26 }
-        else { break }
-    }
+    let found = Vec.new<u64>()
+    for at in starts(steps) { if steps[at] == graphics.PICTURE { found.push(steps[at + 1].to_u64()) } }
     found
 }
 
@@ -352,17 +355,7 @@ priv const BARE_SKY: str = r##"{"version": 8, "zoom": 0, "pitch": 65, "sky": {},
 
 /// The first light in the steps of a picture: how much its cosine and sine count for east and south.
 priv fn light_in(steps: Vec<f32>) -> (f32, f32) {
-    let at = 0u64
-    while at < steps.len() {
-        let step = steps[at]
-        if step == graphics.CLEAR || step == graphics.TILT || step == graphics.COVER { at += 5 }
-        else if step == graphics.PICTURE { at += 4 }
-        else if step == graphics.PICTURE_DONE { at += 1 }
-        else if step == graphics.SLOPES { let side = steps[at + 2].to_u64(); at += 5 + side * side }
-        else if step == graphics.HILLSHADE { return (steps[at + 16], steps[at + 17]) }
-        else if step == graphics.DRAPE { at += 26 }
-        else { break }
-    }
+    for at in starts(steps) { if steps[at] == graphics.HILLSHADE { return (steps[at + 16], steps[at + 17]) } }
     (0.0, 0.0)
 }
 
@@ -437,18 +430,9 @@ priv fn whole_tile(x: u64, y: u64) -> Shown {
 
 /// How many times the ground is drawn, and the passes it is drawn in.
 priv fn ground_steps(steps: Vec<f32>) -> (u64, Vec<f32>) {
-    let (at, drapes, passes) = (0u64, 0u64, Vec.new<f32>())
-    while at < steps.len() {
-        let step = steps[at]
-        if step == graphics.CLEAR || step == graphics.TILT || step == graphics.COVER { at += 5 }
-        else if step == graphics.PICTURE { at += 4 }
-        else if step == graphics.PICTURE_DONE { at += 1 }
-        else if step == graphics.SKY { at += 22 }
-        else if step == graphics.SLOPES { let side = steps[at + 2].to_u64(); at += 5 + side * side }
-        else if step == graphics.HILLSHADE { at += 82 }
-        else if step == graphics.DRAPE { drapes += 1; at += 26 }
-        else if step == graphics.SEEN_THROUGH { passes.push(steps[at + 1]); at += 2 }
-        else { break }
+    let (drapes, passes) = (0u64, Vec.new<f32>())
+    for at in starts(steps) {
+        if steps[at] == graphics.DRAPE { drapes += 1 } else if steps[at] == graphics.SEEN_THROUGH { passes.push(steps[at + 1]) }
     }
     (drapes, passes)
 }
