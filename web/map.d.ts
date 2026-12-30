@@ -198,6 +198,8 @@ export class Map extends Evented<MapEvents> {
   showPadding: boolean;
   showCollisionBoxes: boolean;
   showTileBoundaries: boolean;
+  /** Colors each pixel by how often it was drawn: black none, white eight or more. */
+  showOverdrawInspector: boolean;
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration(): number;
   setFadeDuration(duration: number): this;

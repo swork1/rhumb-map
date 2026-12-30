@@ -157,6 +157,9 @@ export class Engine {
   /** How long icons and words take to come or go, in milliseconds. */
   fade(duration) { wasm.map_fade(this.#map, duration); }
 
+  /** Shows how often each pixel is drawn. */
+  showOverdraw(on) { wasm.map_show_overdraw(this.#map, on ? 1 : 0); }
+
   /** Stops or starts loading the tiles of a source, by its id. */
   pauseTiles(id, on, { width, height }) { this.#withText("map_pause_tiles", id, on ? 1 : 0, width, height); }
 

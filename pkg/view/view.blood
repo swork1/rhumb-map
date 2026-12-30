@@ -60,6 +60,8 @@ pub struct View {
     helps: Helps,
     /// The room of the icons and words of each layer in the last drawing, by its number, if the page wants to see that.
     rooms: Vec<(u64, Vec<f32>)>,
+    /// Shows how often each pixel is drawn.
+    overdraw: bool,
 }
 
 /// What the page has to do or know, gathered until it asks.
@@ -134,7 +136,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [] }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [], overdraw: false }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], warnings: [], tile_errors: [] } }
@@ -214,6 +216,9 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
 }
 
 pub fn View.with_sight(view: View, eye: camera.Camera) -> camera.Camera { if view.sight is .Some(angle) { eye.seeing(angle) } else { eye } }
+
+/// Shows how often each pixel is drawn, in steps of one eighth: black is none, white is eight or more.
+pub fn View.show_overdraw(mut view: View, on: bool) { view.overdraw = on }
 
 /// Stops or starts loading the tiles of the source with this id. While stopped, the map keeps the tiles that it had.
 pub fn View.pause_source(mut view: View, id: str, paused: bool, width: f64, height: f64) {

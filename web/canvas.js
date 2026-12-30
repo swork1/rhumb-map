@@ -64,6 +64,7 @@ export class Canvas {
   addRaster(number, bitmap) { if (!this.#gl.isContextLost()) this.#drawing.addRaster(number, bitmap); }
   dropRaster(number) { this.#drawing.dropRaster(number); }
   forgetShapes() { this.#drawing.forget(); }
+  setOverdraw(on) { this.#drawing.setOverdraw(on); }
   draw(calls, pictures) { if (!this.#gl.isContextLost()) this.#drawing.follow(calls, pictures); }
 
   /** Calls `changed` when `container` gets another size than this has. */

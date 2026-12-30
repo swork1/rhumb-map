@@ -56,6 +56,7 @@ export class Map extends ImageCalls {
   #words;
   #fades;
   #repaints = false;
+  #overdraw = false;
   #helps = { showPadding: false, showCollisionBoxes: false, showTileBoundaries: false };
   #globalState; // what the page gives to each style
   #added; // what the page adds to the events of this movement
@@ -200,6 +201,9 @@ export class Map extends ImageCalls {
   set showCollisionBoxes(on) { this.#help("showCollisionBoxes", on); }
   get showTileBoundaries() { return this.#helps.showTileBoundaries; }
   set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
+  /** Colors each pixel by how often it was drawn: black none, white eight or more. */
+  get showOverdrawInspector() { return this.#overdraw; }
+  set showOverdrawInspector(on) { if (this.#overdraw === Boolean(on)) return; this.#engine.showOverdraw(this.#overdraw = Boolean(on)); this.#canvas.setOverdraw(this.#overdraw); this.triggerRepaint(); }
   #help(name, on) {
     this.#helps[name] = Boolean(on);
     this.#engine.showHelps(...Object.values(this.#helps));

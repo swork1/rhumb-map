@@ -45,7 +45,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     for o in view.stock.letters.take_orders() {
         view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), kind: "Glyphs", ..Order.download(o.number, o.url, 0, 0, false) })
     }
-    let d = Drawing { steps: [graphics.CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
+    let d = Drawing { steps: [graphics.CLEAR, 0.0, 0.0, 0.0, if view.overdraw { 1.0 } else { 0.0 }], complete }
     view.drawings += 1
     if eye.pitch() != 0.0 { let ((up, lean), (right, higher)) = (eye.tilt(), eye.aside()); for n in [graphics.TILT, up.to_f32(), lean.to_f32(), right.to_f32(), higher.to_f32()] { d.steps.push(n) } }
     let shown: Vec<Vec<Shown>> = []
@@ -98,7 +98,8 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 let c = b.color_at(eye.zoom())
                 let premultiplied = times_alpha(c)
                 // Backgrounds under everything else go in the first step.
-                if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
+                if view.overdraw { d.steps.push(graphics.COVER); for part in premultiplied { d.steps.push(part) } }
+                else if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
                 else if c.a > 0.0 { d.steps.push(graphics.COVER); for part in premultiplied { d.steps.push(part) } }
             }
             .Circle { circle: c } => {

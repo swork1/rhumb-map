@@ -583,6 +583,10 @@ pub fn map_keep_apart(map: u64, sources: u32) { std.hot.with_box_mut<Held, ()>(m
 @export("map_fade")
 pub fn map_fade(map: u64, lasts: f64) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.fade(lasts) } }
 
+/// Shows how often each pixel is drawn: 1 shows it, 0 not.
+@export("map_show_overdraw")
+pub fn map_show_overdraw(map: u64, on: u32) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.show_overdraw(on != 0) } }
+
 /// Stops or starts loading the tiles of one source, by its id: 1 stops it, 0 starts it.
 @export("map_pause_tiles")
 pub fn map_pause_tiles(map: u64, paused: u32, width: f64, height: f64, id: [u8]) {

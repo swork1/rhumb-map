@@ -10,8 +10,9 @@ const WHOLE = -1;
 
 export class Drawing {
   #gl;
-  #programs = []; // those that were needed so far
+  #programs = [[], []]; // those that were needed so far, without and with the overdraw inspector
   #program; // the one in use
+  #overdraw = false;
   #how = 0;
   #marks = [ALL, 0];
   #shapes = new Map(); // number of a shape to where its points are, and its tables
@@ -33,6 +34,9 @@ export class Drawing {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
+
+  /** Shows how often each pixel is drawn, or stops showing it. */
+  setOverdraw(on) { this.#overdraw = Boolean(on); }
 
   /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
   add({ number, each, points, order }) {
@@ -140,7 +144,8 @@ export class Drawing {
     const gl = this.#gl;
     const [number, how, marks, mark, points, order, make, first, count, length] = calls.subarray(from, from += 10);
     const end = from + length;
-    const { program, places } = this.#programs[number] ??= makeProgram(gl, number);
+    const cache = this.#programs[this.#overdraw ? 1 : 0];
+    const { program, places } = cache[number] ??= makeProgram(gl, number, this.#overdraw);
     if (this.#program !== program) gl.useProgram(this.#program = program);
     for (let at = from, unit = 0; at < end;) {
       const place = places[calls[at]];
@@ -161,7 +166,7 @@ export class Drawing {
       }
       at += 3;
     }
-    this.#set(how);
+    this.#set(how, number >= 240 && number < 256);
     this.#stay(marks, mark);
     const { list, turns, wide } = this.#shapes.get(points);
     const kind = [gl.TRIANGLES, gl.TRIANGLE_STRIP, gl.LINES][make];
@@ -186,18 +191,22 @@ export class Drawing {
     else gl.uniform1i(at, calls[from]);
   }
 
-  #set(how) {
+  #set(how, layer = false) {
     const gl = this.#gl;
-    const changed = this.#how ^ how;
+    const state = how | (this.#overdraw ? 128 | (layer ? 256 : 0) : 0);
+    const changed = this.#how ^ state;
     if (!changed) return;
-    this.#how = how;
+    this.#how = state;
     const turn = (what, on) => { if (on) gl.enable(what); else gl.disable(what); };
     if (changed & DEEP) turn(gl.DEPTH_TEST, how & DEEP);
     if (changed & EXACT) gl.depthFunc(how & EXACT ? gl.EQUAL : gl.LEQUAL);
     if (changed & FRONT) turn(gl.CULL_FACE, how & FRONT);
     if (changed & UNSEEN) { const seen = !(how & UNSEEN); gl.colorMask(seen, seen, seen, seen); }
-    if (changed & (ADDS | SCREENS | REPLACES)) {
-      gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
+    if (changed & (ADDS | SCREENS | REPLACES | 384)) {
+      if (state & 128) {
+        if (state & 256) gl.blendFunc(gl.ONE, gl.ONE);
+        else { gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE); gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0); }
+      } else gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
     }
   }
 
