@@ -40,8 +40,6 @@ pub struct RasterSource {
     /// Counts the changes of the heights of its tiles, and when each changed last.
     grid_version: u64,
     grid_versions: std.Map<u64, u64>,
-    /// Whether old pictures of the ground may still draw the old pictures of its tiles.
-    keep_old: bool,
 }
 
 @derive(Copy)
@@ -75,7 +73,6 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         keep: RASTER_KEEP,
         grid_version: 0,
         grid_versions: std.Map.new(),
-        keep_old: false,
     }
 }
 
@@ -297,7 +294,7 @@ pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f6
         let at = loaded_at
         if r.tiles.get_cloned(key) is .Some(old) {
             at = old.loaded_at
-            if !r.keep_old { news.gone_pictures.push(old.texture) }
+            news.gone_pictures.push(old.texture)
         }
         r.tiles.insert(key, RasterTile { spot, texture: number, loaded_at: at, expires })
         return true
