@@ -24,3 +24,37 @@ priv fn with_field(object: str, name: str, value: Option<str>) -> str fails { Ba
     if value is .Some(new) { parts.push("${std.json.encode(name.clone())}:$new") }
     "{${std.text.join(parts, ",")}}"
 }
+
+/// The id of a layer as JSON, if it has one that is text.
+priv fn layer_id_of(layer: str) -> Option<str> fails { BadStyle, std.json.Bad } {
+    let cursor = std.json.Cursor.new(std.bytes.of_str(layer))
+    if tiles.kind_of(cursor)? != .Object { return .None }
+    let .Some(id) = tiles.member(cursor, "id")? else { return .None }
+    if tiles.kind_of(id)? != .Str { return .None }
+    .Some(tiles.str_of(id)?)
+}
+
+/// A layer that uses `ref`: its own fields, and what it takes from the layer it names.
+priv fn deref_layer(layer: str, parent: str) -> str fails { BadStyle, std.json.Bad } {
+    let out = with_field(layer, "ref", .None)?
+    for name in ["type", "source", "source-layer", "minzoom", "maxzoom", "filter"] {
+        if field_in(parent, name)? is .Some(text) { out = with_field(out, name, .Some(text))? }
+    }
+    if field_in(parent, "layout")? is .Some(from_parent) {
+        let own = field_in(out, "layout")?
+        out = with_field(out, "layout", .Some(merge_layout(from_parent, own)?))?
+    }
+    out
+}
+
+/// The layout of the parent layer, with the keys of the child layer over them.
+priv fn merge_layout(from_parent: str, own: Option<str>) -> str fails { BadStyle, std.json.Bad } {
+    let .Some(own) = own else { return from_parent.clone() }
+    let fields = std.json.Cursor.new(std.bytes.of_str(own))
+    if tiles.kind_of(fields)? != .Object { return from_parent.clone() }
+    let out = from_parent.clone()
+    while tiles.next_member(mut fields)? is .Some(field) {
+        out = with_field(out, field.key.clone(), .Some(text_of(field.value)?))?
+    }
+    out
+}

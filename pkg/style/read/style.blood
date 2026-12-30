@@ -81,16 +81,17 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
         style.put_terrain(new)
     }
     let .Some(list) = layers else { fail BadStyle { at: "layers", why: "is missing" } }
+    let texts: Vec<str> = []
+    while tiles.next_item(mut list)? is .Some(value) { texts.push(text_of(value)?) }
+    for i in 0..texts.len() {
+        if layer_id_of(texts[i].clone())? is .Some(id) { style.written.push(Written { id, text: texts[i].clone() }) }
+    }
     let ids: std.Set<str> = std.Set.new()
-    let i: u64 = 0
-    while tiles.next_item(mut list)? is .Some(value) {
+    for i in 0..texts.len() {
         let at = "layers[$i]"
-        let text = text_of(value)?
-        let (id, layer) = read_layer(text, at, known, mut style)?
+        let (id, layer) = read_layer(texts[i].clone(), at, known, mut style)?
         if !ids.insert(id.clone()) { fail BadStyle { at: "$at.id", why: "is \"$id\", like an earlier layer" } }
         if layer is .Some(l) { style.layers.push(l) }
-        style.written.push(Written { id, text })
-        i += 1
     }
     style.known = known
     // A solid background looks the same from everywhere.

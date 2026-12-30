@@ -4,8 +4,15 @@ namespace style
 /// The id of a layer, which is given as JSON, and the layer if it can be drawn and is not hidden. `Style.unsupported` says what is missing for that.
 priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style) -> (str, Option<Layer>) fails { BadStyle, std.json.Bad } {
     let filled = style.fill_in(json)?
-    let layer = std.json.Cursor.new(std.bytes.of_str(filled))
-    need_kind(layer, .Object, at, "an object")?
+    let given = std.json.Cursor.new(std.bytes.of_str(filled))
+    need_kind(given, .Object, at, "an object")?
+    let text = filled.clone()
+    if tiles.member(given, "ref")? is .Some(value) {
+        let parent_id = words(value, "$at.ref")?
+        let .Some(parent) = style.layer_text(parent_id) else { fail BadStyle { at: "$at.ref", why: "is \"$parent_id\", which is not a layer" } }
+        text = deref_layer(filled.clone(), parent)?
+    }
+    let layer = std.json.Cursor.new(std.bytes.of_str(text))
     let id: Option<str> = .None
     let kind: Option<str> = .None
     let min_zoom = 0.0
@@ -42,10 +49,7 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
         }
     }
     let .Some(name) = id else { fail BadStyle { at: at.clone(), why: "has no id" } }
-    let .Some(drawn_as) = kind else {
-        style.unsupported.push("layer \"$name\", which has no type")
-        return (name, .None)
-    }
+    let .Some(drawn_as) = kind else { fail BadStyle { at: at.clone(), why: "has no type or ref" } }
     if !is_layer_type(drawn_as) { fail BadStyle { at: "$at.type", why: "is \"$drawn_as\", which is not a type of layer" } }
     if drawn_as != "symbol" && from.filter is .Some(i) && style.filters[i].seen is .Some(seen) {
         fail BadStyle { at: "$at.filter", why: "can use \"${seen.needs.own[0]}\" only for a layer of type \"symbol\"" }

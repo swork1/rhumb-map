@@ -47,9 +47,26 @@ test "what cannot be drawn yet is left out, and named" {
         "projection", "star-intensity of fog",
         "layer \"b\": the expression \"distance\" for background-opacity",
         "layer \"c\": type \"model\"",
-        "layer \"e\", which has no type",
+        "layer \"e\": type \"model\"",
         "layer \"f\": the expression \"resolved-locale\" for visibility",
     ], "\n"))
+}
+
+test "a layer with ref takes the type, source, filter and layout of the layer it names" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"s": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [
+        {"id": "a", "type": "fill", "source": "s", "filter": ["==", "x", 1], "layout": {"fill-sort-key": ["get", "k"]}, "paint": {"fill-color": "red"}},
+        {"id": "b", "ref": "a", "paint": {"fill-color": "blue", "fill-opacity": 0.5}}]}"#)?
+    assert s.unsupported.len() == 0 && s.layers.len() == 2
+    let b = s.layers[1].clone()
+    assert b.id == "b" && b.filter() is .Some(_) && b.sort() is .Some(_)
+    let .Fill { fill: f } = b.look else { fail std.Malformed { at: 0 } }
+    assert f.source == 0 && f.color_at(3.0, .None) == color.Color { r: 0.0, g: 0.0, b: 1.0, a: 0.5 }
+    assert f.opacity.number_at(3.0, .None) == 0.5
+}
+
+test "a layer with no type and no ref is refused" {
+    assert error(with_layers(r#"{"id": "a"}"#)) == "layers[0] has no type or ref"
+    assert error(with_layers(r#"{"id": "b", "ref": "a"}"#)) == "layers[0].ref is \"a\", which is not a layer"
 }
 
 test "a heatmap has its radius, weight, intensity, colors and opacity" {
