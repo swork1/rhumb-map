@@ -16,6 +16,10 @@ test "a face family is named from its address, and vertical letters have their o
     assert a == face_family("https://example.com/a.woff2", false)
     assert a != face_family("https://example.com/a.woff2", true)
     assert a.starts_with("rhumb") && face_family("https://example.com/a.woff2", true).starts_with("rhumbv")
+    let data = "data:font/woff2;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    let family = face_family(data, false)
+    assert family.len() <= 32 && family.len() < data.len()
+    assert family != face_family("${data}A", false)
     assert is_vertical_key(vertical_key(65)) && !is_vertical_key(65)
 }
 

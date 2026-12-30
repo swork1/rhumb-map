@@ -29,13 +29,13 @@ pub fn is_vertical_key(key: u64) -> bool { key >= VERTICAL }
 /// A CSS family for a font file, from its address, so that two maps on a page share one file and never another.
 /// Only letters and digits are in it, so it needs no quoting.
 pub fn face_family(url: str, vertical: bool) -> str {
-    let out: Vec<u8> = []
+    let out: Vec<u8> = Vec.with_capacity(31)
     let head = if vertical { "rhumbv" } else { "rhumb" }
     for b in std.bytes.of_str(head) { out.push(b) }
-    for b in std.bytes.of_str(url) {
-        out.push(hex_digit((b >> 4) & 15))
-        out.push(hex_digit(b & 15))
-    }
+    let hash = std.hash.fnv1a(std.bytes.of_str(url))
+    let length = url.len()
+    for shift in [60u64, 56, 52, 48, 44, 40, 36, 32, 28, 24, 20, 16, 12, 8, 4, 0] { out.push(hex_digit(((hash >> shift) & 15).to_u8())) }
+    for shift in [28u64, 24, 20, 16, 12, 8, 4, 0] { out.push(hex_digit(((length >> shift) & 15).to_u8())) }
     std.text.from_utf8(out) catch { std.Malformed { .. } => if vertical { "rhumbv" } else { "rhumb" } }
 }
 
@@ -49,34 +49,33 @@ priv fn covers(face: view Face, code: u64) -> bool { face.ranges.any({ r => code
 /// Finds the declared file for a letter in a stack, in the order the stack and the style list them. A file that
 /// cannot be had is passed over, and the next one is tried.
 pub fn Letters.pick_face(mut all: Letters, stack: str, code: u64, vertical: bool, mut counter: u64) -> FacePick {
+    if all.from.faces.len() == 0 { return .None }
     for raw in stack.split(",") {
         let name = raw.trim()
         for i in 0..all.from.faces.len() {
-            let face = all.from.faces[i].clone()
+            let face = all.from.faces[i]
             if face.name != name || !covers(face, code) { continue }
             let normal = all.faces[i].normal
-            if normal is .None {
-                counter += 1
-                all.faces[i].normal = .Some(.Ordered { number: counter })
-                all.orders.push(Order { number: counter, url: face.url.clone(), text: face_family(face.url, false), font: "" })
-                return .Wait
-            }
+            if normal is .None { return order_face(mut all, i, false, mut counter) }
             if normal is .Some(.Ordered { .. }) { return .Wait }
             if normal is .Some(.Here) {
-                if !vertical { return .Here { family: face_family(face.url, false) } }
                 let own = all.faces[i].vertical
-                if own is .None {
-                    counter += 1
-                    all.faces[i].vertical = .Some(.Ordered { number: counter })
-                    all.orders.push(Order { number: counter, url: face.url.clone(), text: face_family(face.url, true), font: "vert" })
-                    return .Wait
-                }
+                if !vertical || own is .Some(.Here) { return .Here { family: face_family(face.url, vertical) } }
+                if own is .None { return order_face(mut all, i, true, mut counter) }
                 if own is .Some(.Ordered { .. }) { return .Wait }
-                if own is .Some(.Here) { return .Here { family: face_family(face.url, true) } }
             }
         }
     }
     .None
+}
+
+priv fn order_face(mut all: Letters, i: u64, vertical: bool, mut counter: u64) -> FacePick {
+    counter += 1
+    let url = all.from.faces[i].url.clone()
+    let family = face_family(url, vertical)
+    if vertical { all.faces[i].vertical = .Some(.Ordered { number: counter }) } else { all.faces[i].normal = .Some(.Ordered { number: counter }) }
+    all.orders.push(Order { number: counter, url, text: family, font: if vertical { "vert" } else { "" } })
+    .Wait
 }
 
 /// Whether a declared font file draws this letter, and the font to draw it with. `.NotYet` when a file or its

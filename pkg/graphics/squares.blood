@@ -5,7 +5,7 @@ pub const SQUARE_PLACE: str = r#"
 uniform mat4 matrix;
 #include on_map
 #include stands
-uniform vec3 turn; // The cosine and sine of how far they turn with the map, then bits: 1 lying on it, 2 size changes with distance, 4 raised, 8 raised above zero.
+uniform vec3 turn; // The cosine and sine of how far they turn with the map, then bits: 1 lying on it, 2 size changes with distance, 4 raised.
 layout(location = 0) in vec2 point;
 layout(location = 1) in vec2 beside;
 layout(location = 2) in vec2 around;
@@ -14,7 +14,16 @@ uniform highp vec2 time; // Now, and how long it takes to come or go, in millise
 uniform highp sampler2D shown; // For each icon or words: when it began to come, or to go if that is below 0, how far it moves, and how far it turns. With LIFT, the next place has its height in meters.
 #ifdef LIFT
   uniform highp vec2 lifted; // How many times as high as it is the ground is drawn, and 1 when the height is above zero instead of the ground.
+  float raised_height;
+  float raised_ground;
 #endif
+float raised(vec2 at) {
+#ifdef LIFT
+  return (lifted.y > 0.5 ? 0.0 : raised_ground * lifted.x) + raised_height;
+#else
+  return height_at(at);
+#endif
+}
 #ifdef BY
   uniform highp sampler2D table;
   vec4 look(int i) { int at = int(group.x) * 3 + i; return texelFetch(table, ivec2(at % ROW, at / ROW), 0); }
@@ -36,18 +45,13 @@ void main() {
 #ifdef LIFT
   int at = number * 2;
   vec4 own = texelFetch(shown, ivec2(at % ROW, at / ROW), 0);
-  float height = texelFetch(shown, ivec2((at + 1) % ROW, (at + 1) / ROW), 0).x;
-  float z = (lifted.y > 0.5 ? 0.0 : height_at(point) * lifted.x) + height;
+  vec4 next = texelFetch(shown, ivec2((at + 1) % ROW, (at + 1) / ROW), 0);
+  raised_height = next.x;
+  raised_ground = next.y;
 #else
   vec4 own = texelFetch(shown, ivec2(number % ROW, number / ROW), 0);
 #endif
-  gl_Position = matrix * vec4(point, 
-#ifdef LIFT
-    z
-#else
-    height_at(point)
-#endif
-    , 1);
+  gl_Position = matrix * vec4(point, raised(point), 1);
   float over = radians(own.w);
   vec2 quad = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over));
   // Further away they get only half as much smaller as the map. The bits of turn.z say: 1 lying on it, 2 size changes with distance.
@@ -61,11 +65,7 @@ void main() {
   vec2 by = (vec2(quad.x * turn.x + quad.y * turn.y, quad.y * turn.x - quad.x * turn.y) * larger + vec2(own.y * turn.x + own.z * turn.y, own.z * turn.x - own.y * turn.y) * near) * sizes.x;
   if (lying) {
     vec2 at = point + on_tile(by);
-#ifdef LIFT
-    gl_Position = matrix * vec4(at, (lifted.y > 0.5 ? 0.0 : height_at(at) * lifted.x) + height, 1);
-#else
-    gl_Position = matrix * vec4(at, height_at(at), 1);
-#endif
+    gl_Position = matrix * vec4(at, raised(at), 1);
   } else gl_Position.xy += by * far * vec2(1, -1) * 2.0 * ratio / size;
   place = around;
   strength = time.y > 0.0 ? clamp((time.x - abs(own.x)) / time.y, 0.0, 1.0) : 1.0;

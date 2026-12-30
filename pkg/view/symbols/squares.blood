@@ -54,13 +54,6 @@ pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], 
 
 priv fn sort_of(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> f64 { if layout.sort is .Some(s) { s.number_at(zoom, feature) } else { 0.0 } }
 
-/// How many meters a place is raised, and whether above zero instead of the ground.
-priv fn height_of(made: Made, spot: Spot, layout: style.Layout, zoom: f64) -> (f64, bool) {
-    if !layout.has_height() { return (0.0, false) }
-    let lift = if spot.group < made.heights.len() { made.heights[spot.group] } else { 0.0 }
-    (lift, layout.height_absolute(zoom))
-}
-
 /// Makes the squares in the order in which they are drawn. `all` has what each group of features gets.
 priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.Anchor>, all: Vec<Drawn>) -> Squares {
     let keys: Vec<f64> = Vec.with_capacity(2 * anchors.len())
@@ -153,8 +146,8 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
     let (right, down) = shift_of(shade.translate, eye)
     let sorted: Vec<(f64, Vec<f32>)> = []
     let (cos, up) = if paint.with_map { eye.on_screen(1.0, 0.0) } else { (1.0f64, 0.0f64) }
-    // The shader reads bit 1 as lying on the map, bit 2 as size changing with distance, bit 4 as raised and bit 8 as above zero.
-    let mode: f32 = (if paint.lies { 1.0 } else { 0.0 }) + (if paint.perspective { 2.0 } else { 0.0 }) + (if paint.lift { 4.0 } else { 0.0 }) + (if paint.absolute { 8.0 } else { 0.0 })
+    // The shader reads bit 1 as lying on the map and bit 2 as size changing with distance; bit 4 says that it is raised.
+    let mode: f32 = (if paint.lies { 1.0 } else { 0.0 }) + (if paint.perspective { 2.0 } else { 0.0 }) + (if paint.lift { 4.0 } else { 0.0 })
     let turn = [cos.to_f32(), (-up).to_f32(), mode]
     if paint.lift { for n in [graphics.LIFT_UP, eye.times().to_f32(), if paint.absolute { 1.0 } else { 0.0 }] { steps.push(n) } }
     for tile in shown {

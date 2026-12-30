@@ -78,12 +78,28 @@ pub fn Slopes.at(s: Slopes, x: f64, y: f64) -> f64 {
 
 priv fn inside(x: f64) -> f64 { if x > 0.0 { std.num.min(x, 1.0) } else { 0.0 } }
 
-/// The tile for what stands at a point of it.
-priv fn standing_at(frame: camera.Frame, slopes: Option<view Slopes>, x: f64, y: f64) -> camera.Frame {
-    let .Some(s) = slopes else { return frame }
-    let by = std.num.min(std.num.max(AROUND_PLACE / frame.side, 1.0 / PARTS.to_f64()), 0.25)
-    let (left, right, top, bottom) = (inside(x - by), inside(x + by), inside(y - by), inside(y + by))
-    frame.on(s.at(x, y), ((s.at(right, y) - s.at(left, y)) / (right - left), (s.at(x, bottom) - s.at(x, top)) / (bottom - top)))
+/// The height of the ground at a point of a tile, as the shaders of the symbols read it: straight from the heights, not the net.
+pub fn ground_meters(ground: Option<Ground>, lifted: bool, slopes: Option<view Slopes>, spot: camera.Spot, x: f64, y: f64) -> Option<f64> {
+    if lifted {
+        if ground is .Some(g) {
+            let side = 1.0 / (1u64 << spot.z).to_f64()
+            let (east, south) = (spot.world.to_f64() + (spot.x.to_f64() + x) * side, (spot.y.to_f64() + y) * side)
+            if g.meters_at(east, south) is .Some(meters) { return .Some(meters) }
+        }
+    }
+    if slopes is .Some(s) { return .Some(s.at(x, y)) }
+    .None
+}
+
+/// The tile for what stands at a point of it, at a height found before.
+priv fn standing_at(frame: camera.Frame, slopes: Option<view Slopes>, height: Option<f64>, x: f64, y: f64) -> camera.Frame {
+    let .Some(meters) = height else { return frame }
+    let (right_climb, down_climb): (f64, f64) = if slopes is .Some(s) {
+        let by = std.num.min(std.num.max(AROUND_PLACE / frame.side, 1.0 / PARTS.to_f64()), 0.25)
+        let (left, right, top, bottom) = (inside(x - by), inside(x + by), inside(y - by), inside(y + by))
+        ((s.at(right, y) - s.at(left, y)) / (right - left), (s.at(x, bottom) - s.at(x, top)) / (bottom - top))
+    } else { (0.0f64, 0.0) }
+    frame.on(meters, (right_climb, down_climb))
 }
 
 priv fn slopes_of(ground: Option<Ground>, spot: camera.Spot) -> Option<view Slopes> {

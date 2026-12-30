@@ -81,7 +81,7 @@ test "raised icons and words read their height from the next place of the table"
     for _ in 0..12 { steps.push(0.0) }
     for n in EVERYWHERE { steps.push(n) }
     let calls = told(steps)
-    assert calls[6] == DRAW && calls[7] == WITH_SQUARE + LIFT + ABSOLUTE
+    assert calls[6] == DRAW && calls[7] == WITH_SQUARE + LIFT
     // The lift is given after the turn, as two numbers.
     let all = calls[6..].to_vec()
     let found = false

@@ -3,7 +3,7 @@
 import { readPicture } from "./pictures.js";
 
 /** Whatever goes wrong is told to the engine. Returns whether it got an answer: not when the download was stopped, or the map is gone. */
-export async function deliver({ number, url, start, end, picture, raster, heights, tile, kind, letter, font }, { engine, downloads, placed, pictures, addRaster, isRemoved }) {
+export async function deliver({ number, url, start, end, picture, raster, heights, tile, kind, letter, font }, { engine, downloads, placed, pictures, fonts, addRaster, isRemoved }) {
   if (tile && !raster) engine.expectWork();
   try {
     if (kind === "Page") {
@@ -13,10 +13,13 @@ export async function deliver({ number, url, start, end, picture, raster, height
     const part = await downloads.part(url, start, end, number, tile, kind);
     if (!part) return false;
     if (kind === "FontFace") {
+      const epoch = downloads.epoch;
       const face = new FontFace(letter, part.bytes, font ? { featureSettings: `"${font}" 1` } : undefined);
       await face.load();
+      if (isRemoved() || downloads.epoch !== epoch) return false;
       document.fonts.add(face);
-      if (!isRemoved()) engine.give(number, true, new Uint8Array());
+      fonts.add(face);
+      engine.give(number, true, new Uint8Array());
       return !isRemoved();
     }
     if (part.missing) engine.refuse(number, "");
