@@ -5,6 +5,9 @@ import pixelmatch from "/pixelmatch/index.js";
 import { compareAnswer } from "./answer.js";
 import { readMap, readPicture, showPixels } from "./picture.js";
 
+// The test fonts are on the page of the picture tests only. A missing font must not stop a page.
+await Promise.all([document.fonts.load('48px "MapLibre Test CJK Serif"'), document.fonts.load('48px "MapLibre Test CJK Layer"')]).catch(() => {});
+
 const LIMIT = 15_000; // milliseconds for one test
 // Settings of a test that go to the map as they are.
 const OPTIONS = ["maxPitch", "maxZoom", "fadeDuration", "localIdeographFontFamily", "crossSourceCollisions", "terrainSkirtLength"];

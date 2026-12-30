@@ -113,3 +113,30 @@ test("words come slowly, and the map is idle when they are all there", async () 
   assert.ok(seen.every((n, i) => i === 0 || n >= seen[i - 1]), String(seen));
   assert.ok(seen.some((n) => n > 0 && n < 255), String(seen));
 });
+
+test("a file of letters that is missing is warned about, and the letters are drawn locally", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    const map = new Map({ container, pixelRatio: 1, preserveDrawingBuffer: true, style: { version: 8, glyphs: "/missing/{fontstack}/{range}.pbf",
+      sources: { place: { type: "geojson", data: { type: "Point", coordinates: [0, 0] } } },
+      layers: [{ id: "words", type: "symbol", source: "place", layout: { "text-field": "A", "text-size": 60, "text-allow-overlap": true }, paint: { "text-color": "#f00" } }] } });
+    const errors = [], warnings = [];
+    const { warn } = console;
+    console.warn = (text) => warnings.push(text);
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("idle");
+    const gl = map.getCanvas().getContext("webgl2");
+    const all = new Uint8Array(40000);
+    gl.readPixels(0, 0, 100, 100, gl.RGBA, gl.UNSIGNED_BYTE, all);
+    let red = 0;
+    for (let i = 0; i < all.length; i += 4) if (all[i] > 250 && all[i + 2] < 20) red++;
+    console.warn = warn;
+    map.remove();
+    return { errors, warnings, red };
+  });
+  assert.deepEqual(seen.errors, []);
+  assert.equal(seen.warnings.length, 1);
+  assert.match(seen.warnings[0], /^Rhumb Map: a file of letters/);
+  assert.ok(seen.red > 100, String(seen.red));
+});

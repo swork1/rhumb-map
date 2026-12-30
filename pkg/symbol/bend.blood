@@ -65,7 +65,11 @@ priv fn Line.walk(line: Line, s: Spot, far: f64, beside: f64, pass: ((f64, f64))
     // A place right at a corner is on both parts.
     if !forward && i > 0 && is_here(line.point(s, i)) { i -= 1 }
     if forward && i + 2 < line.points.len() && is_here(line.point(s, i + 1)) { i += 1 }
-    let side = line.side_of(s, i)
+    // The first part goes from the label's place, which can be off the line, to the next corner.
+    let first = line.point(s, if forward { i + 1 } else { i })
+    let (x, y) = if forward { first } else { (0.0 - first.0, 0.0 - first.1) }
+    let far_off = (x * x + y * y).sqrt()
+    let side = if far_off > 0.0 { (-y / far_off, x / far_off) } else { line.side_of(s, i) }
     let now = (side.0 * beside, side.1 * beside)
     pass(now)
     while true {

@@ -19,6 +19,11 @@ const folders = {
   "/library/": resolve(library),
 };
 const entry = ours ? "/library/index.js" : "/library/dist/maplibre-gl.mjs";
+// Only the picture tests need MapLibre's test fonts. A missing font must never stop a page.
+const head = `<style>
+@font-face { font-family: "MapLibre Test CJK Serif"; src: url("/assets/font/NotoSerifCJKjp-Regular.woff2") format("woff2"); }
+@font-face { font-family: "MapLibre Test CJK Layer"; src: url("/assets/font/NotoSerifCJKjp-Regular.woff2") format("woff2"); size-adjust: 75%; }
+</style>`;
 
 /** What the page needs to know of a test. */
 async function read(name) {
@@ -40,7 +45,7 @@ const results = [];
 const pictures = [];
 
 async function work() {
-  let browser = await openBrowser({ folders, edit });
+  let browser = await openBrowser({ folders, edit, head });
   while (names.length > 0) {
     const name = names.shift();
     let result;
@@ -51,7 +56,7 @@ async function work() {
       result = { result: "error", why: error.message };
       // The page may still be busy with this test, so start a new one.
       await browser.close();
-      browser = await openBrowser({ folders, edit });
+      browser = await openBrowser({ folders, edit, head });
     }
     results.push(`${result.result} ${name} ${(result.why ?? "").replaceAll(/\s+/g, " ").slice(0, 300)}`.trim());
     if (result.pictures && pictures.length < 100) pictures.push({ name, why: result.why, ...result.pictures });

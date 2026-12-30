@@ -433,7 +433,7 @@ export class Map extends ImageCalls {
     if (this.#engine.prepare(size, this.#moving ? 4 : 12)) this.triggerRepaint();
     const { calls, complete } = this.#engine.draw(size, this.#canvas.ratio);
     if (this.#engine.isFading() || this.#repaints) this.triggerRepaint();
-    const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems, tile_errors } = this.#engine.news();
+    const { downloads, jobs, shapes, gone, gone_pictures, cancel, missing_images, unsupported, problems, warnings, tile_errors } = this.#engine.news();
     for (const number of cancel) this.#downloads.cancel(number);
     for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
@@ -455,6 +455,7 @@ export class Map extends ImageCalls {
       if (!this.listens("styleimagemissing") && !this.hasImage(id)) console.warn(`Rhumb Map: there is no image "${id}". The page can add it with addImage.`);
     }
     for (const what of unsupported) warn(what);
+    for (const what of warnings) console.warn(`Rhumb Map: ${what}`);
     for (const [i, problem] of problems.entries()) {
       const about = tile_errors.find((entry) => entry.at === i);
       this.fire("error", { error: new Error(problem), ...(about && { sourceId: about.source, ...(about.tile && { tile: tileOf(about) }) }) });

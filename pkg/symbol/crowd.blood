@@ -24,6 +24,9 @@ pub struct Crowd {
     /// How many cells there are across and down. Each has the numbers of the boxes that reach into it.
     across: u64,
     down: u64,
+    /// How wide and high the room is that a box must touch, in pixels of the page.
+    wide: f64,
+    high: f64,
     cells: Vec<Vec<u64>>,
     boxes: Vec<(Box, bool, Touch)>,
 }
@@ -42,11 +45,12 @@ priv const CELL: f64 = 64.0
 pub const AROUND: f64 = 100.0
 
 pub fn Crowd.new(width: f64, height: f64) -> Crowd {
-    let across = ((width + 2.0 * AROUND) / CELL).ceil().to_u64()
-    let down = ((height + 2.0 * AROUND) / CELL).ceil().to_u64()
+    let (wide, high) = (width + 2.0 * AROUND, height + 2.0 * AROUND)
+    let across = (wide / CELL).ceil().to_u64()
+    let down = (high / CELL).ceil().to_u64()
     let cells: Vec<Vec<u64>> = []
     for _ in 0..across * down { cells.push([]) }
-    Crowd { across, down, cells, boxes: [] }
+    Crowd { across, down, wide, high, cells, boxes: [] }
 }
 
 /// What shows at a place, and on which side of it the words are: the number of their area.
@@ -84,7 +88,8 @@ pub fn Crowd.place(mut crowd: Crowd, icon: [Area], icon_manners: Manners, words:
 
 pub fn Crowd.has_room(crowd: Crowd, area: Area, touch: Touch) -> bool {
     // Words along a line may reach further than what counts of the screen.
-    touch == .Always || area.boxes.any({ box => crowd.cells_of(box) is .Some(_) }) && area.boxes.all({ box => crowd.is_free(box, area.round, touch) })
+    if !area.boxes.any({ box => crowd.cells_of(box) is .Some(_) }) { return false }
+    touch == .Always || area.boxes.all({ box => crowd.is_free(box, area.round, touch) })
 }
 
 priv fn Crowd.is_free(crowd: Crowd, box: Box, round: bool, touch: Touch) -> bool {
@@ -125,12 +130,12 @@ priv fn Crowd.take(mut crowd: Crowd, area: Area, touch: Touch) {
 
 /// The first and the last cell across and down that a box is in: left, top, right and bottom. `.None` when it is too far away.
 priv fn Crowd.cells_of(crowd: Crowd, box: Box) -> Option<(u64, u64, u64, u64)> {
-    let (width, height) = (crowd.across.to_f64(), crowd.down.to_f64())
     let (left, top) = ((box.left + AROUND) / CELL, (box.top + AROUND) / CELL)
     let (right, bottom) = ((box.right + AROUND) / CELL, (box.bottom + AROUND) / CELL)
     // Also false for what is no number.
-    if !(right >= 0.0 && bottom >= 0.0 && left < width && top < height) { return .None }
-    .Some((std.num.max(left, 0.0).to_u64(), std.num.max(top, 0.0).to_u64(), std.num.min(right, width - 1.0).to_u64(), std.num.min(bottom, height - 1.0).to_u64()))
+    if !(right >= 0.0 && bottom >= 0.0 && left < crowd.wide / CELL && top < crowd.high / CELL) { return .None }
+    let (across, down) = (crowd.across.to_f64(), crowd.down.to_f64())
+    .Some((std.num.max(left, 0.0).to_u64(), std.num.max(top, 0.0).to_u64(), std.num.min(right, across - 1.0).to_u64(), std.num.min(bottom, down - 1.0).to_u64()))
 }
 
 /// The box around this one after it turned around its place by so many degrees.

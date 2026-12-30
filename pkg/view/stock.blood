@@ -27,7 +27,7 @@ pub fn View.give_letter(mut view: View, number: u64, m: letters.Measure, filled:
 pub fn View.give_letters(mut view: View, number: u64, bytes: Vec<u8>) -> bool {
     if !view.stock.letters.waits_for(number) { return false }
     try { view.stock.letters.give(number, bytes)? } catch {
-        letters.BadLetters { why } => { view.news.problems.push("a file of letters $why. They are drawn with the fonts of this device") }
+        letters.BadLetters { why } => { view.news.warnings.push("a file of letters $why. They are drawn with the fonts of this device") }
     }
     true
 }
@@ -35,7 +35,7 @@ pub fn View.give_letters(mut view: View, number: u64, bytes: Vec<u8>) -> bool {
 /// The page draws the letters of a file that cannot be had.
 pub fn View.refuse_letters(mut view: View, number: u64, why: str) -> bool {
     if !view.stock.letters.waits_for(number) { return false }
-    view.news.problems.push("a file of letters: $why. They are drawn with the fonts of this device")
+    view.news.warnings.push("a file of letters: $why. They are drawn with the fonts of this device")
     view.stock.letters.refuse(number)
     true
 }

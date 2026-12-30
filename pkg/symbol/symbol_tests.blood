@@ -42,6 +42,8 @@ test "the middle of an area is inside it, also when it bends around or has a hol
     let whole: Vec<(f64, f64)> = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]
     let hole: Vec<(f64, f64)> = [(20.0, 20.0), (60.0, 20.0), (60.0, 60.0), (20.0, 60.0)]
     assert near(middle([whole, hole], 0.5), (76.6, 76.6), 1.0)
+    // The balance point counts when it is nearly as far from the edges as the best place.
+    assert middle([[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]], 1.0) == (5.0, 5.0)
     // Without any room inside there still is a place.
     assert middle([[(5.0, 7.0), (9.0, 7.0), (6.0, 7.0)]], 1.0) == (5.0, 7.0)
     assert middle([[(5.0, 7.0)]], 1.0) == (5.0, 7.0)

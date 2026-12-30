@@ -51,7 +51,7 @@ test "a page can choose fonts of the device for all letters, or only for those w
     let _ = some.find("Noto Sans Light", 0x4E00, mut count)
     let _ = some.find("Noto Sans Light", 65, mut count)
     let orders = some.take_orders()
-    assert orders[0].text == "一" && orders[0].font == "300 48px serif, sans-serif"
+    assert orders[0].text == "一" && orders[0].font == "300 48px \"Noto Sans\", serif, sans-serif"
     assert orders[1].text == "" && orders[1].url.ends_with("/0-255.pbf")
     let every = Letters.new(From { url: .Some(URL), everything: .Some("Arial"), ideographs: .None })
     let _ = every.find("Noto Sans", 65, mut count)
@@ -61,6 +61,29 @@ test "a page can choose fonts of the device for all letters, or only for those w
     assert none.take_orders()[0].font == "400 48px \"Noto Sans\", sans-serif"
     // These are no letters.
     assert [none.find("Noto Sans", 0xD800, mut count), none.find("Noto Sans", 0x110000, mut count)] == [.Nowhere, .Nowhere]
+}
+
+test "signs that combine with a letter are known" {
+    assert is_mark(0x301) && is_mark(0x3099) && is_mark(0x1AB0) && is_mark(0xE0100)
+    assert !is_mark(0x2FF) && !is_mark(0x304B) && !is_mark(65) && !is_mark(0x10FFFF)
+}
+
+test "a letter with its marks is drawn as one, in the font of its first letter" {
+    let count: u64 = 0
+    let all = Letters.new(From { url: .Some(URL), everything: .None, ideographs: .Some("serif") })
+    let (kana, first) = all.find_cluster("Noto Sans", "か\u{3099}", 0x304B, mut count)
+    assert first == .NotYet && kana >= 0x110001
+    let (latin, second) = all.find_cluster("Noto Sans", "a\u{301}", 97, mut count)
+    assert second == .NotYet
+    let orders = all.take_orders()
+    assert orders.len() == 2
+    assert orders[0].url == "" && orders[0].text == "か\u{3099}" && orders[0].font == "400 48px \"Noto Sans\", serif, sans-serif"
+    assert orders[1].url == "" && orders[1].text == "a\u{301}" && orders[1].font == "400 48px \"Noto Sans\", sans-serif"
+    assert all.find_cluster("Noto Sans", "か\u{3099}", 0x304B, mut count) == (kana, .NotYet)
+    all.give_drawing(1, MEASURE, [])
+    assert all.find_cluster("Noto Sans", "か\u{3099}", 0x304B, mut count) == (kana, .Here)
+    assert all.get("Noto Sans", kana) is .Some(_)
+    assert all.find_cluster("Noto Sans", "a\u{301}", 97, mut count).0 == latin
 }
 
 test "scripts that need more than single letters are told once" {
