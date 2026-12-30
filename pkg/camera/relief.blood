@@ -50,8 +50,19 @@ pub fn Camera.is_even(c: Camera) -> bool { c.pitch == 0.0 && c.relief.times == 0
 /// The tile for what stands on the ground at one place in it, which is so many meters high there. `climb` is how many meters higher the
 /// ground gets from the left side of the tile to the right one, and from the top to the bottom, if it goes on as around the place.
 pub fn Frame.on(f: Frame, meters: f64, climb: (f64, f64)) -> Frame {
+    let above = f.lift * f.eye.pixels_of_meter()
+    if f.absolute {
+        return Frame { higher: above - f.eye.relief.base * f.eye.relief.times * f.eye.pixels_of_meter(), climb: (0.0, 0.0), ..f }
+    }
     let (right, down) = f.turn(climb.0 * f.rise / f.side, climb.1 * f.rise / f.side)
-    Frame { higher: (meters - f.eye.relief.base) * f.rise, climb: (right, down), ..f }
+    Frame { higher: (meters - f.eye.relief.base) * f.rise + above, climb: (right, down), ..f }
+}
+
+/// The same frame with what is drawn in it so many meters higher: above the ground, or above zero.
+pub fn Frame.lifted(f: Frame, meters: f64, absolute: bool) -> Frame {
+    let above = meters * f.eye.pixels_of_meter()
+    if absolute { return Frame { lift: meters, absolute: true, higher: above - f.eye.relief.base * f.eye.relief.times * f.eye.pixels_of_meter(), climb: (0.0, 0.0), ..f } }
+    Frame { lift: meters, absolute: false, higher: f.higher + above, ..f }
 }
 
 /// Ground that is nearer to something than this part of the way to the eye does not hide it. So what is right behind the edge of a hill does not

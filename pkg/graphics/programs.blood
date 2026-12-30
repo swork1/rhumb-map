@@ -35,6 +35,9 @@ pub const BY: f32 = 1.0
 pub const DASH: f32 = 2.0
 pub const SHIFT: f32 = 4.0
 pub const PAT: f32 = 8.0
+/// Icons and words raised above their place, and raised above zero instead of the ground.
+pub const LIFT: f32 = 2.0
+pub const ABSOLUTE: f32 = 4.0
 /// All of those are below this.
 pub const PROGRAMS: u64 = 320
 
@@ -65,6 +68,12 @@ pub fn program(number: u64) -> Option<(str, str)> {
     }
     let start = "#version 300 es\n#define ROW $ROW\n"
     if number / 16 == 15 { return .Some(("$start${with_parts(PICTURE_PLACE)}", "$start#define BLEND ${number % 16}\n${LAYER_PAINT}")) }
+    if number / 16 == 4 {
+        if number % 2 == 1 { start = "$start#define BY 1\n" }
+        if number / 2 % 2 == 1 { start = "$start#define LIFT\n" }
+        if number / 4 % 2 == 1 { start = "$start#define ABSOLUTE\n" }
+        return .Some(("$start${with_parts(place)}", "$start${with_parts(paint)}"))
+    }
     // For outlines, the table has the color in the second place.
     if number % 2 == 1 { start = "$start#define BY ${if number / 16 == 1 { 1u64 } else { 0 }}\n" }
     let own = number / 2 % 2 == 1 && number / 8 % 2 == 1

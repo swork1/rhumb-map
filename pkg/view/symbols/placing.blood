@@ -257,10 +257,11 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         let slopes = slopes_of(ground, group.tile.from)
         let frame = frames[g]
         let (x, y) = (0.0f64, 0.0f64)
-        if slopes is .Some(_) && made_of(file, if i < group.icons.count { group.icons } else { group.words }) is .Some(made) {
+        if made_of(file, if i < group.icons.count { group.icons } else { group.words }) is .Some(made) {
             x = made.spots[i].x
             y = made.spots[i].y
-            frame = (standing_at(frame.0, slopes, x, y), standing_at(frame.1, slopes, x, y))
+            let (lift, absolute) = height_of(made, made.spots[i], layout, eye.zoom())
+            frame = (standing_at(frame.0, slopes, x, y).lifted(lift, absolute), standing_at(frame.1, slopes, x, y).lifted(lift, absolute))
         }
         if filter is .Some(only) && made_of(file, if i < group.icons.count { group.icons } else { group.words }) is .Some(made) && !shows_now(made, only, i, frame.0, eye) {
             if i < group.icons.count { results[g].0[i] = clock.next(before[g].0[i], false, 0, flips, at_once) }
@@ -352,10 +353,15 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
     let name = (-table).to_u64()
     if old.made[at].showing.get_view(name) is .Some(before) && before == shows { return }
     let made = old.made[at]
-    for n in [graphics.TABLE, made.held.number.to_f32(), table.to_f32(), 4.0 * made.numbers.to_f32()] { steps.push(n) }
+    let lifted = layout.has_height()
+    let absolute = layout.height_absolute(eye.zoom())
+    let each: u64 = if lifted { 8 } else { 4 }
+    for n in [graphics.TABLE, made.held.number.to_f32(), table.to_f32(), (each * made.numbers).to_f32()] { steps.push(n) }
     for i in 0..shows.len() {
         let spot = made.spots[i]
-        let frame = if shows[i].since > 0.0 { standing_at(flat, slopes, spot.x, spot.y) } else { flat }
+        let lift = if lifted && spot.group < made.heights.len() { made.heights[spot.group] } else { 0.0 }
+        let base = if shows[i].since > 0.0 { standing_at(flat, slopes, spot.x, spot.y) } else { flat }
+        let frame = if lifted { base.lifted(lift, absolute) } else { base }
         let bent_forms = made.bent[spot.group].view_of()
         for form in 0..bent_forms.len() {
             let bent = bent_forms[form]
@@ -370,12 +376,13 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
                 let (line, on) = projected_line(made.lines[spot.line], frame, slopes, (spot.x, spot.y), spot.after, reach)
                 bent.lies(line, on, scale, shows[i].choice % 2 == 1)
             } else { bent.lies(made.lines[spot.line], place_on_line(spot, frame, lying), scale, shows[i].choice % 2 == 1) }
-            if lies.len() != bent.letters.len() { for _ in 0..4 * bent.letters.len() { steps.push(0.0) }; continue }
+            if lies.len() != bent.letters.len() { for _ in 0..each * bent.letters.len() { steps.push(0.0) }; continue }
             let turns = layout.words is .Some(words) && words.aligned.word_at(eye.zoom(), .None) != "viewport-glyph"
             // The shader makes this as large as its distance again.
             let squish = if lying { 1.0 / (perspective * perspective) } else { 1.0 }
             for lie in lies {
                 for n in [shows[i].mark(), lie.x / scale * squish, lie.y / scale * squish, if turns { lie.turn } else { 0.0 }] { steps.push(n.to_f32()) }
+                if lifted { for n in [lift, 0.0, 0.0, 0.0] { steps.push(n.to_f32()) } }
             }
         }
         if bent_forms.len() > 0 { continue }
@@ -389,6 +396,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
             let more = if leans { leaning(spot, frame, eye) } else { 0.0 }
             let over = (more + if flips && is_upside_down(spot.way - eye.bearing() + more) { 180.0 } else { 0.0 }).to_f32()
             for n in [if on { shows[i].mark().to_f32() } else { 0.0 }, right.to_f32(), down.to_f32(), over] { steps.push(n) }
+            if lifted { for n in [lift, 0.0, 0.0, 0.0] { steps.push(n.to_f32()) } }
         }
     }
     let .Some(tile) = file.tiles.remove(key) else { return }
@@ -474,7 +482,8 @@ pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: styl
         for i in 0..half.count {
             if !half.before[i].on { continue }
             let slopes = slopes_of(ground, from)
-            let frame = standing_at(flat, slopes, made.spots[i].x, made.spots[i].y)
+            let (lift, absolute) = height_of(made, made.spots[i], layout, eye.zoom())
+            let frame = standing_at(flat, slopes, made.spots[i].x, made.spots[i].y).lifted(lift, absolute)
             let found = if words && file.bent_area(half, i, layout, eye, frame, slopes).0 is .Some((area, _)) { area.is_in(inside) } else {
                 let (areas, _) = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()), eye, layout.words is .Some(w) && w.has_sides())
                 half.before[i].choice < areas.len() && areas[half.before[i].choice].is_in(inside)

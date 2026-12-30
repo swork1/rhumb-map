@@ -100,6 +100,9 @@ pub const SEEN_THROUGH: f32 = 36.0
 /// Buildings with a pattern: the same as [[BUILDINGS]], and when all look the same, the pattern's place in the atlas, where it starts,
 /// and its tint come after the looks.
 pub const BUILDINGS_PAT: f32 = 37.0
+/// How high the next icons and words are drawn: how many times as high as it is the ground is drawn, and 1 when their offset is above zero
+/// instead of the ground.
+pub const LIFT_UP: f32 = 38.0
 /// Draws the shade of a tile: the number of its slopes, the 60 numbers that `hillshade.blood` explains, which part to show, then the matrix.
 pub const HILLSHADE: f32 = 39.0
 /// Gives the heights of one tile: the number of the picture for its slopes or 0, how many heights there are on a side, how much a meter counts

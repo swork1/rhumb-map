@@ -61,6 +61,9 @@ pub struct Frame {
     climb: (f64, f64),
     /// How many pixels a meter up is.
     rise: f64,
+    /// How many meters above its place something is drawn, and whether that is above zero instead of the ground.
+    lift: f64,
+    absolute: bool,
     eye: Camera,
 }
 
@@ -251,7 +254,7 @@ pub fn Camera.point_of(c: Camera, place: Center) -> (f64, f64) {
 pub fn Camera.tile_at(c: Camera, spot: Spot) -> Frame {
     let side = c.world() / (1u64 << spot.z).to_f64()
     let (right, down) = c.on_screen(spot.x.to_f64() * side + (spot.world.to_f64() - c.x) * c.world(), spot.y.to_f64() * side - c.y * c.world())
-    Frame { side, left: right, top: down, higher: 0.0, climb: (0.0, 0.0), rise: c.rise(), eye: c }
+    Frame { side, left: right, top: down, higher: 0.0, climb: (0.0, 0.0), rise: c.rise(), lift: 0.0, absolute: false, eye: c }
 }
 
 /// The place at a point of a tile, from 0 to 1.

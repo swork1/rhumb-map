@@ -108,3 +108,22 @@ test "words can have several sides to try" {
     assert words.has_sides() && words.sides.words_at(0.0) == ["top", "left"]
     assert words.places.places_at(0.0, .None) == [("bottom-left", (1.0, -2.0))]
 }
+
+test "icons and words can be raised above their place, or above zero" {
+    let plain = Style.from_json(icons(r#"{"text-field": "a"}"#, "{}"))?
+    let p = plain.layouts[0].clone()
+    assert !p.has_height() && !p.height_absolute(0.0) && p.height.number_at(0.0, .None) == 0.0
+    let s = Style.from_json(icons(r#"{"text-field": "a", "icon-image": "a", "symbol-height-offset": ["get", "e"], "symbol-height-anchor": "absolute"}"#, "{}"))?
+    assert s.unsupported.len() == 0
+    let layout = s.layouts[0].clone()
+    let .Some(words) = layout.words else { fail std.Malformed { at: 0 } }
+    let .Symbol { symbol: look } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    let high = expression.Feature { shape: .Point, id: .Null, names: ["e"], values: [.Number { n: 190.0 }], state: .Null, inside: [] }
+    assert layout.has_height() && layout.height_absolute(3.0)
+    assert layout.height.number_at(3.0, .Some(high)) == 190.0 && layout.height.number_at(3.0, .None) == 0.0
+    assert layout.needs.feature && layout.needs.names == ["e"] && words.needs.feature && words.needs.names == ["e"]
+    assert look.icons.by_feature is .Some(needs) && needs.names == ["e"]
+    let ground = Style.from_json(icons(r#"{"text-field": "a", "symbol-height-offset": 20}"#, "{}"))?
+    assert ground.layouts[0].has_height() && !ground.layouts[0].height_absolute(0.0) && !ground.layouts[0].needs.feature
+    assert wrong(r#"{"symbol-height-anchor": "up"}"#, "{}") == "layers[0].layout.symbol-height-anchor must be \"ground\", \"absolute\""
+}
