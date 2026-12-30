@@ -6,17 +6,20 @@ priv const MOVE_START: u32 = 1
 priv const ZOOM_START: u32 = 2
 priv const ROTATE_START: u32 = 4
 priv const PITCH_START: u32 = 8
-priv const DRAG_START: u32 = 16
-priv const MOVE: u32 = 32
-priv const ZOOM: u32 = 64
-priv const ROTATE: u32 = 128
-priv const PITCH: u32 = 256
-priv const DRAG: u32 = 512
-priv const DRAG_END: u32 = 1024
-priv const ZOOM_END: u32 = 2048
-priv const ROTATE_END: u32 = 4096
-priv const PITCH_END: u32 = 8192
-priv const MOVE_END: u32 = 16384
+priv const ROLL_START: u32 = 16
+priv const DRAG_START: u32 = 32
+priv const MOVE: u32 = 64
+priv const ZOOM: u32 = 128
+priv const ROTATE: u32 = 256
+priv const PITCH: u32 = 512
+priv const ROLL: u32 = 1024
+priv const DRAG: u32 = 2048
+priv const DRAG_END: u32 = 4096
+priv const ZOOM_END: u32 = 8192
+priv const ROTATE_END: u32 = 16384
+priv const PITCH_END: u32 = 32768
+priv const ROLL_END: u32 = 65536
+priv const MOVE_END: u32 = 131072
 
 /// Less than this many degrees beside north is north.
 priv const NORTH: f64 = 0.0001
@@ -37,18 +40,20 @@ pub struct Motion {
     zoomed: bool,
     rotated: bool,
     tilted: bool,
+    rolled: bool,
     /// What the page heard the start of, and not yet the end.
     moving: bool,
     zooming: bool,
     rotating: bool,
     tilting: bool,
+    rolling: bool,
     dragging: bool,
 }
 
 pub fn Motion.new() -> Motion {
     Motion {
         gesture: gesture.Gesture.new(), going: .None, zoom_least: camera.ZOOM_LEAST, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, limits: camera.Limits.of(.None, true), snap: 0.0,
-        moved: false, zoomed: false, rotated: false, tilted: false, moving: false, zooming: false, rotating: false, tilting: false, dragging: false,
+        moved: false, zoomed: false, rotated: false, tilted: false, rolled: false, moving: false, zooming: false, rotating: false, tilting: false, rolling: false, dragging: false,
     }
 }
 
@@ -100,7 +105,12 @@ pub fn View.set_glide(mut view: View, glide: Option<gesture.Glide>) { view.motio
 pub fn View.zoom_limits(view: View) -> (f64, f64) { (view.motion.zoom_least, view.motion.zoom_most) }
 
 /// Goes to a place at once. What is `.None` stays as it is.
-pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>, bearing: Option<f64>, pitch: Option<f64>) {
+pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64>, bearing: Option<f64>, pitch: Option<f64>, roll: Option<f64>) {
+    view.jump_to(center, zoom, bearing, pitch, roll, .None)
+}
+
+/// The same, and to an elevation above sea level when it is given.
+pub fn View.jump_to(mut view: View, center: Option<camera.Center>, zoom: Option<f64>, bearing: Option<f64>, pitch: Option<f64>, roll: Option<f64>, elevation: Option<f64>) {
     view.stop()
     view.let_height_go()
     view.motion.moved = true
@@ -117,13 +127,19 @@ pub fn View.jump(mut view: View, center: Option<camera.Center>, zoom: Option<f64
         view.pitch = .Some(p)
         view.motion.tilted = true
     }
+    if roll is .Some(r) {
+        view.roll = .Some(r)
+        view.motion.rolled = true
+    }
+    view.center_on_ground()
+    if elevation is .Some(e) { view.elevation = e }
 }
 
 /// Goes to where the eye is at this place. Nothing happens when that is below the ground.
 pub fn View.put_eye(mut view: View, eye: camera.Eye, bearing: f64, pitch: f64, width: f64, height: f64) {
     let from = view.camera(width, height).facing(bearing).tilted(view.motion.within_pitch(pitch))
     let .Some(to) = from.from_eye(eye) { place => view.height_at(place, true) ?? 0.0 } else { return }
-    view.jump(.Some(to.center()), .Some(view.motion.within_limits(to.zoom())), .Some(to.bearing()), .Some(to.pitch()))
+    view.jump_to(.Some(to.center()), .Some(view.motion.within_limits(to.zoom())), .Some(to.bearing()), .Some(to.pitch()), .None, .Some(to.elevation()))
 }
 
 /// Keeps room free at the edges of the screen. What the map looks at goes to the middle of the rest.
@@ -156,6 +172,12 @@ pub fn View.turn_down(mut view: View, id: i64, x: f64, y: f64) {
     view.motion.gesture.turn_down(id, x, y)
 }
 
+/// The mouse came down to roll the map.
+pub fn View.roll_down(mut view: View, id: i64, x: f64, y: f64) {
+    view.motion.going = .None
+    view.motion.gesture.roll_down(id, x, y)
+}
+
 pub fn View.finger_moved(mut view: View, id: i64, x: f64, y: f64, time: f64, width: f64, height: f64) {
     view.follow(view.motion.gesture.moved(id, x, y, time), width, height)
 }
@@ -182,7 +204,7 @@ pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
 }
 
 pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
-    if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 && by.tilt == 0.0 { return }
+    if by.right == 0.0 && by.down == 0.0 && by.closer == 0.0 && by.turn == 0.0 && by.tilt == 0.0 && by.roll == 0.0 { return }
     let eye = view.camera(width, height)
     let middle = eye.middle()
     if by.right != 0.0 || by.down != 0.0 { let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }; eye = view.dragged(eye, by.right, by.down, x, y) }
@@ -204,6 +226,12 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
         view.pitch = .Some(eye.pitch())
         view.motion.tilted = true
     }
+    if by.roll != 0.0 {
+        let roll = eye.roll() + if by.y < middle.1 { -by.roll } else { by.roll }
+        eye = eye.rolled(roll)
+        view.roll = .Some(roll)
+        view.motion.rolled = true
+    }
     view.motion.moved = true
     view.center = .Some(eye.center())
     view.zoom = .Some(eye.zoom())
@@ -213,32 +241,38 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
 /// What happened since the last time. Every start gets its end, also when both are in the same answer.
 pub fn View.tell(mut view: View) -> u32 {
     let dragging = view.motion.gesture.is_dragging()
-    let (going, closer, rotating, tilting) = if view.motion.going is .Some(g) { (true, g.travel.zooms(), g.travel.turns(), g.travel.tilts()) } else { (false, false, false, false) }
+    let (going, closer, rotating, tilting, rolls) = if view.motion.going is .Some(g) { (true, g.travel.zooms(), g.travel.turns(), g.travel.tilts(), g.travel.rolls()) } else { (false, false, false, false, false) }
     let zooming = view.motion.gesture.is_zooming() || closer
     let turning = view.motion.gesture.is_turning() || rotating
     if view.motion.gesture.is_tilting() { tilting = true }
-    let moving = dragging || zooming || turning || tilting || going || view.motion.gesture.is_going_on()
+    let rolling = view.motion.gesture.is_rolling() || rolls
+    let moving = dragging || zooming || turning || tilting || rolling || going || view.motion.gesture.is_going_on()
     let (moved, zoomed, rotated) = (view.motion.moved, view.motion.zoomed, view.motion.rotated)
     let tilted = view.motion.tilted
+    let rolled = view.motion.rolled
     let all: u32 = 0
     if !view.motion.moving && (moving || moved) { all = all | MOVE_START; view.motion.moving = true }
     if !view.motion.zooming && (zooming || zoomed) { all = all | ZOOM_START; view.motion.zooming = true }
     if !view.motion.rotating && (turning || rotated) { all = all | ROTATE_START; view.motion.rotating = true }
     if !view.motion.tilting && (tilting || tilted) { all = all | PITCH_START; view.motion.tilting = true }
+    if !view.motion.rolling && (rolling || rolled) { all = all | ROLL_START; view.motion.rolling = true }
     if !view.motion.dragging && dragging { all = all | DRAG_START; view.motion.dragging = true }
     if moved { all = all | MOVE }
     if zoomed { all = all | ZOOM }
     if rotated { all = all | ROTATE }
     if tilted { all = all | PITCH }
+    if rolled { all = all | ROLL }
     if moved && dragging { all = all | DRAG }
     if view.motion.dragging && !dragging { all = all | DRAG_END; view.motion.dragging = false }
     if view.motion.zooming && !zooming { all = all | ZOOM_END; view.motion.zooming = false }
     if view.motion.rotating && !turning { all = all | ROTATE_END; view.motion.rotating = false }
     if view.motion.tilting && !tilting { all = all | PITCH_END; view.motion.tilting = false }
+    if view.motion.rolling && !rolling { all = all | ROLL_END; view.motion.rolling = false }
     if view.motion.moving && !moving { all = all | MOVE_END; view.motion.moving = false }
     view.motion.moved = false
     view.motion.zoomed = false
     view.motion.rotated = false
     view.motion.tilted = false
+    view.motion.rolled = false
     all
 }

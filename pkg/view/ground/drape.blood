@@ -173,6 +173,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
     let found = eye.spots(0, camera.ZOOM_MOST.to_u64())
     // What is in front comes first, so that nothing behind it shows through, and it is painted first.
     let spots = [found[i] for i in sorting.order_of([eye.way_to(s) for s in found], 1)]
+    let hang = if view.skirts { eye.hang() } else { 0.0 }
     let drapes: Vec<f32> = []
     let painted: u64 = 0
     let waits = false
@@ -193,7 +194,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
                 if quarters.all({ q => g.has_all_of(q) }) {
                     for q in quarters {
                         g.used.insert(tiles.tile_key(q.z, q.x, q.y), view.drawings)
-                        g.push_drape(mut drapes, q, eye, view.drawings)
+                        g.push_drape(mut drapes, q, eye, view.drawings, hang)
                     }
                     // With its net made first, a later drawing only has to paint it.
                     if painted == 0 && g.made == 0 && !g.nets.contains(key) { view.make_net(mut g, area, key) }
@@ -212,7 +213,7 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
             } else { waits = true }
             if g.moving && painted > 0 && g.nets.contains(key) { view.fading = true } else { view.make_net(mut g, area, key) }
         }
-        g.push_drape(mut drapes, spot, eye, view.drawings)
+        g.push_drape(mut drapes, spot, eye, view.drawings, hang)
     }
     g.behind = waits
     if waits { view.fading = true }
@@ -231,11 +232,11 @@ pub fn View.drape(mut view: View, mut steps: Vec<f32>, s: style.Style, layers: V
 }
 
 /// Adds the step that draws a tile over the ground.
-priv fn Ground.push_drape(mut g: Ground, mut drapes: Vec<f32>, spot: camera.Spot, eye: camera.Camera, now: u64) {
+priv fn Ground.push_drape(mut g: Ground, mut drapes: Vec<f32>, spot: camera.Spot, eye: camera.Camera, now: u64, hang: f64) {
     let .Some(net) = g.nets.get_cloned(tiles.tile_key(spot.z, spot.x, spot.y)) else { return }
     let .Some((picture, part)) = g.picture_for(spot, now) else { return }
     let order = if g.moving { net.moving } else { 0u64 }
-    for n in [graphics.DRAPE, picture.to_f32(), net.number.to_f32(), g.orders[order].to_f32(), length_of(order).to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32(), eye.hang().to_f32()] { drapes.push(n) }
+    for n in [graphics.DRAPE, picture.to_f32(), net.number.to_f32(), g.orders[order].to_f32(), length_of(order).to_f32(), POINTS.to_f32(), part.0.to_f32(), part.1.to_f32(), part.2.to_f32(), hang.to_f32()] { drapes.push(n) }
     for n in eye.matrix_on_ground(spot) { drapes.push(n) }
 }
 

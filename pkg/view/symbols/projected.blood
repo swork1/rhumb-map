@@ -97,6 +97,35 @@ priv fn on_screen(box: symbol.Box, turn: f64, spot: Spot, frame: camera.Frame) -
     far
 }
 
+/// The box on the screen around one that lies on the map at a place with its sides to the screen, turned by so many degrees clockwise.
+priv fn on_screen_view(box: symbol.Box, turn: f64, spot: Spot, frame: camera.Frame, eye: camera.Camera) -> symbol.Box {
+    let angle = turn * std.f64.PI / 180.0
+    let (sin, cos) = if turn == 0.0 { (0.0f64, 1.0f64) } else { (angle.sin(), angle.cos()) }
+    let (up, _) = eye.tilt()
+    let (east, south) = (eye.on_screen(frame.side, 0.0), eye.on_screen(0.0, frame.side))
+    let (x, y) = (eye.rolled_pair(east.0, east.1 * up), eye.rolled_pair(south.0, south.1 * up))
+    let det = x.0 * y.1 - x.1 * y.0
+    let (ix, iy): ((f64, f64), (f64, f64)) = if det.abs() < 1e-12 { ((1.0f64, 0.0f64), (0.0f64, 1.0f64)) } else {
+        let (ax, ay) = (y.1 / det, -x.1 / det)
+        let (bx, by) = (-y.0 / det, x.0 / det)
+        let (la, lb) = (std.num.max(ax.hypot(ay), 1e-12), std.num.max(bx.hypot(by), 1e-12))
+        ((ax / la, ay / la), (bx / lb, by / lb))
+    }
+    let tile = std.num.max((det.abs() / std.num.max(up, 1e-6)).sqrt(), 1e-6)
+    let far = symbol.Box { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+    for (px, py) in [(box.left, box.top), (box.right, box.top), (box.left, box.bottom), (box.right, box.bottom)] {
+        let (right, down) = (px * cos - py * sin, px * sin + py * cos)
+        let (tx, ty) = ((ix.0 * right + iy.0 * down) / tile, (ix.1 * right + iy.1 * down) / tile)
+        let (ux, uy) = eye.on_screen(tx * frame.side, ty * frame.side)
+        let (a, b) = frame.beside(spot.x, spot.y, ux, uy)
+        far.left = std.num.min(far.left, a)
+        far.right = std.num.max(far.right, a)
+        far.top = std.num.min(far.top, b)
+        far.bottom = std.num.max(far.bottom, b)
+    }
+    far
+}
+
 /// How far an icon that follows a line moves along and beside it, in pixels of the map before it is tilted.
 priv fn icon_along_shift(layout: style.Layout, spot: Spot, feature: Option<view expression.Feature>, frame: camera.Frame, zoom: f64) -> (f64, f64) {
     if !layout.icons_lie(zoom) || !layout.is_on_lines(zoom) || !layout.icons_turn(zoom) { return (0.0, 0.0) }

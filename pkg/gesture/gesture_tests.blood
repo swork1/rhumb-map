@@ -8,7 +8,7 @@ priv fn rest(mut g: Gesture, from: f64) -> Move {
         if !g.is_going_on() { return sum }
         time += 16.0
         let m = g.step(time)
-        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y, turn: sum.turn + m.turn, tilt: sum.tilt + m.tilt, in_middle: m.in_middle, zooms_middle: m.zooms_middle }
+        sum = Move { right: sum.right + m.right, down: sum.down + m.down, closer: sum.closer + m.closer, x: m.x, y: m.y, turn: sum.turn + m.turn, tilt: sum.tilt + m.tilt, roll: sum.roll + m.roll, in_middle: m.in_middle, zooms_middle: m.zooms_middle }
     }
     sum
 }

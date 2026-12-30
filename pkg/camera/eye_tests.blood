@@ -13,7 +13,16 @@ test "a camera is found back from its eye, also above hills" {
     assert eye.x < c.x && eye.y > c.y
     let .Some(same) = Camera.new(Center { lon: 0.0, lat: 0.0 }, 3.0, 600.0, 400.0).facing(70.0).tilted(50.0).from_eye(eye) { _ => 750.0 } else { fail std.NotFound {} }
     assert (same.center().lon - 10.0).abs() < 1e-9 && (same.center().lat - 40.0).abs() < 1e-9 && (same.zoom() - 12.0).abs() < 1e-9
+    assert (same.elevation() - 750.0).abs() < 1e-9
     assert c.from_eye(Eye { x: 0.5, y: 0.5, z: 0.0 }) { _ => 750.0 } is .None
+}
+
+test "a camera raised above the ground is seen from that height" {
+    let level = Camera.new(Center { lon: 10.0, lat: 40.0 }, 8.0, 600.0, 400.0)
+    let flat = level.eye()
+    let high = level.with_elevation(1000.0).eye()
+    let expected = 1000.0 / 40030228.884 * (PI * (1.0 - 2.0 * flat.y)).cosh()
+    assert (high.z - flat.z - expected).abs() < 1e-12
 }
 
 test "camera options from one place to another match eye and reject the same point" {

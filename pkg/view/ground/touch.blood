@@ -34,8 +34,8 @@ pub fn View.place_at(view: View, x: f64, y: f64, width: f64, height: f64) -> cam
 pub fn View.is_on_surface(view: View, x: f64, y: f64, width: f64, height: f64) -> bool {
     let eye = view.camera(width, height)
     if eye.rise() > 0.0 { return view.touched(eye, x, y) is .Some(_) }
-    if eye.horizon() is .Some((_, end)) { return y >= eye.middle().1 - end }
-    true
+    if eye.pitch() == 0.0 { return true }
+    y >= eye.middle().1 - eye.least_horizon()
 }
 
 /// Where a place is on a screen of this size, or beside it.
@@ -86,6 +86,7 @@ pub fn View.settle(mut view: View, width: f64, height: f64) {
     let zoom = view.motion.within_limits(eye.zoom_at(t.at, t.meters))
     view.center = .Some(camera.place_in_world(t.at.0, t.at.1))
     view.zoom = .Some(zoom)
+    view.center_on_ground()
     view.motion.moved = true
 }
 

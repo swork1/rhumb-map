@@ -58,6 +58,8 @@ vec4 samplePat(vec4 rect, vec2 at) {
 pub const TILTED: str = r#"
 // How much lower the map gets when it is tilted, how much nearer a pixel further down is, and where on the screen its middle is.
 uniform vec4 tilt;
+// The cosine and sine of how far the screen is rolled around its middle.
+uniform vec2 roll;
 // A side of a tile, as if that was the middle of the screen.
 vec2 side_of(vec4 side) { return side.xy - tilt.zw * side.w; }
 "#
@@ -69,7 +71,8 @@ uniform float ratio;
 #include tilted
 vec4 onMap(vec2 by) {
   float nearer = -by.y * tilt.y;
-  return vec4(vec2(by.x, -by.y * tilt.x) * 2.0 * ratio / size + tilt.zw * nearer, 0, nearer);
+  vec2 turned = vec2(by.x * roll.x + by.y * tilt.x * roll.y, -by.x * roll.y + by.y * tilt.x * roll.x);
+  return vec4(vec2(turned.x, -turned.y) * 2.0 * ratio / size + tilt.zw * nearer, 0, nearer);
 }
 "#
 
@@ -94,10 +97,24 @@ float height_at(vec2 place) {
 /// How things stand and lie on the ground.
 pub const STANDS: str = r#"
 #include height_at
-// How far on the tile it is to so many pixels of the page to the right and down.
+// How far on the tile it is to so many pixels of the page to the right and down, before the map is tilted and rolled.
 vec2 on_tile(vec2 by) {
-  vec2 scale = size / 2.0 / ratio * vec2(1, -1.0 / tilt.x), x = side_of(matrix[0]) * scale, y = side_of(matrix[1]) * scale;
-  return vec2(dot(by, x), dot(by, y)) / dot(x, x);
+  vec2 scale = size / 2.0 / ratio, x = vec2(side_of(matrix[0]).x * scale.x, -side_of(matrix[0]).y * scale.y), y = vec2(side_of(matrix[1]).x * scale.x, -side_of(matrix[1]).y * scale.y);
+  vec2 turned = vec2(by.x * roll.x + by.y * tilt.x * roll.y, -by.x * roll.y + by.y * tilt.x * roll.x);
+  float det = x.x * y.y - x.y * y.x;
+  if (abs(det) < 1e-12) return vec2(0.0);
+  return vec2((turned.x * y.y - turned.y * y.x) / det, (turned.y * x.x - turned.x * x.y) / det);
+}
+// The same for what keeps its sides to the screen while it lies on the map, as MapLibre's tile skew does.
+vec2 on_tile_view(vec2 by) {
+  vec2 scale = size / 2.0 / ratio, x = vec2(side_of(matrix[0]).x * scale.x, -side_of(matrix[0]).y * scale.y), y = vec2(side_of(matrix[1]).x * scale.x, -side_of(matrix[1]).y * scale.y);
+  float det = x.x * y.y - x.y * y.x;
+  if (abs(det) < 1e-12) return vec2(0.0);
+  vec2 ix = vec2(y.y, -x.y) / det, iy = vec2(-y.x, x.x) / det;
+  ix /= max(length(ix), 1e-12);
+  iy /= max(length(iy), 1e-12);
+  float tile = sqrt(abs(det) / max(tilt.x, 1e-6));
+  return (ix * by.x + iy * by.y) / max(tile, 1e-6);
 }
 // Where something is that is so many pixels to the right and down of a place on the ground, and lies on that too.
 vec4 on_ground(vec4 from, vec2 place, vec2 by) {

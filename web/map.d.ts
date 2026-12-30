@@ -16,6 +16,10 @@ export interface CameraOptions {
   bearing?: number;
   /** How far the map is tilted, in degrees. */
   pitch?: number;
+  /** How far the screen is rolled around its middle, in degrees. */
+  roll?: number;
+  /** How high the center point is, in meters above sea level. */
+  elevation?: number;
   /** Room that stays free at the edges. */
   padding?: number | PaddingOptions;
 }
@@ -47,13 +51,17 @@ export interface MapOptions {
   container: string | HTMLElement;
   /** A style, or its address. */
   style?: string | StyleSpecification;
-  center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number;
+  center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number; roll?: number; elevation?: number;
+  /** Whether the elevation of the center point follows the ground, or stays where it is. */
+  centerClampedToGround?: boolean;
+  /** Whether the edges of the ground hang down to hide gaps between tiles: `"auto"` (the usual) or `"none"`. */
+  terrainSkirtLength?: "auto" | "none";
   bounds?: LngLatBoundsLike; fitBoundsOptions?: CameraForBoundsOptions;
   minZoom?: number | null; maxZoom?: number | null; minPitch?: number | null; maxPitch?: number | null;
   maxBounds?: LngLatBoundsLike | null; renderWorldCopies?: boolean;
   /** `false` leaves out all that moves the map with the mouse, fingers and keys. */
   interactive?: boolean;
-  dragPan?: boolean | DragPanOptions; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
+  dragPan?: boolean | DragPanOptions; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; rollEnabled?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
   /** Leaves the wheel and one finger to the page. */
   cooperativeGestures?: boolean;
   pitchWithRotate?: boolean; pitchRotateKey?: "Control" | "Alt" | "Shift" | "Meta"; bearingSnap?: number; clickTolerance?: number;
@@ -111,7 +119,7 @@ type PointingEvents = Named<"mousedown" | "mouseup" | "preclick" | "click" | "db
   & Named<"touchstart" | "touchmove" | "touchend" | "touchcancel", MapTouchEvent> & Named<"wheel", MapWheelEvent>;
 /** The name of each event, and what its listeners get. */
 export type MapEvents = PointingEvents
-  & Named<"movestart" | "move" | "moveend" | "zoomstart" | "zoom" | "zoomend" | "rotatestart" | "rotate" | "rotateend" | "pitchstart" | "pitch" | "pitchend" | "dragstart" | "drag" | "dragend", MapMoveEvent>
+  & Named<"movestart" | "move" | "moveend" | "zoomstart" | "zoom" | "zoomend" | "rotatestart" | "rotate" | "rotateend" | "pitchstart" | "pitch" | "pitchend" | "rollstart" | "roll" | "rollend" | "dragstart" | "drag" | "dragend", MapMoveEvent>
   & Named<"boxzoomstart" | "boxzoomend" | "boxzoomcancel", MapBoxZoomEvent>
   & Named<"load" | "idle" | "renderstart" | "render" | "resize" | "remove" | "style.load" | "webglcontextrestored", MapEvent>
   & Named<"styledata" | "styledataloading", MapStyleDataEvent> & Named<"sourcedata" | "sourcedataloading", MapSourceDataEvent> & Named<"data" | "dataloading", MapDataEvent>
@@ -221,6 +229,8 @@ export class Map extends Evented<MapEvents> {
   setBearing(bearing: number, data?: EventData): this;
   getPitch(): number;
   setPitch(pitch: number, data?: EventData): this;
+  getRoll(): number;
+  setRoll(roll: number, data?: EventData): this;
   getPadding(): Required<PaddingOptions>;
   setPadding(padding: number | PaddingOptions, data?: EventData): this;
   getBounds(): LngLatBounds;
@@ -244,6 +254,12 @@ export class Map extends Evented<MapEvents> {
   setVerticalFieldOfView(angle?: number | null, data?: EventData): this;
   /** How high the ground is where the camera looks, in meters as it is drawn. */
   getCameraTargetElevation(): number;
+  /** How high the middle of the screen is drawn, in meters above sea level. */
+  getCenterElevation(): number;
+  setCenterElevation(elevation: number, data?: EventData): this;
+  /** Whether the middle of the screen follows the ground. */
+  getCenterClampedToGround(): boolean;
+  setCenterClampedToGround(centerClampedToGround: boolean): void;
   getFreeCameraOptions(): FreeCameraOptions;
   setFreeCameraOptions(camera: FreeCameraOptions, data?: EventData): this;
   calculateCameraOptionsFromTo(from: LngLatLike, fromHeight: number, to: LngLatLike, toHeight: number): { center: LngLat; zoom: number; bearing: number; pitch: number };

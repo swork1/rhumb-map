@@ -88,7 +88,7 @@ test "a point goes as close as it may, an area can cross the line of the days, a
 test "a turn takes the short way, and keeps a point where it is" {
     let from = look(10.0, 20.0, 5.0).facing(170.0)
     let place = from.place_at(100.0, 500.0)
-    let t = Travel.around(from, 6.0, -170.0, 40.0, 100.0, 500.0, (0.0, 0.0))
+    let t = Travel.around(from, 6.0, -170.0, 40.0, 0.0, 100.0, 500.0, (0.0, 0.0))
     assert t.turns() && near(t.at(0.5).bearing().abs(), 180.0) && near(t.at(1.0).bearing(), -170.0)
     for part in [0.25f64, 0.5, 1.0] {
         let (x, y) = t.at(part).point_of(place)

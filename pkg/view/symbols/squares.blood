@@ -130,6 +130,8 @@ priv struct Paint {
     halos_first: bool,
     /// Whether they turn with the map.
     with_map: bool,
+    /// Whether what lies on a tilted map is placed in pixels of the map before it is tilted and rolled.
+    on_map: bool,
     /// Whether they lie on a tilted map.
     lies: bool,
     /// Whether their size changes with distance.
@@ -146,8 +148,8 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
     let (right, down) = shift_of(shade.translate, eye)
     let sorted: Vec<(f64, Vec<f32>)> = []
     let (cos, up) = if paint.with_map { eye.on_screen(1.0, 0.0) } else { (1.0f64, 0.0f64) }
-    // The shader reads bit 1 as lying on the map and bit 2 as size changing with distance; bit 4 says that it is raised.
-    let mode: f32 = (if paint.lies { 1.0 } else { 0.0 }) + (if paint.perspective { 2.0 } else { 0.0 }) + (if paint.lift { 4.0 } else { 0.0 })
+    // The shader reads bit 1 as lying on the map, bit 2 as size changing with distance, bit 4 as raised, bit 8 as turning with the map and bit 16 as lying in pixels of the map before it is tilted and rolled.
+    let mode: f32 = (if paint.lies { 1.0 } else { 0.0 }) + (if paint.perspective { 2.0 } else { 0.0 }) + (if paint.lift { 4.0 } else { 0.0 }) + (if paint.with_map { 8.0 } else { 0.0 }) + (if paint.on_map { 16.0 } else { 0.0 })
     let turn = [cos.to_f32(), (-up).to_f32(), mode]
     if paint.lift { for n in [graphics.LIFT_UP, eye.times().to_f32(), if paint.absolute { 1.0 } else { 0.0 }] { steps.push(n) } }
     for tile in shown {
