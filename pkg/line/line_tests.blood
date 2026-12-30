@@ -26,6 +26,15 @@ test "pieces of a line share their corners" {
 
 priv fn plain(cap: Cap, join: Join) -> Kind { Kind { cap, join, miter_limit: 2.0, round_limit: 1.05, graded: false } }
 
+test "lines without offset, dashes or gradient keep their old stride" {
+    let kind = plain(.Butt, .Miter)
+    assert Lines.new(kind, .Nothing).each() == NUMBERS
+    assert Lines.new(kind, .Group).each() == NUMBERS + 1
+    assert Lines.new(kind, .GroupAndDistance).each() == NUMBERS + 2
+    assert Lines.new(kind, .Offset).each() == NUMBERS + 6
+    assert Lines.new(Kind { graded: true, ..kind }, .GroupAndDistance).each() == NUMBERS + 2 + 4
+}
+
 /// How large all triangles are together, for a line of this width in the units of the points.
 priv fn size(corners: Vec<f32>, width: f64) -> f64 {
     let sum = 0.0

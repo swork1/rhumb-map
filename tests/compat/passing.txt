@@ -576,6 +576,7 @@ icon-text-fit/height
 icon-text-fit/height-padding
 icon-text-fit/height-text-anchor
 icon-text-fit/height-text-anchor-padding
+icon-text-fit/image-in-text
 icon-text-fit/none
 icon-text-fit/sdf-dot-text-fit
 icon-text-fit/stretch-fifteen-part
@@ -1417,6 +1418,7 @@ text-letter-spacing/literal
 text-letter-spacing/property-function
 text-letter-spacing/zoom-and-property-function
 text-line-height/literal
+text-local-glyphs/missing
 text-local-glyphs/no-glyphs
 text-max-angle/line-center
 text-max-angle/literal
