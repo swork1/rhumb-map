@@ -54,6 +54,8 @@ export interface MapOptions {
   center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number; roll?: number; elevation?: number;
   /** Whether the elevation of the center point follows the ground, or stays where it is. */
   centerClampedToGround?: boolean;
+  /** Whether the edges of the ground hang down to hide gaps between tiles: `"auto"` (the usual) or `"none"`. */
+  terrainSkirtLength?: "auto" | "none";
   bounds?: LngLatBoundsLike; fitBoundsOptions?: CameraForBoundsOptions;
   minZoom?: number | null; maxZoom?: number | null; minPitch?: number | null; maxPitch?: number | null;
   maxBounds?: LngLatBoundsLike | null; renderWorldCopies?: boolean;

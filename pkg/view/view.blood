@@ -13,6 +13,8 @@ pub struct View {
     elevation: f64,
     /// Whether the middle of the screen follows the ground, or keeps its own elevation.
     clamped: bool,
+    /// Whether the edges of the ground hang down to hide gaps between tiles.
+    skirts: bool,
     /// How many degrees the screen shows from top to bottom. Without it, as many as usual.
     pub sight: Option<f64>,
     /// Room that the page keeps free at the edges.
@@ -139,7 +141,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, elevation: 0.0, clamped: true, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [] }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, elevation: 0.0, clamped: true, skirts: true, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [] }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], warnings: [], tile_errors: [] } }
@@ -227,6 +229,11 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
 pub fn View.center_clamped(view: View) -> bool { view.clamped }
 
 pub fn View.set_center_clamped(mut view: View, on: bool) { view.clamped = on }
+
+/// Whether the edges of the ground hang down to hide gaps between tiles.
+pub fn View.skirts(view: View) -> bool { view.skirts }
+
+pub fn View.set_skirts(mut view: View, on: bool) { view.skirts = on }
 
 /// Whether the style has ground with heights.
 pub fn View.has_terrain(view: View) -> bool {

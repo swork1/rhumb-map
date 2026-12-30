@@ -273,3 +273,58 @@ test("a fill moved on the viewport stays on the screen when the map is turned on
   assert.ok(seen.x > 70, `moved right ${seen.x}`);
   assert.ok(Math.abs(seen.y - 64) < 12, `stayed level ${seen.y}`);
 });
+
+test("the edges of the ground hang down, unless terrainSkirtLength is none", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const names = new WeakMap();
+    const real = WebGL2RenderingContext.prototype;
+    const locate = real.getUniformLocation;
+    const give = real.uniform4fv;
+    real.getUniformLocation = function (program, name) {
+      const at = locate.call(this, program, name);
+      if (at) names.set(at, name);
+      return at;
+    };
+    let hangs = [];
+    real.uniform4fv = function (at, data, from = 0, count = 1) {
+      if (names.get(at) === "part") hangs.push(data[from + 3]);
+      return give.call(this, at, data, from, count);
+    };
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const picture = document.createElement("canvas");
+    picture.width = picture.height = 4;
+    const drawing = picture.getContext("2d");
+    drawing.fillStyle = "rgb(1, 173, 176)"; // 1000 meters in the encoding of Mapbox.
+    drawing.fillRect(0, 0, 4, 4);
+    const style = { version: 8, sources: { heights: { type: "raster-dem", tiles: [picture.toDataURL()], maxzoom: 0 } }, terrain: { source: "heights" },
+      layers: [{ id: "b", type: "background", paint: { "background-color": "#00f" } }] };
+    const grab = async (options) => {
+      hangs = [];
+      const warnings = [];
+      const errors = [];
+      const { warn } = console;
+      console.warn = (text, ...rest) => warnings.push(text);
+      const map = new Map({ container, attributionControl: false, interactive: false, fadeDuration: 0, zoom: 1, center: [0, 0], pitch: 45, style, ...options });
+      try {
+        map.on("error", ({ error }) => errors.push(error.message));
+        if (!map.loaded()) await map.once("idle");
+        return { high: Math.max(...hangs), warnings, errors };
+      } finally {
+        map.remove();
+        console.warn = warn;
+      }
+    };
+    try {
+      const auto = await grab({});
+      const none = await grab({ terrainSkirtLength: "none" });
+      return { auto, none };
+    } finally {
+      real.getUniformLocation = locate;
+      real.uniform4fv = give;
+    }
+  });
+  assert.deepEqual(seen.auto, { high: seen.auto.high, warnings: [], errors: [] });
+  assert.deepEqual(seen.none, { high: 0, warnings: [], errors: [] });
+  assert.ok(seen.auto.high > 0, `${seen.auto.high}`);
+});

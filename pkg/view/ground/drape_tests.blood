@@ -147,6 +147,24 @@ test "a picture of the ground stays until something in it changes" {
     assert count(v.draw(512.0, 512.0).steps, graphics.DRAPE) == 0
 }
 
+test "the edges of the ground hang down by a fifth of a tile, or not at all" {
+    let v = View.new()
+    assert v.skirts()
+    let _ = v.set_style(HILLS)?
+    let _ = v.draw(512.0, 512.0)
+    v.give_heights(v.take_news().orders[0].number, 8, 8, plain(8, 1000))
+    let _ = v.draw(512.0, 512.0)
+    let auto = v.draw(512.0, 512.0).steps
+    let at = auto.len() - 26
+    assert auto[at] == graphics.DRAPE && auto[at + 9] > 0.0
+    v.set_skirts(false)
+    assert !v.skirts()
+    let none = v.draw(512.0, 512.0).steps
+    let start = none.len() - 26
+    assert none[start] == graphics.DRAPE && none[start + 9] == 0.0
+    for i in 1..9u64 { assert none[start + i] == auto[at + i] }
+}
+
 test "other tiles stand in for one that has no picture yet" {
     let v = View.new()
     let _ = v.set_style(HILLS)?

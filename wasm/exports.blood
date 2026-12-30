@@ -119,6 +119,12 @@ pub fn map_set_center_clamped(map: u64, on: u32) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_center_clamped(on != 0) }
 }
 
+/// Whether the edges of the ground hang down to hide gaps between tiles: 1, or 0.
+@export("map_set_skirts")
+pub fn map_set_skirts(map: u64, on: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_skirts(on != 0) }
+}
+
 /// Puts the eye at a place, as `pkg/camera/eye.blood` says, with this bearing and pitch. Returns what happened, like `map_jump`.
 @export("map_put_eye")
 pub fn map_put_eye(map: u64, x: f64, y: f64, z: f64, bearing: f64, pitch: f64, width: f64, height: f64) -> u32 {

@@ -51,6 +51,8 @@ export class Engine {
   jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN, pitch = NaN, roll = NaN, elevation = NaN) { return this.#events("map_jump", lng, lat, zoom, bearing, pitch, roll, elevation); }
   /** Whether the middle of the screen follows the ground. */
   setCenterClamped(on) { wasm.map_set_center_clamped(this.#map, on ? 1 : 0); }
+  /** Whether the edges of the ground hang down to hide gaps between tiles. */
+  setSkirts(on) { wasm.map_set_skirts(this.#map, on ? 1 : 0); }
 
   /** Puts the eye at a place on the square map of the world. */
   putEye({ x, y, z }, bearing, pitch, { width, height }) { return this.#events("map_put_eye", x, y, z, bearing, pitch, width, height); }
