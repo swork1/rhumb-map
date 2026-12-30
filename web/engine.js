@@ -211,11 +211,11 @@ export class Engine {
   expiry(control, expires, tile, refresh) { return memory.withText(control ?? "", (a, n) => memory.withText(expires ?? "", (b, m) => wasm.cache_expiry(a, n, b, m, Date.now(), performance.now(), tile ? 1 : 0, refresh ? 1 : 0))); }
   /** When the next tile expires, after `now`, or 0 when none does. */
   nextExpiry(now) { return wasm.map_next_expiry(this.#map, now); }
-  /** The matrices and numbers for a custom layer, in f64, as `Camera.put_custom` says. */
+  /** The matrices and numbers for a custom layer, in f64, as `Camera.put_custom` says. The main matrix is the second argument itself. */
   customCamera({ width, height }) {
     const all = memory.doubles(51, (at, size) => wasm.map_custom_camera(this.#map, width, height, at, size));
-    const [projectionMatrix, modelViewProjectionMatrix, mainMatrix] = [all.slice(0, 16), all.slice(16, 32), all.slice(32, 48)];
-    return { defaultProjectionData: { mainMatrix, fallbackMatrix: mainMatrix }, modelViewProjectionMatrix, projectionMatrix, nearZ: all[48], farZ: all[49], fov: all[50] };
+    const mainMatrix = all.slice(32, 48);
+    return Object.assign(mainMatrix, { defaultProjectionData: { mainMatrix, fallbackMatrix: mainMatrix }, modelViewProjectionMatrix: all.slice(16, 32), projectionMatrix: all.slice(0, 16), nearZ: all[48], farZ: all[49], fov: all[50] });
   }
   /** The width, unit name and number of a scale bar that is `width` pixels wide. */
   scaleBar(meters, width, unit) { return memory.withText(unit, (at, size) => { const read = (to, room) => wasm.scale_bar(meters, width, at, size, to, room); return memory.text(read(0, 0), read).split("\0"); }); }

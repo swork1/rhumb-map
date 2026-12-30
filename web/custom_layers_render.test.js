@@ -21,8 +21,34 @@ test("a custom layer gets f64 matrices and the fields of its camera", async () =
     container.style.cssText = "width: 64px; height: 64px";
     const map = new Map({ container, style: { version: 8, sources: {}, layers: [] }, center: [0, 0], zoom: 0, pixelRatio: 1, interactive: false, attributionControl: false });
     await map.once("load");
-    let seen;
-    map.addLayer({ id: "mine", type: "custom", render(gl, second) { seen = second; } });
+    class Matrix4 { fromArray(array) { this.elements = new Float32Array(array); return this; } }
+    let seen, uniform, error, copied;
+    map.addLayer({
+      id: "mine", type: "custom",
+      render(gl, second) {
+        seen = second;
+        if (!this.program) {
+          const program = gl.createProgram();
+          for (const [kind, text] of [[gl.VERTEX_SHADER, `#version 300 es
+uniform mat4 matrix;
+void main() { gl_Position = matrix * vec4(0.0, 0.0, 0.0, 1.0); }`], [gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float;
+out vec4 color;
+void main() { color = vec4(1.0); }`]]) {
+            const shader = gl.createShader(kind);
+            gl.shaderSource(shader, text); gl.compileShader(shader); gl.attachShader(program, shader);
+          }
+          gl.linkProgram(program);
+          this.program = program;
+          this.at = gl.getUniformLocation(program, "matrix");
+        }
+        gl.useProgram(this.program);
+        gl.uniformMatrix4fv(this.at, false, second);
+        uniform = [...gl.getUniform(this.program, this.at)];
+        error = gl.getError();
+        copied = [...new Matrix4().fromArray(second).elements];
+      },
+    });
     await map.once("idle");
     const project = (m, x, y, z) => [0, 1, 2, 3].map((r) => m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]);
     const center = project(seen.defaultProjectionData.mainMatrix, 0.5, 0.5, 0);
@@ -31,8 +57,9 @@ test("a custom layer gets f64 matrices and the fields of its camera", async () =
     const above = project(seen.defaultProjectionData.mainMatrix, 0.6, 0.5, 0.01);
     const world = project(seen.modelViewProjectionMatrix, 256, 256, 0);
     const result = {
-      arrays: [seen.modelViewProjectionMatrix, seen.projectionMatrix, seen.defaultProjectionData.mainMatrix, seen.defaultProjectionData.fallbackMatrix].map((m) => [Array.isArray(m), m.length, m.every(Number.isFinite)]),
+      arrays: [seen, seen.modelViewProjectionMatrix, seen.projectionMatrix, seen.defaultProjectionData.mainMatrix, seen.defaultProjectionData.fallbackMatrix].map((m) => [Array.isArray(m), m.length, m.every(Number.isFinite)]),
       fallback: seen.defaultProjectionData.fallbackMatrix.every((v, i) => v === seen.defaultProjectionData.mainMatrix[i]),
+      same: seen.defaultProjectionData.mainMatrix === seen && uniform.every((v, i) => v === Math.fround(seen[i])) && copied.every((v, i) => v === Math.fround(seen[i])) && error === 0,
       fields: [seen.nearZ, seen.farZ, seen.fov],
       omitted: ["shaderData", "getProjectionData", "renderTerrainHeightMap"].filter((name) => name in seen),
       center: [center[0] / center[3], center[1] / center[3]],
@@ -42,8 +69,9 @@ test("a custom layer gets f64 matrices and the fields of its camera", async () =
     map.remove();
     return result;
   });
-  assert.deepEqual(got.arrays, [[true, 16, true], [true, 16, true], [true, 16, true], [true, 16, true]]);
+  assert.deepEqual(got.arrays, [[true, 16, true], [true, 16, true], [true, 16, true], [true, 16, true], [true, 16, true]]);
   assert.equal(got.fallback, true);
+  assert.equal(got.same, true);
   assert.ok(got.fields[0] > 0 && got.fields[1] > got.fields[0] && got.fields[2] > 0.1 && got.fields[2] < 2, `${got.fields}`);
   assert.deepEqual(got.omitted, []);
   assert.ok(Math.abs(got.center[0]) < 1e-6 && Math.abs(got.center[1]) < 1e-6, `${got.center}`);
