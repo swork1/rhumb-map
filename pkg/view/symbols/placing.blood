@@ -148,9 +148,8 @@ priv fn MapFile.sort_turned(mut file: MapFile, mut steps: Vec<f32>, from: camera
 /// Which place is drawn after so many others.
 priv fn drawn_at(made: Made, i: u64) -> u64 { if i < made.order.len() { made.order[i] } else { i } }
 
-/// Labels of the closest tiles take their room first, then from left to right and top to bottom, and in the order of the world copies.
-/// Dragging the map does not change the order, so labels at the edge between two tiles do not take turns.
-pub fn from_the_top(tiles: Vec<Shown>, _eye: camera.Camera) -> Vec<Shown> {
+/// Tiles in the order their labels take room: highest zoom first, then world, x, and y.
+pub fn in_placement_order(tiles: Vec<Shown>) -> Vec<Shown> {
     let keys: Vec<f64> = []
     for tile in tiles {
         for n in [-tile.from.z.to_f64(), tile.from.world.to_f64(), tile.from.x.to_f64(), tile.from.y.to_f64()] { keys.push(n) }
@@ -276,7 +275,6 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
         let now = if keep_side && i < before[g].1.len() && before[g].1[i].on { Option<u64>.Some(before[g].1[i].choice) } else { Option<u64>.None }
         // Its icon can keep words along a line from showing that have room.
         let free = rooms.shown && box_near && bent is .Some(_) && crowd.has_room(words[0], words_manners.touch)
-        crowd.tile = g
         let found = crowd.place(icon, layout.manners, words, words_manners, now) { is_behind_hills(ground, frame.0, x, y, eye) }
         if rooms.shown {
             if icon_boxes.len() > 0 { add_room(mut rooms.icons, icon_boxes[if icon_boxes.len() > 1 { found.side } else { 0 }], icon_near && found.icon, false, rooms.ratio) }
@@ -304,7 +302,7 @@ priv fn MapFile.lies_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, 
     (seen.0 + 100.0 * y, seen.1 + 1000.0 * x)
 }
 
-/// A box's side in steps of 1/16 of a pixel, cut off towards zero, as a map keeps the box of a label.
+/// MapLibre keeps label box corners in steps of 1/16 of a pixel, cut off towards zero.
 priv fn cut_to_tile(n: f64) -> f64 { (n * 16.0).trunc() / 16.0 }
 
 /// The boxes on the screen that an icon or words can have, turned around their place.

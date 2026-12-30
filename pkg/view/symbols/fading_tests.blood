@@ -143,7 +143,7 @@ test "tiles arriving in two orders end with the same variable-anchor labels" {
         let a = set_up_arrival_view(fade)?
         let b = set_up_arrival_view(fade)?
         let eye = a.camera(512.0, 512.0)
-        let full = from_the_top(a.files[0].tiles_with_symbols(a.files[0].shown(eye), a.clock, a.stock), eye)
+        let full = in_placement_order(a.files[0].tiles_with_symbols(a.files[0].shown(eye), a.clock, a.stock))
         let without_top = [t for t in full if t.from.y != 1]
         assert full.len() > without_top.len() && without_top.len() >= 2
         let steps: Vec<f32> = []

@@ -28,9 +28,7 @@ pub struct Crowd {
     wide: f64,
     high: f64,
     cells: Vec<Vec<u64>>,
-    boxes: Vec<(Box, bool, Touch, u64)>,
-    /// The tile whose places are being placed now.
-    pub tile: u64,
+    boxes: Vec<(Box, bool, Touch)>,
 }
 
 /// The room that an icon or words need: boxes, or the circles that fit in them.
@@ -52,7 +50,7 @@ pub fn Crowd.new(width: f64, height: f64) -> Crowd {
     let down = (high / CELL).ceil().to_u64()
     let cells: Vec<Vec<u64>> = []
     for _ in 0..across * down { cells.push([]) }
-    Crowd { across, down, wide, high, cells, boxes: [], tile: 0 }
+    Crowd { across, down, wide, high, cells, boxes: [] }
 }
 
 /// What shows at a place, and on which side of it the words are: the number of their area.
@@ -99,10 +97,8 @@ priv fn Crowd.is_free(crowd: Crowd, box: Box, round: bool, touch: Touch) -> bool
     for y in top..bottom + 1 {
         for x in left..right + 1 {
             for i in crowd.cells[y * crowd.across + x] {
-                let (other, other_round, manners, other_tile) = crowd.boxes[i]
+                let (other, other_round, manners) = crowd.boxes[i]
                 if touch == .Others && manners != .Never { continue }
-                // Boxes of another tile only touch because their places were worked out apart.
-                if other_tile != crowd.tile && (box.left >= other.right || other.left >= box.right || box.top >= other.bottom || other.top >= box.bottom) { continue }
                 if touches(box, round, other, other_round) { return false }
             }
         }
@@ -127,7 +123,7 @@ priv fn touches(a: Box, a_round: bool, b: Box, b_round: bool) -> bool {
 priv fn Crowd.take(mut crowd: Crowd, area: Area, touch: Touch) {
     for box in area.boxes {
         let .Some((left, top, right, bottom)) = crowd.cells_of(box) else { continue }
-        crowd.boxes.push((box, area.round, touch, crowd.tile))
+        crowd.boxes.push((box, area.round, touch))
         for y in top..bottom + 1 { for x in left..right + 1 { crowd.cells[y * crowd.across + x].push(crowd.boxes.len() - 1) } }
     }
 }

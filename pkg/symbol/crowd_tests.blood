@@ -23,15 +23,6 @@ test "words that would touch others are left out" {
     assert !words(mut crowd, 50.0, 301.0, FIRM) && words(mut crowd, 50.0, 299.0, FIRM)
 }
 
-test "boxes of different tiles may touch where they meet" {
-    let crowd = Crowd.new(300.0, 200.0)
-    assert words(mut crowd, 50.0, 50.0, FIRM)
-    crowd.tile = 1
-    assert words(mut crowd, 70.0, 50.0, FIRM)
-    // Boxes of the same tile that touch leave no room.
-    assert !words(mut crowd, 90.0, 50.0, FIRM)
-}
-
 test "some words may touch others, or be touched" {
     let crowd = Crowd.new(300.0, 200.0)
     let free = Manners { touch: .Always, ..FIRM }

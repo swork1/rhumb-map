@@ -206,16 +206,14 @@ test "a turn tells its start and its end, also when it goes on for a while" {
     assert (v.camera(512.0, 512.0).bearing() - 40.0).abs() < 0.000001
 }
 
-test "dragging the map does not change which tile gives its labels room first" {
+test "tiles give their labels room from the highest zoom, then world, x and y" {
     let tiles: Vec<Shown> = []
-    for (x, y) in [(1u64, 1u64), (0, 0), (1, 0), (0, 1)] { let s = camera.Spot { z: 1, x, y, world: 0 }; tiles.push(Shown { area: s, from: s }) }
-    for (bearing, wanted) in [(0.0f64, [(0u64, 0u64), (1, 0), (0, 1), (1, 1)]), (90.0, [(1, 1), (1, 0), (0, 1), (0, 0)])] {
-        for lon in [-90.0f64, 90.0] {
-            let eye = camera.Camera.new(camera.Center { lon, lat: 0.0 }, 1.0, 512.0, 512.0).facing(bearing)
-            let order = [(t.from.x, t.from.y) for t in from_the_top(tiles, eye)]
-            if bearing == 0.0 { assert order == wanted } else { assert order[0].0 == 1 && order[1].0 == 1 && order[2].0 == 0 && order[3].0 == 0 }
-        }
+    for (z, world, x, y) in [(1u64, 0i64, 1u64, 1u64), (1, 0, 0, 0), (2, 0, 0, 1), (1, 1, 0, 0), (1, 0, 1, 0), (1, 0, 0, 1)] {
+        let s = camera.Spot { z, x, y, world }
+        tiles.push(Shown { area: s, from: s })
     }
+    let order = [(t.from.z, t.from.world, t.from.x, t.from.y) for t in in_placement_order(tiles)]
+    assert order == [(2u64, 0i64, 0u64, 1u64), (1, 0, 0, 0), (1, 0, 0, 1), (1, 0, 1, 0), (1, 0, 1, 1), (1, 1, 0, 0)]
 }
 
 test "a tilt stays within its limits, and tells its start and its end" {

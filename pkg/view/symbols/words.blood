@@ -166,32 +166,7 @@ priv fn write(
             found.push(slot)
             continue
         }
-        let at: u64 = 0
-        while at < written.len() {
-            let c = std.text.decode_char(written, at)
-            let next = at + c.len
-            let end = next
-            while end < written.len() {
-                let mark = std.text.decode_char(written, end)
-                if !letters.is_mark(mark.c.to_u64()) { break }
-                end += mark.len
-            }
-            let code = c.c.to_u64()
-            let key = if end > next {
-                let (key, found) = stock.letters.find_cluster(fonts, written[at..end].clone(), code, mut counter)
-                if found == .NotYet { here = false }
-                key
-            } else {
-                // All that are missing are asked for at once.
-                if stock.letters.find(fonts, code, mut counter) == .NotYet { here = false }
-                code
-            }
-            let advance = if stock.letters.get(fonts, key) is .Some(letter) { letter.advance } else { 0.0 }
-            text.push(symbol.Letter { code, advance, scale: section.scale ?? 1.0, high: symbol.LETTER, down })
-            keys.push(key)
-            part_of.push(parts.len())
-            at = end
-        }
+        if !cut_letters(mut text, mut keys, mut part_of, written, fonts.clone(), section.scale ?? 1.0, down, parts.len(), mut stock, mut counter) { here = false }
         if section.color is .Some(c) { colors.push(c) }
         parts.push(Part { fonts, group: if section.color is .Some(_) { .Some(colors.len() - 1) } else { .None } })
     }
@@ -271,6 +246,38 @@ priv fn write(
         }
     }
     .Some(all)
+}
+
+/// Cuts one part of a text into letters, keeping a letter with its marks together. The last value says whether all are here.
+priv fn cut_letters(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, written: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
+    let here = true
+    let at: u64 = 0
+    while at < written.len() {
+        let c = std.text.decode_char(written, at)
+        let next = at + c.len
+        let end = next
+        while end < written.len() {
+            let mark = std.text.decode_char(written, end)
+            if !letters.is_mark(mark.c.to_u64()) { break }
+            end += mark.len
+        }
+        let code = c.c.to_u64()
+        let key = if end > next {
+            let (key, found) = stock.letters.find_cluster(fonts, written[at..end].clone(), code, mut counter)
+            if found == .NotYet { here = false }
+            key
+        } else {
+            // All that are missing are asked for at once.
+            if stock.letters.find(fonts, code, mut counter) == .NotYet { here = false }
+            code
+        }
+        let advance = if stock.letters.get(fonts, key) is .Some(letter) { letter.advance } else { 0.0 }
+        text.push(symbol.Letter { code, advance, scale, high: symbol.LETTER, down })
+        keys.push(key)
+        part_of.push(part)
+        at = end
+    }
+    here
 }
 
 /// The letters and images of a text, before they have a place.

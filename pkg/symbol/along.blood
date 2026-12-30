@@ -30,7 +30,7 @@ priv const START: f64 = 48.0
 
 /// A tile gets no more places than this. Without a limit, a tile that is shown much larger than it is meant for could have millions.
 priv const MOST: u64 = 50000
-/// The steps across a tile on which a map keeps the place of a label.
+/// MapLibre rounds label places to steps of 1/8192 of a tile.
 pub const STEPS: f64 = 8192.0
 
 /// Places, and the lines that they are on, with the tile from 0 to 1.
@@ -113,7 +113,7 @@ priv fn add_places(mut all: Places, routes: Vec<Route>, labels: Vec<Option<Label
             } else { found = way.places(way.length() / 2.0, std.f64.INFINITY, length, window, how.turn) }
             for at in found {
                 let (x, y, turn, after) = way.at(at)
-                // A map keeps the place of a label on the steps of its tile.
+                // MapLibre rounds the place of a label to the steps of its tile.
                 let one = Anchor { x: (x / how.side * STEPS).round() / STEPS, y: (y / how.side * STEPS).round() / STEPS, group: r.group, feature: r.feature, turn, line: all.lines.len(), after }
                 if one.x < 0.0 || one.y < 0.0 || one.x >= 1.0 || one.y >= 1.0 { continue }
                 if how.spacing is .Some(spacing) && label.text != "" {

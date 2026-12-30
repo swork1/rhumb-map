@@ -77,22 +77,36 @@ pub fn Letters.take_from(mut all: Letters, url: Option<str>) {
     all.from.url = url.clone()
     all.stacks = []
     all.orders = []
+    all.clusters = std.Map.new()
+    all.next_cluster = 0
     all.version += 1
     all.start_over()
 }
 
 /// Whether a letter is here. The first time, it is ordered if not. `counter` gives the orders their numbers.
 pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -> Found {
+    all.ask_for(stack, code, code, Option<str>.None, mut counter)
+}
+
+/// Finds the number under which a group of letters that are drawn as one is kept, and asks the page to draw it if it is not
+/// here. `base` is the first letter of the group, which says which font draws it.
+pub fn Letters.find_cluster(mut all: Letters, stack: str, text: str, base: u64, mut counter: u64) -> (u64, Found) {
+    let key = all.cluster_key(text)
+    (key, all.ask_for(stack, key, base, .Some(text.clone()), mut counter))
+}
+
+/// Whether the letter or group under `key` is here, and if not, asks for it. `group` is its text for a group, or `.None` for one letter.
+priv fn Letters.ask_for(mut all: Letters, stack: str, key: u64, base: u64, group: Option<str>, mut counter: u64) -> Found {
     if all.number_of(stack) is .None { all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new() }) }
-    if code < 32 { return .Nowhere }
-    if is_joined(code) { all.joined = true }
+    if base < 32 { return .Nowhere }
+    if is_joined(base) { all.joined = true }
     let from = all.from.clone()
     let .Some(n) = all.number_of(stack) else { return .Nowhere }
-    if all.stacks[n].letters.contains(code) { return .Here }
-    if all.stacks[n].drawings.contains(code) { return .NotYet }
-    let fonts = if from.everything is .Some(f) { Option<str>.Some(f.clone()) } else if from.ideographs is .Some(f) && is_ideograph(code) { Option<str>.Some(f.clone()) } else { Option<str>.None }
-    if fonts is .None && from.url is .Some(url) {
-        let file = code / EACH_FILE
+    if all.stacks[n].letters.contains(key) { return .Here }
+    if all.stacks[n].drawings.contains(key) { return .NotYet }
+    let fonts = if from.everything is .Some(f) { Option<str>.Some(f.clone()) } else if from.ideographs is .Some(f) && is_ideograph(base) { Option<str>.Some(f.clone()) } else { Option<str>.None }
+    if group is .None && fonts is .None && from.url is .Some(url) {
+        let file = base / EACH_FILE
         match all.stacks[n].files.get_cloned(file) {
             .Some(.Here) => { return .Nowhere }
             .Some(.Ordered { .. }) => { return .NotYet }
@@ -106,29 +120,14 @@ pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -
             }
         }
     }
-    let .Some(text) = text_of(code) else { return .Nowhere }
-    counter += 1
-    all.stacks[n].drawings.insert(code, counter)
-    all.orders.push(Order { number: counter, url: "", text, font: font_of(stack, fonts, from.everything is .None) })
-    .NotYet
-}
-
-/// Finds the number under which a group of letters that are drawn as one is kept, and asks the page to draw it if it is not
-/// here. `base` is the first letter of the group, which says which font draws it.
-pub fn Letters.find_cluster(mut all: Letters, stack: str, text: str, base: u64, mut counter: u64) -> (u64, Found) {
-    if all.number_of(stack) is .None { all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new() }) }
-    let key = all.cluster_key(text)
-    if base < 32 { return (key, .Nowhere) }
-    if is_joined(base) { all.joined = true }
-    let from = all.from.clone()
-    let .Some(n) = all.number_of(stack) else { return (key, .Nowhere) }
-    if all.stacks[n].letters.contains(key) { return (key, .Here) }
-    if all.stacks[n].drawings.contains(key) { return (key, .NotYet) }
-    let fonts = if from.everything is .Some(f) { Option<str>.Some(f.clone()) } else if from.ideographs is .Some(f) && is_ideograph(base) { Option<str>.Some(f.clone()) } else { Option<str>.None }
+    let text = if group is .Some(given) { given.clone() } else {
+        let .Some(letter) = text_of(base) else { return .Nowhere }
+        letter
+    }
     counter += 1
     all.stacks[n].drawings.insert(key, counter)
-    all.orders.push(Order { number: counter, url: "", text: text.clone(), font: font_of(stack, fonts, from.everything is .None) })
-    (key, .NotYet)
+    all.orders.push(Order { number: counter, url: "", text, font: font_of(stack, fonts, from.everything is .None) })
+    .NotYet
 }
 
 /// The number of a group of letters that are drawn as one, giving it one the first time.

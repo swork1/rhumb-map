@@ -13,12 +13,8 @@ import { send, TYPES } from "./send.js";
 const WEB = fileURLToPath(new URL("../../web/", import.meta.url));
 
 // The page asks for the next function, runs it, and sends back what it returned.
-const PAGE = `<!doctype html><meta charset="utf-8"><title>Test</title><style>
-@font-face { font-family: "MapLibre Test CJK Serif"; src: url("/assets/font/NotoSerifCJKjp-Regular.woff2") format("woff2"); }
-@font-face { font-family: "MapLibre Test CJK Layer"; src: url("/assets/font/NotoSerifCJKjp-Regular.woff2") format("woff2"); size-adjust: 75%; }
-body { margin: 0 }</style>
+const PAGE = (head) => `<!doctype html><meta charset="utf-8"><title>Test</title>${head}<style>body { margin: 0 }</style>
 <script type="module">
-  await Promise.all([document.fonts.load('48px "MapLibre Test CJK Serif"'), document.fonts.load('48px "MapLibre Test CJK Layer"')]);
   const library = import("/web/index.js");
   // On a busy computer, a browser that just started can break off its first downloads. It gets one more try.
   await library.catch(() => {
@@ -59,7 +55,7 @@ function findBrowser() {
  * of addresses, such as "/tests/", to folders. `edit` can change the text of a JSON file in one, given the server's address.
  * With `card`, it draws with the graphics card of the computer, if there is one.
  */
-export async function openBrowser({ files = {}, folders = {}, edit = (text) => text, card = false } = {}) {
+export async function openBrowser({ files = {}, folders = {}, edit = (text) => text, card = false, head = "" } = {}) {
   const roots = Object.entries({ "/web/": WEB, ...folders });
   const waiting = []; // functions the page has not asked for yet
   let ask; // the page, when it waits for a function
@@ -68,7 +64,7 @@ export async function openBrowser({ files = {}, folders = {}, edit = (text) => t
 
   const server = createServer(async (request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-    if (pathname === "/") return response.setHeader("content-type", "text/html").end(PAGE);
+    if (pathname === "/") return response.setHeader("content-type", "text/html").end(PAGE(head));
     if (pathname === "/next") { ask = response; return give(); }
     if (pathname === "/result") {
       let text = "";
