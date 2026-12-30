@@ -33,7 +33,11 @@ pub fn Camera.with_elevation(c: Camera, meters: f64) -> Camera { Camera { elevat
 pub fn Camera.elevation(c: Camera) -> f64 { c.elevation }
 
 /// How many pixels lower the plane of the relief is than the point in the middle of the screen.
-pub fn Camera.base_below(c: Camera) -> f64 { (c.elevation - c.relief.base * c.relief.times) * c.pixels_of_meter() }
+pub fn Camera.base_below(c: Camera) -> f64 {
+    // This is asked for each letter, and what a meter is takes long to work out.
+    let meters = c.elevation - c.relief.base * c.relief.times
+    if meters == 0.0 { 0.0 } else { meters * c.pixels_of_meter() }
+}
 
 /// The same camera for tiles in which something stands up to so many meters high.
 pub fn Camera.with_tall(c: Camera, meters: f64) -> Camera { Camera { tall: meters, ..c } }
