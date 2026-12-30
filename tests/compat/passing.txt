@@ -247,7 +247,6 @@ debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-map/t
 debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-map
 debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-viewport
 debug/collision-variable-anchor/base
-debug/overdraw
 debug/padding/ease-to-btm-distort
 debug/padding/ease-to-left-distort
 debug/padding/ease-to-no-distort

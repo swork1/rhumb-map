@@ -1,0 +1,29 @@
+namespace camera
+
+/// How deep WebGL draws a point with a matrix of one precision, from -1 to 1.
+priv fn deep(m: [f32; 16], x: f64, y: f64, z: f64) -> f64 {
+    let all = [0.0f64, 0.0, 0.0, 0.0]
+    for i in 0..4u64 { all[i] = m[i].to_f64() * x + m[4 + i].to_f64() * y + m[8 + i].to_f64() * z + m[12 + i].to_f64() }
+    all[2] / all[3]
+}
+
+/// The same, with the main matrix in `all`, from `Camera.put_custom`.
+priv fn deep_main(all: [f64], x: f64, y: f64, z: f64) -> f64 {
+    let top = [0.0f64, 0.0, 0.0, 0.0]
+    for i in 0..4u64 { top[i] = all[32 + i] * x + all[36 + i] * y + all[40 + i] * z + all[44 + i] }
+    top[2] / top[3]
+}
+
+test "ground, buildings and custom layers agree on what is in front" {
+    let eye = Camera.new(Center { lon: 0.0, lat: 0.0 }, 4.0, 512.0, 256.0).tilted(60.0).on_ground(Relief { base: 0.0, low: 0.0, high: 0.0, deepest: 0.0, times: 1.0 })
+    let all = [0.0f64; 51]
+    eye.put_custom(mut all)
+    let spot = Spot { z: 0, x: 0, y: 0, world: 0 }
+    let ground = eye.matrix_on_ground(spot)
+    let building = eye.with_buildings(eye.matrix(spot))
+    for meters in [0.0f64, 1000.0, 200000.0] {
+        let custom = deep_main(all, 0.5, 0.5, meters / 40030228.884)
+        assert (custom - deep(ground, 0.5, 0.5, meters)).abs() < 1e-4
+        assert (custom - deep(building, 0.5, 0.5, meters)).abs() < 1e-4
+    }
+}
