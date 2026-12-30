@@ -55,7 +55,7 @@ priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         if end > from + 3 { t.give(DASH_ENDS, steps[from + 3..end]) }
     }
     if t.offset is .Some(from) && steps[from] == 0.0 { t.give(ASIDE, [steps[from + 1]]) }
-    if t.gradient is .Some(picture) { t.show(STOPS, picture, 0.0, NEAREST) }
+    if t.gradient is .Some(picture) { t.show(STOPS, picture, 0.0, NEAREST); t.give(RESOLUTION, [t.resolution]) }
     t.gradient = .None
     t.measure = .None
     t.own = false

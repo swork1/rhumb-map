@@ -86,11 +86,11 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             work_out(args[args.len() - 1], at, mut known)?
         }
         .Step { stops } => {
-            let input = number_in(work_out(args[0], at, mut known)?)?
+            let input = number_for_stops(work_out(args[0], at, mut known)?)?
             work_out(args[1 + passed(stops, input)], at, mut known)?
         }
         .Between { curve, stops, space } => {
-            let input = number_in(work_out(args[0], at, mut known)?)?
+            let input = number_for_stops(work_out(args[0], at, mut known)?)?
             let after = passed(stops, input)
             if after == 0 { return work_out(args[1], at, mut known)? }
             if after == stops.len() { return work_out(args[after], at, mut known)? }
@@ -204,6 +204,10 @@ priv fn drawable(text: str) -> bool {
 priv fn unfit(want: Type, value: Value) -> NoValue { NoValue { why: "is ${value.type_of().name()}, not ${want.name()}" } }
 
 priv fn number_in(value: Value) -> f64 fails { NoValue } { if value is .Number { n } { n } else { fail unfit(.Number, value) } }
+priv fn number_for_stops(value: Value) -> f64 fails { NoValue } {
+    let n = number_in(value)?
+    if n == n { n } else { fail NoValue { why: "is not a number" } }
+}
 priv fn flag(value: Value) -> bool fails { NoValue } { if value is .Flag { on } { on } else { fail unfit(.Flag, value) } }
 priv fn text(value: Value) -> str fails { NoValue } { if value is .Text { text: t } { t.clone() } else { fail unfit(.Text, value) } }
 
@@ -226,3 +230,4 @@ priv fn sorts(order: Order, a: Value, b: Value) -> bool fails { NoValue } {
     }
     match order { .Less => less, .LessOrEqual => less || same, .More => !less && !same, .MoreOrEqual => !less }
 }
+

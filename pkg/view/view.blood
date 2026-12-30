@@ -87,10 +87,11 @@ pub struct News {
     pub tile_errors: Vec<TileError>,
 }
 
-/// Which tile and source a problem in [[News.problems]] is about.
+/// Which source, and perhaps which tile, a problem in [[News.problems]] is about.
 pub struct TileError {
     pub at: u64,
     pub source: str,
+    pub tile: bool,
     pub z: u64,
     pub x: u64,
     pub y: u64,
@@ -139,8 +140,13 @@ pub fn View.new() -> View {
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], warnings: [], tile_errors: [] } }
 
 pub fn note_tile_problem(mut news: News, source: str, spot: camera.Spot, why: str) {
-    news.tile_errors.push(TileError { at: news.problems.len(), source: source.clone(), z: spot.z, x: spot.x, y: spot.y })
+    news.tile_errors.push(TileError { at: news.problems.len(), source: source.clone(), tile: true, z: spot.z, x: spot.x, y: spot.y })
     news.problems.push("tile ${spot.z}/${spot.x}/${spot.y}: $why")
+}
+
+pub fn note_source_problem(mut news: News, source: str, why: str) {
+    news.tile_errors.push(TileError { at: news.problems.len(), source: source.clone(), tile: false, z: 0, x: 0, y: 0 })
+    news.problems.push(why.clone())
 }
 
 /// Returns what the style asks for that cannot be drawn yet. After a failure the map keeps the style it had. Otherwise all

@@ -61,6 +61,6 @@ priv fn Camera.fill(from: Camera, size: (f64, f64), padding: Padding, edges: Pad
     let (across, down) = (c.width - padding.left - padding.right - edges.left - edges.right, c.height - padding.top - padding.bottom - edges.top - edges.bottom)
     if !(across > 0.0 && down > 0.0) { return .None }
     let larger = std.num.min(across / (size.0 * TILE), down / (size.1 * TILE))
-    c.zoom = within(larger.log2(), 0.0, std.num.min(zoom_most, ZOOM_MOST))
+    c.zoom = within(larger.log2(), ZOOM_LEAST, std.num.min(zoom_most, ZOOM_MOST))
     .Some(c.moved((padding.left - padding.right) / 2.0 + offset.0, (padding.top - padding.bottom) / 2.0 + offset.1))
 }

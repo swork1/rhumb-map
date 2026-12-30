@@ -47,6 +47,7 @@ priv struct News {
 priv struct TileProblem {
     at: u64,
     source: str,
+    tile: bool,
     z: u64,
     x: u64,
     y: u64,
@@ -436,7 +437,7 @@ pub fn map_news(map: u64) -> u32 {
             unsupported: news.unsupported.clone(),
             problems: news.problems.clone(),
             warnings: news.warnings.clone(),
-            tile_errors: [TileProblem { at: t.at, source: t.source.clone(), z: t.z, x: t.x, y: t.y } for t in news.tile_errors],
+            tile_errors: [TileProblem { at: t.at, source: t.source.clone(), tile: t.tile, z: t.z, x: t.x, y: t.y } for t in news.tile_errors],
         })
         held.shapes = news.shapes
         held.jobs = news.jobs

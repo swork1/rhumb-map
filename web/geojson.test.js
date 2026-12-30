@@ -7,14 +7,15 @@ const browser = await openBrowser({ files: { "/cross.geojson": JSON.stringify(cr
 after(() => browser.close());
 
 /** Runs in the page: the color in the middle of a map with this data as a line, and what went wrong. */
-async function draw({ Map }, data) {
+async function draw({ Map }, { data, good = null }) {
   const container = document.body.appendChild(document.createElement("div"));
   container.style.cssText = "width: 100px; height: 100px";
-  const style = { version: 8, sources: { own: { type: "geojson", data } }, layers: [
-    { id: "a", type: "line", source: "own", paint: { "line-color": "#ff0000", "line-width": 6 } }] };
+  const style = { version: 8, sources: { own: { type: "geojson", data }, ...(good && { good: { type: "geojson", data: good } }) }, layers: [
+    { id: "a", type: "line", source: "own", paint: { "line-color": "#ff0000", "line-width": 6 } },
+    ...(good ? [{ id: "b", type: "line", source: "good", paint: { "line-color": "#00ff00", "line-width": 6 } }] : [])] };
   const map = new Map({ container, style, preserveDrawingBuffer: true });
   const problems = [];
-  map.on("error", ({ error }) => problems.push(error.message));
+  map.on("error", ({ error, sourceId }) => problems.push({ message: error.message, sourceId }));
   await map.once("idle");
   const pixel = new Uint8Array(4);
   const gl = map.getCanvas().getContext("webgl2");
@@ -25,15 +26,24 @@ async function draw({ Map }, data) {
 
 test("GeoJSON is drawn, from the style and from an address", async () => {
   for (const data of [cross, "/cross.geojson"]) {
-    assert.deepEqual(await browser.run(draw, data), { pixel: [255, 0, 0, 255], problems: [] });
+    assert.deepEqual(await browser.run(draw, { data }), { pixel: [255, 0, 0, 255], problems: [] });
   }
 });
 
 test("GeoJSON that is broken or missing is told, and the map goes on", async () => {
-  assert.deepEqual(await browser.run(draw, "/broken.geojson"), {
-    pixel: [0, 0, 0, 0], problems: ["/broken.geojson: has a Cross without coordinates"],
-  });
-  assert.deepEqual(await browser.run(draw, "/none.geojson"), {
-    pixel: [0, 0, 0, 0], problems: ["/none.geojson: the server answered 404"],
+  for (const [data, message] of [
+    ["/broken.geojson", "/broken.geojson: has a Cross without coordinates"],
+    ["/none.geojson", "/none.geojson: the server answered 404"],
+    [42, 'the data of source "own" has something that is not an object'],
+  ]) {
+    assert.deepEqual(await browser.run(draw, { data }), {
+      pixel: [0, 0, 0, 0], problems: [{ message, sourceId: "own" }],
+    });
+  }
+});
+
+test("a broken source is empty and the rest of the map is drawn", async () => {
+  assert.deepEqual(await browser.run(draw, { data: "/broken.geojson", good: cross }), {
+    pixel: [0, 255, 0, 255], problems: [{ message: "/broken.geojson: has a Cross without coordinates", sourceId: "own" }],
   });
 });

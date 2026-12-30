@@ -40,6 +40,13 @@ test "a property of the wrong type gives nothing" {
     assert at_ten(r#"["number", ["get", "name"], 4]"#, .Number)? == "4"
 }
 
+test "a step or interpolate whose input is not a number gives nothing" {
+    let zero = r#"["/", ["-", ["get", "level"], ["get", "level"]], ["-", ["get", "level"], ["get", "level"]]]"#
+    assert at_ten(r#"["step", ["get", "name"], 1, 2, 2]"#, .Number)? == "is string, not number"
+    assert at_ten("[\"step\", $zero, 1, 2, 2]", .Number)? == "is not a number"
+    assert at_ten("[\"interpolate\", [\"linear\"], $zero, 1, 1, 2, 2]", .Number)? == "is not a number"
+}
+
 test "numbers keep their exact shortest text" {
     assert Value.Number { n: 10.01953125 }.to_json() == "10.01953125"
     assert Value.Number { n: 0.000000001 }.to_json() == "1e-9"
@@ -155,3 +162,8 @@ test "an image can be one of several, and a text can have properties in it" {
     ]
     for (json, tokens, want) in cases { std.test.assert_eq(json, image_name(json, tokens), want) }
 }
+
+
+
+
+

@@ -277,6 +277,8 @@ pub struct Line {
     pub dashes: Option<Setting>,
     /// Its colors from the start to the end. Then `color` is only how clear it is.
     pub gradient: Vec<Stop>,
+    /// Its colors change in steps, which are kept in a picture of stops that does not change between them.
+    pub stepped: bool,
     /// What its color and sizes need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
@@ -475,7 +477,7 @@ pub fn Layer.differs(layer: Layer) -> bool {
 /// The id of the source that a layer uses.
 pub fn Style.source_id(style: Style, layer: Layer) -> str { if layer.source() is .Some(i) { style.sources[i].id.clone() } else { "" } }
 
-pub fn Layer.shows(layer: Layer, zoom: f64) -> bool { zoom >= layer.min_zoom && zoom < layer.max_zoom }
+pub fn Layer.shows(layer: Layer, zoom: f64) -> bool { (layer.min_zoom == 0.0 || zoom >= layer.min_zoom) && zoom < layer.max_zoom }
 
 pub fn Style.from_json(text: str) -> Style fails { BadStyle } {
     Style.from_json_at(text, "", "{}")?

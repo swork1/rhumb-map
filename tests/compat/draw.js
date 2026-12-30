@@ -29,24 +29,18 @@ export async function draw({ style: text, expected, answer, ours, entry }) {
     if (found) missing.push(found[1]); else warn(text, ...rest);
   };
   let map;
-  let trouble = "";
   try {
     const drawing = (async () => {
       if (test.addFakeCanvas) await paint(document.body.appendChild(Object.assign(document.createElement("canvas"), { id: test.addFakeCanvas.id })), test.addFakeCanvas.image);
       map = start(library, style, test, ours);
-      const failure = new Promise((_, reject) => map.on("error", ({ error }) => reject(error)));
-      failure.catch((error) => { trouble = error?.message ?? String(error); });
-      // Some tests are about errors that MapLibre carries on after. Our map does not get that far yet.
-      const steps = finish(map, test, ours, answer);
-      await (ours ? Promise.race([steps, failure]) : steps);
+      // MapLibre's own runner does not listen to map "error" events: tests that expect one still draw and compare.
+      await finish(map, test, ours, answer);
       return answer ? ask(map, style, test) : readMap(map, test);
     })();
     const late = new Promise((_, reject) => setTimeout(() => reject(new Error("took too long")), LIMIT));
     const got = await Promise.race([drawing, late]);
     if (missing.length > 0) throw new Missing(missing[0]);
-    const compared = answer ? compareAnswer(got, answer) : await compare(got, expected, test);
-    if (compared.why && trouble) compared.why += `, after: ${trouble}`;
-    return compared;
+    return answer ? compareAnswer(got, answer) : await compare(got, expected, test);
   } catch (error) {
     if (missing.length > 0) return { result: "missing", why: missing[0] };
     if (error instanceof Missing) return { result: "missing", why: error.message };

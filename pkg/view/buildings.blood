@@ -41,7 +41,7 @@ priv fn fill_building_tables(mut view: View, mut steps: Vec<f32>, shown: Vec<Sho
     let .Some(needs) = b.by_feature else { return tall }
     if b.pattern is .Some(p) {
         let stock = std.mem.replace(mut view.stock, Stock.new())
-        let rest = stock.images.version * 32 + zoom.floor().to_u64()
+        let rest = stock.images.version * 32 + std.num.max(zoom, 0.0).floor().to_u64()
         view.files[b.source].fill_tables(mut steps, shown, wanted_buildings(b), layer, needs, zoom, rest) { mut list, spot, one =>
             let (tile_z, _, _) = tile_origin_px(place_of(spot), spot.world, zoom)
             let looks = looks_of_buildings(b, zoom, .Some(one), tile_z.to_f32())

@@ -16,7 +16,7 @@ pub fn View.fill_tables_of(mut view: View, mut steps: Vec<f32>, layer: style.Lay
             let .Some(needs) = f.by_feature else { return }
             if f.pattern is .Some(p) {
                 let stock = std.mem.replace(mut view.stock, Stock.new())
-                view.files[f.source].fill_tables(mut steps, shown, wanted_areas(f), layer, needs, zoom, stock.images.version * 32 + zoom.floor().to_u64()) { mut list, spot, one =>
+                view.files[f.source].fill_tables(mut steps, shown, wanted_areas(f), layer, needs, zoom, stock.images.version * 32 + std.num.max(zoom, 0.0).floor().to_u64()) { mut list, spot, one =>
                     for n in fill_pattern_table(f, p, zoom, spot, one, mut stock) { list.push(n) }
                 }
                 view.stock = stock

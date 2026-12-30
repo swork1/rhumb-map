@@ -35,7 +35,7 @@ pub enum More {
     Group
     /// The number of the group, and how far along the line the corner is, with the width of the tile as 1. For dashes.
     GroupAndDistance
-    /// All of the above, and how far it moves per pixel of `line-offset`.
+    /// All of the above, how far it moves per pixel of `line-offset`, and how much longer that makes it.
     Offset
 }
 
@@ -50,15 +50,21 @@ pub struct Lines {
     group: u64,
     /// For each part, where the whole line has its start and its end, from 0 to 1. Or empty.
     ways: Vec<(f64, f64)>,
+    /// How long the longest part of a line is, in tile units, for lines that know where they are along the whole line.
+    longest: f64,
     /// Where the line is, with the tile from 0 to 1, then how far beside that it goes,
     /// then how far it is from the line: along it, past an end, and across it. Both are 1 at the edge.
-    /// Then comes what [[More]] says. The last two are for [[Kind.graded]]: from 0 to 1 how far along the whole line it is, and nothing.
+    /// Then comes what [[More]] says. The last four are for [[Kind.graded]]: where the part starts and ends on the whole line,
+    /// then from 0 to 1 how far along the whole line the corner is, and nothing.
     pub corners: Vec<f32>,
     /// Three corners for each triangle: which of those above they are. Triangles that touch share them.
     pub order: Vec<u32>,
 }
 
-pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, kinds: [], more, larger: 1.0, group: 0, ways: [], corners: [], order: [] } }
+pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, kinds: [], more, larger: 1.0, group: 0, ways: [], longest: 0.0, corners: [], order: [] } }
+
+/// How long the longest part of a line is, in tile units.
+pub fn Lines.longest(lines: Lines) -> f64 { lines.longest }
 
 /// Says that the tile is drawn so many times as large as usual.
 pub fn Lines.enlarge(mut lines: Lines, larger: f64) { lines.larger = std.num.max(larger, 1.0) }
@@ -70,8 +76,14 @@ pub fn Lines.differ(mut lines: Lines, kinds: Vec<Kind>) { lines.kinds = kinds.cl
 pub fn Lines.know(mut lines: Lines, ways: Vec<(f64, f64)>) { lines.ways = ways.clone() }
 
 /// How many numbers there are for each corner.
+///
+/// `web/drawing.js` gives consecutive pairs of numbers to attribute places 0, 1, 2, ..., and a last single number to
+/// the group in place 3. So fields past place 3 must come in pairs, or a trailing single would overwrite the group:
+/// `Offset` adds five (group, distance, shift x/y, offset_far), and `Kind.graded` adds three (part start, end,
+/// progress), so they take six and four. A graded line asks for GroupAndDistance instead of Offset, so its total is
+/// still 12, as before.
 pub fn Lines.each(lines: Lines) -> u64 {
-    NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2, .Offset => 4 } + if lines.kind.graded { 2 } else { 0 }
+    NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2, .Offset => 6 } + if lines.kind.graded { 4 } else { 0 }
 }
 
 /// Adds the lines of a layer, and the outlines of its areas. `groups` says for each feature which group it
@@ -136,37 +148,52 @@ priv struct Edge {
     right: u32,
 }
 
+/// A point of a line, and the way it moves sideways when the point is near a turn.
+@derive(Copy)
+priv struct Node {
+    at: Way,
+    shift: Option<Way>,
+}
+
 /// Draws a line through points that are never twice the same in a row.
 priv fn Lines.draw(mut lines: Lines, given: Vec<Way>, closed: bool, hole: bool, area: bool, extent: f64, part: (f64, f64)) {
     let repeats = closed && given.len() > 1 && given[0] == given[given.len() - 1]
     let corners = if repeats { given.len() - 1 } else { given.len() }
     if corners < 2 || closed && corners < 3 { return }
-    let way = if lines.more == .GroupAndDistance || lines.kind.graded { near_turns(given[0..corners], closed, NEAR * extent / lines.larger) } else { given[0..corners].to_vec() }
+    let base = given[0..corners].to_vec()
     // Positive line-offset insets polygon outlines and outsets holes.
-    if lines.more == .Offset && area && closed && hole == is_clockwise(way) { way.reverse() }
-    let count = way.len()
-    let pen = Pen { extent, at: way[0], far: 0.0, edge: .None, start: part.0, rise: 0.0 }
-    if lines.kind.graded {
-        let length = 0.0
-        for i in 1..count { length += distance(way[i - 1], way[i]) }
-        pen.rise = (part.1 - part.0) / length
-    }
-    let first = heading(way[0], way[1])
-    if closed { lines.turn(mut pen, heading(way[count - 1], way[0]), first, false) }
+    if lines.more == .Offset && area && closed && hole == is_clockwise(base) { base.reverse() }
+    let length = if lines.kind.graded {
+        let sum = 0.0
+        for i in 1..base.len() { sum += distance(base[i - 1], base[i]) }
+        if closed { sum += distance(base[base.len() - 1], base[0]) }
+        if !area { lines.longest = std.num.max(lines.longest, sum) }
+        sum
+    } else { 0.0 }
+    let nodes = if (lines.more == .GroupAndDistance || lines.more == .Offset) && lines.larger <= 16.0 {
+        near_turns(base[0..base.len()], closed, NEAR * extent / lines.larger, lines.more == .Offset, extent / 8192.0)
+    } else { [Node { at, shift: .None } for at in base] }
+    let count = nodes.len()
+    // MapLibre starts a ring with its last edge already behind it, because the ring repeats its first point at the end.
+    let far = if area && closed { distance(base[base.len() - 1], base[0]) } else { 0.0 }
+    let pen = Pen { extent, at: nodes[0].at, far, offset_far: 0.0, last_at: .None, last_shift: .None, edge: .None, start: part.0, stop: part.1, rise: 0.0 }
+    if lines.kind.graded { pen.rise = (part.1 - part.0) / length }
+    let first = heading(nodes[0].at, nodes[1].at)
+    if closed { lines.turn(mut pen, heading(nodes[count - 1].at, nodes[0].at), first, false, nodes[0].shift) }
     else { lines.end(mut pen, first, -1.0, lines.kind.cap) }
     let before = first
     for i in 1..count {
-        pen.far += distance(way[i - 1], way[i])
-        pen.at = way[i]
+        pen.far += distance(nodes[i - 1].at, nodes[i].at)
+        pen.at = nodes[i].at
         if i + 1 == count && !closed { break }
-        let next = heading(way[i], way[(i + 1) % count])
-        lines.turn(mut pen, before, next, false)
+        let next = heading(nodes[i].at, nodes[(i + 1) % count].at)
+        lines.turn(mut pen, before, next, false, nodes[i].shift)
         before = next
     }
     if closed {
-        pen.far += distance(way[count - 1], way[0])
-        pen.at = way[0]
-        lines.turn(mut pen, before, first, true)
+        pen.far += distance(nodes[count - 1].at, nodes[0].at)
+        pen.at = nodes[0].at
+        lines.turn(mut pen, before, first, true, nodes[0].shift)
     } else { lines.end(mut pen, before, 1.0, lines.kind.cap) }
 }
 
@@ -176,15 +203,32 @@ priv struct Pen {
     at: Way,
     /// How far it went since the start of the line.
     far: f64,
+    /// How much longer the moved line is so far, for dashes.
+    offset_far: f64,
+    last_at: Option<Way>,
+    last_shift: Option<Way>,
     /// The piece of line that comes next goes on from here.
     edge: Option<Edge>,
-    /// Where this part starts on the whole line, and how much of that comes with each unit.
+    /// Where this part starts and ends on the whole line, and how much of that comes with each unit.
     start: f64,
+    stop: f64,
     rise: f64,
 }
 
 /// Draws a piece of line up to two corners, and goes on from there.
 priv fn Lines.reach(mut lines: Lines, mut pen: Pen, left: Corner, right: Corner, shift: Way) {
+    if lines.more == .Offset {
+        if pen.last_at is .Some(last) && pen.last_shift is .Some(old) {
+            let step = pen.at.plus(last.times(-1.0))
+            let long = (step.x * step.x + step.y * step.y).sqrt()
+            if long > 0.0 {
+                let change = shift.plus(old.times(-1.0))
+                pen.offset_far += (change.x * step.x + change.y * step.y) / long
+            }
+        }
+        pen.last_at = .Some(pen.at)
+        pen.last_shift = .Some(shift)
+    }
     let now = Edge { left: lines.put(pen, left, shift), right: lines.put(pen, right, shift) }
     if pen.edge is .Some(old) { for n in [old.left, old.right, now.left, old.right, now.left, now.right] { lines.order.push(n) } }
     pen.edge = .Some(now)
@@ -213,25 +257,47 @@ priv fn Lines.end(mut lines: Lines, mut pen: Pen, way: Way, past: f64, cap: Cap)
 
 /// A turn with a longer point than this folds back so far that its two pieces lie over each other. MapLibre has the same limit.
 priv const FOLDS: f64 = 2.0
-/// How far a round turn goes with one triangle, in radians.
-priv const STEP: f64 = 0.3
+
+/// A vector no longer than twice the width of the line, as much as a moved line can follow into a turn.
+priv fn capped(v: Way) -> Way {
+    let long = (v.x * v.x + v.y * v.y).sqrt()
+    if long > FOLDS { v.times(FOLDS / long) } else { v }
+}
+
+/// The way `line-offset` moves a corner along the angle between two ways.
+priv fn join_shift(from: Way, to: Way) -> Way {
+    let denom = std.num.max(1.0 + from.x * to.x + from.y * to.y, 0.000001)
+    capped(from.side().plus(to.side()).times(1.0 / denom))
+}
+
+/// How far around a turn a round slice lies, from 0 to 1. `cos` is the cosine between the two ways.
+/// Mixing their normals straight turns faster in the middle than around a circle; this bends the mix so the slices
+/// spread evenly, as a round turn does. The two curves in `cos` are fits for that bend.
+priv fn round_fraction(cos: f64, part: f64) -> f64 {
+    let middle = part - 0.5
+    let quartic = 1.0904 + cos * (-3.2452 + cos * (3.55645 - cos * 1.43519))
+    let quadratic = 0.848013 + cos * (-1.06021 + cos * 0.215638)
+    part + part * middle * (part - 1.0) * (quartic * middle * middle + quadratic)
+}
 
 /// A turn from one way to another. `closes` says that the line ends in this turn, where it also started.
-priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: bool) {
+/// `given` is the way a point near the turn moves sideways, when it is not the turn's own.
+priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: bool, given: Option<Way>) {
     let cos = from.x * to.x + from.y * to.y
     let length = (2.0 / std.num.max(1.0 + cos, 0.000001)).sqrt()
     let point = from.side().plus(to.side()).times(1.0 / std.num.max(1.0 + cos, 0.000001))
+    let shift = if given is .Some(way) { way } else { capped(point) }
     let pointed = match lines.kind.join {
         .Miter => length <= lines.kind.miter_limit,
         .Round => length <= lines.kind.round_limit,
         .Bevel => false,
     }
     if pointed || length < 1.0001 {
-        lines.reach(mut pen, Corner { beside: point, along: 0.0, across: 1.0 }, Corner { beside: point.times(-1.0), along: 0.0, across: -1.0 }, point)
+        lines.reach(mut pen, Corner { beside: point, along: 0.0, across: 1.0 }, Corner { beside: point.times(-1.0), along: 0.0, across: -1.0 }, shift)
         return
     }
     if length > FOLDS {
-        lines.fold(mut pen, from, to, closes)
+        lines.fold(mut pen, from, to, closes, shift)
         return
     }
     // Which side is the outside of the turn: 1 is the left.
@@ -239,28 +305,35 @@ priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: b
     let inside = Corner { beside: point.times(-outside), along: 0.0, across: -outside }
     let old = Corner { beside: from.side().times(outside), along: 0.0, across: outside }
     let new = Corner { beside: to.side().times(outside), along: 0.0, across: outside }
-    lines.reach_turn(mut pen, old, inside, point)
+    lines.reach_turn(mut pen, old, inside, shift)
     let .Some(edge) = pen.edge else { return }
     if closes { return }
     let (first, inner) = if outside > 0.0 { (edge.left, edge.right) } else { (edge.right, edge.left) }
-    let middle = lines.put(pen, Corner { beside: Way { x: 0.0, y: 0.0 }, along: 0.0, across: 0.0 }, point)
-    let end = lines.put(pen, new, point)
-    for n in [inner, first, middle, inner, middle, end] { lines.order.push(n) }
-    let angle = std.num.max(-1.0, std.num.min(1.0, cos)).acos()
-    let steps = if lines.kind.join == .Round { (angle / STEP).ceil().to_u64() } else { 1 }
     let last = first
-    for i in 1..=steps {
-        let part = -outside * angle * i.to_f64() / steps.to_f64()
-        let turned = old.beside.times(part.cos()).plus(old.beside.side().times(part.sin()))
-        let next = if i == steps { end } else { lines.put(pen, Corner { beside: turned, ..old }, point) }
-        for n in [middle, last, next] { lines.order.push(n) }
-        last = next
+    if lines.kind.join == .Round {
+        // MapLibre uses a slice for every 20 degrees of the turn, estimated from the two normals.
+        let cos_half = ((1.0 + cos) / 2.0).sqrt()
+        let angle = 2.0 * (2.0 - 2.0 * cos_half).sqrt()
+        let slices = std.num.max((angle * 9.0 / std.f64.PI).round().to_u64(), 1)
+        let first_normal = from.side()
+        let last_normal = to.side()
+        let change = last_normal.plus(first_normal.times(-1.0))
+        for m in 1..slices {
+            let t = round_fraction(cos, m.to_f64() / slices.to_f64())
+            let turned = first_normal.plus(change.times(t))
+            let long = (turned.x * turned.x + turned.y * turned.y).sqrt()
+            let next = lines.put(pen, Corner { beside: turned.times(outside / long), ..old }, shift)
+            for n in [inner, last, next] { lines.order.push(n) }
+            last = next
+        }
     }
+    let end = lines.put(pen, new, shift)
+    for n in [inner, last, end] { lines.order.push(n) }
     pen.edge = .Some(if outside > 0.0 { Edge { left: end, right: inner } } else { Edge { left: inner, right: end } })
 }
 
 /// A turn that almost goes back. Both pieces end in it by themselves: round, or cut off straight through the point.
-priv fn Lines.fold(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: bool) {
+priv fn Lines.fold(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: bool, shift: Way) {
     if lines.kind.join == .Round {
         lines.end(mut pen, from, 1.0, .Round)
         if closes { return }
@@ -273,10 +346,10 @@ priv fn Lines.fold(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: b
     let cut = across.times(1.0 / (across.x * from.side().x + across.y * from.side().y))
     let left = Corner { beside: cut, along: 0.0, across: 1.0 }
     let right = Corner { beside: cut.times(-1.0), along: 0.0, across: -1.0 }
-    lines.reach(mut pen, left, right, from.side())
+    lines.reach(mut pen, left, right, shift)
     if closes { return }
     pen.edge = .None
-    lines.reach(mut pen, Corner { across: 1.0, ..right }, Corner { across: -1.0, ..left }, to.side())
+    lines.reach(mut pen, Corner { across: 1.0, ..right }, Corner { across: -1.0, ..left }, shift)
 }
 
 /// Like [[Lines.reach]], for a corner on the outside of a turn and the one across from it.
@@ -290,8 +363,12 @@ priv fn Lines.put(mut lines: Lines, pen: Pen, corner: Corner, shift: Way) -> u32
     for n in [pen.at.x / pen.extent, pen.at.y / pen.extent, corner.beside.x, corner.beside.y, corner.along, corner.across] { lines.corners.push(n.to_f32()) }
     if lines.more != .Nothing { lines.corners.push(lines.group.to_f32()) }
     if lines.more == .GroupAndDistance || lines.more == .Offset { lines.corners.push((pen.far / pen.extent).to_f32()) }
-    if lines.more == .Offset { lines.corners.push(shift.x.to_f32()); lines.corners.push(shift.y.to_f32()) }
-    if lines.kind.graded { lines.corners.push((pen.start + pen.far * pen.rise).to_f32()); lines.corners.push(0.0) }
+    if lines.more == .Offset {
+        for n in [shift.x, shift.y, pen.offset_far, 0.0] { lines.corners.push(n.to_f32()) }
+    }
+    if lines.kind.graded {
+        for n in [pen.start, pen.stop, pen.start + pen.far * pen.rise, 0.0] { lines.corners.push(n.to_f32()) }
+    }
     number.to_u32()
 }
 
@@ -344,26 +421,60 @@ priv fn is_clockwise(ring: Vec<Way>) -> bool {
     sum < 0.0
 }
 
-/// Adds points shortly before and after sharp turns. The two sides of a line are not equally long at a turn, which makes its
-/// dashes slant up to the next point. This way they do so only near the turn. MapLibre does the same.
-priv fn near_turns(way: [Way], closed: bool, near: f64) -> Vec<Way> {
-    let all: Vec<Way> = []
-    let count = way.len()
-    for i in 0..count {
-        let at = way[i]
-        let turns = closed || i > 0 && i + 1 < count
-        let before = way[(i + count - 1) % count]
-        let after = way[(i + 1) % count]
-        let sharp = turns && heading(before, at).dot(heading(at, after)) < SHARP
-        if sharp && i > 0 { add_near(mut all, at, all[all.len() - 1], near) }
-        all.push(at)
-        if sharp { add_near(mut all, at, after, near) }
-    }
-    if closed && count > 2 && heading(way[count - 1], way[0]).dot(heading(way[0], way[1])) < SHARP { add_near(mut all, way[0], all[all.len() - 1], near) }
-    all
+/// The way a moved point near a join moves, so that it stays on the moved line.
+priv fn near_shift(normal: Way, offset: Way) -> Way {
+    let across = offset.dot(normal)
+    let along = offset.plus(normal.times(-across))
+    let max_along = (FOLDS * FOLDS - 1.0).sqrt()
+    let long = (along.x * along.x + along.y * along.y).sqrt()
+    let kept = if long > max_along { along.times(max_along / long) } else { along }
+    kept.plus(normal)
 }
 
-/// Adds the point that is `near` to `at`, on the way to `other`, if that is far enough away.
-priv fn add_near(mut all: Vec<Way>, at: Way, other: Way, near: f64) {
-    if distance(at, other) > 2.0 * near { all.push(at.plus(heading(at, other).times(near))) }
+/// The point `near` from `at` toward `other`, on the tile units other maps round to, or nothing when they are too close.
+priv fn near_point(at: Way, other: Way, near: f64, unit: f64) -> Option<Way> {
+    if distance(at, other) <= 2.0 * near { return .None }
+    let step = heading(at, other).times(near)
+    .Some(Way { x: at.x + ((step.x / unit) + 0.5).floor() * unit, y: at.y + ((step.y / unit) + 0.5).floor() * unit })
+}
+
+/// Adds points shortly before and after sharp turns. The two sides of a line are not equally long at a turn, which makes its
+/// dashes slant up to the next point. This way they do so only near the turn. MapLibre does the same.
+priv fn near_turns(way: [Way], closed: bool, near: f64, offset: bool, unit: f64) -> Vec<Node> {
+    let all: Vec<Node> = []
+    let count = way.len()
+    if count == 0 { return all }
+    let last = way[0]
+    // A ring adds one step at the end for the near point before its first corner.
+    let steps = if closed && count > 2 { count + 1 } else { count }
+    for step in 0..steps {
+        let i = step % count
+        let at = way[i]
+        let wrap = step == count
+        let end = !closed && (i == 0 || i + 1 == count)
+        let before = way[(i + count - 1) % count]
+        let after = way[(i + 1) % count]
+        let from = if end { at } else { heading(before, at) }
+        let to = if end { at } else { heading(at, after) }
+        let sharp = !end && from.dot(to) < SHARP
+        let join: Option<Way> = if sharp && offset { Option.Some(join_shift(from, to)) } else { .None }
+        if sharp && (wrap || !closed || i > 0) {
+            let origin = if closed { before } else { last }
+            if near_point(at, origin, near, unit) is .Some(point) {
+                all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(from.side(), j)) } else { .None } })
+            }
+        }
+        if !wrap {
+            all.push(Node { at, shift: .None })
+            let next = at
+            if sharp {
+                if near_point(at, after, near, unit) is .Some(point) {
+                    all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(to.side(), j)) } else { .None } })
+                    next = point
+                }
+            }
+            if !closed { last = next }
+        }
+    }
+    all
 }

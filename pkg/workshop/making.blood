@@ -23,6 +23,8 @@ pub struct Points {
     pub triangles: u64,
     /// Of circles that are sorted, as [[circle.Circles]] says.
     pub runs: Vec<(f64, u64)>,
+    /// How long the longest part of a line is, in tile units. 0 when there are none that know their length.
+    pub longest: f64,
 }
 
 /// How many points are drawn.
@@ -42,20 +44,20 @@ pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kin
             let triangles = areas.triangles.len()
             let order = areas.triangles.clone()
             order.append_cloned(areas.edges)
-            Points { each: areas.each(), numbers: areas.points, order, triangles, runs: [] }
+            Points { each: areas.each(), numbers: areas.points, order, triangles, runs: [], longest: 0.0 }
         }
         .Buildings => {
             let buildings = from.buildings(number, place, name, choice, mut groups)
-            Points { each: buildings.each(), triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles, runs: [] }
+            Points { each: buildings.each(), triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles, runs: [], longest: 0.0 }
         }
         .Lines { kind: k } => {
             let lines = from.lines(number, place, name, k, ends, choice, mut groups)
-            Points { each: lines.each(), triangles: lines.order.len(), numbers: lines.corners, order: lines.order, runs: [] }
+            Points { each: lines.each(), triangles: lines.order.len(), numbers: lines.corners, order: lines.order, runs: [], longest: lines.longest() }
         }
         .Circles => {
             let circles = from.circles(number, place, name, choice, mut groups)
             let each = circles.each()
-            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners, order: [], runs: circles.runs }
+            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners, order: [], runs: circles.runs, longest: 0.0 }
         }
     }
 }

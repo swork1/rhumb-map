@@ -143,7 +143,13 @@ pub fn Style.set_data(mut style: Style, id: str, fields: Vec<(str, Option<str>)>
         if known[i].source.id != id { continue }
         if known[i].source.geojson is .None { fail BadStyle { at: "source \"$id\"", why: "is not GeoJSON" } }
         let text = known[i].text.clone()
-        for (name, value) in fields { text = with_field(text, name, value)? }
+        for (name, value) in fields {
+            if name == "data" && value is .Some(given) {
+                let kind = std.json.Cursor.new(std.bytes.of_str(given)).kind()?
+                if kind != .Object && kind != .Str { fail BadStyle { at: "sources.$id.data", why: "must be GeoJSON, or the address of it" } }
+            }
+            text = with_field(text, name, value)?
+        }
         known[i] = know_source(id, std.json.Cursor.new(std.bytes.of_str(text)), "")?
         for j in 0..style.sources.len() {
             if style.sources[j].id != id { continue }

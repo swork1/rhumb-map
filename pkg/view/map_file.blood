@@ -2,6 +2,7 @@
 namespace view
 
 pub struct MapFile {
+    id: str,
     url: str,
     source: source.Source,
     raster: Option<RasterSource>,
@@ -66,6 +67,8 @@ pub struct Held {
     number: u64,
     triangles: u64,
     edges: u64,
+    /// How long the longest part of a line is, in tile units. 0 when there is none.
+    longest: f64,
 }
 
 /// What the shapes of a layer are made into.
@@ -177,10 +180,10 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
     source.id_from = from.id_from.clone()
     if from.geojson is .Some(g) && g.text != "" {
         try { source.read(std.bytes.of_str(g.text))? } catch {
-            rhumb_tile.Bad { why } => { news.problems.push("the data of source \"${from.id}\" $why") }
+            rhumb_tile.Bad { why } => { note_source_problem(mut news, from.id, "the data of source \"${from.id}\" $why") }
         }
     }
-    MapFile { url: from.url.clone(), source, raster, placed: if from.placed is .Some(place) { .Some(Placed.new(from.id, place)) } else { .None }, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, waits: true, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
+    MapFile { id: from.id.clone(), url: from.url.clone(), source, raster, placed: if from.placed is .Some(place) { .Some(Placed.new(from.id, place)) } else { .None }, vector, wanted: [], wishes: 0, half: .None, errands: [], orders: [], full: std.Set.new(), full_of: [], states, settled: false, waits: true, tiles: std.Map.new(), used: std.Map.new(), last: [], lost: [], tall: 0.0 }
 }
 
 /// Whether it has pictures, and no shapes.
@@ -330,7 +333,7 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
         let .Some(at) = view.files[i].settle(number) else { continue }
         let had_data = view.files[i].source.zooms() is .Some(_)
         try { view.files[i].source.give(at, whole, move bytes)? } catch {
-            rhumb_tile.Bad { why } => { view.news.problems.push("${view.files[i].url}: $why") }
+            rhumb_tile.Bad { why } => { let id = view.files[i].id.clone(); note_source_problem(mut view.news, id, "${view.files[i].url}: $why") }
         }
         // Other GeoJSON came for what was there.
         if at == source.WHOLE && had_data { view.files[i].drop_tiles(mut view.news) }
@@ -364,7 +367,8 @@ pub fn View.refuse(mut view: View, number: u64, why: str) {
         }
         let .Some(at) = view.files[i].settle(number) else { continue }
         view.files[i].source.refuse(at)
-        view.news.problems.push("${view.files[i].url}: $why")
+        let id = view.files[i].id.clone()
+        note_source_problem(mut view.news, id, "${view.files[i].url}: $why")
         return
     }
 }

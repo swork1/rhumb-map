@@ -42,7 +42,7 @@ export class Moves extends Evented {
   getZoom() { return this.#engine.where(this.#size())[2]; }
   getMinZoom() { return this.#engine.where(this.#size())[3]; }
   getMaxZoom() { return this.#engine.where(this.#size())[4]; }
-  setMinZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(zoom ?? 0, undefined)); }
+  setMinZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(zoom ?? -2, undefined)); }
   setMaxZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(undefined, zoom ?? 22)); }
 
   /** The area that the map stays in, or `null`. */

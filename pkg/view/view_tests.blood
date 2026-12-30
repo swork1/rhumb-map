@@ -128,7 +128,16 @@ test "GeoJSON that is in the style is drawn at once, and when it is broken that 
     assert news.orders.len() == 0 && news.shapes.len() == 1 && news.problems.len() == 0
     let _ = v.set_style(dot.replace("Point", "Dot"))?
     assert v.draw(512.0, 512.0).complete
-    assert v.take_news().problems == [r#"the data of source "d" has a shape of type "Dot""#]
+    let broken = v.take_news()
+    assert broken.problems == [r#"the data of source "d" has a shape of type "Dot""#]
+    assert broken.tile_errors.len() == 1 && broken.tile_errors[0].source == "d" && !broken.tile_errors[0].tile
+    // Broken GeoJSON in a style does not stop the style: the source stays empty and the error names it.
+    let _ = v.set_style(r#"{"version": 8, "sources": {"d": {"type": "geojson", "data": 42}}, "layers": [
+        {"id": "a", "type": "circle", "source": "d"}]}"#)?
+    assert v.draw(512.0, 512.0).complete
+    let empty = v.take_news()
+    assert empty.problems == [r#"the data of source "d" has something that is not an object"#]
+    assert empty.tile_errors.len() == 1 && empty.tile_errors[0].source == "d" && !empty.tile_errors[0].tile
 }
 
 test "a change makes only the shapes that it needs" {
