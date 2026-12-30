@@ -53,6 +53,8 @@ pub struct Ground {
     bearing: Option<f64>,
     /// Counts the changes of the heights, so that nets and tables are made again.
     version: u64,
+    /// The version of the heights of each tile, raised only when that tile is renewed.
+    versions: std.Map<u64, u64>,
     /// Old textures of tiles that old pictures still draw, until those pictures are painted again.
     held_textures: Vec<(u64, u64)>,
 }
@@ -63,7 +65,7 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
     source.keep_old = true
-    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, deepest: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0, bearing: .None, version: 0, held_textures: [] }
+    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, deepest: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0, bearing: .None, version: 0, versions: std.Map.new(), held_textures: [] }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
@@ -74,7 +76,7 @@ pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, dr
     for key in g.grids.keys() {
         if !g.source.tiles.contains(key) {
             let _ = g.grids.remove(key)
-            g.version += 1
+            let _ = g.versions.remove(key)
         }
     }
     g.note_zooms()
@@ -123,6 +125,7 @@ pub fn Ground.give(mut g: Ground, number: u64, width: u64, height: u64, pixels: 
     let old_texture = if g.source.tiles.get_view(key) is .Some(old) { old.texture } else { 0 }
     g.grids.insert(key, grid)
     g.version += 1
+    g.versions.insert(key, g.version)
     g.note_zooms()
     let hit = g.source.give_picture(number, now, expires, mut news)
     if old_texture != 0 {

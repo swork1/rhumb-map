@@ -94,7 +94,8 @@ pub fn Ground.under(g: Ground, spot: camera.Spot) -> From {
                 let (column, row) = ((x + across + i % 3 - 1) % across, y + i / 3)
                 if row > 0 && row <= across && g.grids.contains(tiles.tile_key(z, column, row - 1)) { around = around | (1u64 << i) }
             }
-            return .Tile { key, around, version: g.version }
+            let version = g.versions.get_cloned(key) ?? 0
+            return .Tile { key, around, version }
         }
         if z == 0 { break }
         z -= 1
