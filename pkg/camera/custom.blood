@@ -10,6 +10,13 @@ pub fn Camera.put_custom(c: Camera, mut out: [f64]) {
     let near = c.height / 50.0
     let far = c.depths().far * c.height * c.away
     let projection = perspective(c.width / c.height, fov, near, far)
+    let (roll_cos, roll_sin) = (c.roll_cos, c.roll_sin)
+    let (tall, wide) = (c.height / c.width, c.width / c.height)
+    for col in 0..4u64 {
+        let (x, y) = (projection[col * 4], projection[col * 4 + 1])
+        projection[col * 4] = roll_cos * x - tall * roll_sin * y
+        projection[col * 4 + 1] = wide * roll_sin * x + roll_cos * y
+    }
     let (ax, ay) = c.aside()
     projection[8] = -ax
     projection[9] = -ay
@@ -22,7 +29,7 @@ pub fn Camera.put_custom(c: Camera, mut out: [f64]) {
     m = mul(m, rotate_z(-c.bearing * PI / 180.0))
     m = mul(m, translate3(-c.x * world, -c.y * world, 0.0))
     m = mul(m, scale3(1.0, 1.0, ppm))
-    let model = mul(m, translate3(0.0, 0.0, -(c.relief.base * c.relief.times)))
+    let model = mul(m, translate3(0.0, 0.0, -c.elevation))
     let main = mul(model, scale3(world, world, world / ppm))
     for i in 0..16u64 {
         out[i] = projection[i]

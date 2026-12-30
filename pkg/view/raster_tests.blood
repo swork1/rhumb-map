@@ -20,7 +20,7 @@ test "raster tiles load, cancel when moved away, and handle 404 without retrying
     assert orders.len() == 4
     assert orders[0].raster && orders[0].picture
     // Zoom out: old z=1 orders are cancelled and z=0 is requested.
-    v.jump(.None, .Some(0.0), .None, .None)
+    v.jump(.None, .Some(0.0), .None, .None, .None)
     assert !v.draw(512.0, 512.0).complete
     let news = v.take_news()
     assert news.cancel.len() == 4
@@ -32,9 +32,9 @@ test "raster tiles load, cancel when moved away, and handle 404 without retrying
     assert after.orders.len() == 0 && after.problems.len() == 1
     assert after.tile_errors.len() == 1 && after.tile_errors[0].source == "r" && after.tile_errors[0].tile && after.tile_errors[0].z == 0 && after.tile_errors[0].x == 0 && after.tile_errors[0].y == 0
     // After looking elsewhere, it is asked for again.
-    v.jump(.None, .Some(1.0), .None, .None)
+    v.jump(.None, .Some(1.0), .None, .None, .None)
     let _ = v.draw(512.0, 512.0)
-    v.jump(.None, .Some(0.0), .None, .None)
+    v.jump(.None, .Some(0.0), .None, .None, .None)
     let _ = v.draw(512.0, 512.0)
     assert v.take_news().orders.any({ o => o.url == "/t/0/0/0.png" })
 }
@@ -159,7 +159,7 @@ test "raster fallback uses loaded parent, fades in new tile, and evicts unused L
     let _ = v.draw(512.0, 512.0)
     let _ = v.take_news()
     // Zoom to 1: before z=1 arrives, parent z=0 stands in (4 sub-rect draws).
-    v.jump(.None, .Some(1.0), .None, .None)
+    v.jump(.None, .Some(1.0), .None, .None, .None)
     let d1 = v.draw(512.0, 512.0)
     assert !d1.complete
     let steps1 = d1.steps
@@ -237,7 +237,7 @@ test "coarse tiles around the screen are always there, and nobody waits for them
     assert v.draw(256.0, 256.0).complete
     for number in coarse { v.give_picture(number, 512, 512) }
     // Far away none of the others is there, but there are no holes.
-    v.jump(.Some(camera.Center { lon: 40.0, lat: 10.0 }), .None, .None, .None)
+    v.jump(.Some(camera.Center { lon: 40.0, lat: 10.0 }), .None, .None, .None, .None)
     let next = v.draw(256.0, 256.0)
     assert !next.complete && next.steps.len() > 5 && next.steps[5] == graphics.RASTER
 }
@@ -257,17 +257,17 @@ test "while the map zooms out, closer tiles stand in before coarser ones" {
     let _ = v.set_style(r#"{"version": 8, "zoom": 3, "sources": {"r": {"type": "raster", "tileSize": 512, "tiles": ["/t/{z}/{x}/{y}.png"]}},
         "layers": [{"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 0}}]}"#)?
     // One tile of zoom 1, then those of zoom 3 around the middle.
-    v.jump(.None, .Some(0.0), .None, .None)
+    v.jump(.None, .Some(0.0), .None, .None, .None)
     let _ = v.draw(256.0, 256.0)
     let first = v.take_news().orders
     for o in first { v.give_picture(o.number, 512, 512) }
-    v.jump(.None, .Some(3.0), .None, .None)
+    v.jump(.None, .Some(3.0), .None, .None, .None)
     let _ = v.draw(256.0, 256.0)
     for o in v.take_news().orders { v.give_picture(o.number, 512, 512) }
     let close = v.draw(256.0, 256.0)
     assert close.complete
     // Each of the four tiles of zoom 2 has one of those in it. The other three quarters come from zoom 0.
-    v.jump(.None, .Some(2.0), .None, .None)
+    v.jump(.None, .Some(2.0), .None, .None, .None)
     let next = v.draw(256.0, 256.0)
     assert !next.complete && next.steps.len() == 5 + 16 * 29
     let from_first = [at for at in 0..16u64 if next.steps[5 + at * 29 + 1] == first[0].number.to_f32()]

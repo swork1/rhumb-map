@@ -482,6 +482,8 @@ heatmap-radius/pitch30
 heatmap-weight/default
 heatmap-weight/identity-property-function
 heatmap-weight/literal
+high-pitch/pitch95
+high-pitch/pitch95-roll135
 hillshade-accent-color/default
 hillshade-accent-color/literal
 hillshade-accent-color/terrarium
@@ -564,6 +566,10 @@ icon-pitch-alignment/viewport-rotation-alignment-map
 icon-pitch-scaling/rotation-alignment-map
 icon-pitch-scaling/rotation-alignment-viewport
 icon-pixelratio-mismatch/default
+icon-roll-alignment/auto-rotation-alignment-map
+icon-roll-alignment/auto-rotation-alignment-viewport
+icon-roll-alignment/map-rotation-alignment-viewport
+icon-roll-alignment/viewport-rotation-alignment-map
 icon-rotate/literal
 icon-rotate/property-function
 icon-rotate/with-offset
@@ -777,6 +783,7 @@ line-opacity/overlap
 line-opacity/property-function
 line-opacity/step-curve
 line-opacity/terrain
+line-overlap
 line-pattern/3x-on-2x-add-image
 line-pattern/@2x
 line-pattern/data-driven-width
@@ -1316,6 +1323,7 @@ sky/fog-ground-blend/global-state
 sky/fog-without-terrain
 sky/fog-without-terrain-fill-extrusion
 sky/fog-without-terrain-layer-order
+sky/fog-without-terrain-roll
 sky/horizon-color/default
 sky/horizon-color/function
 sky/horizon-color/global-state
@@ -1324,6 +1332,10 @@ sky/horizon-fog-blend/function
 sky/horizon-fog-blend/global-state
 sky/horizon-high-zoom
 sky/roll/roll-0
+sky/roll/roll10
+sky/roll/roll180
+sky/roll/roll45-with-text
+sky/roll/roll90
 sky/sky-color/default
 sky/sky-color/function
 sky/sky-color/global-state
@@ -1386,7 +1398,9 @@ terrain/fog
 terrain/fog-layer-above-symbol
 terrain/fog-layer-above-symbol-colored
 terrain/fog-no-sky-blend
+terrain/fog-no-sky-blend-roll
 terrain/fog-sky-blend
+terrain/fog-sky-blend-roll
 terrain/image
 terrain/image-wrap-eq-zl
 terrain/image-wrap-higher-zl
@@ -1458,6 +1472,8 @@ text-keep-upright/line-placement-false
 text-keep-upright/line-placement-true
 text-keep-upright/line-placement-true-offset
 text-keep-upright/line-placement-true-pitched
+text-keep-upright/line-placement-true-roll-pitch-bearing
+text-keep-upright/line-placement-true-rolled
 text-keep-upright/line-placement-true-rotated
 text-keep-upright/line-placement-true-text-anchor
 text-keep-upright/point-placement-align-map-false
@@ -1535,7 +1551,16 @@ text-pitch-alignment/viewport-overzoomed-single-glyph
 text-pitch-alignment/viewport-text-rotation-alignment-map
 text-pitch-alignment/viewport-text-rotation-alignment-viewport
 text-pitch-scaling/line-half
+text-pitch-scaling/line-half-roll
 text-radial-offset/basic
+text-roll-alignment/auto-symbol-placement-line
+text-roll-alignment/auto-symbol-placement-point
+text-roll-alignment/map-symbol-placement-line
+text-roll-alignment/map-symbol-placement-point
+text-roll-alignment/viewport-glyph-symbol-placement-line
+text-roll-alignment/viewport-glyph-symbol-placement-point
+text-roll-alignment/viewport-symbol-placement-line
+text-roll-alignment/viewport-symbol-placement-point
 text-rotate/anchor-bottom
 text-rotate/anchor-left
 text-rotate/anchor-right

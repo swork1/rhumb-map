@@ -241,3 +241,27 @@ test("a lost and restored graphics card tells the map and draws again", async ()
   assert.deepEqual(got.events, [["lost", "webglcontextlost"], ["restored", "webglcontextrestored"]]);
   assert.deepEqual(got.drawn, [255, 255, 255, 255]);
 });
+
+test("a custom layer matrix follows roll and elevation like map.project", async () => {
+  const got = await browser.run(async ({ Map, MercatorCoordinate }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const map = new Map({ container, style: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "white" } }] },
+      center: [10, 20], zoom: 6, pitch: 45, roll: 35, elevation: 500, centerClampedToGround: false, maxPitch: 180, pixelRatio: 1, interactive: false, attributionControl: false });
+    await map.once("load");
+    let seen;
+    map.addLayer({ id: "mine", type: "custom", render(gl, second) { seen = second; } });
+    await map.once("idle");
+    const at = MercatorCoordinate.fromLngLat([12, 21], 500);
+    const m = seen.defaultProjectionData.mainMatrix;
+    const [x, y, , w] = [0, 1, 2, 3].map((row) => m[row] * at.x + m[4 + row] * at.y + m[8 + row] * at.z + m[12 + row]);
+    const projected = [(x / w + 1) * 32, (1 - y / w) * 32];
+    const point = map.project([12, 21]);
+    const result = { projected, point: [point.x, point.y], elevation: map.getCenterElevation(), roll: map.getRoll() };
+    map.remove();
+    return result;
+  });
+  assert.ok(Math.hypot(got.projected[0] - got.point[0], got.projected[1] - got.point[1]) < 0.02, `${got.projected} ${got.point}`);
+  assert.equal(got.elevation, 500);
+  assert.equal(got.roll, 35);
+});

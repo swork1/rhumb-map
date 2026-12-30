@@ -47,7 +47,7 @@ test "a file of letters that cannot be had is a warning, and then they are drawn
     assert v.take_news().warnings.len() == 0
     // Moving the map and asking for the same file again does not warn again.
     v.refuse(first.orders[0].number, "404")
-    let _ = v.jump(.None, .Some(3.0), .None, .None)
+    let _ = v.jump(.None, .Some(3.0), .None, .None, .None)
     let _ = v.draw(512.0, 512.0)
     assert v.take_news().warnings.len() == 0
 }

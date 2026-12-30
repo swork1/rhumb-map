@@ -30,6 +30,24 @@ test "heights are downloaded, and say how high a place is" {
     assert v.height_at(west, false) is .None && v.credits() == "[]"
 }
 
+test "the middle follows the heights while clamped, and keeps the height it is given otherwise" {
+    let v = View.new()
+    let _ = v.set_style(GROUND)?
+    let _ = v.draw(512.0, 512.0)
+    for o in v.take_news().orders { v.give_heights(o.number, 4, 4, plain(4, 1000)) }
+    let _ = v.draw(512.0, 512.0)
+    assert v.has_terrain() && v.camera(512.0, 512.0).elevation() == 2000.0
+    v.set_center_clamped(false)
+    v.jump_to(.None, .None, .None, .None, .None, .Some(500.0))
+    assert v.camera(512.0, 512.0).elevation() == 500.0
+    v.set_center_clamped(true)
+    v.jump(.Some(camera.Center { lon: 0.0, lat: 0.0 }), .None, .None, .None, .None)
+    assert v.camera(512.0, 512.0).elevation() == 2000.0
+    let _ = v.change(r#"["setTerrain", null]"#)?
+    let _ = v.draw(512.0, 512.0)
+    assert !v.has_terrain() && v.camera(512.0, 512.0).elevation() == 0.0
+}
+
 test "a picture of heights that cannot be read is told, and the map goes on" {
     let v = View.new()
     let _ = v.set_style(GROUND)?

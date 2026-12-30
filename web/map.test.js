@@ -102,7 +102,7 @@ test("what goes wrong is told, and what is missing is warned about", async () =>
       errors.push((await map.once("error")).error.message);
       map.remove();
     }
-    const map = new Map({ container, roll: 3, style: { version: 8, sources: {}, layers: [{ id: "w", type: "model", source: "s" }] } });
+    const map = new Map({ container, style: { version: 8, sources: {}, layers: [{ id: "w", type: "model", source: "s" }] } });
     await map.once("load");
     map.remove();
     console.warn = warn;
@@ -115,7 +115,7 @@ test("what goes wrong is told, and what is missing is warned about", async () =>
     "cannot download the style /gone.json: 404", "cannot use this style: version must be 8",
   ]);
   assert.deepEqual(seen.warnings, [
-    'Rhumb Map: not supported yet: the option "roll"', 'Rhumb Map: not supported yet: layer "w": type "model"',
+    'Rhumb Map: not supported yet: layer "w": type "model"',
   ]);
   assert.equal(seen.missing, 'there is no container "nowhere" on the page');
 });

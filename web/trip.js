@@ -4,7 +4,7 @@ import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
 import { pointOf } from "./point.js";
 
-const KNOWN = ["center", "zoom", "bearing", "pitch", "offset", "around", "duration", "maxDuration", "easing", "animate", "essential", "curve", "speed", "screenSpeed", "minZoom",
+const KNOWN = ["center", "zoom", "bearing", "pitch", "roll", "elevation", "offset", "around", "duration", "maxDuration", "easing", "animate", "essential", "curve", "speed", "screenSpeed", "minZoom",
   "linear", "maxZoom", "padding"];
 const STEPS = 100; // of an own easing
 
@@ -22,13 +22,13 @@ export function readTrip(fly, options, edges, warn) {
   for (const [name, value] of Object.entries(options)) {
     if (!KNOWN.includes(name) && value !== undefined) warn(`${name} in ${fly ? "flyTo" : "easeTo"}`);
   }
-  const { center, zoom, bearing, pitch, offset = [0, 0], around, duration, maxDuration, easing, animate = true, essential = false, curve = 1.42, speed = 1.2, screenSpeed, minZoom, padding } = options;
+  const { center, zoom, bearing, pitch, roll, elevation, offset = [0, 0], around, duration, maxDuration, easing, animate = true, essential = false, curve = 1.42, speed = 1.2, screenSpeed, minZoom, padding } = options;
   const [right, down] = pointOf(offset);
   const place = center && LngLat.convert(center);
   const middle = around && LngLat.convert(around);
   const still = !animate || (!essential && matchMedia("(prefers-reduced-motion: reduce)").matches);
   return {
-    fly, lng: place?.lng, lat: place?.lat, zoom, bearing, pitch, padding: padding === undefined ? [] : readPadding(padding, edges), right, down, around_lng: middle?.lng, around_lat: middle?.lat,
+    fly, lng: place?.lng, lat: place?.lat, zoom, bearing, pitch, roll, elevation, padding: padding === undefined ? [] : readPadding(padding, edges), right, down, around_lng: middle?.lng, around_lat: middle?.lat,
     duration: still ? 0 : duration, duration_most: maxDuration, speed: screenSpeed ? screenSpeed / curve : speed, curve, peak: minZoom,
     easing: sampleEasing(easing),
   };

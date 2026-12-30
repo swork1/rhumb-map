@@ -102,15 +102,27 @@ pub fn map_new() -> u64 { std.hot.box_new<Held>(Held { view: view.View.new(), an
 @export("map_remove")
 pub fn map_remove(map: u64) { std.hot.box_drop<Held>(map) }
 
-/// Goes to a place, in degrees. What is not a number stays as it is, or as the style says. Returns what happened, as in
+/// Goes to a place, in degrees, and an elevation in meters. What is not a number stays as it is, or as the style says. Returns what happened, as in
 /// `pkg/view/motion.blood`.
 @export("map_jump")
-pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f64) -> u32 {
+pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f64, roll: f64, elevation: f64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let center = if lon == lon && lat == lat { Option<camera.Center>.Some(camera.Center { lon, lat }) } else { Option<camera.Center>.None }
-        held.view.jump(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None }, if bearing - bearing == 0.0 { Option<f64>.Some(bearing) } else { Option<f64>.None }, if pitch == pitch { Option<f64>.Some(pitch) } else { Option<f64>.None })
+        held.view.jump_to(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None }, if bearing - bearing == 0.0 { Option<f64>.Some(bearing) } else { Option<f64>.None }, if pitch == pitch { Option<f64>.Some(pitch) } else { Option<f64>.None }, if roll == roll { Option<f64>.Some(roll) } else { Option<f64>.None }, if elevation == elevation { Option<f64>.Some(elevation) } else { Option<f64>.None })
         held.view.tell()
     }
+}
+
+/// Whether the middle of the screen follows the ground: 1, or 0.
+@export("map_set_center_clamped")
+pub fn map_set_center_clamped(map: u64, on: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_center_clamped(on != 0) }
+}
+
+/// Whether the edges of the ground hang down to hide gaps between tiles: 1, or 0.
+@export("map_set_skirts")
+pub fn map_set_skirts(map: u64, on: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_skirts(on != 0) }
 }
 
 /// Puts the eye at a place, as `pkg/camera/eye.blood` says, with this bearing and pitch. Returns what happened, like `map_jump`.
@@ -235,7 +247,8 @@ pub fn map_set_glide(map: u64, linearity: f64, max_speed: f64, deceleration: f64
 }
 
 /// A finger, or the mouse with its button down: `what` is 0 when a mouse or a pen comes down and 6 when a finger does, 1 when it moves, 2 when it goes up, 3 when
-/// the browser takes it away, 4 when it comes down to turn the map, and 5 when it comes down but does not move the map alone. `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
+/// the browser takes it away, 4 when it comes down to turn the map, 7 when it comes down to roll it, and 5 when it comes down but does not move the map alone.
+/// `x` and `y` are in pixels of the page, from the top left of the map. `time` is in milliseconds.
 @export("map_finger")
 pub fn map_finger(map: u64, what: u32, finger: i32, x: f64, y: f64, time: f64, width: f64, height: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held =>
@@ -245,6 +258,7 @@ pub fn map_finger(map: u64, what: u32, finger: i32, x: f64, y: f64, time: f64, w
             6 => held.view.finger_down(id, x, y, time),
             1 => held.view.finger_moved(id, x, y, time, width, height),
             4 => held.view.turn_down(id, x, y),
+            7 => held.view.roll_down(id, x, y),
             5 => held.view.touch_down(id, x, y, time),
             _ => held.view.finger_up(id, time, what == 3),
         }
@@ -276,7 +290,8 @@ pub fn map_custom_camera(map: u64, width: f64, height: f64, mut out: [f64]) -> u
 }
 
 /// Writes where the map looks: degrees east, degrees north, the zoom, its two limits, the zoom that it is on its way to,
-/// which way is up, how far it is tilted, and the two limits of that.
+/// which way is up, how far it is tilted, the two limits of that, and how far the screen is rolled, with the height of
+/// the middle of the screen and whether it follows the ground.
 @export("map_where")
 pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
@@ -286,8 +301,9 @@ pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
     let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z, eye.base() * eye.times()]
-    for i in 0..std.num.min(out.len(), 19) { out[i] = parts[i] }
+    let clamped = std.hot.with_box<Held, bool>(map) { held => held.view.center_clamped() }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z, eye.elevation(), eye.roll(), if clamped { 1.0 } else { 0.0 }]
+    for i in 0..std.num.min(out.len(), 21) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. `state` is a JSON object with the page's values for the whole style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

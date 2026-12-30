@@ -68,8 +68,8 @@ pub const PATTERN_BY: f32 = 25.0
 pub const LINE_PAT: f32 = 26.0
 /// Icons or words that are drawn by their height: on a turned map, others are further down. The shape, how many points, and which.
 pub const SORT: f32 = 27.0
-/// How the map is tilted, for all that follows: how much lower it gets, how much nearer a pixel further down is, and where the place that it looks
-/// at is on the screen, as WebGL counts.
+/// How the map is tilted and rolled, for all that follows: how much lower it gets, how much nearer a pixel further down is, where the place that it looks
+/// at is on the screen, as WebGL counts, and the cosine and sine of how far the screen is rolled.
 pub const TILT: f32 = 28.0
 /// Begins a picture of the ground: its number, how many pixels it has on a side, and how many of those there are for one of the page.
 /// What follows is drawn into it, until the picture is done.

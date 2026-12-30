@@ -67,6 +67,9 @@ export class Moves extends Evented {
   getMaxPitch() { return this.#engine.where(this.#size())[9]; }
   setMinPitch(pitch) { return this.#limit(() => this.#engine.limitPitch(pitch ?? 0, undefined)); }
   setMaxPitch(pitch) { return this.#limit(() => this.#engine.limitPitch(undefined, pitch ?? 60)); }
+  /** How far the screen is rolled around its middle, in degrees. */
+  getRoll() { return this.#engine.where(this.#size())[19]; }
+  setRoll(roll, data) { return this.jumpTo({ roll }, data); }
 
   /** Moves smoothly. `web/trip.js` lists the options. */
   easeTo(options, data) { return this.#go(false, options, data); }
@@ -81,7 +84,7 @@ export class Moves extends Evented {
   /** Turns smoothly, until this direction is on top. */
   rotateTo(bearing, options, data) { return this.easeTo({ ...options, bearing }, data); }
   /** The same, and the map lies flat again. */
-  resetNorthPitch(options, data) { return this.easeTo({ duration: 1000, ...options, bearing: 0, pitch: 0 }, data); }
+  resetNorthPitch(options, data) { return this.easeTo({ duration: 1000, ...options, bearing: 0, pitch: 0, roll: 0 }, data); }
   resetNorth(options, data) { return this.rotateTo(0, { duration: 1000, ...options }, data); }
   /** Puts north on top if that is close. */
   snapToNorth(options, data) { return Math.abs(this.getBearing()) < this.#snap ? this.resetNorth(options, data) : this; }
@@ -135,6 +138,12 @@ export class Moves extends Evented {
   getHorizontalFieldOfView() { const { width, height } = this.#size(); return height > 0 ? Math.atan(Math.tan(this.getVerticalFieldOfView() * Math.PI / 360) * width / height) * 360 / Math.PI : 0; }
   /** How high the ground is where the camera looks, in meters as it is drawn. */
   getCameraTargetElevation() { return this.#engine.where(this.#size())[18]; }
+  /** How high the middle of the screen is drawn, in meters above sea level. */
+  getCenterElevation() { return this.#engine.where(this.#size())[18]; }
+  setCenterElevation(elevation, data) { return this.jumpTo({ elevation }, data); }
+  /** Whether the middle of the screen follows the ground. */
+  getCenterClampedToGround() { return this.#engine.where(this.#size())[20] === 1; }
+  setCenterClampedToGround(on) { if (!this.#isRemoved()) this.#engine.setCenterClamped(on); }
   setVerticalFieldOfView(angle, data) {
     if (this.#isRemoved()) return this;
     const before = this.getVerticalFieldOfView();
@@ -166,7 +175,7 @@ export class Moves extends Evented {
     if (!found) throw new Error("cannot calculate camera options when from and to are the same point");
     return { center: new LngLat(found[0], found[1]), zoom: found[2], bearing: found[3], pitch: found[4] };
   }
-  #eye() { return new MercatorCoordinate(...this.#engine.where(this.#size()).slice(15)); }
+  #eye() { return new MercatorCoordinate(...this.#engine.where(this.#size()).slice(15, 18)); }
 
   /** Room that stays free at the edges, for what the page puts there: one number, or `{ top, right, bottom, left }`. The place that the map looks at
    *  is in the middle of the rest, and it turns around that. */
@@ -215,11 +224,11 @@ export class Moves extends Evented {
   }
 
   /** Goes to a place at once. */
-  jumpTo({ center, zoom, bearing, pitch, padding, ...rest }, data) {
+  jumpTo({ center, zoom, bearing, pitch, roll, elevation, padding, ...rest }, data) {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
     if (padding !== undefined) this.#engine.pad(readPadding(padding, this.#edges()));
-    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch);
+    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch, roll, elevation);
     this.triggerRepaint();
     this.#changed(events, data);
     return this;

@@ -197,5 +197,3 @@ void main() { color = tint; }`]]) {
   assert.ok(got.both.screens >= 1, `${got.both.screens}`);
   assert.deepEqual(got.both.color, [0, 0, 255, 255]);
 });
-
-test(" a custom layer gets f64 matrices and the fields of its camera,

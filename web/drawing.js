@@ -1,18 +1,15 @@
 // Does with WebGL what the WebAssembly says. `pkg/graphics/calls/calls.blood` has what each number means.
-
 import { makeProgram } from "./programs.js";
-
 const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP, CUSTOM] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const [DEEP, EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64];
 const [ALL, MARKED, MARKS] = [0, 1, 2];
 const [SMALLER, CLOSEST] = [2, 4];
 const WHOLE = -1;
-
 export class Drawing {
   #gl;
   #programs = []; // those that were needed so far
   #program; // the one in use
-  #how = -1;
+  #how = 0;
   #samplers;
   #marks = [ALL, 0];
   #shapes = new Map(); // number of a shape to where its points are, and its tables
@@ -21,7 +18,6 @@ export class Drawing {
   #sharp; // how to let pictures stay sharp when they are seen from the side. Most graphics cards can do that.
   #rooms = []; // for the marks of pictures
   #target = [null, 0, 0]; // what is drawn on, and its size in pixels
-
   constructor(gl, canvas) {
     this.#gl = gl;
     this.canvas = canvas;
@@ -36,17 +32,14 @@ export class Drawing {
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
-
   /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
   add({ number, each, points, order }) {
     this.#shapes.set(number, this.#points(each, points, order));
   }
-
   /** The same with only the room for them, which `fill` fills a part at a time. */
   open({ number, each, points, order }) {
     this.#shapes.set(number, this.#points(each, points.byteLength, order, order.byteLength));
   }
-
   /** `part` is a part of the points or of the order, which starts at number `from` there. */
   fill(number, from, part) {
     const gl = this.#gl;
@@ -56,7 +49,6 @@ export class Drawing {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferSubData(kind, part.BYTES_PER_ELEMENT * from, part);
   }
-
   /** Lets go of a shape. */
   drop(number) {
     const { buffer, turns, list, tables } = this.#shapes.get(number);
@@ -66,7 +58,6 @@ export class Drawing {
     this.#gl.deleteVertexArray(list);
     this.#shapes.delete(number);
   }
-
   /** Puts a decoded picture of a tile on the graphics card. */
   addRaster(number, bitmap) {
     const gl = this.#gl;
@@ -75,7 +66,6 @@ export class Drawing {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
-
   dropRaster(number) {
     const picture = this.#pictures.get(number);
     if (!picture) return;
@@ -83,13 +73,11 @@ export class Drawing {
     this.#gl.deleteFramebuffer(picture.frame ?? null);
     this.#pictures.delete(number);
   }
-
   /** Lets go of all that belongs to tiles. The atlases stay. */
   forget() {
     for (const number of this.#shapes.keys()) if (number > 0) this.drop(number);
     for (const number of this.#pictures.keys()) if (number > 0) this.dropRaster(number);
   }
-
   /** Puts the graphics card back the way this drawing expects it, after a custom layer or at the start of a frame with one. */
   #baseState() {
     const gl = this.#gl;
@@ -117,10 +105,9 @@ export class Drawing {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]);
     gl.viewport(0, 0, this.#target[1], this.#target[2]);
     this.#program = null;
-    this.#how = -1;
+    this.#how = null;
     this.#marks = [ALL, -1];
   }
-
   /** `pages` are the pictures of the page, by number. */
   follow(calls, pages) {
     const gl = this.#gl;
@@ -174,7 +161,6 @@ export class Drawing {
       }
     }
   }
-
   /** Draws, and says where the next call is. */
   #draw(calls, from) {
     const gl = this.#gl;
@@ -214,7 +200,6 @@ export class Drawing {
     } else gl.drawArrays(kind, first, count);
     return end;
   }
-
   /** Gives numbers to the program in use. */
   #give({ at, type }, calls, from, count) {
     const gl = this.#gl;
@@ -225,7 +210,6 @@ export class Drawing {
     else if (type === gl.FLOAT_VEC3) gl.uniform3fv(at, calls, from, count);
     else gl.uniform1i(at, calls[from]);
   }
-
   /** Draws or prerenders a custom layer, and puts back what its code may have changed. */
   #customCall(calls, at) {
     const gl = this.#gl;
@@ -250,10 +234,9 @@ export class Drawing {
     }
     return at;
   }
-
   #set(how) {
     const gl = this.#gl;
-    const changed = this.#how ^ how;
+    const changed = this.#how === null ? 0x7ff : this.#how ^ how;
     if (!changed) return;
     this.#how = how;
     const turn = (what, on) => { if (on) gl.enable(what); else gl.disable(what); };
@@ -268,7 +251,6 @@ export class Drawing {
       } else gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
     }
   }
-
   #stay(marks, mark) {
     const gl = this.#gl;
     const [before, old] = this.#marks;
@@ -279,9 +261,7 @@ export class Drawing {
     gl.stencilFunc(marks === MARKS ? gl.ALWAYS : gl.EQUAL, mark, 255);
     if (before !== marks) gl.stencilOp(gl.KEEP, gl.KEEP, marks === MARKED ? gl.KEEP : marks === MARKS ? gl.REPLACE : gl.INCR);
   }
-
   #find(number, table) { return table ? this.#shapes.get(number)?.tables.get(table) : this.#pictures.get(number); }
-
   /** Gets a picture ready to be filled. The first time, it makes one. */
   #bind(number, table) {
     const gl = this.#gl;
@@ -299,7 +279,6 @@ export class Drawing {
     picture.small = false;
     return picture;
   }
-
   #make(number, table, holds, width, height, stays, numbers) {
     const gl = this.#gl;
     const picture = this.#bind(number, table);
@@ -310,12 +289,10 @@ export class Drawing {
     gl.texImage2D(gl.TEXTURE_2D, 0, inside, width, height, 0, kind, type, all);
     [picture.kind, picture.type] = [kind, type];
   }
-
   #write(number, table, x, y, width, height, pixels) {
     const { kind, type } = this.#bind(number, table);
     this.#gl.texSubImage2D(this.#gl.TEXTURE_2D, 0, x, y, width, height, kind, type, pixels);
   }
-
   /** Says how the picture in use is read. */
   #read(picture, how) {
     const gl = this.#gl;
@@ -329,7 +306,6 @@ export class Drawing {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, how ? gl.LINEAR : gl.NEAREST);
     if (how >= SMALLER && this.#sharp) gl.texParameterf(gl.TEXTURE_2D, this.#sharp[0], how === CLOSEST ? 1 : this.#sharp[1]);
   }
-
   /** What is drawn next goes to this picture, or for 0 to the screen. */
   #aim(number, table, width, height, marked) {
     const gl = this.#gl;
@@ -348,7 +324,6 @@ export class Drawing {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture.texture, 0);
     if (room) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, room.buffer);
   }
-
   /** `points` and `room` can also be only how many bytes there will be. */
   #points(each, points, order = [], room = order) {
     const gl = this.#gl;

@@ -130,10 +130,20 @@ priv fn Bent.lie(f: Bent, line: Line, on: Spot, letter: f64, scale: f64, back: b
 /// Which way a text of this size goes. `standing` is the same text for a line that goes down, if it has letters that can stand.
 /// `.None` when it does not fit on its line.
 pub fn Bent.way(f: Bent, standing: Option<view Bent>, line: Line, on: Spot, scale: f64, upright: bool) -> Option<Course> {
+    f.way_placed(standing, line, on, scale, upright, { x, y => (x, y) })
+}
+
+/// The same, with a way of seeing where a point of the line is on the screen.
+pub fn Bent.way_placed(f: Bent, standing: Option<view Bent>, line: Line, on: Spot, scale: f64, upright: bool, place: (f64, f64) -> (f64, f64)) -> Option<Course> {
     let .Some(first) = f.lie(line, on, f.start, scale, false) else { return .None }
     let .Some(last) = f.lie(line, on, f.end, scale, false) else { return .None }
-    let side = line.side_of(on, on.after)
-    let (right, down) = if f.start == f.end { (side.1, -side.0) } else { (last.x - first.x, last.y - first.y) }
+    let (first, last) = (place(first.x, first.y), place(last.x, last.y))
+    let (right, down): (f64, f64) = if f.start == f.end {
+        let (a, b) = (place(line.point(on, on.after).0, line.point(on, on.after).1), place(line.point(on, on.after + 1).0, line.point(on, on.after + 1).1))
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1)
+        let length = (dx * dx + dy * dy).sqrt()
+        if length > 0.0 { (dx / length, dy / length) } else { (1.0f64, 0.0f64) }
+    } else { (last.0 - first.0, last.1 - first.1) }
     if standing is .Some(text) && down.abs() > right.abs() {
         let back = down < 0.0
         if text.lie(line, on, text.start, scale, back) is .None || text.lie(line, on, text.end, scale, back) is .None { return .None }

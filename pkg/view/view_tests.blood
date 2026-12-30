@@ -22,7 +22,7 @@ test "backgrounds lie over each other, at the zooms where they show" {
     assert styled.set_style(TWO)?.len() == 0
     assert steps(mut styled) == [graphics.CLEAR, 0.5, 0.0, 0.5, 1.0]
     let far = View.new()
-    far.jump(.None, .Some(4.0), .None, .None)
+    far.jump(.None, .Some(4.0), .None, .None, .None)
     let _ = far.set_style(TWO)?
     assert steps(mut far) == [graphics.CLEAR, 1.0, 0.0, 0.0, 1.0]
 }
@@ -102,7 +102,7 @@ test "the answer to an order of an earlier style is left alone" {
 
 test "a drag tells its start, its steps and its end" {
     let v = View.new()
-    v.jump(.Some(camera.Center { lon: 0.0, lat: 0.0 }), .Some(3.0), .None, .None)
+    v.jump(.Some(camera.Center { lon: 0.0, lat: 0.0 }), .Some(3.0), .None, .None, .None)
     assert v.tell() == MOVE_START | ZOOM_START | MOVE | ZOOM | ZOOM_END | MOVE_END
     assert v.tell() == 0
     v.finger_down(1, 100.0, 100.0, 0.0)
@@ -117,7 +117,7 @@ test "a drag tells its start, its steps and its end" {
 
 test "a wheel zooms within the limits, and the map says when it is done" {
     let v = View.new()
-    v.jump(.None, .Some(3.0), .None, .None)
+    v.jump(.None, .Some(3.0), .None, .None, .None)
     let _ = v.tell()
     v.limit_zoom(2.0, 3.5)
     v.wheel(0.0, 0.0, -300.0, false)
@@ -130,7 +130,7 @@ test "a wheel zooms within the limits, and the map says when it is done" {
     }
     assert all == MOVE_START | ZOOM_START | MOVE | ZOOM | ZOOM_END | MOVE_END
     assert v.camera(512.0, 512.0).zoom() == 3.5
-    v.jump(.None, .Some(0.0), .None, .None)
+    v.jump(.None, .Some(0.0), .None, .None, .None)
     assert v.camera(512.0, 512.0).zoom() == 2.0
 }
 
@@ -231,7 +231,7 @@ test "a paused source keeps its tiles while the map zooms, until it is resumed" 
     let first = v.take_news()
     assert first.shapes.len() == 1 && first.orders.len() == 0
     v.pause_source("d", true, 64.0, 64.0)
-    v.jump(.None, .Some(2.0), .None, .None)
+    v.jump(.None, .Some(2.0), .None, .None, .None)
     assert v.draw(64.0, 64.0).complete
     let paused = v.take_news()
     assert paused.shapes.len() == 0 && paused.orders.len() == 0
@@ -242,9 +242,9 @@ test "a paused source keeps its tiles while the map zooms, until it is resumed" 
 
 test "a turn tells its start and its end, also when it goes on for a while" {
     let v = View.new()
-    v.jump(.None, .Some(3.0), .None, .None)
+    v.jump(.None, .Some(3.0), .None, .None, .None)
     let _ = v.tell()
-    v.jump(.None, .None, .Some(400.0), .None)
+    v.jump(.None, .None, .Some(400.0), .None, .None)
     assert v.tell() == MOVE_START | ROTATE_START | MOVE | ROTATE | ROTATE_END | MOVE_END
     assert (v.camera(512.0, 512.0).bearing() - 40.0).abs() < 0.000001
 }
@@ -261,15 +261,31 @@ test "tiles give their labels room from the highest zoom, then world, x and y" {
 
 test "a tilt stays within its limits, and tells its start and its end" {
     let v = View.new()
-    v.jump(.None, .Some(3.0), .None, .None)
+    v.jump(.None, .Some(3.0), .None, .None, .None)
     let _ = v.tell()
-    v.jump(.None, .None, .None, .Some(80.0))
+    v.jump(.None, .None, .None, .Some(80.0), .None)
     assert v.tell() == MOVE_START | PITCH_START | MOVE | PITCH | PITCH_END | MOVE_END
     assert v.camera(512.0, 512.0).pitch() == 60.0
     v.limit_pitch(20.0, 99.0)
-    assert v.camera(512.0, 512.0).pitch() == 80.0 && v.pitch_limits() == (20.0, camera.PITCH_MOST)
-    v.jump(.None, .None, .None, .Some(0.0))
+    assert v.camera(512.0, 512.0).pitch() == 80.0 && v.pitch_limits() == (20.0, 99.0)
+    v.jump(.None, .None, .None, .Some(0.0), .None)
     assert v.camera(512.0, 512.0).pitch() == 20.0
+}
+
+test "the middle keeps its height only when it does not follow the ground" {
+    let v = View.new()
+    assert v.center_clamped()
+    v.jump_to(.None, .None, .None, .None, .None, .Some(250.0))
+    assert v.camera(512.0, 512.0).elevation() == 0.0
+    v.set_center_clamped(false)
+    assert !v.center_clamped()
+    v.jump_to(.None, .None, .None, .None, .None, .Some(250.0))
+    assert v.camera(512.0, 512.0).elevation() == 250.0
+    v.jump_to(.Some(camera.Center { lon: 10.0, lat: 20.0 }), .Some(4.0), .None, .None, .None, .None)
+    assert v.camera(512.0, 512.0).elevation() == 250.0
+    v.set_center_clamped(true)
+    v.jump(.Some(camera.Center { lon: 10.0, lat: 20.0 }), .None, .None, .None, .None)
+    assert v.camera(512.0, 512.0).elevation() == 0.0
 }
 
 test "the colors along a line are sent once, and let go with the layer" {

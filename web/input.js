@@ -5,15 +5,17 @@ export class Input {
   #finger;
   #held = new Set();
   #turns;
+  #rolls;
   #wheels;
   #stop = new AbortController();
 
-  /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map, and `wheels` whether
-   *  the wheel may zoom it. A press that `takes` says yes to is for something else. While `isGentle` says so, it takes two fingers to move the map.
-   *  With `turnKey` held down, the left button turns the map as the right one does. */
-  constructor(holder, { finger, wheel, after, turns, wheels, takes, isGentle, turnKey = "Control" }) {
+  /** Calls `finger` and `wheel` with what happened, and then `after`. `turns` says whether the mouse may turn the map, `rolls` whether it may
+   *  roll it with Ctrl and the right button, and `wheels` whether the wheel may zoom it. A press that `takes` says yes to is for something else.
+   *  While `isGentle` says so, it takes two fingers to move the map. With `turnKey` held down, the left button turns the map as the right one does. */
+  constructor(holder, { finger, wheel, after, turns, rolls = () => false, wheels, takes, isGentle, turnKey = "Control" }) {
     this.#wheels = wheels;
     this.#turns = turns;
+    this.#rolls = rolls;
     this.#holder = holder;
     this.#finger = finger;
     // Without this, the browser moves the page instead.
@@ -30,18 +32,20 @@ export class Input {
     const down = tell("down");
     const [touch, one] = [tell("touch"), tell("finger")];
     const turn = tell("turn");
+    const roll = tell("roll");
     holder.addEventListener("pointerdown", (event) => {
       if (takes(event)) return;
       const mouse = event.pointerType === "mouse";
-      const turning = mouse && (event.button === 2 || event.button === 0 && event.getModifierState(turnKey));
-      if (turning ? !this.#turns() : mouse && event.button !== 0) return;
+      const rolling = mouse && event.button === 2 && event.ctrlKey && this.#rolls();
+      const turning = mouse && !rolling && (event.button === 2 || event.button === 0 && event.getModifierState(turnKey));
+      if (turning ? !this.#turns() : mouse && !rolling && event.button !== 0) return;
       // Hear of it outside the map too. A pointer that is gone already cannot do that.
       try { holder.setPointerCapture(event.pointerId); } catch { return; }
       this.#held.add(event.pointerId);
-      (turning ? turn : event.pointerType !== "touch" ? down : isGentle() ? touch : one)(event);
+      (rolling ? roll : turning ? turn : event.pointerType !== "touch" ? down : isGentle() ? touch : one)(event);
     }, { signal });
     // Some computers open their menu when the button comes down, others when it goes up again.
-    holder.addEventListener("contextmenu", (event) => { if (this.#turns()) event.preventDefault(); }, { signal });
+    holder.addEventListener("contextmenu", (event) => { if (this.#turns() || this.#rolls()) event.preventDefault(); }, { signal });
     const moved = tell("move");
     holder.addEventListener("pointermove", (event) => { if (holder.hasPointerCapture(event.pointerId)) moved(event); }, { signal });
     for (const [type, what] of [["pointerup", "up"], ["pointercancel", "lost"]]) {

@@ -12,6 +12,8 @@ pub struct Trip {
     pub zoom: Option<f64>,
     pub bearing: Option<f64>,
     pub pitch: Option<f64>,
+    pub roll: Option<f64>,
+    pub elevation: Option<f64>,
     /// Room to keep free at the top, right, bottom and left from then on, or empty.
     pub padding: Vec<f64>,
     /// Where the place comes, in pixels from the middle of the screen.
@@ -38,6 +40,8 @@ priv struct Going {
     padding: (camera.Padding, camera.Padding),
     duration: f64,
     easing: Vec<f64>,
+    /// The elevation of the middle of the screen at the start and at the end, in meters above sea level.
+    elevation: (f64, f64),
     /// When its first step was.
     start: Option<f64>,
 }
@@ -50,24 +54,29 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
     let zoom = view.motion.within_limits(trip.zoom ?? from.zoom())
     let bearing = trip.bearing ?? from.bearing()
     let pitch = view.motion.within_pitch(trip.pitch ?? from.pitch())
+    let roll = if trip.roll is .Some(r) { turned_to(r, from.roll()) } else { from.roll() }
     let p = trip.padding
     let padding = if p.len() == 4 { camera.Padding { top: p[0], right: p[1], bottom: p[2], left: p[3] } } else { view.padding }
     let travel = if trip.around_lng is .Some(lon) && trip.around_lat is .Some(lat) {
         let (x, y) = from.point_of(camera.Center { lon, lat })
-        camera.Travel.around(from, zoom, bearing, pitch, x, y, padding.aside(width, height))
+        camera.Travel.around(from, zoom, bearing, pitch, roll, x, y, padding.aside(width, height))
     } else {
         let here = from.center()
-        let to = view.with_sight(camera.Camera.beside(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height, padding)).kept_in(view.motion.limits).facing(bearing).tilted(pitch).moved(trip.right, trip.down)
+        let to = view.with_sight(camera.Camera.beside(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height, padding)).kept_in(view.motion.limits).facing(bearing).tilted(pitch).rolled(roll).moved(trip.right, trip.down)
         if trip.fly { camera.Travel.flight(from, to, trip.curve, trip.peak) } else { camera.Travel.straight(from, to) }
     }
     let duration = trip.duration ?? if trip.fly { 1000.0 * travel.length() / trip.speed } else { EASE_TIME }
     if trip.duration_most is .Some(most) && duration > most { duration = 0.0 }
+    let target = if view.clamped && view.has_terrain() {
+        view.height_at(travel.goal().center(), true) ?? from.elevation()
+    } else { trip.elevation ?? from.elevation() }
     if !(duration > 0.0) {
         view.padding = padding
+        view.elevation = target
         view.look(travel.goal())
         return
     }
-    view.motion.going = .Some(Going { travel, padding: (view.padding, padding), duration, easing: trip.easing.clone(), start: .None })
+    view.motion.going = .Some(Going { travel, padding: (view.padding, padding), duration, easing: trip.easing.clone(), elevation: (from.elevation(), target), start: .None })
 }
 
 /// The map stays where it is now.
@@ -88,6 +97,7 @@ pub fn View.go_further(mut view: View, time: f64) {
     let part = (time - start) / going.duration
     if part >= 1.0 {
         view.padding = going.padding.1
+        view.elevation = going.elevation.1
         view.look(going.travel.goal())
         view.motion.going = .None
         return
@@ -95,18 +105,29 @@ pub fn View.go_further(mut view: View, time: f64) {
     if part > 0.0 {
         let done = camera.eased(part, going.easing)
         view.padding = going.padding.0.towards(going.padding.1, done)
+        view.elevation = going.elevation.0 + (going.elevation.1 - going.elevation.0) * done
         view.look(going.travel.at(done))
     }
-    if going.start is .None { view.motion.going = .Some(Going { travel: going.travel.clone(), padding: going.padding, duration: going.duration, easing: going.easing.clone(), start: .Some(start) }) }
+    if going.start is .None { view.motion.going = .Some(Going { travel: going.travel.clone(), padding: going.padding, duration: going.duration, easing: going.easing.clone(), elevation: going.elevation, start: .Some(start) }) }
+}
+
+/// The direction to turn to from `from`: the short way, and near what it is now.
+priv fn turned_to(roll: f64, from: f64) -> f64 {
+    let wrapped = roll - 360.0 * ((roll + 180.0) / 360.0).floor()
+    if (wrapped - 360.0 - from).abs() < (wrapped - from).abs() { wrapped - 360.0 }
+    else if (wrapped + 360.0 - from).abs() < (wrapped - from).abs() { wrapped + 360.0 }
+    else { wrapped }
 }
 
 priv fn View.look(mut view: View, eye: camera.Camera) {
     view.motion.moved = true
     if view.zoom != .Some(eye.zoom()) { view.motion.zoomed = true }
-    if view.bearing != .Some(eye.bearing()) { view.motion.rotated = true }
-    if view.pitch != .Some(eye.pitch()) { view.motion.tilted = true }
+    if (view.bearing ?? 0.0) != eye.bearing() { view.motion.rotated = true }
+    if (view.pitch ?? 0.0) != eye.pitch() { view.motion.tilted = true }
+    if (view.roll ?? 0.0) != eye.roll() { view.motion.rolled = true }
     view.center = .Some(eye.center())
     view.pitch = .Some(eye.pitch())
     view.bearing = .Some(eye.bearing())
+    view.roll = .Some(eye.roll())
     view.zoom = .Some(eye.zoom())
 }

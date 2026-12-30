@@ -99,7 +99,7 @@ priv fn Ground.measure(mut g: Ground, eye: camera.Camera, times: f64) {
     g.low = g.base
     g.high = g.base
     for _ in 0..3 {
-        let box = eye.on_ground(g.relief(eye, times)).area()
+        let box = eye.with_relief(g.relief(eye, times)).area()
         let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
         for j in 0..=LOOKS {
             for i in 0..=LOOKS {
@@ -256,6 +256,15 @@ pub fn View.height_at(view: View, place: camera.Center, exaggerated: bool) -> Op
     let b = camera.box_of([place.lon, place.lat, place.lon, place.lat])
     let .Some(meters) = g.meters_at(b[0], b[1]) else { return .None }
     .Some(if exaggerated { meters * t.exaggeration.number_at(view.zoom ?? 0.0, .None) } else { meters })
+}
+
+/// Puts the middle of the screen on the ground when it follows the ground, or at sea level without hills.
+pub fn View.center_on_ground(mut view: View) {
+    if !view.clamped { return }
+    if view.has_terrain() {
+        let place = view.center ?? camera.Center { lon: 0.0, lat: 0.0 }
+        if view.height_at(place, true) is .Some(meters) { view.elevation = meters }
+    } else { view.elevation = 0.0 }
 }
 
 pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, pixels: [u8]) { view.give_heights_until(number, width, height, 0.0, pixels) }

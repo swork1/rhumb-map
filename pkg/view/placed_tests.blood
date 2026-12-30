@@ -48,9 +48,9 @@ test "a picture is drawn in each world that can be seen, and in parts when it is
     let _ = v.draw(1500.0, 512.0)
     let number = v.take_news().orders[0].number
     v.give_picture(number, 100, 100)
-    v.jump(.None, .Some(0.0), .None, .None)
+    v.jump(.None, .Some(0.0), .None, .None, .None)
     assert times_drawn(v.draw(1500.0, 512.0).steps, number) == 3
-    v.jump(.None, .Some(3.0), .None, .None)
+    v.jump(.None, .Some(3.0), .None, .None, .None)
     let _ = v.change(r#"["setImage", "old", {"warp": "flat"}]"#)?
     assert times_drawn(v.draw(512.0, 512.0).steps, number) == 1
     let _ = v.change(r#"["setImage", "old", {"coordinates": [[-10, 10], [10, 10], [5, -10], [-10, -10]]}]"#)?

@@ -1,5 +1,4 @@
 // The `Map` that a page makes. It passes what the page asks to the WebAssembly, and what comes of it back to the page.
-
 import { AttributionControl } from "./attribution_control.js";
 import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
@@ -28,16 +27,13 @@ import { makeSwitches } from "./switches.js";
 import { Uploads } from "./uploads.js";
 import { version } from "./version.js";
 import { WORDS } from "./words.js";
-
-const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "minPitch", "maxPitch", "maxBounds", "renderWorldCopies", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
-  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
+const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "roll", "elevation", "centerClampedToGround", "terrainSkirtLength", "minPitch", "maxPitch", "maxBounds", "renderWorldCopies", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
+  "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "rollEnabled", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
   "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "projection", "failIfMajorPerformanceCaveat",
   "refreshExpiredTiles", "anisotropicFilterPitch", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
-
 const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
-
 export class Map extends ImageCalls {
   #engine;
   #data;
@@ -71,7 +67,6 @@ export class Map extends ImageCalls {
   #asked = false; // the page asks for features
   #leaving = false; // the page hears that the map goes
   #removed = false;
-
   constructor(options) {
     const engine = new Engine();
     super(engine, {
@@ -87,9 +82,9 @@ export class Map extends ImageCalls {
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
-    const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
+    const { container, style, center, zoom, bearing, pitch, roll, elevation = 0, centerClampedToGround = true, terrainSkirtLength = "auto", pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
-      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, projection, cooperativeGestures = false, locale, hash = false } = options;
+      localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, projection, cooperativeGestures = false, locale, hash = false, rollEnabled = false } = options;
     if (projection && ((typeof projection === "string" ? projection : projection.type ?? projection.name) ?? "mercator") !== "mercator") warn("projection");
     this.#globalState = globalState;
     this.#words = { ...WORDS, ...locale };
@@ -99,10 +94,12 @@ export class Map extends ImageCalls {
     const start = center && LngLat.convert(center);
     this.#engine.limitZoom(minZoom, maxZoom);
     this.#engine.limitPitch(minPitch, maxPitch);
+    this.#engine.setCenterClamped(centerClampedToGround);
+    this.#engine.setSkirts(terrainSkirtLength !== "none");
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
     this.#engine.keepApart(!crossSourceCollisions);
     this.setFadeDuration(fadeDuration);
-    this.#engine.jump(start, zoom, bearing, pitch);
+    this.#engine.jump(start, zoom, bearing, pitch, roll, elevation);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
@@ -152,6 +149,7 @@ export class Map extends ImageCalls {
         },
         after: () => this.triggerRepaint(),
         turns: () => this.dragRotate.isEnabled(),
+        rolls: () => rollEnabled && this.dragRotate.isEnabled(),
         turnKey: options.pitchRotateKey,
         wheels: (event) => this.scrollZoom.isEnabled() && this.cooperativeGestures.letsWheel(event),
         isGentle: () => this.cooperativeGestures.isNeeded(),
@@ -165,13 +163,11 @@ export class Map extends ImageCalls {
     if (attributionControl) this.addControl(new AttributionControl({ customAttribution, ...attributionControl }));
     if (style) this.setStyle(style);
   }
-
   addInteraction(id, options) {
     if (this.#layerListeners.addInteraction(id, options)) this.#ask();
     return this;
   }
   removeInteraction(id) { this.#layerListeners.removeInteraction(id); return this; }
-
   /** Between them can be the id of a layer, or a list of those: then the listener only hears of what happens on their features. */
   on(type, ...rest) { return rest.length < 2 ? super.on(type, ...rest) : this.#layerOn(type, rest); }
   once(type, ...rest) { return rest.length < 2 ? super.once(type, ...rest) : this.#layerOn(type, rest, true); }
@@ -180,13 +176,11 @@ export class Map extends ImageCalls {
     this.#ask();
     return this;
   }
-
   off(type, ...rest) {
     if (rest.length < 2) return super.off(type, ...rest);
     this.#layerListeners.off(type, ...rest);
     return this;
   }
-
   getCanvas() { return this.#canvas.element; }
   getCanvasContainer() { return this.#holder; }
   getContainer() { return this.#container; }
@@ -240,15 +234,12 @@ export class Map extends ImageCalls {
   isMoving() { return this.#moving; }
   isZooming() { return this.#zooming; }
   isRotating() { return this.#rotating; }
-
   /** Puts a control in a corner of the map, such as "top-right". */
   addControl(control, corner) { this.#controls.add(control, corner); return this; }
   removeControl(control) { this.#controls.remove(control); return this; }
   hasControl(control) { return this.#controls.has(control); }
-
   /** The credits that the style and its map files want to be shown, as HTML that nobody checked. */
   getCredits() { return this.#engine.written("credits") ?? []; }
-
   isStyleLoaded() { return this.#styled; }
   /** Whether all of a source that can be seen is here, or cannot be had. */
   isSourceLoaded(id) {
@@ -259,7 +250,6 @@ export class Map extends ImageCalls {
   loaded() { return this.#styled && this.#complete && this.#frame === 0; }
   /** Whether nothing moves, comes or changes any more. */
   idle() { return this.loaded() && !this.#moving; }
-
   /** Takes a style, or the address of one, and the values for `["global-state", name]`. Without those, it gets the ones of the option. */
   setStyle(style, { globalState = this.#globalState } = {}) {
     if (this.#removed) return this;
@@ -272,7 +262,6 @@ export class Map extends ImageCalls {
     this.#readStyle(style, globalState, this.#turn = {});
     return this;
   }
-
   async #readStyle(style, globalState, turn) {
     try {
       // The page can still add listeners after `new Map(...)`, also when the style is there already.
@@ -294,7 +283,6 @@ export class Map extends ImageCalls {
     this.#data.styleCame();
     if (turn === this.#turn) this.fire("style.load");
   }
-
   /** What a source is, or `undefined`. GeoJSON can be changed with its `setData`. */
   getSource(id) {
     const source = this.#engine.written("source", id);
@@ -303,20 +291,17 @@ export class Map extends ImageCalls {
     const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
     return geojsonSource(id, source, (...call) => this.#change(...call), ask, () => this.#engine.written("source", id)?.data);
   }
-
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
   queryTerrainElevation(place, { exaggerated = true } = {}) {
     const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);
     return Number.isNaN(height) ? null : height;
   }
-
   addSource(id, source) { this.#placed.take(id, source); return this.#change("addSource", id, source); }
   removeSource(id) {
     this.#change("removeSource", id);
     if (!this.#engine.written("source", id)) this.#placed.forget(id);
     return this;
   }
-
   /** A change that is not possible is told in an `error` event, and leaves the style as it was. */
   #change(...call) {
     if (this.#removed) return this;
@@ -332,7 +317,6 @@ export class Map extends ImageCalls {
     else this.#data.styleChanged(...call);
     return this;
   }
-
   /**
    * The features that are drawn at a point, in the box between two points, or on the whole map. What is on top comes first.
    * `layers` are the ids of the only layers to look in, and `filter` is one more filter.
@@ -345,7 +329,6 @@ export class Map extends ImageCalls {
     const { layers, filter } = options ?? {};
     return this.#found("queryRenderedFeatures", this.#engine.query({ box: points?.flatMap(pointOf), layers, filter }, this.#size()));
   }
-
   /**
    * All features of a source in the tiles that the map has now for the screen, also those that no layer draws. A feature in several tiles
    * is there more than once, and may be cut at their edges. Map files and vector tiles need the name of a `sourceLayer`. `filter` can choose some.
@@ -354,14 +337,12 @@ export class Map extends ImageCalls {
     if (this.#removed || !this.#styled) return [];
     return this.#found("querySourceFeatures", this.#engine.querySource({ source, sourceLayer, filter }, this.#size()));
   }
-
   #found(call, found) {
     this.#ask();
     if (typeof found !== "string") return found;
     this.fire("error", { error: new Error(`${call}: ${found}`) });
     return [];
   }
-
   /** The first question makes the map get more of its map files, for the next ones. So ask one early, about nothing. */
   #ask() {
     if (this.#asked || this.#removed) return;
@@ -369,7 +350,6 @@ export class Map extends ImageCalls {
     this.#engine.query({ layers: [] }, this.#size());
     this.triggerRepaint();
   }
-
   resize() { return this.#removed ? this : this.#refit().fire("resize"); }
   #refit() {
     this.#fit();
@@ -377,11 +357,9 @@ export class Map extends ImageCalls {
     this.#draw();
     return this;
   }
-
   triggerRepaint() {
     if (!this.#removed) this.#frame ||= requestAnimationFrame((time) => this.#draw(time));
   }
-
   remove() {
     if (this.#removed || this.#leaving) return;
     this.#leaving = true;
@@ -405,7 +383,6 @@ export class Map extends ImageCalls {
     this.#holder.remove();
     this.#container.classList.remove("mapboxgl-map");
   }
-
   /** Downloads something, and draws again with it. */
   async #bring(order) {
     const tile = order.tile ? tileOf(order) : undefined;
@@ -418,43 +395,36 @@ export class Map extends ImageCalls {
     this.triggerRepaint();
     if (order.source) this.#data.came(order.source, tile);
   }
-
   #forgetFonts() {
     for (const face of this.#fonts) document.fonts.delete(face);
     this.#fonts.clear();
   }
-
   /** One timer for the next tile of the map that expires. */
   #setExpiry() {
     clearTimeout(this.#expiry);
     const delay = this.#engine.nextExpiry(performance.now()) - performance.now();
     this.#expiry = delay > 0 && delay <= 2147483647 ? setTimeout(() => { this.#expiry = 0; this.triggerRepaint(); }, delay) : 0;
   }
-
   /** Gives the map a tile, or a picture that lies on it. */
   #addRaster(number, image, expires) {
     const size = sizeOf(image);
     this.#canvas.addRaster(number, image);
     this.#engine.givePicture(number, size, expires);
   }
-
   async #work({ number, job }) {
     const done = await this.#engine.work(job);
     if (this.#removed) return;
     if (done) this.#uploads.add(number, done);
     this.triggerRepaint();
   }
-
   /** Of the map, in pixels of the page. */
   #size() { return this.#room; }
-
   #fit() {
     // Asking the browser takes long after the page changed, so only do that when the size may be another.
     const { clientWidth: width, clientHeight: height } = this.#container;
     this.#room = { width, height };
     this.#canvas.resize(width, height);
   }
-
   #tell(events, data) {
     if (data) this.#added = data;
     for (const type of events) {
@@ -470,7 +440,6 @@ export class Map extends ImageCalls {
       this.fire(type, { ...added });
     }
   }
-
   #draw(time = performance.now()) {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;

@@ -22,7 +22,7 @@ test "a heatmap draws its points, colors and opacity in order" {
     let news = News.new()
     let file = MapFile.new(style.Source { id: "a", url: "/a.rhumb", ..style.Source.empty() }, mut news)
     let held = Held { number: 1, triangles: 3, edges: 0, longest: 0.0 }
-    let made: Vec<Made> = [Made { of: Wanted { source_layer: "a", kind: .Circles, filter: .None, sort: .None, old: false, round: .None }, held, size: 100, groups: [], tables: std.Map.new(), runs: [], spots: [], choices: [], names: [], heights: [], bent: [], lines: [], numbers: 0, showing: std.Map.new(), order: [], place_order: [], bearing: 0.0 }]
+    let made: Vec<Made> = [Made { of: Wanted { source_layer: "a", kind: .Circles, filter: .None, sort: .None, old: false, round: .None }, held, size: 100, groups: [], tables: std.Map.new(), runs: [], spots: [], choices: [], names: [], heights: [], bent: [], lines: [], numbers: 0, showing: std.Map.new(), order: [], place_order: [], bearing: 0.0, roll: 0.0 }]
     file.tiles.insert(rhumb_tile.Place { z: 0, x: 0, y: 0 }.key(), Tile { done: [], wishes: 0, made, size: 100, zoom: 0.0, images: [], images_version: 0, waits: false, letters_seen: (0, 0), renew: false })
     file.used.insert(rhumb_tile.Place { z: 0, x: 0, y: 0 }.key(), 0)
     let spot = camera.Spot { z: 0, x: 0, y: 0, world: 0 }

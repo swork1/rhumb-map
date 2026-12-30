@@ -54,17 +54,26 @@ void main() {
   gl_Position = matrix * vec4(point, raised(point), 1);
   float over = radians(own.w);
   vec2 quad = vec2(beside.x * cos(over) - beside.y * sin(over), beside.x * sin(over) + beside.y * cos(over));
-  // Further away they get only half as much smaller as the map. The bits of turn.z say: 1 lying on it, 2 size changes with distance.
+  // Further away they get only half as much smaller as the map. The bits of turn.z say: 1 lying on it, 2 size changes with distance, 4 raised, 8 turning with the map, 16 lying in map pixels.
   float far = max(gl_Position.w, 0.01);
   bool lying = mod(turn.z, 2.0) > 0.5;
   bool perspective = mod(turn.z, 4.0) >= 2.0;
+  bool with_map = mod(floor(turn.z / 8.0), 2.0) > 0.5;
+  bool on_map = mod(floor(turn.z / 16.0), 2.0) > 0.5;
+  vec2 rotation = vec2(turn.x, turn.y);
+  if (!lying && with_map) {
+    vec4 shifted = gl_Position + matrix[0] * 0.001;
+    vec2 step = vec2((shifted.x / shifted.w - gl_Position.x / gl_Position.w) * size.x, -(shifted.y / shifted.w - gl_Position.y / gl_Position.w) * size.y);
+    float length_of_step = length(step);
+    if (length_of_step > 1e-9) rotation = vec2(step.x / length_of_step, -step.y / length_of_step);
+  }
   float near = 0.5 + 0.5 / far;
   float larger = perspective ? clamp(lying ? 0.5 + 0.5 * far : near, 0.0, 4.0) : 1.0;
   // What lies on the map has less room for its soft edge from top to bottom.
   fine = ratio * (lying ? larger / far * tilt.x : larger);
-  vec2 by = (vec2(quad.x * turn.x + quad.y * turn.y, quad.y * turn.x - quad.x * turn.y) * larger + vec2(own.y * turn.x + own.z * turn.y, own.z * turn.x - own.y * turn.y) * near) * sizes.x;
+  vec2 by = (vec2(quad.x * rotation.x + quad.y * rotation.y, quad.y * rotation.x - quad.x * rotation.y) * larger + vec2(own.y * rotation.x + own.z * rotation.y, own.z * rotation.x - own.y * rotation.y) * near) * sizes.x;
   if (lying) {
-    vec2 at = point + on_tile(by);
+    vec2 at = point + (on_map ? on_tile(by) : on_tile_view(by));
     gl_Position = matrix * vec4(at, raised(at), 1);
   } else gl_Position.xy += by * far * vec2(1, -1) * 2.0 * ratio / size;
   place = around;

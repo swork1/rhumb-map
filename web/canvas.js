@@ -1,11 +1,7 @@
 // The canvas of a map, and drawing on it with WebGL.
-
 import { Drawing } from "./drawing.js";
-
 const MOST = 8192; // pixels on a side. Browsers draw larger canvases with fewer pixels, without a word.
-
 let can;
-
 /** Whether this browser can draw maps. */
 export function supported() {
   if (can === undefined) {
@@ -15,7 +11,6 @@ export function supported() {
   }
   return can;
 }
-
 export class Canvas {
   #gl;
   #sizes; // hears when the size changes
@@ -24,7 +19,6 @@ export class Canvas {
   #ratio = 1; // how many pixels of the canvas there are for one of the page
   custom;
   element = document.createElement("canvas");
-
   constructor(holder, { antialias, preserveDrawingBuffer, failIfMajorPerformanceCaveat, pixelRatio, title }) {
     this.#fixedRatio = pixelRatio;
     this.element.className = "mapboxgl-canvas";
@@ -40,14 +34,11 @@ export class Canvas {
     }
     this.restore();
   }
-
   /** Starts over with drawing, without any shapes. */
   restore() {
     this.#drawing = new Drawing(this.#gl, this);
   }
-
   get gl() { return this.#gl; }
-
   /** Width and height are in pixels of the page. The canvas itself has as many as the screen can show. */
   resize(width, height) {
     const most = Math.min(MOST, this.#gl.getParameter(this.#gl.MAX_RENDERBUFFER_SIZE) || MOST);
@@ -57,7 +48,6 @@ export class Canvas {
     this.element.style.width = `${width}px`;
     this.element.style.height = `${height}px`;
   }
-
   get ratio() { return this.#ratio; }
   setRatio(ratio) { this.#fixedRatio = ratio > 0 ? ratio : undefined; }
   addShape(shape) { this.#drawing.add(shape); }
@@ -68,7 +58,6 @@ export class Canvas {
   dropRaster(number) { this.#drawing.dropRaster(number); }
   forgetShapes() { this.#drawing.forget(); }
   draw(calls, pictures) { if (!this.#gl.isContextLost()) this.#drawing.follow(calls, pictures); }
-
   /** Calls `changed` when `container` gets another size than this has. */
   follow(container, changed) {
     this.#sizes = new ResizeObserver(() => {
@@ -77,7 +66,6 @@ export class Canvas {
     });
     this.#sizes.observe(container);
   }
-
   remove() {
     this.#sizes?.disconnect();
     this.#drawing.forget();

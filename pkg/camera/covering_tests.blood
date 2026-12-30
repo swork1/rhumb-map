@@ -36,6 +36,17 @@ test "on hills, tiles change smoothly as the field of view changes near the usua
     assert at_45.any({ s => s.z < 11 }) && at_45.any({ s => s.z > 11 })
 }
 
+test "past straight down the ground below the horizon is covered by tiles" {
+    let eye = Camera.new(Center { lon: 35.38, lat: 31.55 }, 10.0, 512.0, 512.0).with_elevation(10000.0).tilted(95.0)
+    let spots = eye.spots(0, 22)
+    assert spots.len() > 0 && spots.len() < 100
+    for i in 0..50u64 {
+        let (x, y) = ((i % 10).to_f64() * 50.0 + 25.0, 350.0 + (i / 10).to_f64() * 30.0)
+        let (spot_x, spot_y) = eye.spot_at(x, y)
+        assert spots.any({ s => (spot_x * (1u64 << s.z).to_f64()).to_u64() == s.x && (spot_y * (1u64 << s.z).to_f64()).to_u64() == s.y })
+    }
+}
+
 test "tiles in front of the screen are taken for what stands high in them" {
     let eye = Camera.new(Center { lon: 0.0, lat: -0.001 }, 17.0, 256.0, 256.0).tilted(60.0)
     let (low, high) = (eye.spots(0, 17), eye.with_tall(200.0).spots(0, 17))

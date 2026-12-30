@@ -1,5 +1,4 @@
 // The page's custom layers: keeps them, tells them when they come and go, and draws them with WebGL.
-
 const plain = (value, seen = new Set()) => {
   if (value === null || typeof value !== "object") return !["function", "symbol", "bigint"].includes(typeof value);
   if (seen.has(value)) return false;
@@ -8,7 +7,6 @@ const plain = (value, seen = new Set()) => {
   seen.delete(value);
   return ok;
 };
-
 /** What of a custom layer goes into the style: only the fields a style knows, and metadata or slot only when they are plain. */
 export function customLayerJSON(layer) {
   const clean = {};
@@ -16,7 +14,6 @@ export function customLayerJSON(layer) {
   for (const name of ["metadata", "slot"]) if (layer[name] !== undefined && plain(layer[name])) clean[name] = layer[name];
   return clean;
 }
-
 export class CustomLayers {
   #map;
   #gl;
