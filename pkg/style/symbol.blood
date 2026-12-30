@@ -60,6 +60,10 @@ pub struct Layout {
     pub manners: symbol.Manners,
     /// How much more room an icon needs around it.
     pub padding: Setting,
+    /// How many meters above its place an icon or words are drawn.
+    pub height: Setting,
+    /// Whether that is above the ground or above zero: "ground" or "absolute".
+    pub height_anchor: Setting,
     /// What all that is about icons needs, but not for the size.
     pub needs: expression.Needs,
     pub words: Option<Words>,
@@ -142,3 +146,7 @@ pub fn Layout.words_lie(layout: Layout, zoom: f64) -> bool {
 pub fn Words.has_sides(words: Words) -> bool { words.sides.is_given() || words.places.is_given() }
 pub fn Layout.has_images_in_words(layout: Layout) -> bool { layout.words is .Some(words) && words.text.has_images() }
 pub fn Layout.has_icons(layout: Layout) -> bool { layout.image.is_given() }
+/// Whether icons and words are drawn at a height above their place.
+pub fn Layout.has_height(layout: Layout) -> bool { layout.height.is_given() || layout.height_anchor.is_given() }
+/// Whether their height is above zero instead of above the ground.
+pub fn Layout.height_absolute(layout: Layout, zoom: f64) -> bool { layout.height_anchor.word_at(zoom, .None) == "absolute" }

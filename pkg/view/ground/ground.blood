@@ -138,10 +138,18 @@ priv fn Ground.grid_over(g: Ground, x: f64, y: f64) -> Option<(u64, u64, u64)> {
 
 /// How high the ground is at a place of the world, from 0 to 1, in meters. Nothing when that is not known yet.
 pub fn Ground.meters_at(g: Ground, x: f64, y: f64) -> Option<f64> {
-    let .Some((z, column, row)) = g.grid_over(x, y) else { return .None }
-    let .Some(grid) = g.grids.get_view(tiles.tile_key(z, column, row)) else { return .None }
-    let side = (1u64 << z).to_f64()
-    .Some(g.between(grid, z, column, row, (x - x.floor()) * side - column.to_f64(), y * side - row.to_f64()))
+    if !(y >= 0.0 && y <= 1.0) { return .None }
+    let (least, z) = g.zooms
+    loop {
+        let side = (1u64 << z).to_f64()
+        let column = std.num.min(((x - x.floor()) * side).to_u64(), (1u64 << z) - 1)
+        let row = std.num.min((y * side).to_u64(), (1u64 << z) - 1)
+        if g.grids.get_view(tiles.tile_key(z, column, row)) is .Some(grid) {
+            return .Some(g.between(grid, z, column, row, (x - x.floor()) * side - column.to_f64(), y * side - row.to_f64()))
+        }
+        if z <= least { return .None }
+        z -= 1
+    }
 }
 
 /// The heights at the points of a tile: `many` rows of `many`, the first at `left` and `top`, with `step` from one to the next.

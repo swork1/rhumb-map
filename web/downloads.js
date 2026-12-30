@@ -5,12 +5,14 @@ const MOST = 64 * 1024 * 1024; // bytes of a file that comes whole
 export class Downloads {
   #stop = new AbortController();
   #each = new Map();
+  #epoch = 0;
   #transform;
   #refresh;
 
   /** `transform(url, kind)` of the page may return `{ url }` to use another address, and more of what `fetch` takes, such as `headers`. */
   constructor(transform, refresh = true) { this.#transform = transform; this.#refresh = refresh; }
   setTransform(transform) { this.#transform = transform; }
+  get epoch() { return this.#epoch; }
 
   /** Stops what is on its way. Nothing is heard of it any more. */
   stop() {
@@ -18,6 +20,7 @@ export class Downloads {
     for (const one of this.#each.values()) one.abort();
     this.#each.clear();
     this.#stop = new AbortController();
+    this.#epoch += 1;
   }
 
   /** Stops one download by its order number. */

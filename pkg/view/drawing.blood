@@ -43,7 +43,8 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     view.tell_missing()
     if view.stock.letters.take_joined() { view.news.unsupported.push("words in Arabic, Hebrew, Hindi and scripts like these, of which the letters are not joined or in the right order") }
     for o in view.stock.letters.take_orders() {
-        view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), kind: "Glyphs", ..Order.download(o.number, o.url, 0, 0, false) })
+        let kind = if o.url != "" && o.text != "" { "FontFace" } else { "Glyphs" }
+        view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), kind, ..Order.download(o.number, o.url, 0, 0, false) })
     }
     let d = Drawing { steps: [graphics.CLEAR, 0.0, 0.0, 0.0, if view.overdraw { 1.0 } else { 0.0 }], complete }
     view.drawings += 1
@@ -341,8 +342,8 @@ priv fn add_making(mut all: Vec<Making>, new: Making) {
     all.push(new.clone())
 }
 
-priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter, sort: f.sort, old: false } }
-priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind, ends: l.ends }, filter: l.filter, sort: l.sort, old: false } }
+priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter, sort: f.sort, old: false, round: f.round } }
+priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind, ends: l.ends }, filter: l.filter, sort: l.sort, old: false, round: .None } }
 
 priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y } }
 

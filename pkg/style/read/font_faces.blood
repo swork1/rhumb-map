@@ -1,0 +1,111 @@
+/// Font files that a style declares for its font names, and the codepoints each one covers.
+namespace style
+
+/// One font file, under a font name that `text-font` uses, and the parts of Unicode it is for.
+@derive(Eq, Show)
+pub struct FontFace {
+    pub name: str,
+    pub url: str,
+    /// Inclusive ranges of codepoints. Empty means all of Unicode.
+    pub ranges: Vec<(u64, u64)>,
+}
+
+priv const ALL_CODES: (u64, u64) = (0, 0x10FFFF)
+
+/// Reads `font-faces` from a style. Each name has a declaration, or a list of them. A declaration is an address or an
+/// object with an address and a `unicode-range`.
+priv fn read_font_faces(value: std.json.Cursor, base: str) -> Vec<FontFace> fails { BadStyle, std.json.Bad } {
+    if tiles.kind_of(value)? == .Null { return [] }
+    need_kind(value, .Object, "font-faces", "an object")?
+    let all: Vec<FontFace> = []
+    let names = value
+    while tiles.next_member(mut names)? is .Some(field) {
+        let name = field.key.clone()
+        let declaration = field.value
+        let at = "font-faces.$name"
+        if tiles.kind_of(declaration)? == .Array {
+            let list = declaration
+            let i: u64 = 0
+            while tiles.next_item(mut list)? is .Some(one) {
+                read_font_face(name, one, base, "$at[$i]", mut all)?
+                i += 1
+            }
+        } else {
+            read_font_face(name, declaration, base, at, mut all)?
+        }
+    }
+    all
+}
+
+priv fn read_font_face(name: str, declaration: std.json.Cursor, base: str, at: str, mut all: Vec<FontFace>) fails { BadStyle, std.json.Bad } {
+    let ranges: Vec<(u64, u64)> = []
+    let simple = tiles.kind_of(declaration)? == .Str
+    let address = if simple {
+        declaration
+    } else {
+        need_kind(declaration, .Object, at, "an address or an object")?
+        let .Some(address) = tiles.member(declaration, "url")? else { return }
+        address
+    }
+    let url = tiles.resolve_url(base, words(address, at)?)
+    if simple {
+        ranges.push(ALL_CODES)
+    } else if tiles.member(declaration, "unicode-range")? is .Some(range) && tiles.kind_of(range)? != .Null {
+        need_kind(range, .Array, at, "a list")?
+        let list = range
+        let any = false
+        while tiles.next_item(mut list)? is .Some(one) {
+            let word = words(one, at)?
+            if parse_unicode_range(word) is .Some(part) { ranges.push(part); any = true }
+        }
+        if !any { return }
+    } else {
+        ranges.push(ALL_CODES)
+    }
+    all.push(FontFace { name: name.clone(), url, ranges })
+}
+
+/// Reads one `unicode-range` entry: `U+A5`, `U+0-10FFFF` or `U+4??`.
+pub fn parse_unicode_range(word: str) -> Option<(u64, u64)> {
+    let bytes = std.bytes.of_str(word)
+    if bytes.len() < 3 || (bytes[0] != 117 && bytes[0] != 85) || bytes[1] != 43 { return .None }
+    let body = bytes[2..bytes.len()]
+    let plain = body.len()
+    while plain > 0 && body[plain - 1] == 63 { plain -= 1 }
+    if plain < body.len() {
+        if body.len() > 6 { return .None }
+        let shift = 4 * (body.len() - plain)
+        let start = (hex_of(body[0..plain]) ?? 0) << shift
+        return clamp_range(start, start + (1u64 << shift) - 1)
+    }
+    let dash: Option<u64> = .None
+    for i in 0..body.len() {
+        if body[i] == 45 {
+            if dash is .Some(_) { return .None }
+            dash = .Some(i)
+        }
+    }
+    if dash is .Some(at) {
+        let .Some(start) = hex_of(body[0..at]) else { return .None }
+        let .Some(end) = hex_of(body[at + 1..body.len()]) else { return .None }
+        clamp_range(start, end)
+    } else {
+        let .Some(start) = hex_of(body) else { return .None }
+        clamp_range(start, start)
+    }
+}
+
+priv fn clamp_range(start: u64, end: u64) -> Option<(u64, u64)> {
+    if start > end || start > 0x10FFFF { return .None }
+    .Some((start, std.num.min(end, 0x10FFFF)))
+}
+
+priv fn hex_of(part: [u8]) -> Option<u64> {
+    if part.len() < 1 || part.len() > 6 { return .None }
+    let n: u64 = 0
+    for b in part {
+        let .Some(d) = std.enc.hex_nibble(b) else { return .None }
+        n = n * 16 + d.to_u64()
+    }
+    .Some(n)
+}

@@ -89,7 +89,7 @@ test "decodes MVT v2 lazily with all property types, duplicate keys, ids, and po
 
     // Triangulates polygons only when folded.
     s.fold_layer("roads")
-    let hits = s.hits(0, place, "roads", Choice { filter: .None, sort: .None, zoom: 1.0, looks: .None, measured: false, offset: false }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }
+    let hits = s.hits(0, place, "roads", Choice { filter: .None, sort: .None, zoom: 1.0, looks: .None, measured: false, offset: false, round: 0.0 }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }
     assert hits.len() == 3
     let f0 = hits[0].feature
     assert f0.id == .Number { n: 0.0 }
@@ -114,12 +114,12 @@ test "a property can be the id" {
     s.id_from = [("other", "half"), ("roads", "name")]
     let only_id = expression.Needs { feature: true, id: true, ..expression.Needs.nothing() }
     assert s.find(place, [q("roads")])? == .Tile { number: 0 }
-    let hits = s.hits(0, place, "roads", Choice { filter: .None, sort: .None, zoom: 1.0, looks: .None, measured: false, offset: false }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }
+    let hits = s.hits(0, place, "roads", Choice { filter: .None, sort: .None, zoom: 1.0, looks: .None, measured: false, offset: false, round: 0.0 }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }
     assert hits[0].feature.id == .Text { text: "Main" } && hits[0].feature.names.contains("name")
     // Its own id does not count any more.
     assert hits[1].feature.id == (if expression.find(hits[1].feature.names, hits[1].feature.values, "name") is .Some(v) { v.to_owned() } else { .Null })
     let groups = Groups.new()
-    let _ = s.circles(0, place, "roads", Choice { filter: .None, sort: .None, zoom: 1.0, looks: .Some(only_id), measured: false, offset: false }, mut groups)
+    let _ = s.circles(0, place, "roads", Choice { filter: .None, sort: .None, zoom: 1.0, looks: .Some(only_id), measured: false, offset: false, round: 0.0 }, mut groups)
     assert groups.features[0].id == .Text { text: "Main" } && groups.features[0].names == []
 }
 
@@ -139,7 +139,7 @@ test "decodes MVT v1 CCW outer ring with CW hole" {
     assert s.find(place, [q("a")])? == .Tile { number: 0 }
     s.fold_layer("a")
     let groups = Groups.new()
-    let areas = s.areas(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, mut groups)
+    let areas = s.areas(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }, mut groups)
     assert areas.triangles.len() > 0
 }
 
@@ -152,19 +152,19 @@ test "handles unknown geometry, no extent, zeros at the end, far coordinates, an
     // Unknown geometry type 4.
     s.give_mvt(place.key(), make_raw_layer("a", 2, 4096, 4, [9, 0, 0]))?
     assert s.find(place, [q("a")])? == .Tile { number: 0 }
-    assert s.hits(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
+    assert s.hits(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
     // Without an extent it is 4096. Zeros after the last layer do no harm.
     let padded = make_raw_layer("a", 2, 0, 1, [9, 4096, 4096])
     for _ in 0..50 { padded.push(0) }
     s.give_mvt(place.key(), padded)?
     assert s.find(place, [q("a")])? == .Tile { number: 0 }
     let groups = Groups.new()
-    assert s.circles(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, mut groups).corners[0..2] == [0.5, 0.5]
+    assert s.circles(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }, mut groups).corners[0..2] == [0.5, 0.5]
     // Point far outside the tile -> skipped.
     let far = mvt.zigzag(MAX_COORD + 50).to_u32()
     s.give_mvt(place.key(), make_raw_layer("a", 2, 4096, 1, [9, far, 0]))?
     assert s.find(place, [q("a")])? == .Tile { number: 0 }
-    assert s.hits(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
+    assert s.hits(0, place, "a", Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }.len() == 0
 }
 
 test "unpacks gzip and zlib tiles and rejects decompression bombs" {
@@ -231,7 +231,7 @@ test "decodes MLT v1 tiles through the source, supports promoteId, and refuses v
     assert s.is_mlt()
     s.give_mvt(place.key(), mlt_sample_tile())?
     assert s.find(place, [q("land"), q("roads"), q("dots")])? == .Tile { number: 0 }
-    let choice = Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false }
+    let choice = Choice { filter: .None, sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }
     let land = s.hits(0, place, "land", choice, States.new(), .None) { _, _, _, _ => Option<f64>.Some(0.0) }
     assert land.len() == 2
     assert land[0].feature.id == .Number { n: 7.0 }

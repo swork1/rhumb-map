@@ -86,13 +86,15 @@ priv fn Teller.draw_pattern(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
 priv fn Teller.draw_squares(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let by = steps[at] == SQUARES_BY
     let next = at + if by { 12 } else { 23u64 }
-    t.draw(WITH_SQUARE + if by { BY } else { 0.0 }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
+    let lifted = steps[at + 10] >= 4.0
+    t.draw(WITH_SQUARE + if by { BY } else { 0.0 } + if lifted { LIFT } else { 0.0 }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
     if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 11], NEAREST) } else { t.give(LOOKS, steps[at + 11..next]) }
     t.show(FROM_ATLAS, if steps[at + 5] == 0.0 { ICON_ATLAS } else { LETTER_ATLAS }, 0.0, SMOOTH)
     t.give(PARTS, [steps[at + 6]])
     t.show(SHOWN, steps[at + 1], steps[at + 7], NEAREST)
     t.give(TURN, steps[at + 8..at + 11])
     t.give(NOW, t.time)
+    if lifted { t.give(LIFTED, t.lift) }
     t.give_ground()
     next + 16
 }
@@ -101,16 +103,16 @@ priv fn Teller.draw_buildings(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let (shape, layer) = (steps[at + 1], steps[at + 3])
     let patterned = steps[at] == BUILDINGS_PAT
     let light = at + if layer != 0.0 { 4 } else if patterned { 24 } else { 12u64 }
-    let with = WITH_BUILDING + if layer != 0.0 { BY } else { 0.0 } + if patterned { PAT } else { 0.0 }
+    let with = WITH_BUILDING + if layer != 0.0 { BY } else { 0.0 } + if patterned { PAT } else { 0.0 } + if steps[light + 9] > 0.0 { AO } else { 0.0 }
     let how = DEEP + FRONT + if t.pass == 1.0 { UNSEEN } else if t.pass == 2.0 { EXACT } else { 0.0 }
-    t.draw_how(with, how, if t.pass == 2.0 { ONCE } else { ALL }, 0.0, (shape, 0.0, steps[at + 2]), CORNERS, steps[light + 12..light + 28])
+    t.draw_how(with, how, if t.pass == 2.0 { ONCE } else { ALL }, 0.0, (shape, 0.0, steps[at + 2]), CORNERS, steps[light + 16..light + 32])
     if layer != 0.0 { t.show(LOOKS_TABLE, shape, layer, NEAREST) } else {
         t.give(COLOR, steps[at + 4..at + 8])
         t.give(SIZES, steps[at + 8..at + 12])
         if patterned { t.give(PATTERNS, steps[at + 12..at + 24]) }
     }
-    t.give(LOOKS, steps[light..light + 12])
+    t.give(LOOKS, steps[light..light + 16])
     if patterned { t.show(FROM_ATLAS, ICON_ATLAS, 0.0, SMOOTH) }
     t.give_ground()
-    light + 28
+    light + 32
 }

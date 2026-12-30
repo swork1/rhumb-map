@@ -12,7 +12,11 @@ pub fn next_member(mut object: std.json.Cursor) -> Option<Member> fails { std.js
 }
 
 /// The same for these.
+@inline(never)
 pub fn next_item(mut list: std.json.Cursor) -> Option<std.json.Cursor> fails { std.json.Bad } { list.next_elem()? }
+@inline(never)
 pub fn kind_of(value: std.json.Cursor) -> std.json.Kind fails { std.json.Bad } { value.kind()? }
+@inline(never)
 pub fn str_of(value: std.json.Cursor) -> str fails { std.json.Bad } { value.as_str()? }
+@inline(never)
 pub fn member(object: std.json.Cursor, name: str) -> Option<std.json.Cursor> fails { std.json.Bad } { object.get_field(name)? }

@@ -1,7 +1,7 @@
 /// Drawing the circles of a layer.
 namespace view
 
-priv fn wanted_circles(c: style.Circle) -> Wanted { Wanted { source_layer: c.source_layer.clone(), kind: .Circles, filter: c.filter, sort: c.sort, old: false } }
+priv fn wanted_circles(c: style.Circle) -> Wanted { Wanted { source_layer: c.source_layer.clone(), kind: .Circles, filter: c.filter, sort: c.sort, old: false, round: .None } }
 
 priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 12] {
     let inside = times_alpha(c.color_at(zoom, feature))

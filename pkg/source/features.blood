@@ -14,6 +14,8 @@ pub struct Choice {
     pub measured: bool,
     /// Whether lines say how far they move per pixel of `line-offset`.
     pub offset: bool,
+    /// How far polygon corners are rounded, in meters, or 0 for sharp corners.
+    pub round: f64,
 }
 
 /// Features that look the same are in one group. For each there is one feature that stands for all.

@@ -103,6 +103,7 @@ pub fn MapFile.send(
         job.shapes.push(workshop.Wish {
             number: by.counter, kind, source_layer: w.of.source_layer.clone(), filter: if w.of.filter is .Some(n) { s.filters[n].text.clone() } else { "" },
             sort: if w.of.sort is .Some(n) { s.sorts[n].text.clone() } else { "" }, ends: if w.of.ends() is .Some(n) { s.ends[n].text.clone() } else { "" }, looks: w.looks.clone(), measured: w.measured, offset: w.offset, id_from: file.source.id_of(w.of.source_layer),
+            round: round_of(s, w.of, whole_zoom),
         })
     }
     by.counter += 1

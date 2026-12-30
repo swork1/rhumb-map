@@ -76,7 +76,7 @@ pub const UNDER_LAYER: f32 = -7.0
 pub const GROUND_DEPTH: f32 = -8.0
 
 /// What programs take, by the names in their texts. The numbers below are the places in it.
-pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops under behind resolution"
+pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops under behind resolution lifted"
 pub const MATRIX: f32 = 0.0
 pub const SIZE: f32 = 1.0
 pub const RATIO: f32 = 2.0
@@ -116,3 +116,4 @@ pub const STOPS: f32 = 35.0
 pub const UNDER: f32 = 36.0
 pub const BEHIND: f32 = 37.0
 pub const RESOLUTION: f32 = 38.0
+pub const LIFTED: f32 = 39.0

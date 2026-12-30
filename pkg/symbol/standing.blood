@@ -39,6 +39,9 @@ priv fn is_in(code: u64, parts: [(u64, u64)]) -> bool { parts.any({ part => code
 /// Whether a text has letters for which it can go down.
 pub fn can_stand(code: u64) -> bool { is_in(code, STAND) }
 
+/// Whether a letter may have its own form for a text that goes down, even if it lies on its side otherwise.
+pub fn takes_vertical_form(code: u64) -> bool { !is_space(code) && code != IMAGE }
+
 priv fn form_of(code: u64) -> Option<u64> {
     for (from, to) in FORMS { if from == code { return .Some(to) } }
     if WIDE.any({ w => w == code }) { .Some(code + 0xFEE0) } else { .None }

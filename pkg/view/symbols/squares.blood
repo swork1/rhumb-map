@@ -7,6 +7,8 @@ priv struct Drawn {
     name: str,
     sort: f64,
     turn: f64,
+    /// How many meters above its place it is drawn.
+    height: f64,
     /// Where it can be. Empty when there is nothing to draw.
     choices: Vec<Choice>,
     /// Its forms. There is more than one when a text with several lines can be on several sides, because its lines start elsewhere then.
@@ -39,6 +41,8 @@ pub struct Squares {
     choices: Vec<Vec<Choice>>,
     /// The words of each group, or the name of its image.
     names: Vec<str>,
+    /// For each group, how many meters above its place it is drawn. Empty when the layer does not raise them.
+    heights: Vec<f64>,
     /// For each group, how its letters follow their line. There are lines only if they do.
     bent: Vec<Vec<symbol.Bent>>,
     lines: Vec<symbol.Line>,
@@ -46,7 +50,7 @@ pub struct Squares {
     numbers: u64,
 }
 
-pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], place_order: [], choices: [], names: [], bent: [], lines: [], numbers: 0 } }
+pub fn Squares.empty() -> Squares { Squares { corners: [], runs: [], spots: [], place_order: [], choices: [], names: [], heights: [], bent: [], lines: [], numbers: 0 } }
 
 priv fn sort_of(layout: style.Layout, zoom: f64, feature: Option<view expression.Feature>) -> f64 { if layout.sort is .Some(s) { s.number_at(zoom, feature) } else { 0.0 } }
 
@@ -67,6 +71,7 @@ priv fn squares_of(layout: style.Layout, all_drawn: bool, anchors: Vec<symbol.An
     for one in all {
         made.choices.push(one.choices.clone())
         made.names.push(one.name.clone())
+        if layout.has_height() { made.heights.push(one.height) }
         made.bent.push(one.bent.clone())
     }
     for i in order {
@@ -129,6 +134,9 @@ priv struct Paint {
     lies: bool,
     /// Whether their size changes with distance.
     perspective: bool,
+    /// Whether they are raised above their place, and whether above zero instead of the ground.
+    lift: bool,
+    absolute: bool,
     /// The number of the layer if its looks are in a table.
     layer: Option<u64>,
     looks: [f32; 12],
@@ -138,15 +146,17 @@ priv fn add_squares(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, s: st
     let (right, down) = shift_of(shade.translate, eye)
     let sorted: Vec<(f64, Vec<f32>)> = []
     let (cos, up) = if paint.with_map { eye.on_screen(1.0, 0.0) } else { (1.0f64, 0.0f64) }
-    // The shader reads bit 1 as lying on the map and bit 2 as size changing with distance.
-    let mode: f32 = (if paint.lies { 1.0 } else { 0.0 }) + (if paint.perspective { 2.0 } else { 0.0 })
+    // The shader reads bit 1 as lying on the map and bit 2 as size changing with distance; bit 4 says that it is raised.
+    let mode: f32 = (if paint.lies { 1.0 } else { 0.0 }) + (if paint.perspective { 2.0 } else { 0.0 }) + (if paint.lift { 4.0 } else { 0.0 })
     let turn = [cos.to_f32(), (-up).to_f32(), mode]
+    if paint.lift { for n in [graphics.LIFT_UP, eye.times().to_f32(), if paint.absolute { 1.0 } else { 0.0 }] { steps.push(n) } }
     for tile in shown {
         let place = place_of(tile.from)
         let .Some(held) = file.held(place, wanted) else { continue }
         // They may reach into the next tile, so nothing is cut off.
         let flat = eye.shifted(eye.matrix(tile.from), right, down)
-        let free = Ready { place, world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix: if ground is .Some(_) { eye.with_heights(flat) } else { flat } }
+        let raised = if paint.lift { eye.with_buildings(flat) } else if ground is .Some(_) { eye.with_heights(flat) } else { flat }
+        let free = Ready { place, world: tile.from.world, held, z: tile.from.z, whole: true, mark: 0, matrix: raised }
         let runs = file.runs(place, wanted)
         if runs.len() == 0 { stand_on(mut steps, ground, tile.from); add_run(mut steps, free, 0, held.triangles, paint, turn); continue }
         let first: u64 = 0

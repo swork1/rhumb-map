@@ -56,6 +56,7 @@ priv fn mix(a: Value, b: Value, space: color.Space, part: f64) -> Value fails { 
     match (a, b) {
         (.Number { n: x }, .Number { n: y }) => .Number { n: x + (y - x) * part },
         (.Color { color: x }, .Color { color: y }) => .Color { color: x.mix(y, space, part) },
+        (.Text { text: x }, .Text { text: y }) if x == y => .Text { text: x.clone() },
         (.List { items: x }, .List { items: y }) if x.len() == y.len() => {
             .List { items: [mix(x[i], y[i], space, part)? for i in 0..x.len()] }
         }

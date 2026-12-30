@@ -1,7 +1,7 @@
 /// Drawing the heatmap of a layer.
 namespace view
 
-priv fn wanted_heatmap(h: style.Heatmap) -> Wanted { Wanted { source_layer: h.source_layer.clone(), kind: .Circles, filter: h.filter, sort: .None, old: false } }
+priv fn wanted_heatmap(h: style.Heatmap) -> Wanted { Wanted { source_layer: h.source_layer.clone(), kind: .Circles, filter: h.filter, sort: .None, old: false, round: .None } }
 
 priv fn looks_of_heatmap(h: style.Heatmap, zoom: f64, feature: Option<view expression.Feature>) -> [f32; 4] {
     [h.radius.number_at(zoom, feature).to_f32(), h.weight.number_at(zoom, feature).to_f32(), 0.0, 0.0]

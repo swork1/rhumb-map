@@ -20,6 +20,9 @@ pub struct Style {
     /// What features are sorted by. Those with more of it are drawn later.
     pub sorts: Vec<Filter>,
     free_sorts: Vec<u64>,
+    /// How far corners of a fill or extrusion layer are rounded, each once.
+    pub roundings: Vec<Rounding>,
+    free_roundings: Vec<u64>,
     pub ends: Vec<line.Ends>,
     free_ends: Vec<u64>,
     pub layouts: Vec<Layout>,
@@ -34,6 +37,8 @@ pub struct Style {
     pub sprites: Vec<Sprite>,
     /// The address of the files with letters, with `{fontstack}` and `{range}` in it.
     pub glyphs: Option<str>,
+    /// The font files that the style declares for its font names.
+    pub font_faces: Vec<FontFace>,
     /// Nothing when the ground is flat.
     pub terrain: Option<Terrain>,
     /// Its heights come from another source since someone looked.
@@ -144,6 +149,13 @@ pub struct Filter {
     text: str,
     pub expression: expression.Expression,
     pub seen: Option<expression.Expression>, // the rest, which depends on how the map lies: only for icons and words
+}
+
+/// How far corners are rounded, as the style writes it.
+pub struct Rounding {
+    /// As the style writes it.
+    text: str,
+    pub setting: Setting,
 }
 
 pub struct Layer {
@@ -258,6 +270,8 @@ pub struct Fill {
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
     blend: Blend,
+    /// Which of the style's [[Style.roundings]] it has, if corners are rounded.
+    pub round: Option<u64>,
 }
 
 /// Lines, and the outlines of areas. Lengths are in pixels of the page.
@@ -318,6 +332,14 @@ pub struct Building {
     /// What all these need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
+    /// Which of the style's [[Style.roundings]] it has, if corners are rounded.
+    pub round: Option<u64>,
+    /// How strongly walls near the ground are darkened, and how high above it that reaches, in meters.
+    pub ao_wall_intensity: Setting,
+    pub ao_wall_radius: Setting,
+    /// MapLibre accepts and stores the ground occlusion settings, but does not draw ground occlusion, so neither does the map.
+    pub ao_ground_intensity: Setting,
+    pub ao_ground_radius: Setting,
 }
 
 pub fn Building.color_at(b: Building, zoom: f64, feature: Option<view expression.Feature>) -> color.Color { b.color.color_at(zoom, feature) }
@@ -427,6 +449,9 @@ pub fn Layer.source(layer: Layer) -> Option<u64> {
 /// Which of the style's filters it has.
 /// Which of the style's `sorts` it has.
 pub fn Layer.sort(layer: Layer) -> Option<u64> { match layer.look { .Fill { fill: f } => f.sort, .Line { line: l } => l.sort, .Circle { circle: c } => c.sort, _ => .None } }
+
+/// Which of the style's `roundings` it has.
+pub fn Layer.rounding(layer: Layer) -> Option<u64> { match layer.look { .Fill { fill: f } => f.round, .Building { building: b } => b.round, _ => .None } }
 
 pub fn Layer.filter(layer: Layer) -> Option<u64> {
     match layer.look {

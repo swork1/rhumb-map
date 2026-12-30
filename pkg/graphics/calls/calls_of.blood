@@ -25,6 +25,7 @@ pub struct Teller {
     told: Vec<u64>, // for each program, how many of those it knows
     stand: (f32, f32), // the heights under what follows, and into how many parts they split each side
     time: [f32; 2],
+    lift: [f32; 2],
     sky: [f32; 20],
     pass: f32, // of SEEN_THROUGH
     dashes: (u64, u64), // where they are in the steps
@@ -47,7 +48,7 @@ pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64, sharp_from
     let screen = Paper { picture: 0.0, width: width.to_f32(), height: height.to_f32(), ratio: ratio.to_f32(), tilt: [1.0, 0.0, 0.0, 0.0] }
     let t = Teller {
         calls: Vec.with_capacity(2 * steps.len()), start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
-        sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0, sharp_from,
+        lift: [0.0, 0.0], sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0, sharp_from,
     }
     t.target()
     let at = 0u64
@@ -76,6 +77,7 @@ priv fn Teller.note(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if step == TILT { t.paper.tilt = [steps[at + 1], steps[at + 2], steps[at + 3], steps[at + 4]]; t.changes += 1; return at + 5 }
     if step == DEPTH_BEGIN { t.depth_picture = steps[at + 1]; t.depth_size = (steps[at + 2], steps[at + 3]); t.depths = []; return at + 4 }
     if step == TIME { t.time = [steps[at + 1], steps[at + 2]]; return at + 3 }
+    if step == LIFT_UP { t.lift = [steps[at + 1], steps[at + 2]]; return at + 3 }
     if step == STAND { t.stand = if steps[at + 1] == 0.0 { (0.0, 0.0) } else { (steps[at + 1], steps[at + 2]) }; return at + 3 }
     if step == SEEN_THROUGH { t.pass = steps[at + 1]; return at + 2 }
     if step == DASHES { let end = at + 4 + 2 * steps[at + 3].to_u64(); t.dashes = (at + 1, end); return end }
