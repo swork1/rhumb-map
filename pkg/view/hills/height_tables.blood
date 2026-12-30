@@ -11,7 +11,7 @@ pub struct HeightTable {
     slopes: u64,
     heights: u64,
     pub around: u64,
-    /// The versions of the heights around it that it was made of.
+    /// The version of the heights of this tile that it was made of.
     version: u64,
 }
 
@@ -66,24 +66,14 @@ priv fn RasterSource.around_of(r: RasterSource, key: u64) -> u64 {
     around
 }
 
-/// The versions of the heights of a tile and those around it.
-priv fn RasterSource.near_version(r: RasterSource, key: u64) -> u64 {
-    let spot = tiles.key_spot(key)
-    let across = 1u64 << spot.z
-    let sig: u64 = 1
-    for i in 0..9u64 {
-        let (column, row) = ((spot.x + across + i % 3 - 1) % across, spot.y + i / 3)
-        let at = if row > 0 && row <= across { r.grid_versions.get_cloned(tiles.tile_key(spot.z, column, row - 1)) ?? 0 } else { 0 }
-        sig = (sig * 31 + at) % 1000000007
-    }
-    sig
-}
+/// The version of the heights of this tile, or 0 before they arrived.
+priv fn RasterSource.grid_of(r: RasterSource, key: u64) -> u64 { r.grid_versions.get_cloned(key) ?? 0 }
 
 /// Gives the heights of a tile to the graphics card, which finds the slopes. The numbers are new ones, so that pictures of the ground with the old one are painted again.
 priv fn RasterSource.make_table(mut r: RasterSource, key: u64, around: u64, needs: (bool, bool), mut steps: Vec<f32>, mut view: View) {
     let .Some(grid) = r.grids.get_view(key) else { return }
     if r.tables.get_view(key) is .Some(old) { for n in old.numbers() { view.news.gone_pictures.push(n) } }
-    let table = HeightTable { slopes: 0, heights: 0, around, version: r.near_version(key) }
+    let table = HeightTable { slopes: 0, heights: 0, around, version: r.grid_of(key) }
     if needs.0 { view.counter += 1; table.slopes = view.counter }
     if needs.1 { view.counter += 1; table.heights = view.counter }
     let spot = tiles.key_spot(key)
@@ -119,7 +109,7 @@ pub fn View.make_height_tables(mut view: View, mut steps: Vec<f32>, s: style.Sty
         for is_new in [true, false] {
             for key in keys {
                 let around = r.around_of(key)
-                let version = r.near_version(key)
+                let version = r.grid_of(key)
                 let old = r.tables.get_view(key)
                 let lacks = if old is .Some(t) { needs.0 && t.slopes == 0 || needs.1 && t.heights == 0 || t.version != version } else { true }
                 if is_new != lacks || !lacks && old is .Some(t) && t.around == around { continue }
