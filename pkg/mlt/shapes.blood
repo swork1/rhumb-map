@@ -1,0 +1,248 @@
+/// Geometry columns of MLT v1: topology, vertex dictionary and optional tessellation.
+namespace mlt
+
+/// The most features one layer may have.
+pub const FEATURES_MOST: u64 = 200_000
+/// The most vertices one layer may have.
+pub const POINTS_MOST: u64 = 500_000
+/// Keeps coordinates exact in `f32` and prevents `i64` overflow inside triangle cutting.
+pub const COORD_MOST: i64 = 1 << 23
+
+priv fn take_one(list: Vec<u64>, mut at: u64) -> u64 fails { rhumb_tile.Bad } {
+    if at >= list.len() { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let value = list[at]
+    at += 1
+    value
+}
+
+priv fn check_coord(p: (i64, i64)) -> (i64, i64) fails { rhumb_tile.Bad } {
+    if p.0 < -COORD_MOST || p.0 > COORD_MOST || p.1 < -COORD_MOST || p.1 > COORD_MOST {
+        fail rhumb_tile.Bad { why: "bad geometry" }
+    }
+    p
+}
+
+/// Reads a geometry column and returns all its features, parts, points and triangles.
+pub fn read_geometry_column(bytes: [u8], mut at: u64, end: u64) -> rhumb_tile.Shapes fails { rhumb_tile.Bad } {
+    let stream_count = read_varint(bytes, mut at, end)?
+    if stream_count < 1 { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let types_s = read_stream(bytes, mut at, end, false)?
+    if types_s.kind != 0x30 && types_s.kind != 0x10 { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let types = decode_unsigned(bytes, types_s, false)?
+    if types.len() > FEATURES_MOST { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let polygons_present = false
+    for t in types {
+        if t > 5 { fail rhumb_tile.Bad { why: "bad geometry" } }
+        if t == 2 || t == 5 { polygons_present = true }
+    }
+    let geometries: Vec<u64> = []
+    let parts: Vec<u64> = []
+    let rings: Vec<u64> = []
+    let triangles: Vec<u64> = []
+    let indices: Vec<u64> = []
+    let offsets: Vec<u64> = []
+    let raw_vertex: Vec<(i64, i64)> = []
+    let raw_morton: Vec<(i64, i64)> = []
+    let has_geometries = false
+    let has_parts = false
+    let has_rings = false
+    let has_triangles = false
+    let has_index = false
+    let has_offsets = false
+    let has_vertex = false
+    let has_morton = false
+    for _ in 1..stream_count {
+        let s = read_stream(bytes, mut at, end, false)?
+        if s.kind == 0x31 {
+            if has_geometries { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_geometries = true
+            geometries = decode_unsigned(bytes, s, false)?
+        } else if s.kind == 0x32 {
+            if has_parts { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_parts = true
+            parts = decode_unsigned(bytes, s, false)?
+        } else if s.kind == 0x33 {
+            if has_rings { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_rings = true
+            rings = decode_unsigned(bytes, s, false)?
+        } else if s.kind == 0x34 {
+            if has_triangles { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_triangles = true
+            triangles = decode_unsigned(bytes, s, false)?
+        } else if s.kind == 0x21 {
+            if has_index { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_index = true
+            indices = decode_unsigned(bytes, s, false)?
+        } else if s.kind == 0x20 {
+            if has_offsets { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_offsets = true
+            offsets = decode_unsigned(bytes, s, false)?
+        } else if s.kind == 0x13 {
+            if has_vertex { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_vertex = true
+            raw_vertex = decode_vertex(bytes, s)?
+        } else if s.kind == 0x14 {
+            if has_morton { fail rhumb_tile.Bad { why: "bad geometry" } }
+            has_morton = true
+            raw_morton = decode_morton(bytes, s)?
+        } else {
+            fail rhumb_tile.Bad { why: "bad geometry" }
+        }
+    }
+    if has_vertex && has_morton { fail rhumb_tile.Bad { why: "bad geometry" } }
+    if has_offsets && !has_vertex && !has_morton {
+        fail rhumb_tile.Bad { why: "bad geometry" }
+    }
+    if has_morton && !has_offsets { fail rhumb_tile.Bad { why: "bad geometry" } }
+    if !has_vertex && !has_morton { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let vertices: Vec<(i64, i64)> = []
+    if has_offsets {
+        let dictionary = if has_vertex { raw_vertex } else { raw_morton }
+        for off in offsets {
+            if off >= dictionary.len() { fail rhumb_tile.Bad { why: "bad geometry" } }
+            vertices.push(dictionary[off])
+        }
+    } else {
+        vertices = raw_vertex
+    }
+    if vertices.len() > POINTS_MOST { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let tessellated = has_triangles || has_index
+    if has_triangles != has_index { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let shapes = rhumb_tile.Shapes.new()
+    let geo_at: u64 = 0
+    let parts_at: u64 = 0
+    let rings_at: u64 = 0
+    let tri_at: u64 = 0
+    let idx_at: u64 = 0
+    let vertex_at: u64 = 0
+    for t in types {
+        let first_part = shapes.parts.len()
+        let first_point = shapes.points.len()
+        let first_tri = shapes.triangles.len()
+        let kind = if t == 0 || t == 3 { 1u64 } else if t == 1 || t == 4 { 2u64 } else { 3u64 }
+        if t == 0 {
+            let p = check_coord(take_vertex(vertices, mut vertex_at))?
+            add_point(mut shapes, p)
+        } else if t == 3 {
+            let count = take_one(geometries, mut geo_at)?
+            for _ in 0..count {
+                let p = check_coord(take_vertex(vertices, mut vertex_at))?
+                add_point(mut shapes, p)
+            }
+        } else if t == 1 {
+            let count = if polygons_present {
+                take_one(rings, mut rings_at)?
+            } else {
+                take_one(parts, mut parts_at)?
+            }
+            add_line(mut shapes, vertices, mut vertex_at, count)?
+        } else if t == 4 {
+            let lines = take_one(geometries, mut geo_at)?
+            for _ in 0..lines {
+                let count = if polygons_present {
+                    take_one(rings, mut rings_at)?
+                } else {
+                    take_one(parts, mut parts_at)?
+                }
+                add_line(mut shapes, vertices, mut vertex_at, count)?
+            }
+        } else if t == 2 {
+            let ring_count = take_one(parts, mut parts_at)?
+            if ring_count == 0 { fail rhumb_tile.Bad { why: "bad geometry" } }
+            add_polygon(mut shapes, vertices, mut vertex_at, rings, mut rings_at, ring_count)?
+        } else {
+            let polygons = take_one(geometries, mut geo_at)?
+            for _ in 0..polygons {
+                let ring_count = take_one(parts, mut parts_at)?
+                if ring_count == 0 { fail rhumb_tile.Bad { why: "bad geometry" } }
+                add_polygon(mut shapes, vertices, mut vertex_at, rings, mut rings_at, ring_count)?
+            }
+        }
+        if tessellated && (t == 2 || t == 5) {
+            let feature_points = shapes.points.len() - first_point
+            let tri_count = take_one(triangles, mut tri_at)?
+            for _ in 0..tri_count {
+                let a = take_one(indices, mut idx_at)?
+                let b = take_one(indices, mut idx_at)?
+                let c = take_one(indices, mut idx_at)?
+                if a >= feature_points || b >= feature_points || c >= feature_points {
+                    fail rhumb_tile.Bad { why: "bad geometry" }
+                }
+                shapes.triangles.push(rhumb_tile.Triangle {
+                    a: shapes.points[first_point + a],
+                    b: shapes.points[first_point + b],
+                    c: shapes.points[first_point + c],
+                })
+            }
+        }
+        shapes.features.push(rhumb_tile.Feature {
+            kind,
+            parts: rhumb_tile.Run { start: first_part, end: shapes.parts.len() },
+            triangles: rhumb_tile.Run { start: first_tri, end: shapes.triangles.len() },
+            parent: .None,
+        })
+    }
+    if geo_at != geometries.len() || parts_at != parts.len() || rings_at != rings.len() {
+        fail rhumb_tile.Bad { why: "bad geometry" }
+    }
+    if tri_at != triangles.len() || idx_at != indices.len() {
+        fail rhumb_tile.Bad { why: "bad geometry" }
+    }
+    if vertex_at != vertices.len() { fail rhumb_tile.Bad { why: "bad geometry" } }
+    shapes
+}
+
+priv fn take_vertex(vertices: Vec<(i64, i64)>, mut at: u64) -> (i64, i64) fails { rhumb_tile.Bad } {
+    if at >= vertices.len() { fail rhumb_tile.Bad { why: "bad geometry" } }
+    let p = vertices[at]
+    at += 1
+    p
+}
+
+priv fn add_point(mut shapes: rhumb_tile.Shapes, p: (i64, i64)) {
+    let start = shapes.points.len()
+    shapes.points.push(rhumb_tile.Point { x: p.0, y: p.1 })
+    shapes.parts.push(rhumb_tile.Part {
+        points: rhumb_tile.Run { start, end: start + 1 },
+        closed: false,
+        role: .Outline,
+    })
+}
+
+priv fn add_line(
+    mut shapes: rhumb_tile.Shapes, vertices: Vec<(i64, i64)>, mut vertex_at: u64, count: u64,
+) fails { rhumb_tile.Bad } {
+    let start = shapes.points.len()
+    for _ in 0..count {
+        let p = check_coord(take_vertex(vertices, mut vertex_at))?
+        shapes.points.push(rhumb_tile.Point { x: p.0, y: p.1 })
+    }
+    if count > 0 {
+        shapes.parts.push(rhumb_tile.Part {
+            points: rhumb_tile.Run { start, end: start + count },
+            closed: false,
+            role: .Outline,
+        })
+    }
+}
+
+priv fn add_polygon(
+    mut shapes: rhumb_tile.Shapes, vertices: Vec<(i64, i64)>, mut vertex_at: u64,
+    rings: Vec<u64>, mut rings_at: u64, ring_count: u64,
+) fails { rhumb_tile.Bad } {
+    for r in 0..ring_count {
+        let count = take_one(rings, mut rings_at)?
+        let start = shapes.points.len()
+        for _ in 0..count {
+            let p = check_coord(take_vertex(vertices, mut vertex_at))?
+            shapes.points.push(rhumb_tile.Point { x: p.0, y: p.1 })
+        }
+        if count > 0 {
+            shapes.parts.push(rhumb_tile.Part {
+                points: rhumb_tile.Run { start, end: start + count },
+                closed: true,
+                role: if r == 0 { .Outline } else { .Hole },
+            })
+        }
+    }
+}

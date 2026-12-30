@@ -1,0 +1,263 @@
+/// String columns, dictionaries, FSST symbol tables and shared dictionaries of MLT v1.
+namespace mlt
+
+/// The most bytes a string column may unpack to.
+pub const STRING_BYTES_MOST: u64 = 32 * 1024 * 1024
+
+/// Reads one String column's data and returns its cells for each feature.
+pub fn read_string_column(
+    bytes: [u8], mut at: u64, end: u64, nullable: bool, mut words: rhumb_tile.Words,
+) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
+    let stream_count = read_varint(bytes, mut at, end)?
+    let layout = if nullable {
+        if stream_count < 3 { fail rhumb_tile.Bad { why: "bad string" } }
+        stream_count - 1
+    } else { stream_count }
+    if layout != 2 && layout != 3 && layout != 5 { fail rhumb_tile.Bad { why: "bad string" } }
+    let present: Option<Vec<u8>> = .None
+    let feature_count: u64 = 0
+    if nullable {
+        let ps = read_stream(bytes, mut at, end, true)?
+        if ps.kind != 0x00 { fail rhumb_tile.Bad { why: "bad string" } }
+        feature_count = ps.count
+        present = .Some(decode_bools(bytes, ps)?)
+    }
+    if layout == 2 {
+        let lengths_s = read_stream(bytes, mut at, end, false)?
+        let data_s = read_stream(bytes, mut at, end, false)?
+        if lengths_s.kind != 0x30 || data_s.kind != 0x10 { fail rhumb_tile.Bad { why: "bad string" } }
+        if data_s.encoding != 0 { fail rhumb_tile.Bad { why: "bad string" } }
+        let lengths = decode_unsigned(bytes, lengths_s, false)?
+        if !nullable { feature_count = lengths.len() }
+        let present_count = count_present(present, feature_count)
+        if lengths.len() != present_count { fail rhumb_tile.Bad { why: "bad string" } }
+        if data_s.count != present_count { fail rhumb_tile.Bad { why: "bad string" } }
+        let values = split_strings(bytes[data_s.payload..data_s.payload + data_s.length], lengths)?
+        return cells_from_values(values, present, feature_count, mut words)?
+    }
+    if layout == 3 {
+        let lengths_s = read_stream(bytes, mut at, end, false)?
+        let offsets_s = read_stream(bytes, mut at, end, false)?
+        let data_s = read_stream(bytes, mut at, end, false)?
+        if lengths_s.kind != 0x36 || offsets_s.kind != 0x22 || data_s.kind != 0x11 {
+            fail rhumb_tile.Bad { why: "bad string" }
+        }
+        if data_s.encoding != 0 { fail rhumb_tile.Bad { why: "bad string" } }
+        let lengths = decode_unsigned(bytes, lengths_s, false)?
+        let offsets = decode_unsigned(bytes, offsets_s, false)?
+        if !nullable { feature_count = offsets.len() }
+        let present_count = count_present(present, feature_count)
+        if offsets.len() != present_count || data_s.count != lengths.len() {
+            fail rhumb_tile.Bad { why: "bad string" }
+        }
+        let dictionary = split_strings(bytes[data_s.payload..data_s.payload + data_s.length], lengths)?
+        return cells_from_offsets(dictionary, offsets, present, feature_count, mut words)?
+    }
+    let symbol_s = read_stream(bytes, mut at, end, false)?
+    let table_s = read_stream(bytes, mut at, end, false)?
+    let lengths_s = read_stream(bytes, mut at, end, false)?
+    let data_s = read_stream(bytes, mut at, end, false)?
+    let offsets_s = read_stream(bytes, mut at, end, false)?
+    if symbol_s.kind != 0x35 || table_s.kind != 0x15 || lengths_s.kind != 0x36 || data_s.kind != 0x11 || offsets_s.kind != 0x22 {
+        fail rhumb_tile.Bad { why: "bad string" }
+    }
+    let symbols = read_symbols(bytes, symbol_s, table_s)?
+    let lengths = decode_unsigned(bytes, lengths_s, false)?
+    let offsets = decode_unsigned(bytes, offsets_s, false)?
+    if !nullable { feature_count = offsets.len() }
+    let present_count = count_present(present, feature_count)
+    if offsets.len() != present_count || data_s.count != lengths.len() || data_s.encoding != 0 {
+        fail rhumb_tile.Bad { why: "bad string" }
+    }
+    let total = sum_lengths(lengths)?
+    let unpacked = expand_symbols(symbols, bytes, data_s.payload, data_s.payload + data_s.length, total)?
+    let dictionary = split_strings(unpacked, lengths)?
+    cells_from_offsets(dictionary, offsets, present, feature_count, mut words)?
+}
+
+/// Reads one SharedDict column's data. `child_nullable` has 1 for each nullable child.
+pub fn read_shared_dict(
+    bytes: [u8], mut at: u64, end: u64, child_nullable: [u8], mut words: rhumb_tile.Words,
+) -> Vec<Vec<rhumb_tile.Cell>> fails { rhumb_tile.Bad } {
+    let stream_count = read_varint(bytes, mut at, end)?
+    let first = read_stream(bytes, mut at, end, false)?
+    let dictionary: Vec<str> = []
+    let dict_streams: u64 = 0
+    if first.kind == 0x36 {
+        let second = read_stream(bytes, mut at, end, false)?
+        if second.kind != 0x12 && second.kind != 0x11 { fail rhumb_tile.Bad { why: "bad string" } }
+        if second.encoding != 0 { fail rhumb_tile.Bad { why: "bad string" } }
+        let lengths = decode_unsigned(bytes, first, false)?
+        if second.count != lengths.len() { fail rhumb_tile.Bad { why: "bad string" } }
+        dictionary = split_strings(bytes[second.payload..second.payload + second.length], lengths)?
+        dict_streams = 2
+    } else if first.kind == 0x35 {
+        let table_s = read_stream(bytes, mut at, end, false)?
+        let lengths_s = read_stream(bytes, mut at, end, false)?
+        let data_s = read_stream(bytes, mut at, end, false)?
+        if table_s.kind != 0x15 || lengths_s.kind != 0x36 || data_s.kind != 0x12 && data_s.kind != 0x11 {
+            fail rhumb_tile.Bad { why: "bad string" }
+        }
+        if data_s.encoding != 0 { fail rhumb_tile.Bad { why: "bad string" } }
+        let symbols = read_symbols(bytes, first, table_s)?
+        let lengths = decode_unsigned(bytes, lengths_s, false)?
+        if data_s.count != lengths.len() { fail rhumb_tile.Bad { why: "bad string" } }
+        let total = sum_lengths(lengths)?
+        let unpacked = expand_symbols(symbols, bytes, data_s.payload, data_s.payload + data_s.length, total)?
+        dictionary = split_strings(unpacked, lengths)?
+        dict_streams = 4
+    } else {
+        fail rhumb_tile.Bad { why: "bad string" }
+    }
+    let expected_streams: u64 = dict_streams
+    let out: Vec<Vec<rhumb_tile.Cell>> = []
+    for ci in 0..child_nullable.len() {
+        let nullable = child_nullable[ci] != 0
+        if nullable { expected_streams += 2 } else { expected_streams += 1 }
+        let child_count = read_varint(bytes, mut at, end)?
+        let wanted_count = if nullable { 2 } else { 1 }
+        if child_count != wanted_count { fail rhumb_tile.Bad { why: "bad string" } }
+        let present: Option<Vec<u8>> = .None
+        let feature_count: u64 = 0
+        if nullable {
+            let ps = read_stream(bytes, mut at, end, true)?
+            if ps.kind != 0x00 { fail rhumb_tile.Bad { why: "bad string" } }
+            feature_count = ps.count
+            present = .Some(decode_bools(bytes, ps)?)
+        }
+        let offsets_s = read_stream(bytes, mut at, end, false)?
+        if offsets_s.kind != 0x22 { fail rhumb_tile.Bad { why: "bad string" } }
+        let offsets = decode_unsigned(bytes, offsets_s, false)?
+        if !nullable { feature_count = offsets.len() }
+        let present_count = count_present(present, feature_count)
+        if offsets.len() != present_count { fail rhumb_tile.Bad { why: "bad string" } }
+        out.push(cells_from_offsets(dictionary.clone(), offsets, present, feature_count, mut words)?)
+    }
+    if stream_count != expected_streams && stream_count != expected_streams + 1 {
+        fail rhumb_tile.Bad { why: "bad string" }
+    }
+    out
+}
+
+priv fn count_present(present: Option<Vec<u8>>, feature_count: u64) -> u64 {
+    if present is .Some(bits) {
+        let total: u64 = 0
+        for b in bits { total += b.to_u64() }
+        total
+    } else { feature_count }
+}
+
+priv fn cells_from_values(
+    values: Vec<str>, present: Option<Vec<u8>>, feature_count: u64, mut words: rhumb_tile.Words,
+) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
+    let out: Vec<rhumb_tile.Cell> = Vec.with_capacity(feature_count)
+    let next: u64 = 0
+    for i in 0..feature_count {
+        let here = if present is .Some(bits) { bits[i] != 0 } else { true }
+        if !here { out.push(.Nothing); continue }
+        if next >= values.len() { fail rhumb_tile.Bad { why: "bad string" } }
+        let text = values[next].clone()
+        next += 1
+        out.push(.Text { word: words.number(text) })
+    }
+    if next != values.len() { fail rhumb_tile.Bad { why: "bad string" } }
+    out
+}
+
+priv fn cells_from_offsets(
+    dictionary: Vec<str>, offsets: Vec<u64>, present: Option<Vec<u8>>, feature_count: u64, mut words: rhumb_tile.Words,
+) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
+    let out: Vec<rhumb_tile.Cell> = Vec.with_capacity(feature_count)
+    let next: u64 = 0
+    for i in 0..feature_count {
+        let here = if present is .Some(bits) { bits[i] != 0 } else { true }
+        if !here { out.push(.Nothing); continue }
+        if next >= offsets.len() { fail rhumb_tile.Bad { why: "bad string" } }
+        let code = offsets[next]
+        next += 1
+        if code >= dictionary.len() { fail rhumb_tile.Bad { why: "bad string" } }
+        let text = dictionary[code].clone()
+        out.push(.Text { word: words.number(text) })
+    }
+    if next != offsets.len() { fail rhumb_tile.Bad { why: "bad string" } }
+    out
+}
+
+priv struct Symbols {
+    lengths: Vec<u64>,
+    starts: Vec<u64>,
+    table: Vec<u8>,
+}
+
+priv fn read_symbols(bytes: [u8], len_s: Stream, table_s: Stream) -> Symbols fails { rhumb_tile.Bad } {
+    if len_s.kind != 0x35 || table_s.kind != 0x15 || table_s.encoding != 0 {
+        fail rhumb_tile.Bad { why: "bad string" }
+    }
+    let lengths = decode_unsigned(bytes, len_s, false)?
+    if lengths.len() > 255 || table_s.count != lengths.len() {
+        fail rhumb_tile.Bad { why: "bad string" }
+    }
+    let starts: Vec<u64> = Vec.with_capacity(lengths.len() + 1)
+    starts.push(0)
+    let total: u64 = 0
+    for len in lengths {
+        if len < 1 || len > 8 { fail rhumb_tile.Bad { why: "bad string" } }
+        total += len
+        if total > table_s.length { fail rhumb_tile.Bad { why: "bad string" } }
+        starts.push(total)
+    }
+    if total != table_s.length { fail rhumb_tile.Bad { why: "bad string" } }
+    let table: Vec<u8> = Vec.with_capacity(total)
+    for i in 0..total { table.push(bytes[table_s.payload + i]) }
+    Symbols { lengths, starts, table }
+}
+
+priv fn sum_lengths(lengths: Vec<u64>) -> u64 fails { rhumb_tile.Bad } {
+    let total: u64 = 0
+    for len in lengths {
+        if len > STRING_BYTES_MOST || total > STRING_BYTES_MOST - len {
+            fail rhumb_tile.Bad { why: "bad string" }
+        }
+        total += len
+    }
+    total
+}
+
+priv fn expand_symbols(sym: Symbols, bytes: [u8], start: u64, end: u64, total: u64) -> Vec<u8> fails { rhumb_tile.Bad } {
+    let out = std.bytes.Bytes.with_capacity(total)
+    let pos: u64 = start
+    while pos < end {
+        let code = bytes[pos]
+        pos += 1
+        if code == 255 {
+            if pos >= end || out.len() >= total { fail rhumb_tile.Bad { why: "bad string" } }
+            out.push_byte(bytes[pos])
+            pos += 1
+        } else {
+            let index = code.to_u64()
+            if index >= sym.lengths.len() { fail rhumb_tile.Bad { why: "bad string" } }
+            let len = sym.lengths[index]
+            if len > total - out.len() { fail rhumb_tile.Bad { why: "bad string" } }
+            let at = sym.starts[index]
+            for j in 0..len { out.push_byte(sym.table[at + j]) }
+        }
+    }
+    if out.len() != total { fail rhumb_tile.Bad { why: "bad string" } }
+    out.into_vec()
+}
+
+priv fn split_strings(data: [u8], lengths: Vec<u64>) -> Vec<str> fails { rhumb_tile.Bad } {
+    let out: Vec<str> = Vec.with_capacity(lengths.len())
+    let offset: u64 = 0
+    for len in lengths {
+        if len > data.len() - offset { fail rhumb_tile.Bad { why: "bad string" } }
+        let to = offset + len
+        let text = std.text.from_utf8_slice(data[offset..to]) catch {
+            std.Malformed { .. } => fail rhumb_tile.Bad { why: "bad string" }
+        }
+        out.push(text)
+        offset = to
+    }
+    if offset != data.len() { fail rhumb_tile.Bad { why: "bad string" } }
+    out
+}

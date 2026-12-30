@@ -21,6 +21,8 @@ pub struct Spec {
     pub tile_size: Option<f64>,
     pub credit: Option<str>,
     pub has_tile_map: bool,
+    /// Some(true) for MLT, Some(false) for MVT, None when not said.
+    pub mlt: Option<bool>,
 }
 
 /// Resolved settings ready to fetch tiles.
@@ -33,10 +35,11 @@ pub struct SourceInfo {
     pub tile_size: f64,
     pub credit: str,
     pub has_tile_map: bool,
+    pub mlt: bool,
 }
 
 pub fn Spec.empty() -> Spec {
-    Spec { url: "", tiles: [], min_zoom: .None, max_zoom: .None, bounds: .None, scheme: .None, tile_size: .None, credit: .None, has_tile_map: false }
+    Spec { url: "", tiles: [], min_zoom: .None, max_zoom: .None, bounds: .None, scheme: .None, tile_size: .None, credit: .None, has_tile_map: false, mlt: .None }
 }
 
 /// Parses a TileJSON or ArcGIS VectorTileServer description, resolving relative tile addresses against `base_url`.
@@ -84,6 +87,14 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
             "maxzoom" => { spec.max_zoom = .Some(read_zoom(value, "maxzoom")?) }
             "bounds" => { spec.bounds = .Some(read_bounds(value)?) }
             "scheme" => { spec.scheme = .Some(read_scheme(value)?) }
+            "encoding" => {
+                if kind_of(value)? != .Str { fail BadTileJson { why: "TileJSON encoding must be \"mvt\" or \"mlt\"" } }
+                match str_of(value)? {
+                    "mvt" => spec.mlt = .Some(false),
+                    "mlt" => spec.mlt = .Some(true),
+                    _ => fail BadTileJson { why: "TileJSON encoding must be \"mvt\" or \"mlt\"" },
+                }
+            }
             "tileSize" => { spec.tile_size = .Some(read_tile_size(value, "tileSize")?) }
             "attribution" => {
                 if kind_of(value)? != .Str { fail BadTileJson { why: "TileJSON attribution must be text" } }
@@ -284,6 +295,7 @@ pub fn inline_info(spec: Spec) -> SourceInfo {
         tile_size: spec.tile_size ?? 512.0,
         credit: spec.credit.clone() ?? "",
         has_tile_map: spec.has_tile_map,
+        mlt: spec.mlt ?? false,
     }
 }
 
@@ -303,6 +315,7 @@ pub fn merge(inline: Spec, fetched: Spec) -> SourceInfo fails { BadTileJson } {
         tile_size: inline.tile_size ?? fetched.tile_size ?? 512.0,
         credit: inline.credit.clone() ?? fetched.credit.clone() ?? "",
         has_tile_map: inline.has_tile_map || fetched.has_tile_map,
+        mlt: inline.mlt ?? fetched.mlt ?? false,
     }
 }
 

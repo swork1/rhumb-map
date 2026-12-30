@@ -1,0 +1,366 @@
+/// Stream headers and the integer, boolean and coordinate encodings of MLT v1.
+namespace mlt
+
+/// The most values one stream may decode to. Keeps damaged tiles from taking all memory.
+pub const WORDS_MOST: u64 = 4_000_000
+
+/// One stream's header and where its payload is in the tile.
+@derive(Copy)
+pub struct Stream {
+    pub kind: u8,
+    pub encoding: u8,
+    pub count: u64,
+    pub length: u64,
+    pub runs: u64,
+    pub rle_values: u64,
+    pub bits: u64,
+    pub shift: u64,
+    pub payload: u64,
+}
+
+/// Reads a canonical unsigned varint that ends before `end`.
+pub fn read_varint(bytes: [u8], mut at: u64, end: u64) -> u64 fails { rhumb_tile.Bad } {
+    let value: u64 = 0
+    let shift: u64 = 0
+    let used: u64 = 0
+    loop {
+        if at >= end || used >= 10 { fail rhumb_tile.Bad { why: "bad stream" } }
+        let b = bytes[at]
+        at += 1
+        used += 1
+        if shift == 63 && (b & 0x7f) > 1 { fail rhumb_tile.Bad { why: "bad stream" } }
+        value |= (b & 0x7f).to_u64() << shift
+        if b & 0x80 == 0 {
+            if used > 1 && b == 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+            return value
+        }
+        shift += 7
+    }
+    0
+}
+
+priv fn is_rle(encoding: u8) -> bool {
+    let l1 = (encoding >> 5) & 7
+    let l2 = (encoding >> 2) & 7
+    l1 == 3 || l1 == 1 && l2 == 3
+}
+
+/// Reads one stream header and payload bounds, moving `at` past the payload. Boolean streams have no run fields.
+pub fn read_stream(bytes: [u8], mut at: u64, end: u64, boolean: bool) -> Stream fails { rhumb_tile.Bad } {
+    if at > end || end - at < 2 { fail rhumb_tile.Bad { why: "bad stream" } }
+    let kind = bytes[at]
+    let encoding = bytes[at + 1]
+    at += 2
+    let count = read_varint(bytes, mut at, end)?
+    let length = read_varint(bytes, mut at, end)?
+    let runs: u64 = 0
+    let rle_values: u64 = 0
+    let bits: u64 = 0
+    let shift: u64 = 0
+    if boolean {
+        if encoding != 0x60 { fail rhumb_tile.Bad { why: "bad stream" } }
+        if count > WORDS_MOST { fail rhumb_tile.Bad { why: "bad stream" } }
+        if length == 0 {
+            if count != 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+        } else if count > length * 520 {
+            fail rhumb_tile.Bad { why: "bad stream" }
+        }
+    } else {
+        let l1 = (encoding >> 5) & 7
+        let l2 = (encoding >> 2) & 7
+        let physical = encoding & 3
+        let known = l1 == 0 && l2 == 0 || l1 == 1 && l2 == 0 || l1 == 1 && l2 == 3
+            || l1 == 2 && l2 == 0 || l1 == 3 && l2 == 0 || l1 == 4 && l2 == 1
+        if !known || physical > 2 { fail rhumb_tile.Bad { why: "bad stream" } }
+        if l1 == 3 || l1 == 1 && l2 == 3 {
+            runs = read_varint(bytes, mut at, end)?
+            rle_values = read_varint(bytes, mut at, end)?
+            if runs > WORDS_MOST / 2 || rle_values > WORDS_MOST { fail rhumb_tile.Bad { why: "bad stream" } }
+            if count != runs * 2 && count != rle_values { fail rhumb_tile.Bad { why: "bad stream" } }
+        }
+        if kind == 0x14 {
+            bits = read_varint(bytes, mut at, end)?
+            shift = read_varint(bytes, mut at, end)?
+            if bits > 16 || shift > 0x7fffffff { fail rhumb_tile.Bad { why: "bad stream" } }
+        }
+        let words = if l1 == 3 || l1 == 1 && l2 == 3 { runs * 2 } else { count }
+        if count > WORDS_MOST || words > WORDS_MOST { fail rhumb_tile.Bad { why: "bad stream" } }
+        if physical == 2 {
+            if words > length { fail rhumb_tile.Bad { why: "bad stream" } }
+        } else if physical == 1 {
+            if length % 4 != 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+            if words > 0 && (length < 4 || words > 1024 * (length / 4)) {
+                fail rhumb_tile.Bad { why: "bad stream" }
+            }
+        }
+    }
+    if at > end || length > end - at { fail rhumb_tile.Bad { why: "bad stream" } }
+    let payload = at
+    at += length
+    Stream { kind, encoding, count, length, runs, rle_values, bits, shift, payload }
+}
+
+/// Expands Boolean RLE into one byte (0 or 1) per value.
+pub fn decode_bools(bytes: [u8], s: Stream) -> Vec<u8> fails { rhumb_tile.Bad } {
+    let bitmap_bytes = (s.count + 7) / 8
+    let out = std.bytes.Bytes.with_capacity(bitmap_bytes)
+    let pos: u64 = s.payload
+    let end = s.payload + s.length
+    while pos < end {
+        let control = bytes[pos]
+        pos += 1
+        if control < 128 {
+            if pos >= end { fail rhumb_tile.Bad { why: "bad stream" } }
+            let value = bytes[pos]
+            pos += 1
+            let run = control.to_u64() + 3
+            if run > bitmap_bytes - out.len() { fail rhumb_tile.Bad { why: "bad stream" } }
+            for _ in 0..run { out.push_byte(value) }
+        } else {
+            let run = 256 - control.to_u64()
+            if run > end - pos || run > bitmap_bytes - out.len() { fail rhumb_tile.Bad { why: "bad stream" } }
+            for i in 0..run { out.push_byte(bytes[pos + i]) }
+            pos += run
+        }
+    }
+    if out.len() != bitmap_bytes { fail rhumb_tile.Bad { why: "bad stream" } }
+    let bits: Vec<u8> = Vec.with_capacity(s.count)
+    let bm = out.view_of()
+    for i in 0..s.count { bits.push((bm[i / 8] >> (i % 8).to_u8()) & 1) }
+    bits
+}
+
+priv fn unzigzag32(u: u32) -> u32 {
+    (u >> 1) ^ std.u32.wrapping_sub(0, u & 1)
+}
+
+priv fn unzigzag64(u: u64) -> u64 {
+    (u >> 1) ^ std.u64.wrapping_sub(0, u & 1)
+}
+
+priv fn sign32(v: u64) -> i64 { std.u32.cast_signed(v.to_u32()).to_i64() }
+priv fn sign64(v: u64) -> i64 { std.u64.cast_signed(v) }
+
+priv fn delta_words(raw: Vec<u64>, wide: bool) -> Vec<u64> {
+    let out: Vec<u64> = Vec.with_capacity(raw.len())
+    if wide {
+        let acc: u64 = 0
+        for w in raw {
+            acc = std.u64.wrapping_add(acc, unzigzag64(w))
+            out.push(acc)
+        }
+    } else {
+        let acc: u32 = 0
+        for w in raw {
+            acc = std.u32.wrapping_add(acc, unzigzag32(w.to_u32()))
+            out.push(acc.to_u64())
+        }
+    }
+    out
+}
+
+priv fn expand_rle(raw: Vec<u64>, runs: u64, count: u64) -> Vec<u64> fails { rhumb_tile.Bad } {
+    if raw.len() != runs * 2 { fail rhumb_tile.Bad { why: "bad stream" } }
+    let total: u64 = 0
+    for i in 0..runs {
+        let len = raw[i]
+        if len > count || total > count - len { fail rhumb_tile.Bad { why: "bad stream" } }
+        total += len
+    }
+    if total != count { fail rhumb_tile.Bad { why: "bad stream" } }
+    let out: Vec<u64> = Vec.with_capacity(count)
+    for i in 0..runs {
+        let len = raw[i]
+        let value = raw[runs + i]
+        for _ in 0..len { out.push(value) }
+    }
+    out
+}
+
+/// Decodes an unsigned integer stream.
+pub fn decode_unsigned(bytes: [u8], s: Stream, wide: bool) -> Vec<u64> fails { rhumb_tile.Bad } {
+    let l1 = (s.encoding >> 5) & 7
+    let l2 = (s.encoding >> 2) & 7
+    if l1 == 0 && l2 == 0 { return physical_words(bytes, s, wide, s.count)? }
+    if l1 == 1 && l2 == 0 {
+        let raw = physical_words(bytes, s, wide, s.count)?
+        return delta_words(raw, wide)
+    }
+    if l1 == 3 && l2 == 0 {
+        let raw = physical_words(bytes, s, wide, s.runs * 2)?
+        return expand_rle(raw, s.runs, s.rle_values)?
+    }
+    if l1 == 1 && l2 == 3 {
+        let raw = physical_words(bytes, s, wide, s.runs * 2)?
+        let expanded = expand_rle(raw, s.runs, s.rle_values)?
+        return delta_words(expanded, wide)
+    }
+    fail rhumb_tile.Bad { why: "bad stream" }
+}
+
+/// Decodes a signed integer stream.
+pub fn decode_signed(bytes: [u8], s: Stream, wide: bool) -> Vec<i64> fails { rhumb_tile.Bad } {
+    let l1 = (s.encoding >> 5) & 7
+    let l2 = (s.encoding >> 2) & 7
+    if l1 == 0 && l2 == 0 {
+        let raw = physical_words(bytes, s, wide, s.count)?
+        return unzigzag_all(raw, wide)
+    }
+    if l1 == 1 && l2 == 0 {
+        let raw = physical_words(bytes, s, wide, s.count)?
+        return sign_all(delta_words(raw, wide), wide)
+    }
+    if l1 == 3 && l2 == 0 {
+        let raw = physical_words(bytes, s, wide, s.runs * 2)?
+        let expanded = expand_rle(raw, s.runs, s.rle_values)?
+        return unzigzag_all(expanded, wide)
+    }
+    if l1 == 1 && l2 == 3 {
+        let raw = physical_words(bytes, s, wide, s.runs * 2)?
+        let expanded = expand_rle(raw, s.runs, s.rle_values)?
+        return sign_all(delta_words(expanded, wide), wide)
+    }
+    fail rhumb_tile.Bad { why: "bad stream" }
+}
+
+priv fn unzigzag_all(raw: Vec<u64>, wide: bool) -> Vec<i64> {
+    let out: Vec<i64> = Vec.with_capacity(raw.len())
+    for w in raw {
+        if wide { out.push(sign64(unzigzag64(w))) }
+        else { out.push(sign32(unzigzag32(w.to_u32()).to_u64())) }
+    }
+    out
+}
+
+priv fn sign_all(raw: Vec<u64>, wide: bool) -> Vec<i64> {
+    let out: Vec<i64> = Vec.with_capacity(raw.len())
+    for w in raw {
+        if wide { out.push(sign64(w)) } else { out.push(sign32(w)) }
+    }
+    out
+}
+
+/// Decodes a float or double column's plain little-endian words.
+pub fn decode_floats(bytes: [u8], s: Stream, wide: bool) -> Vec<f64> fails { rhumb_tile.Bad } {
+    if s.encoding != 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+    let size = if wide { 8 } else { 4 }
+    if s.length != s.count * size { fail rhumb_tile.Bad { why: "bad stream" } }
+    let out: Vec<f64> = Vec.with_capacity(s.count)
+    for i in 0..s.count {
+        let at = s.payload + i * size
+        if wide { out.push(std.f64.from_bits(std.bytes.load_u64_le(bytes, at))) }
+        else { out.push(std.f32.from_bits(std.bytes.load_u32_le(bytes, at)).to_f64()) }
+    }
+    out
+}
+
+/// Decodes a plain or componentwise-delta vertex stream (kind `0x13`).
+pub fn decode_vertex(bytes: [u8], s: Stream) -> Vec<(i64, i64)> fails { rhumb_tile.Bad } {
+    if s.count % 2 != 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+    let l1 = (s.encoding >> 5) & 7
+    let l2 = (s.encoding >> 2) & 7
+    if l1 != 2 && !(l1 == 0 && l2 == 0) { fail rhumb_tile.Bad { why: "bad stream" } }
+    let raw = physical_words(bytes, s, false, s.count)?
+    let out: Vec<(i64, i64)> = Vec.with_capacity(s.count / 2)
+    if l1 == 2 {
+        let x: u32 = 0
+        let y: u32 = 0
+        for i in 0..s.count / 2 {
+            x = std.u32.wrapping_add(x, unzigzag32(raw[2 * i].to_u32()))
+            y = std.u32.wrapping_add(y, unzigzag32(raw[2 * i + 1].to_u32()))
+            out.push((std.u32.cast_signed(x).to_i64(), std.u32.cast_signed(y).to_i64()))
+        }
+    } else {
+        for i in 0..s.count / 2 {
+            let x = sign32(unzigzag32(raw[2 * i].to_u32()).to_u64())
+            let y = sign32(unzigzag32(raw[2 * i + 1].to_u32()).to_u64())
+            out.push((x, y))
+        }
+    }
+    out
+}
+
+/// Decodes a Morton-delta vertex dictionary stream (kind `0x14`).
+pub fn decode_morton(bytes: [u8], s: Stream) -> Vec<(i64, i64)> fails { rhumb_tile.Bad } {
+    let l1 = (s.encoding >> 5) & 7
+    let l2 = (s.encoding >> 2) & 7
+    if l1 != 4 || l2 != 1 { fail rhumb_tile.Bad { why: "bad stream" } }
+    let raw = physical_words(bytes, s, false, s.count)?
+    let out: Vec<(i64, i64)> = Vec.with_capacity(s.count)
+    let code: u32 = 0
+    for w in raw {
+        code = std.u32.wrapping_add(code, w.to_u32())
+        let sx: u32 = 0
+        let sy: u32 = 0
+        for b in 0..s.bits {
+            let shift_bits = (2 * b).to_u32()
+            let mask = 1u32 << shift_bits
+            sx |= (code & mask) >> b.to_u32()
+            sy |= ((code >> 1) & mask) >> b.to_u32()
+        }
+        let x = sx.to_i64() - s.shift.to_i64()
+        let y = sy.to_i64() - s.shift.to_i64()
+        out.push((x, y))
+    }
+    out
+}
+
+/// Decodes the physical words of a stream into `need` unsigned words.
+pub fn physical_words(bytes: [u8], s: Stream, wide: bool, need: u64) -> Vec<u64> fails { rhumb_tile.Bad } {
+    let physical = s.encoding & 3
+    if physical == 0 {
+        let size = if wide { 8 } else { 4 }
+        if s.length != need * size { fail rhumb_tile.Bad { why: "bad stream" } }
+        let out: Vec<u64> = Vec.with_capacity(need)
+        for i in 0..need {
+            let at = s.payload + i * size
+            if wide { out.push(std.bytes.load_u64_le(bytes, at)) }
+            else { out.push(std.bytes.load_u32_le(bytes, at).to_u64()) }
+        }
+        return out
+    }
+    if physical == 2 {
+        if need == 0 {
+            if s.length != 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+            return []
+        }
+        if need > s.length || s.length > need * (if wide { 10 } else { 5 }) {
+            fail rhumb_tile.Bad { why: "bad stream" }
+        }
+        let out: Vec<u64> = Vec.with_capacity(need)
+        let pos: u64 = s.payload
+        let end = s.payload + s.length
+        for _ in 0..need {
+            let value: u64 = 0
+            let shift: u64 = 0
+            let used: u64 = 0
+            loop {
+                if pos >= end { fail rhumb_tile.Bad { why: "bad stream" } }
+                let b = bytes[pos]
+                pos += 1
+                used += 1
+                let most = if wide { 10 } else { 5 }
+                if used > most { fail rhumb_tile.Bad { why: "bad stream" } }
+                let bits_left = if wide { 64 - shift } else { 32 - shift }
+                if bits_left < 7 && (b & 0x7f).to_u64() >= (1u64 << bits_left) {
+                    fail rhumb_tile.Bad { why: "bad stream" }
+                }
+                value |= (b & 0x7f).to_u64() << shift
+                if b & 0x80 == 0 {
+                    if used > 1 && b == 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+                    break
+                }
+                shift += 7
+            }
+            out.push(value)
+        }
+        if pos != end { fail rhumb_tile.Bad { why: "bad stream" } }
+        return out
+    }
+    if wide { fail rhumb_tile.Bad { why: "bad stream" } }
+    if need == 0 {
+        if s.length != 0 { fail rhumb_tile.Bad { why: "bad stream" } }
+        return []
+    }
+    decode_fastpfor(bytes, s, need)?
+}

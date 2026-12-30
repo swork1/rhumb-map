@@ -1,0 +1,96 @@
+/// Tests that damaged MLT v1 tiles never crash the reader.
+namespace mlt
+
+priv fn safety_props_tile() -> Vec<u8> {
+    let geometry = point_column([(1, 1), (2, 2), (3, 3)], 0x30)
+    let ids = join([bool_stream(0x00, 3, [5]), u32_stream(0x10, [7, 9])])
+    let ints = raw_stream(0x10, 0x02, 3, varints([9, 0, 14]))
+    let floats = raw_stream(0x10, 0x00, 3, le32s([0x3fc00000, 0xbe800000, 0]))
+    let dict = join([
+        vint(4), bool_stream(0x00, 3, [5]),
+        varint_stream(0x36, [2, 3]), varint_stream(0x22, [1, 0]),
+        raw_stream(0x11, 0x00, 2, std.bytes.of_str("abcde")),
+    ])
+    let fsst = join([
+        vint(5),
+        varint_stream(0x35, [2, 3, 1]),
+        raw_stream(0x15, 0x00, 3, std.bytes.of_str("helloy")),
+        varint_stream(0x36, [5, 3]),
+        raw_stream(0x11, 0x00, 2, [0, 1, 0, 255, 121]),
+        varint_stream(0x22, [0, 1, 0]),
+    ])
+    let shared = join([
+        vint(5),
+        varint_stream(0x36, [4, 3]),
+        raw_stream(0x12, 0x00, 2, std.bytes.of_str("bluered")),
+        vint(1), varint_stream(0x22, [0, 1, 0]),
+        vint(2), bool_stream(0x00, 3, [3]), varint_stream(0x22, [1, 1]),
+    ])
+    let meta = join([
+        meta_geom(4), meta_id(1), meta_col(10, "flag"), meta_col(16, "n"),
+        meta_col(24, "f"), meta_col(29, "dict"), meta_col(28, "fsst"),
+        meta_shared(30, "name:", [(28, "de"), (29, "en")]),
+    ])
+    let data = join([
+        geometry, ids, bool_stream(0x10, 3, [5]), ints, floats, dict, fsst, shared,
+    ])
+    layer_tile("props", 512, 8, meta, data)
+}
+
+priv fn safety_tess_tile() -> Vec<u8> {
+    let column = geometry_column([2, 5], 0x30, [
+        varint_stream(0x31, [2]),
+        varint_stream(0x32, [1, 1, 1]),
+        varint_stream(0x33, [4, 4, 3]),
+        varint_stream(0x34, [2, 1]),
+        varint_stream(0x21, [0, 1, 2, 0, 2, 3, 0, 1, 2]),
+        vertex_stream([
+            (0, 0), (10, 0), (10, 10), (0, 10),
+            (20, 0), (30, 0), (30, 10), (20, 10),
+            (40, 0), (50, 0), (40, 10),
+        ]),
+    ])
+    layer_tile("area", 64, 1, meta_geom(4), column)
+}
+
+priv fn safety_tile() -> Vec<u8> {
+    join([mixed_geometry_tile(0x30), safety_tess_tile(), safety_props_tile()])
+}
+
+priv fn reads_whole_tile(bytes: [u8]) -> bool {
+    let words = rhumb_tile.Words.new()
+    let r = try {
+        let frames = read_frames(bytes)?
+        for f in frames { let _ = read_layer(bytes, f.from, f.to, mut words)? }
+        1u64
+    }
+    r is .Ok(_)
+}
+
+test "every truncation and single-byte mutation of a rich tile is handled without crashing" {
+    let tile = safety_tile()
+    assert tile.len() > 100
+    assert reads_whole_tile(tile)
+    let n = tile.len()
+    let rejected_cuts: u64 = 0
+    for cut in 0..n {
+        if !reads_whole_tile(tile[0..cut]) { rejected_cuts += 1 }
+    }
+    assert rejected_cuts > 0
+    assert rejected_cuts < n
+
+    let changes: [u8] = [0u8, 1, 0x7f, 0x80, 0xff]
+    let tried: u64 = 0
+    let rejected_mutations: u64 = 0
+    for i in 0..n {
+        for value in changes {
+            if value == tile[i] { continue }
+            let changed = tile.clone()
+            changed[i] = value
+            tried += 1
+            if !reads_whole_tile(changed) { rejected_mutations += 1 }
+        }
+    }
+    assert tried > n
+    assert rejected_mutations > 0
+}

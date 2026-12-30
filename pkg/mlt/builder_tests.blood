@@ -1,0 +1,301 @@
+/// Helpers that build small MLT v1 tiles and streams for the tests.
+namespace mlt
+
+priv fn vi(mut out: std.bytes.Bytes, value: u64) {
+    let v = value
+    loop {
+        let b = (v & 0x7f).to_u8()
+        v >>= 7
+        if v == 0 { out.push_byte(b); return }
+        out.push_byte(b | 0x80)
+    }
+}
+
+priv fn txt(mut out: std.bytes.Bytes, text: str) {
+    vi(mut out, text.len())
+    out.push_str(text)
+}
+
+priv fn zigzag(n: i64) -> u64 {
+    if n >= 0 { n.to_u64() * 2 } else { (-n).to_u64() * 2 - 1 }
+}
+
+priv fn varints(values: [u64]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for v in values { vi(mut out, v) }
+    out.into_vec()
+}
+
+priv fn le32s(values: [u32]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for v in values { out.push_u32_le(v) }
+    out.into_vec()
+}
+
+priv fn le64s(values: [u64]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for v in values { out.push_u64_le(v) }
+    out.into_vec()
+}
+
+priv fn be32s(values: [u32]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for v in values { out.push_u32_be(v) }
+    out.into_vec()
+}
+
+priv fn rle_encoding(enc: u8) -> bool {
+    let l1 = (enc >> 5) & 7
+    let l2 = (enc >> 2) & 7
+    l1 == 3 || l1 == 1 && l2 == 3
+}
+
+priv fn put_header(mut out: std.bytes.Bytes, kind: u8, enc: u8, count: u64, length: u64) {
+    out.push_byte(kind)
+    out.push_byte(enc)
+    vi(mut out, count)
+    vi(mut out, length)
+}
+
+priv fn put_stream(mut out: std.bytes.Bytes, kind: u8, enc: u8, count: u64, payload: [u8]) {
+    put_header(mut out, kind, enc, count, payload.len())
+    out.push_bytes(payload)
+}
+
+priv fn put_rle_stream(mut out: std.bytes.Bytes, kind: u8, enc: u8, count: u64, runs: u64, values: u64, payload: [u8]) {
+    put_header(mut out, kind, enc, count, payload.len())
+    vi(mut out, runs)
+    vi(mut out, values)
+    out.push_bytes(payload)
+}
+
+priv fn put_morton_stream(mut out: std.bytes.Bytes, count: u64, bits: u64, shift: u64, payload: [u8]) {
+    put_header(mut out, 0x14, 0x86, count, payload.len())
+    vi(mut out, bits)
+    vi(mut out, shift)
+    out.push_bytes(payload)
+}
+
+priv fn put_bool_stream(mut out: std.bytes.Bytes, kind: u8, count: u64, payload: [u8]) {
+    put_header(mut out, kind, 0x60, count, payload.len())
+    out.push_bytes(payload)
+}
+
+priv fn bool_payload(bitmap: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte((256u64 - bitmap.len()).to_u8())
+    out.push_bytes(bitmap)
+    out.into_vec()
+}
+
+priv fn put_varints(mut out: std.bytes.Bytes, kind: u8, values: [u64]) {
+    let p = varints(values)
+    put_stream(mut out, kind, 0x02, values.len(), p.view_of())
+}
+
+priv fn put_u32s(mut out: std.bytes.Bytes, kind: u8, values: [u32]) {
+    let p = le32s(values)
+    put_stream(mut out, kind, 0x00, values.len(), p.view_of())
+}
+
+priv fn put_vertices(mut out: std.bytes.Bytes, points: [(i64, i64)]) {
+    let p = std.bytes.Bytes.new()
+    let px: i64 = 0
+    let py: i64 = 0
+    for point in points {
+        let (x, y) = point
+        vi(mut p, zigzag(x - px))
+        vi(mut p, zigzag(y - py))
+        px = x
+        py = y
+    }
+    put_stream(mut out, 0x13, 0x42, points.len() * 2, p.view_of())
+}
+
+priv fn put_vertex_dict(mut out: std.bytes.Bytes, points: [(i64, i64)]) {
+    let p = std.bytes.Bytes.new()
+    for point in points {
+        vi(mut p, zigzag(point.0))
+        vi(mut p, zigzag(point.1))
+    }
+    put_stream(mut out, 0x13, 0x02, points.len() * 2, p.view_of())
+}
+
+priv fn put_morton_dict(mut out: std.bytes.Bytes, codes: [u32], bits: u64, shift: u64) {
+    let p = std.bytes.Bytes.new()
+    let prev: u32 = 0
+    for code in codes {
+        vi(mut p, (code - prev).to_u64())
+        prev = code
+    }
+    put_morton_stream(mut out, codes.len(), bits, shift, p.view_of())
+}
+
+priv fn point_column(points: [(i64, i64)], types_kind: u8) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    vi(mut out, 2)
+    let types: Vec<u64> = []
+    for _ in points { types.push(0) }
+    put_varints(mut out, types_kind, types)
+    put_vertices(mut out, points)
+    out.into_vec()
+}
+
+priv fn put_frame(mut out: std.bytes.Bytes, tag: u8, body: [u8]) {
+    vi(mut out, body.len() + 1)
+    out.push_byte(tag)
+    out.push_bytes(body)
+}
+
+priv fn layer_body(name: str, extent: u64, columns: u64, meta: [u8], data: [u8]) -> Vec<u8> {
+    let body = std.bytes.Bytes.new()
+    txt(mut body, name)
+    vi(mut body, extent)
+    vi(mut body, columns)
+    body.push_bytes(meta)
+    body.push_bytes(data)
+    body.into_vec()
+}
+
+priv fn frame_of(tag: u8, body: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_frame(mut out, tag, body)
+    out.into_vec()
+}
+
+priv fn layer_tile(name: str, extent: u64, columns: u64, meta: [u8], data: [u8]) -> Vec<u8> {
+    frame_of(1, layer_body(name, extent, columns, meta, data))
+}
+
+priv fn layer_cells(layer: rhumb_tile.Layer, words: rhumb_tile.Words, name: str) -> Vec<rhumb_tile.Cell> {
+    let .Some(groups) = layer.columns_from(.Drawing) else { return [] }
+    for col in groups {
+        if words.text(col.name) == name { return col.cells.clone() }
+    }
+    []
+}
+
+priv fn read_one(tile: [u8], mut words: rhumb_tile.Words) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
+    let frames = read_frames(tile)?
+    if frames.len() == 0 { fail rhumb_tile.Bad { why: "no frames" } }
+    read_layer(tile, frames[0].from, frames[0].to, mut words)?
+}
+
+priv fn why_of(result: Result<rhumb_tile.Layer, rhumb_tile.Bad>) -> str {
+    if result is .Ok(_) { return "" }
+    let .Err(error) = result else { return "" }
+    error.why.clone()
+}
+
+priv fn bad_tile(result: Result<rhumb_tile.Layer, rhumb_tile.Bad>) -> bool {
+    result is .Err(_)
+}
+
+priv fn join(parts: Vec<Vec<u8>>) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for p in parts { out.push_bytes(p.view_of()) }
+    out.into_vec()
+}
+
+priv fn meta_geom(t: u8) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(t)
+    out.into_vec()
+}
+
+priv fn meta_id(t: u8) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(t)
+    out.into_vec()
+}
+
+priv fn meta_col(t: u8, name: str) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(t)
+    txt(mut out, name)
+    out.into_vec()
+}
+
+priv fn meta_shared(t: u8, parent: str, children: [(u8, str)]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(t)
+    txt(mut out, parent)
+    vi(mut out, children.len())
+    for child in children {
+        out.push_byte(child.0)
+        txt(mut out, child.1)
+    }
+    out.into_vec()
+}
+
+priv fn raw_stream(kind: u8, enc: u8, count: u64, payload: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_stream(mut out, kind, enc, count, payload)
+    out.into_vec()
+}
+
+priv fn varint_stream(kind: u8, values: [u64]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_varints(mut out, kind, values)
+    out.into_vec()
+}
+
+priv fn u32_stream(kind: u8, values: [u32]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_u32s(mut out, kind, values)
+    out.into_vec()
+}
+
+priv fn vertex_stream(points: [(i64, i64)]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_vertices(mut out, points)
+    out.into_vec()
+}
+
+priv fn vertex_dict_stream(points: [(i64, i64)]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_vertex_dict(mut out, points)
+    out.into_vec()
+}
+
+priv fn morton_with(enc: u8, count: u64, bits: u64, shift: u64, payload: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_header(mut out, 0x14, enc, count, payload.len())
+    vi(mut out, bits)
+    vi(mut out, shift)
+    out.push_bytes(payload)
+    out.into_vec()
+}
+
+priv fn morton_stream(codes: [u32], bits: u64, shift: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_morton_dict(mut out, codes, bits, shift)
+    out.into_vec()
+}
+
+priv fn bool_stream(kind: u8, count: u64, bitmap: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let p = bool_payload(bitmap)
+    put_bool_stream(mut out, kind, count, p.view_of())
+    out.into_vec()
+}
+
+priv fn rle_stream(kind: u8, enc: u8, count: u64, runs: u64, values: u64, payload: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    put_rle_stream(mut out, kind, enc, count, runs, values, payload)
+    out.into_vec()
+}
+
+priv fn vint(value: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    vi(mut out, value)
+    out.into_vec()
+}
+
+priv fn geometry_column(types: [u64], types_kind: u8, extra: Vec<Vec<u8>>) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    vi(mut out, 1 + extra.len())
+    put_varints(mut out, types_kind, types)
+    for e in extra { out.push_bytes(e.view_of()) }
+    out.into_vec()
+}

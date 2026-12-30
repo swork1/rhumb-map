@@ -22,12 +22,16 @@ pub struct Mvt {
     tick: u64,
     /// The tile selected by the last [[Source.find]].
     pub current: Option<u64>,
+    /// Whether tiles are MapLibre Tile (MLT) v1 rather than MVT.
+    pub mlt: bool,
 }
 
 /// One received vector tile. Layers are converted only when requested by the style.
 pub struct MvtTile {
     pub bytes: Vec<u8>,
     stored: Vec<mvt.StoredLayer>,
+    frames: Vec<mlt.Frame>,
+    mlt: bool,
     pub words: rhumb_tile.Words,
     pub layers: Vec<rhumb_tile.Layer>,
     loaded: std.Set<str>,
@@ -37,14 +41,14 @@ pub struct MvtTile {
 }
 
 pub fn Mvt.new(min_zoom: u64, max_zoom: u64) -> Mvt {
-    Mvt { min_zoom, max_zoom, tiles: std.Map.new(), used: std.Map.new(), tick: 0, current: .None }
+    Mvt { min_zoom, max_zoom, tiles: std.Map.new(), used: std.Map.new(), tick: 0, current: .None, mlt: false }
 }
 
 pub fn Mvt.has(m: Mvt, key: u64) -> bool { m.tiles.contains(key) }
 
 /// Unpacks (if needed) and indexes the layers of a tile.
 pub fn Mvt.give(mut m: Mvt, key: u64, move bytes: Vec<u8>) fails { rhumb_tile.Bad } {
-    let tile = MvtTile.open(move bytes)?
+    let tile = MvtTile.open(move bytes, m.mlt)?
     m.tick += 1
     m.used.insert(key, m.tick)
     m.tiles.insert(key, tile)
@@ -81,7 +85,7 @@ pub fn Mvt.prepare(mut m: Mvt, key: u64, names: [str]) -> Option<bool> fails { r
     m.tick += 1
     m.used.insert(key, m.tick)
     let decoded = try ensure_layers(mut tile, names)
-    let empty = tile.stored.len() == 0
+    let empty = tile.stored.len() == 0 && tile.frames.len() == 0
     m.tiles.insert(key, tile)
     decoded?
     m.current = .Some(key)
@@ -106,16 +110,22 @@ pub fn Mvt.fold_layer(mut m: Mvt, name: str) {
     m.tiles.insert(key, tile)
 }
 
-priv fn MvtTile.open(move bytes: Vec<u8>) -> MvtTile fails { rhumb_tile.Bad } {
+priv fn MvtTile.open(move bytes: Vec<u8>, is_mlt: bool) -> MvtTile fails { rhumb_tile.Bad } {
     if bytes.len() == 0 {
-        return MvtTile { bytes: [], stored: [], words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size: 0 }
+        return MvtTile { bytes: [], stored: [], frames: [], mlt: is_mlt, words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size: 0 }
     }
     let raw = unpack_tile(move bytes)?
-    raw.truncate(end_of(raw))
-    let stored = mvt.read_layers(raw) catch { mvt.Damaged {} => fail rhumb_tile.Bad { why: "tile is damaged" } }
-    if stored.len() > MAX_LAYERS { fail rhumb_tile.Bad { why: "tile has too many layers" } }
+    let stored: Vec<mvt.StoredLayer> = []
+    let frames: Vec<mlt.Frame> = []
+    if is_mlt {
+        frames = mlt.read_frames(raw) catch { rhumb_tile.Bad { why } => fail rhumb_tile.Bad { why: why.clone() } }
+    } else {
+        raw.truncate(end_of(raw))
+        stored = mvt.read_layers(raw) catch { mvt.Damaged {} => fail rhumb_tile.Bad { why: "tile is damaged" } }
+        if stored.len() > MAX_LAYERS { fail rhumb_tile.Bad { why: "tile has too many layers" } }
+    }
     let size = raw.len()
-    MvtTile { bytes: raw, stored, words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size }
+    MvtTile { bytes: raw, stored, frames, mlt: is_mlt, words: rhumb_tile.Words.new(), layers: [], loaded: std.Set.new(), folded: std.Set.new(), size }
 }
 
 /// Where the layers end. Some servers fill up a tile with zeros after them.
@@ -155,6 +165,19 @@ priv fn ensure_layers(mut tile: MvtTile, names: [str]) fails { rhumb_tile.Bad } 
     for name in names {
         if tile.loaded.contains(name) { continue }
         let _ = tile.loaded.insert(name.clone())
+        if tile.mlt {
+            for i in 0..tile.frames.len() {
+                if tile.frames[i].name != name { continue }
+                let from = tile.frames[i].from
+                let to = tile.frames[i].to
+                let layer = mlt.read_layer(tile.bytes, from, to, mut tile.words) catch {
+                    rhumb_tile.Bad { why } => fail rhumb_tile.Bad { why: why.clone() }
+                }
+                tile.size += layer_size(layer)
+                tile.layers.push(layer)
+            }
+            continue
+        }
         let wanted = std.bytes.of_str(name)
         for i in 0..tile.stored.len() {
             let span = tile.stored[i].name

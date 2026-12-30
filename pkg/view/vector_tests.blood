@@ -97,6 +97,35 @@ test "vector TileJSON resolves relative URLs, updates credits and zooms, and sup
     let _ = v.change(r#"["removeSource","extra"]"#)?
 }
 
+test "vector encoding mlt is passed through inline and TileJSON sources" {
+    let inline = r#"{"version": 8, "zoom": 0, "sources": {
+        "v": {"type": "vector", "tiles": ["/v/{z}/{x}/{y}.mlt"], "minzoom": 0, "maxzoom": 0, "encoding": "mlt"}
+    }, "layers": [{"id": "land", "type": "fill", "source": "v", "source-layer": "land"}]}"#
+    let v = View.new()
+    let _ = v.set_style(inline)?
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 1 && orders[0].url == "/v/0/0/0.mlt"
+    v.give(orders[0].number, true, [2u8, 2, 1].to_vec())
+    let _ = v.draw(512.0, 512.0)
+    let news = v.take_news()
+    assert news.problems.len() == 1 && news.problems[0].contains("MLT v2 tiles are not supported")
+
+    let v2 = View.new()
+    let _ = v2.set_style(VEC_TILEJSON)?
+    let _ = v2.draw(512.0, 512.0)
+    let meta = v2.take_news().orders
+    assert meta.len() == 1 && meta[0].url == "/maps/tiles.json"
+    v2.give(meta[0].number, true, std.slice.to_vec(std.bytes.of_str(r#"{"tiles": ["{z}/{x}/{y}.mlt"], "minzoom": 0, "maxzoom": 0, "encoding": "mlt"}"#)))
+    let _ = v2.draw(512.0, 512.0)
+    let tiles = v2.take_news().orders
+    assert tiles.len() == 1 && tiles[0].url == "/maps/0/0/0.mlt"
+    v2.give(tiles[0].number, true, [2u8, 2, 1].to_vec())
+    let _ = v2.draw(512.0, 512.0)
+    let news2 = v2.take_news()
+    assert news2.problems.len() == 1 && news2.problems[0].contains("MLT v2 tiles are not supported")
+}
+
 test "ArcGIS tileMap source adds f=json, uses copyrightText, and falls back to parent tiles on 404 without looping" {
     let v = View.new()
     let style = r#"{"version": 8, "zoom": 2, "sources": {

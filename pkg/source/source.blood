@@ -368,6 +368,18 @@ pub fn Source.set_mvt_zooms(mut s: Source, min_zoom: u64, max_zoom: u64) {
     }
 }
 
+/// Says whether the vector tiles are MLT v1 rather than MVT.
+pub fn Source.set_mlt(mut s: Source, mlt: bool) {
+    if std.mem.take(mut s.mvt) is .Some(m) {
+        m.mlt = mlt
+        s.mvt = .Some(m)
+    }
+}
+
+pub fn Source.is_mlt(s: Source) -> bool {
+    if s.mvt is .Some(m) { m.mlt } else { false }
+}
+
 pub fn Source.has_mvt(s: Source, key: u64) -> bool {
     if s.mvt is .Some(m) { m.has(key) } else { false }
 }
