@@ -1425,10 +1425,8 @@ text-letter-spacing/literal
 text-letter-spacing/property-function
 text-letter-spacing/zoom-and-property-function
 text-line-height/literal
-text-local-glyphs/cjk
 text-local-glyphs/missing
 text-local-glyphs/no-glyphs
-text-local-ideographs/cjk-symbols
 text-local-ideographs/font-fallback
 text-max-angle/line-center
 text-max-angle/literal
