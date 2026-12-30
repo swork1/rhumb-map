@@ -305,35 +305,8 @@ priv fn seg_box_gap2_xy(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) ->
     dx * dx + dy * dy
 }
 
-priv fn point_edges_dist(px: f64, py: f64, line: Vec<Spot>, closed: bool, boxes: Vec<DistBox>, fx: f64, fy: f64, start: f64) -> f64 {
-    let best = start
-    let n = line.len()
-    if n < 2 { return best }
-    let count = if closed { n } else { n - 1 }
-    if boxes.len() > 0 {
-        for c in 0..boxes.len() {
-            let b = boxes[c]
-            let dx = std.num.max(0.0, std.num.max(b.left * fx - px, px - b.right * fx))
-            let dy = std.num.max(0.0, std.num.max(b.top * fy - py, py - b.bottom * fy))
-            if dx * dx + dy * dy >= best * best { continue }
-            let start = c * SEGMENTS_EACH
-            let stop = std.num.min(start + SEGMENTS_EACH, count)
-            for i in start..stop {
-                let (ax, ay) = scaled(line[i], fx, fy)
-                let (bx, by) = scaled(line[if i + 1 == n { 0 } else { i + 1 }], fx, fy)
-                if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
-                best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
-            }
-        }
-        return best
-    }
-    for i in 0..count {
-        let (ax, ay) = scaled(line[i], fx, fy)
-        let (bx, by) = scaled(line[if i + 1 == n { 0 } else { i + 1 }], fx, fy)
-        if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
-        best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
-    }
-    best
+priv fn point_no_chunks_dist(p: Spot, s: Shapes, fx: f64, fy: f64) -> f64 {
+    point_shapes_dist(p, s, [], fx, fy)
 }
 
 priv fn point_shapes_dist(p: Spot, s: Shapes, chunks: Vec<Vec<DistBox>>, fx: f64, fy: f64) -> f64 {
@@ -344,12 +317,48 @@ priv fn point_shapes_dist(p: Spot, s: Shapes, chunks: Vec<Vec<DistBox>>, fx: f64
         best = std.num.min(best, (px - qx).hypot(py - qy))
     }
     for li in 0..s.lines.len() {
-        let boxes = if li < chunks.len() { chunks[li] } else { [] }
-        best = point_edges_dist(px, py, s.lines[li], false, boxes, fx, fy, best)
+        let line = s.lines[li]
+        let n = line.len()
+        if n < 2 { continue }
+        if li < chunks.len() {
+            let boxes = chunks[li]
+            for c in 0..boxes.len() {
+                let b = boxes[c]
+                let dx = std.num.max(0.0, std.num.max(b.left * fx - px, px - b.right * fx))
+                let dy = std.num.max(0.0, std.num.max(b.top * fy - py, py - b.bottom * fy))
+                if dx * dx + dy * dy >= best * best { continue }
+                let start = c * SEGMENTS_EACH
+                let stop = std.num.min(start + SEGMENTS_EACH, n - 1)
+                for i in start..stop {
+                    let (ax, ay) = scaled(line[i], fx, fy)
+                    let (bx, by) = scaled(line[i + 1], fx, fy)
+                    if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
+                    best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
+                }
+            }
+        } else {
+            for i in 0..n - 1 {
+                let (ax, ay) = scaled(line[i], fx, fy)
+                let (bx, by) = scaled(line[i + 1], fx, fy)
+                if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
+                best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
+            }
+        }
     }
     for poly in s.polygons {
         if in_polygon(p, poly) { return 0.0 }
-        for ring in poly { best = point_edges_dist(px, py, ring, true, [], fx, fy, best) }
+        for ring in poly {
+            let n = ring.len()
+            if n < 2 { continue }
+            for i in 0..n {
+                let a = ring[i]
+                let b = ring[if i + 1 == n { 0 } else { i + 1 }]
+                let (ax, ay) = scaled(a, fx, fy)
+                let (bx, by) = scaled(b, fx, fy)
+                if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
+                best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
+            }
+        }
     }
     best
 }
@@ -380,8 +389,8 @@ priv fn sample_points(s: Shapes) -> Vec<Spot> {
 
 priv fn shapes_dist(a: Shapes, b: Shapes, fx: f64, fy: f64) -> f64 {
     let best = std.f64.INFINITY
-    for p in a.points { best = std.num.min(best, point_shapes_dist(p, b, [], fx, fy)) }
-    for p in b.points { best = std.num.min(best, point_shapes_dist(p, a, [], fx, fy)) }
+    for p in a.points { best = std.num.min(best, point_no_chunks_dist(p, b, fx, fy)) }
+    for p in b.points { best = std.num.min(best, point_no_chunks_dist(p, a, fx, fy)) }
     let sa = segments_of(a)
     let sb = segments_of(b)
     for one in sa {
