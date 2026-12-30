@@ -22,6 +22,7 @@ export class Canvas {
   #drawing;
   #fixedRatio;
   #ratio = 1; // how many pixels of the canvas there are for one of the page
+  custom;
   element = document.createElement("canvas");
 
   constructor(holder, { antialias, preserveDrawingBuffer, failIfMajorPerformanceCaveat, pixelRatio, title }) {
@@ -42,8 +43,10 @@ export class Canvas {
 
   /** Starts over with drawing, without any shapes. */
   restore() {
-    this.#drawing = new Drawing(this.#gl);
+    this.#drawing = new Drawing(this.#gl, this);
   }
+
+  get gl() { return this.#gl; }
 
   /** Width and height are in pixels of the page. The canvas itself has as many as the screen can show. */
   resize(width, height) {

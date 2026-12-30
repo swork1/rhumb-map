@@ -24,6 +24,9 @@ pub const WRITE: f32 = 6.0
 pub const ORDER: f32 = 7.0
 /// Puts a copy of what is drawn so far into a picture of the same size: the number of that.
 pub const KEEP: f32 = 8.0
+/// Draws a custom layer with the page's own code: 0 on the screen, 1 on the screen with terrain, or 2 into a terrain tile; whether it uses
+/// depth; the length of its id and its bytes; then the matrix for the screen, or the tile's zoom, column, row, world, width and height.
+pub const CUSTOM_CALL: f32 = 9.0
 
 /// How something is drawn, added.
 pub const DEEP: f32 = 1.0 // hidden by what is nearer

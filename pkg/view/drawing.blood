@@ -87,7 +87,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
-        if s.terrain is .Some(_) && !s.layers[i].stands() { continue }
+        if s.terrain is .Some(_) && !s.layers[i].stands() && !(s.layers[i].look is .Custom { .. }) { continue }
         if s.layers[i].source() is .Some(from) && !view.files[from].has_pictures() && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
             .Background { background: b } => {
@@ -141,6 +141,10 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
                 for (layer, frames) in view.rooms { if layer == number { for n in frames { d.steps.push(n) } } }
+            }
+            .Custom { custom: c } => {
+                clear = false
+                add_custom(mut d.steps, s.layers[i], c, s.terrain is .Some(_), eye)
             }
             .Fill { .. } | .Line { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => {
                 clear = false
@@ -297,7 +301,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
     if view.style is .Some(s) {
         for layer in s.layers {
             let (from, wanted, looks, measured, offset) = match layer.look {
-                .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => { continue }
+                .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Custom { .. } => { continue }
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),

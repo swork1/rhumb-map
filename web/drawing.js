@@ -2,7 +2,7 @@
 
 import { makeProgram } from "./programs.js";
 
-const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP] = [1, 2, 3, 4, 5, 6, 7, 8];
+const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP, CUSTOM] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const [DEEP, EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64];
 const [ALL, MARKED, MARKS] = [0, 1, 2];
 const [SMALLER, CLOSEST] = [2, 4];
@@ -20,9 +20,11 @@ export class Drawing {
   #kinds; // how WebGL calls what a picture can hold
   #sharp; // how to let pictures stay sharp when they are seen from the side. Most graphics cards can do that.
   #rooms = []; // for the marks of pictures
+  #target = [null, 0, 0]; // what is drawn on, and its size in pixels
 
-  constructor(gl) {
+  constructor(gl, canvas) {
     this.#gl = gl;
+    this.canvas = canvas;
     const bright = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
     this.#kinds = [[gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE], [gl.ALPHA, gl.ALPHA, gl.UNSIGNED_BYTE], [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
       bright ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], [gl.R32F, gl.RED, gl.FLOAT], [gl.RGBA32F, gl.RGBA, gl.FLOAT]];
@@ -133,6 +135,8 @@ export class Drawing {
       } else if (call === KEEP) {
         const { width, height } = this.#bind(calls[at++], 0);
         gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+      } else if (call === CUSTOM) {
+        at = this.#customCall(calls, at);
       } else {
         throw new Error(`there is no call ${call}`);
       }
@@ -191,10 +195,31 @@ export class Drawing {
     else gl.uniform1i(at, calls[from]);
   }
 
+  /** Draws a custom layer, and puts back what its code may have changed. */
+  #customCall(calls, at) {
+    const gl = this.#gl;
+    const [mode, is3d, len] = calls.subarray(at, at + 3);
+    const id = new TextDecoder().decode(Uint8Array.from(calls.subarray(at + 3, at + 3 + len)));
+    at += 3 + len;
+    const extra = calls.subarray(at, at += mode === 2 ? 6 : 16);
+    gl.bindVertexArray(null); gl.disable(gl.CULL_FACE); gl.disable(gl.STENCIL_TEST);
+    gl.activeTexture(gl.TEXTURE0); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD);
+    for (const [name, value] of [["UNPACK_ALIGNMENT", 4], ["UNPACK_PREMULTIPLY_ALPHA_WEBGL", false], ["UNPACK_FLIP_Y_WEBGL", false]]) gl.pixelStorei(gl[name], value);
+    if (this.#overdraw) { gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE); gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0); } else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.depthRange(0, 1);
+    if (is3d && mode !== 2) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
+    this.canvas.custom.draw(gl, id, mode, extra);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]); gl.viewport(0, 0, this.#target[1], this.#target[2]);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.depthMask(true); gl.depthRange(0, 1);
+    for (const name of ["UNPACK_ALIGNMENT", "UNPACK_ROW_LENGTH", "UNPACK_SKIP_PIXELS", "UNPACK_SKIP_ROWS", "UNPACK_PREMULTIPLY_ALPHA_WEBGL", "UNPACK_FLIP_Y_WEBGL"]) gl.pixelStorei(gl[name], name === "UNPACK_ALIGNMENT" ? 1 : 0);
+    this.#program = null; this.#how = null; this.#marks = [ALL, -1];
+    return at;
+  }
+
   #set(how, layer = false) {
     const gl = this.#gl;
     const state = how | (this.#overdraw ? 128 | (layer ? 256 : 0) : 0);
-    const changed = this.#how ^ state;
+    const changed = this.#how === null ? 0x7ff : this.#how ^ state;
     if (!changed) return;
     this.#how = state;
     const turn = (what, on) => { if (on) gl.enable(what); else gl.disable(what); };
@@ -275,6 +300,7 @@ export class Drawing {
   #aim(number, table, width, height, marked) {
     const gl = this.#gl;
     gl.viewport(0, 0, width, height);
+    this.#target = [null, width, height];
     if (number === 0) return gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const picture = this.#find(number, table);
     picture.small = false;
@@ -283,8 +309,8 @@ export class Drawing {
       gl.bindRenderbuffer(gl.RENDERBUFFER, room.buffer);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, room.width = width, room.height = height);
     }
-    if (picture.frame) return gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame = gl.createFramebuffer());
+    if (picture.frame) { gl.bindFramebuffer(gl.FRAMEBUFFER, picture.frame); return this.#target[0] = picture.frame; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0] = picture.frame = gl.createFramebuffer());
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture.texture, 0);
     if (room) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, room.buffer);
   }

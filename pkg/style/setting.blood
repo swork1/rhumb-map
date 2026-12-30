@@ -20,7 +20,7 @@ pub fn LayerProps.add_layout(mut p: LayerProps, own: Named) {
 /// What a query needs from the features of a layer, including paint and layout the style writes.
 pub fn Layer.query_needs(layer: Layer) -> expression.Needs {
     let of = match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } => Option<expression.Needs>.None,
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } | .Custom { .. } => Option<expression.Needs>.None,
         .Fill { fill: f } => f.by_feature.clone(),
         .Line { line: l } => l.by_feature.clone(),
         .Circle { circle: c } => c.by_feature.clone(),

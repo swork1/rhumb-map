@@ -40,7 +40,7 @@ pub fn MapFile.has_shapes(file: MapFile, tiles: [Shown], layer: style.Layer) -> 
 /// Whether a layer with this look draws it.
 priv fn Wanted.is_for(w: Wanted, look: style.Look) -> bool {
     match look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => false,
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Custom { .. } => false,
         .Fill { fill: f } => w.kind == .Areas && w.sort == f.sort && w.filter == f.filter && w.source_layer == f.source_layer,
         .Line { line: l } => w.kind is .Lines { kind, ends } && kind == l.kind && ends == l.ends && w.sort == l.sort && w.filter == l.filter && w.source_layer == l.source_layer,
         .Circle { circle: c } => w.kind == .Circles && w.sort == c.sort && w.filter == c.filter && w.source_layer == c.source_layer,

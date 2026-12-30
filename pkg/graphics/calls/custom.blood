@@ -1,0 +1,21 @@
+/// Custom layers: the page draws them itself, so their steps become calls for the page.
+namespace graphics
+
+/// Turns a [[CUSTOM_LAYER]] step into a call. A terrain tile adds the size of its picture.
+pub fn Teller.custom(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    if steps[at] != CUSTOM_LAYER { return at }
+    let mode = steps[at + 1]
+    let count = steps[at + 3].to_u64()
+    let after = at + 4 + count
+    t.calls.push(CUSTOM_CALL)
+    for i in 1..after - at { t.calls.push(steps[at + i]) }
+    if mode == 2.0 {
+        for i in 0..4 { t.calls.push(steps[after + i]) }
+        t.calls.push(t.paper.width)
+        t.calls.push(t.paper.height)
+        after + 4
+    } else {
+        for i in 0..16 { t.calls.push(steps[after + i]) }
+        after + 16
+    }
+}

@@ -58,6 +58,7 @@ pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64, sharp_from
 /// Does the step that starts here, and says where the next one does.
 priv fn Teller.tell(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let next = t.note(steps, at)
+    if next == at { next = t.custom(steps, at) }
     if next == at { next = t.draw_shape(steps, at) }
     if next == at { next = t.draw_flat(steps, at) }
     if next == at { next = t.fill_picture(steps, at) }

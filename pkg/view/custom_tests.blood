@@ -1,0 +1,76 @@
+namespace view
+
+priv fn bytes_of(text: str) -> Vec<f32> {
+    let all: Vec<f32> = []
+    for b in std.bytes.of_str(text) { all.push(b.to_f32()) }
+    all
+}
+
+test "a custom layer on the screen sends its id and matrix" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "sources": {}, "layers": [{"id": "mine", "type": "custom", "renderingMode": "3d"}]}"#)?
+    let steps = v.draw(128.0, 128.0).steps
+    assert steps.len() == 5 + 4 + 4 + 16
+    assert steps[5] == graphics.CUSTOM_LAYER && steps[6] == 0.0 && steps[7] == 1.0 && steps[8] == 4.0
+    assert steps[9..13].to_vec() == bytes_of("mine")
+    let calls = graphics.calls_of(steps, 128.0, 128.0, 1.0, 0.0)
+    assert calls.len() == 6 + 6 + 1 + 3 + 4 + 16
+    assert calls[12] == graphics.CUSTOM_CALL && calls[13] == 0.0 && calls[14] == 1.0 && calls[15] == 4.0
+    assert calls[16..20].to_vec() == bytes_of("mine")
+    assert calls[20..36].to_vec() == steps[13..29].to_vec()
+}
+
+test "a hidden custom layer sends nothing" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "sources": {}, "layers": [{"id": "mine", "type": "custom", "layout": {"visibility": "none"}}]}"#)?
+    assert v.draw(64.0, 64.0).steps == [graphics.CLEAR, 0.0, 0.0, 0.0, 0.0]
+}
+
+test "a custom layer on the ground has a screen step and a tile step" {
+    let s = style.Style.from_json(r#"{"version": 8, "sources": {}, "layers": [{"id": "mine", "type": "custom", "renderingMode": "3d"}]}"#)?
+    let layer = s.layers[0]
+    let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, 128.0, 128.0)
+    let screen: Vec<f32> = []
+    add_custom(mut screen, layer, style.Custom { is3d: true }, true, eye)
+    assert screen.len() == 4 + 4 + 16
+    assert screen[0] == graphics.CUSTOM_LAYER && screen[1] == 1.0 && screen[2] == 1.0 && screen[3] == 4.0
+    assert screen[4..8].to_vec() == bytes_of("mine")
+    assert screen[8..24].to_vec() == eye.with_buildings(eye.matrix(camera.Spot { z: 0, x: 0, y: 0, world: 0 })).to_vec()
+    let tile: Vec<f32> = []
+    add_custom_tile(mut tile, layer, camera.Spot { z: 2, x: 1, y: 3, world: -1 })
+    assert tile.len() == 4 + 4 + 4
+    assert tile[0] == graphics.CUSTOM_LAYER && tile[1] == 2.0 && tile[2] == 0.0 && tile[3] == 4.0
+    assert tile[4..8].to_vec() == bytes_of("mine")
+    assert tile[8..12].to_vec() == [2.0, 1.0, 3.0, -1.0]
+}
+
+test "a custom layer in a terrain tile takes the size of the picture" {
+    let steps: Vec<f32> = [graphics.PICTURE, 7.0, 1024.0, 2.0]
+    for n in [graphics.CUSTOM_LAYER, 2.0, 0.0, 2.0] { steps.push(n) }
+    for b in std.bytes.of_str("hi") { steps.push(b.to_f32()) }
+    for n in [1.0f32, 2.0, 3.0, -1.0] { steps.push(n) }
+    steps.push(graphics.PICTURE_DONE)
+    let calls = graphics.calls_of(steps, 128.0, 128.0, 1.0, 0.0)
+    let at = 0u64
+    while at < calls.len() && calls[at] != graphics.CUSTOM_CALL { at += 1 }
+    assert at < calls.len()
+    assert calls[at + 1] == 2.0 && calls[at + 2] == 0.0 && calls[at + 3] == 2.0
+    assert calls[at + 4..at + 6].to_vec() == bytes_of("hi")
+    assert calls[at + 6..at + 12].to_vec() == [1.0, 2.0, 3.0, -1.0, 1024.0, 1024.0]
+}
+
+test "a custom layer with terrain sends both a screen step and a picture step" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "zoom": 0, "sources": {"t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0}},
+        "terrain": {"source": "t"}, "layers": [{"id": "mine", "type": "custom"}]}"#)?
+    let steps = v.draw(128.0, 128.0).steps
+    let seen: Vec<f32> = []
+    for n in steps { if n == graphics.CUSTOM_LAYER { seen.push(n) } }
+    assert seen.len() == 2
+    let at = 0u64
+    while steps[at] != graphics.CUSTOM_LAYER { at += 1 }
+    assert steps[at + 1] == 2.0
+    let second = at + 4 + 4 + 4
+    while steps[second] != graphics.CUSTOM_LAYER { second += 1 }
+    assert steps[second + 1] == 1.0
+}

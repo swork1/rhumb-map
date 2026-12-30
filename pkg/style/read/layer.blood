@@ -22,6 +22,8 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
     let layout: Option<std.json.Cursor> = .None
     let from = From { source: .None, layer: .None, filter: .None }
     let missing: Vec<str> = []
+    let unknown: Vec<str> = []
+    let mode_value: Option<std.json.Cursor> = .None
     let fields = layer
     while tiles.next_member(mut fields)? is .Some(field) {
         let value = field.value
@@ -43,14 +45,28 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
             "source" => { from.source = .Some(words(value, "$at.source")?) }
             "source-layer" => { from.layer = .Some(words(value, "$at.source-layer")?) }
             "filter" => { from.filter = style.read_filter(value, "$at.filter", mut missing)? }
+            "renderingMode" => { mode_value = .Some(value) }
             // Old styles have "interactive". It says nothing: all layers can be asked for.
             "metadata" | "interactive" | "$$comment" => {}
-            _ => { missing.push(key.clone()) }
+            _ => { unknown.push(key.clone()) }
         }
     }
     let .Some(name) = id else { fail BadStyle { at: at.clone(), why: "has no id" } }
     let .Some(drawn_as) = kind else { fail BadStyle { at: at.clone(), why: "has no type or ref" } }
     if !is_layer_type(drawn_as) { fail BadStyle { at: "$at.type", why: "is \"$drawn_as\", which is not a type of layer" } }
+    let is_custom = drawn_as == "custom"
+    if !is_custom {
+        for key in unknown { missing.push(key.clone()) }
+        if mode_value is .Some(_) { missing.push("renderingMode".clone()) }
+    }
+    let is3d = false
+    if is_custom {
+        if mode_value is .Some(value) {
+            let mode = words(value, "$at.renderingMode")?
+            if mode != "2d" && mode != "3d" { fail BadStyle { at: "$at.renderingMode", why: "must be \"2d\" or \"3d\"" } }
+            is3d = mode == "3d"
+        }
+    }
     if drawn_as != "symbol" && from.filter is .Some(i) && style.filters[i].seen is .Some(seen) {
         fail BadStyle { at: "$at.filter", why: "can use \"${seen.needs.own[0]}\" only for a layer of type \"symbol\"" }
     }
@@ -85,6 +101,9 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
         "heatmap" => {
             look = read_heatmap(paint, layout, from, known, at, mut missing, mut style, mut props)?
         }
+        "custom" => {
+            look = .Some(.Custom { custom: Custom { is3d } })
+        }
         _ => { missing.push("type \"$drawn_as\"") }
     }
     if hidden { return (name, .None) }
@@ -107,7 +126,7 @@ priv fn has_rule(rules: [(str, Usual, bool)], key: str) -> bool {
 
 priv fn is_layer_type(kind: str) -> bool {
     match kind {
-        "background" | "fill" | "line" | "symbol" | "circle" | "heatmap" => true,
+        "background" | "fill" | "line" | "symbol" | "circle" | "heatmap" | "custom" => true,
         "fill-extrusion" | "raster" | "hillshade" | "color-relief" => true,
         // Mapbox styles have these as well.
         "sky" | "model" | "slot" | "raster-particle" | "clip" | "building" => true,

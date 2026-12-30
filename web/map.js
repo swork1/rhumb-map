@@ -5,6 +5,7 @@ import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
 import { CooperativeGestures } from "./cooperative_gestures.js";
+import { CustomLayers } from "./custom_layers.js";
 import { DataEvents } from "./data_events.js";
 import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
@@ -103,6 +104,7 @@ export class Map extends ImageCalls {
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
+    this.#canvas.custom = new CustomLayers(this, this.#canvas.gl);
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {
@@ -268,6 +270,7 @@ export class Map extends ImageCalls {
       const { error, unsupported } = this.#engine.setStyle(json, typeof style === "string" ? style : "", globalState);
       if (error) throw new Error(`cannot use this style: ${error}`);
       this.#canvas.forgetShapes();
+      this.#canvas.custom.clear();
       this.#uploads.forget();
       this.#placed.startOver(style.sources);
       unsupported.forEach(warn);
@@ -309,6 +312,8 @@ export class Map extends ImageCalls {
     if (!this.#styled) throw new Error(`${call[0]}: the style is not loaded yet`);
     const { error, unsupported } = this.#engine.change(...call);
     unsupported.forEach(warn);
+    if (!error && call[0] === "addLayer" && call[1]?.type === "custom") this.#canvas.custom.add(call[1]);
+    if (!error && call[0] === "removeLayer") this.#canvas.custom.remove(call[1]);
     this.triggerRepaint();
     if (error) this.fire("error", { error: new Error(`${call[0]}: ${error}`) });
     else this.#data.styleChanged(...call);
@@ -379,6 +384,7 @@ export class Map extends ImageCalls {
     this.#controls.stop();
     this.#input?.stop();
     cancelAnimationFrame(this.#frame);
+    this.#canvas.custom.clear();
     this.#canvas.remove();
     this.#engine.remove(this.#size());
     this.#holder.remove();
