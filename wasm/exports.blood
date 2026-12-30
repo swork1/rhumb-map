@@ -615,10 +615,20 @@ pub fn map_refuse(map: u64, download: u64, why: [u8]) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.refuse(download, words) }
 }
 
+/// Writes the width, unit name and number of a scale bar, with a 0 between them, and returns how long all are.
+@export("scale_bar")
+pub fn scale_bar(meters: f64, width: f64, unit: [u8], mut out: [u8]) -> u32 {
+    let name = std.text.from_utf8_slice(unit) catch { std.Malformed { .. } => "metric" }
+    let all = camera.scale_bar(meters, width, name)
+    if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
+    all.len().to_u32()
+}
+
 /// Writes the two texts of a program of the graphics card and what programs take, with a 0 between them, and returns how long all are.
 @export("program_text")
-pub fn program_text(number: u32, mut out: [u8]) -> u32 {
+pub fn program_text(number: u32, overdraw: u32, mut out: [u8]) -> u32 {
     let .Some((place, paint)) = graphics.program(number.to_u64()) else { return 0 }
+    let paint = if overdraw != 0 { graphics.overdraw_paint(number.to_u64(), paint) } else { paint }
     let all = "$place\u{0}$paint\u{0}${graphics.TAKES}"
     if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
     all.len().to_u32()

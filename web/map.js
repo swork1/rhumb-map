@@ -193,6 +193,7 @@ export class Map extends ImageCalls {
   setTransformRequest(fn) { this.#downloads.setTransform(fn); this._loads.setTransform(fn); return this; }
   /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */
   _getUIString(name) { return this.#words[name] ?? name; }
+  _scaleBar(meters, width, unit) { return this.#engine.scaleBar(meters, width, unit); }
   getCooperativeGestures() { return this.cooperativeGestures?.isEnabled() ?? false; }
   setCooperativeGestures(on) { this.cooperativeGestures?.[on ? "enable" : "disable"](); return this; }
   get version() { return version; }

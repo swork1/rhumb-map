@@ -79,6 +79,17 @@ pub fn program(number: u64) -> Option<(str, str)> {
     .Some(("$start${with_parts(place)}", "$start${with_parts(paint)}"))
 }
 
+/// The pixel text of a program when the map shows how often each pixel is drawn. Most programs count as one, whatever color they have.
+pub fn overdraw_paint(number: u64, paint: str) -> str {
+    let family = number / 16
+    if family == 8 || family == 9 || family == 17 || family == 18 || family == 19 { return paint.clone() }
+    let body = std.text.join(paint.split("void main()"), "void painted()")
+    let end = if family == 15 { "void main() { result = texelFetch(picture, ivec2(gl_FragCoord.xy), 0); }" }
+        else if family == 13 { "void main() { painted(); result = vec4(0.0); }" }
+        else { "void main() { painted(); result = vec4(1.0); }" }
+    "$body\n$end"
+}
+
 priv fn with_parts(text: str) -> str {
     let lines: Vec<str> = []
     for line in text.split("\n") {

@@ -17,8 +17,8 @@ const EVENTS = ["movestart", "zoomstart", "rotatestart", "pitchstart", "dragstar
 const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 
 /** The two texts of a program of the graphics card, for the corners and for the pixels, and the names of what programs take. */
-export function programText(number) {
-  const read = (to, room) => wasm.program_text(number, to, room);
+export function programText(number, overdraw = false) {
+  const read = (to, room) => wasm.program_text(number, overdraw ? 1 : 0, to, room);
   return memory.text(read(0, 0), read).split("\0");
 }
 
@@ -210,6 +210,9 @@ export class Engine {
 
   /** The pitch above which photos are filtered sharply, in degrees. */
   setAnisotropic(pitch) { wasm.map_set_anisotropic(this.#map, pitch); }
+
+  /** The width, unit name and number of a scale bar that is `width` pixels wide. */
+  scaleBar(meters, width, unit) { return memory.withText(unit, (at, size) => { const read = (to, room) => wasm.scale_bar(meters, width, at, size, to, room); return memory.text(read(0, 0), read).split("\0"); }); }
 
   /** How high a place is in meters, as it is drawn or as it is. NaN when that is not known. */
   height({ lng, lat }, exaggerated) { return wasm.map_height(this.#map, lng, lat, exaggerated ? 1 : 0); }

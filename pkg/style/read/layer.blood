@@ -10,7 +10,7 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
     if tiles.member(given, "ref")? is .Some(value) {
         let parent_id = words(value, "$at.ref")?
         let .Some(parent) = style.layer_text(parent_id) else { fail BadStyle { at: "$at.ref", why: "is \"$parent_id\", which is not a layer" } }
-        text = deref_layer(filled.clone(), parent)?
+        text = deref_layer(filled, parent)?
     }
     let layer = std.json.Cursor.new(std.bytes.of_str(text))
     let id: Option<str> = .None
@@ -57,7 +57,7 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
     let is_custom = drawn_as == "custom"
     if !is_custom {
         for key in unknown { missing.push(key.clone()) }
-        if mode_value is .Some(_) { missing.push("renderingMode".clone()) }
+        if mode_value is .Some(_) { missing.push("renderingMode") }
     }
     let is3d = false
     if is_custom {

@@ -23,3 +23,17 @@ test "with dashes and a pattern, each line has dashes of its own" {
     let .Some((_, paint)) = program((WITH_LINE + BY + DASH + PAT).to_u64()) else { fail std.Malformed { at: 0 } }
     assert paint.contains("#define DASH\n") && paint.contains("#define OWN\n") && !paint.contains("#define PAT\n")
 }
+
+test "overdraw counts each program as one, except what keeps its own picture" {
+    let .Some((_, area)) = program(WITH_AREA.to_u64()) else { fail std.Malformed { at: 0 } }
+    let counted = overdraw_paint(WITH_AREA.to_u64(), area)
+    assert counted.contains("void painted()") && counted.contains("void main() { painted(); result = vec4(1.0); }")
+    let .Some((_, heat)) = program(WITH_HEAT.to_u64()) else { fail std.Malformed { at: 0 } }
+    assert overdraw_paint(WITH_HEAT.to_u64(), heat).contains("result = vec4(0.0);")
+    let .Some((_, layer)) = program(WITH_LAYER.to_u64()) else { fail std.Malformed { at: 0 } }
+    assert overdraw_paint(WITH_LAYER.to_u64(), layer).contains("texelFetch(picture")
+    for number in [WITH_SKY, WITH_GROUND, WITH_FRAME, WITH_SIGNS, WITH_DEPTH] {
+        let .Some((_, own)) = program(number.to_u64()) else { fail std.Malformed { at: 0 } }
+        assert overdraw_paint(number.to_u64(), own) == own
+    }
+}
