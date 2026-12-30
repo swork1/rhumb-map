@@ -6,6 +6,8 @@ namespace camera
 priv const TILE: f64 = 512.0
 priv const PI: f64 = 3.141592653589793
 pub const ZOOM_MOST: f64 = 22.0
+/// The furthest out a map can go, as MapLibre allows.
+pub const ZOOM_LEAST: f64 = -2.0
 /// Where the square of the world ends, in degrees.
 priv const LAT_MOST: f64 = 85.0511287798066
 /// Without [[Camera.seeing]], the screen shows an angle of about 37 degrees from top to bottom, so the eye is this many times its height away from the middle.
@@ -130,7 +132,7 @@ pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera 
 
 /// The same with room left free at the edges. What it looks at is in the middle of the rest.
 pub fn Camera.beside(center: Center, zoom: f64, width: f64, height: f64, padding: Padding) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, 0.0, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, ZOOM_LEAST, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
     c.stay_inside()
     c
 }
@@ -278,7 +280,7 @@ pub fn Camera.dragged(c: Camera, right: f64, down: f64, x: f64, y: f64) -> Camer
 /// The camera at another zoom, with the same place at point `x`, `y` of the screen.
 pub fn Camera.zoomed(c: Camera, zoom: f64, x: f64, y: f64) -> Camera {
     let new = c
-    new.zoom = within(zoom, 0.0, ZOOM_MOST)
+    new.zoom = within(zoom, ZOOM_LEAST, ZOOM_MOST)
     new.stay_inside()
     let change = 1.0 / c.world() - 1.0 / new.world()
     let (east, south) = c.map_at(x, y)

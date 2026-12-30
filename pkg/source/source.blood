@@ -218,7 +218,7 @@ pub fn Source.buildings(s: Source, number: u64, place: rhumb_tile.Place, name: s
 
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found. `ends` says how those of a feature differ from `kind`.
 pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, ends: Option<view line.Ends>, choice: Choice, mut groups: Groups) -> line.Lines {
-    let lines = line.Lines.new(kind, if choice.offset || kind.graded { .Offset } else if choice.measured { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
+    let lines = line.Lines.new(kind, if choice.offset { .Offset } else if choice.measured || kind.graded { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
     if s.piece is .Some(piece) { lines.know(piece.ways) }
     lines.enlarge((2.0f64).pow(choice.zoom - place.z.to_f64()))
     s.each_layer(number, place, name, choice, mut groups) { layer, chosen, features =>

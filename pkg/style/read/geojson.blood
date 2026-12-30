@@ -21,11 +21,10 @@ priv fn read_geojson(source: std.json.Cursor, at: str, base: str) -> KnownSource
                     url = tiles.resolve_url(base, raw)
                     text = .Some("")
                 }
-                .Object => {
+                _ => {
                     let raw = value.raw()?
                     text = .Some(std.text.from_utf8_slice(raw) catch { std.Malformed { .. } => fail BadStyle { at: "$at.data", why: "is not UTF-8" } })
                 }
-                _ => fail BadStyle { at: "$at.data", why: "must be GeoJSON, or the address of it" },
             },
             "maxzoom" => { options.most_zoom = number(value, "$at.maxzoom", 0.0, 24.0)?.to_u64() }
             "buffer" => { options.buffer = number(value, "$at.buffer", 0.0, 512.0)? }

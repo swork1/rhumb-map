@@ -71,7 +71,7 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
             by.steps -= 1
             half.next += 1
             if is_mvt && by.sends && w.can_go() {
-                if half.take_far(w.of) is .Some(news) { by.news.shapes.push(Shape { number: news.number, each: news.each, numbers: [], order: [] }); half.tile.add(Made { runs: news.runs.clone(), ..Made.of(w.of, news.number, (news.triangles, news.drawn, news.size), news.groups) }) }
+                if half.take_far(w.of) is .Some(news) { by.news.shapes.push(Shape { number: news.number, each: news.each, numbers: [], order: [] }); half.tile.add(Made { runs: news.runs.clone(), ..Made.of(w.of, news.number, (news.triangles, news.drawn, news.size), news.groups, news.longest) }) }
                 continue
             }
             let ready = if is_mvt { file.find(place, [w.clone()].to_vec(), s, mut by.news) } else { found }
@@ -160,6 +160,7 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
     }
     let groups = source.Groups.new()
     let squares = Squares.empty()
+    let longest = 0.0
     // How many points of triangles it has, how many of all, and how many bytes.
     let (shape, counts) = if w.of.kind is .Icons { layout } {
         squares = file.icons_of(number, place, w.of, s.layouts[layout], choice, mut groups, mut by.stock, mut tile.images, mut by.counter, mut tile.waits)
@@ -175,10 +176,11 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
         let made = workshop.make(file.source, number, place, kind, w.of.source_layer, if w.of.ends() is .Some(n) { .Some(s.ends[n]) } else { .None }, choice, mut groups)
         let counts = (made.triangles, made.drawn(), made.size())
         squares.runs = made.runs
+        longest = made.longest
         (Shape { number: own, each: made.each, numbers: made.numbers, order: made.order }, counts)
     } else { return }
     if counts.1 == 0 { return }
-    let made = Made.of(w.of, own, counts, groups.features)
+    let made = Made.of(w.of, own, counts, groups.features, longest)
     made.runs = squares.runs
     made.spots = squares.spots
     made.place_order = squares.place_order
@@ -192,9 +194,9 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
 }
 
 /// A shape without what only icons and words have. `counts` are the points of triangles, all that are drawn, and the bytes.
-priv fn Made.of(w: Wanted, number: u64, counts: (u64, u64, u64), groups: Vec<expression.Feature>) -> Made {
+priv fn Made.of(w: Wanted, number: u64, counts: (u64, u64, u64), groups: Vec<expression.Feature>, longest: f64) -> Made {
     Made {
-        of: w.clone(), held: Held { number, triangles: counts.0, edges: counts.1 - counts.0 }, size: counts.2, groups: groups.clone(), tables: std.Map.new(),
+        of: w.clone(), held: Held { number, triangles: counts.0, edges: counts.1 - counts.0, longest }, size: counts.2, groups: groups.clone(), tables: std.Map.new(),
         runs: [], spots: [], choices: [], names: [], bent: [], lines: [], numbers: 0, showing: std.Map.new(), order: [], place_order: [], bearing: 0.0,
     }
 }

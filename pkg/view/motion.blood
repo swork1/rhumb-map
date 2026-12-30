@@ -47,7 +47,7 @@ pub struct Motion {
 
 pub fn Motion.new() -> Motion {
     Motion {
-        gesture: gesture.Gesture.new(), going: .None, zoom_least: 0.0, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, limits: camera.Limits.of(.None, true), snap: 0.0,
+        gesture: gesture.Gesture.new(), going: .None, zoom_least: camera.ZOOM_LEAST, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, limits: camera.Limits.of(.None, true), snap: 0.0,
         moved: false, zoomed: false, rotated: false, tilted: false, moving: false, zooming: false, rotating: false, tilting: false, dragging: false,
     }
 }

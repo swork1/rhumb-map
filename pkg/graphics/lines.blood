@@ -28,11 +28,19 @@ out highp float fine; // how many pixels of the screen go across one of the page
   flat out highp vec4 dashes[4];
 #endif
 #ifdef GRADIENT
-  layout(location = 5) in vec2 progress;
+  #ifdef SHIFT
+    layout(location = 6) in vec2 clip;
+    layout(location = 7) in vec2 progress;
+  #else
+    layout(location = 4) in vec2 clip;
+    layout(location = 5) in vec2 progress;
+  #endif
+  flat out highp vec2 clip_range;
   out highp float part;
 #endif
 #ifdef SHIFT
   layout(location = 4) in vec2 shift;
+  layout(location = 5) in vec2 offsetDist;
   #ifndef BY
     uniform float offset;
   #endif
@@ -53,13 +61,13 @@ void main() {
   gl_Position = matrix * vec4(point, 0, 1);
   float reach = sizes.x + 0.5 / ratio;
 #ifdef SHIFT
-  gl_Position += aside(shift) * (
+  float sideways =
   #ifdef BY
-    look(2).x
+    look(2).x;
   #else
-    offset
+    offset;
   #endif
-  );
+  gl_Position += aside(shift) * sideways;
 #endif
   gl_Position += aside(beside) * reach;
   fine = ratio;
@@ -70,10 +78,15 @@ void main() {
   }
   away = around * reach;
 #ifdef GRADIENT
+  clip_range = clip;
   part = progress.x;
 #endif
 #if defined(DASH) || defined(PAT)
   along = group.y * measure;
+  #if defined(DASH) && defined(SHIFT)
+    // Dashes are measured along the moved line, which is longer or shorter near its turns.
+    along += sideways * offsetDist.x;
+  #endif
 #endif
 }
 "#
@@ -97,6 +110,8 @@ out vec4 result;
 #endif
 #ifdef GRADIENT
   in float part; // how far along the whole line, from 0 to 1
+  flat in highp vec2 clip_range; // where this part starts and ends on the whole line
+  uniform float resolution; // how many places a stepwise color is kept at, or 0 to keep every place
   #include stops
 #endif
 #ifdef DASH
@@ -132,11 +147,20 @@ void main() {
   float alpha = clamp(min(from - inner + soft, outer - from) / soft, 0.0, 1.0);
 #ifdef PAT
   float width = max(2.0 * sizes.x, 1e-6);
-  float u = mod(along / (width * rect.z / max(rect.w, 1.0)), 1.0) * (rect.z + 2.0) - 1.0;
-  float v = (0.5 - away.y / width) * (rect.w + 0.5) - 0.25; // a little past both edges of the image
-  result = samplePat(rect, vec2(clamp(u, 0.5, rect.z - 0.5), clamp(v, 0.5, rect.w - 0.5))) * color.a * alpha;
+  float u = mod(along / (width * rect.z / max(rect.w, 1.0)), 1.0);
+  float v = 0.5 - away.y / (2.0 * (sizes.x + 0.5 / ratio));
+  // One pixel around the image repeats its far side, so its edge stays soft.
+  vec2 q = clamp(vec2(u * (rect.z + 2.0) - 1.0, v * (rect.w + 2.0) - 1.0), vec2(-0.5), rect.zw + 0.5);
+  result = samplePat(rect, q) * color.a * alpha;
 #elif defined(GRADIENT)
-  result = color_along(part) * color.a * alpha;
+  float at = part;
+  if (resolution > 0.0) {
+    float span = clip_range.y - clip_range.x;
+    float local = span > 0.0 ? (part - clip_range.x) / span : 0.0;
+    float texel = clamp(floor(clamp(local, 0.0, 1.0) * resolution), 0.0, resolution - 1.0);
+    at = clip_range.x + span * (texel / (resolution - 1.0));
+  }
+  result = color_along(at) * color.a * alpha;
 #else
   result = color * alpha;
 #endif

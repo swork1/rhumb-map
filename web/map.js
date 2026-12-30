@@ -457,7 +457,7 @@ export class Map extends ImageCalls {
     for (const what of unsupported) warn(what);
     for (const [i, problem] of problems.entries()) {
       const about = tile_errors.find((entry) => entry.at === i);
-      this.fire("error", { error: new Error(problem), ...(about && { sourceId: about.source, tile: tileOf(about) }) });
+      this.fire("error", { error: new Error(problem), ...(about && { sourceId: about.source, ...(about.tile && { tile: tileOf(about) }) }) });
     }
     this.#data.drawn();
     if (!this.#styled || !this.#complete || this.#removed) return;
