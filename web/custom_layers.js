@@ -1,8 +1,8 @@
 // The page's custom layers: keeps them, tells them when they come and go, and draws them with WebGL.
 
 const plain = (value, seen = new Set()) => {
-  if (value === null || ["string", "number", "boolean", "undefined"].includes(typeof value)) return true;
-  if (typeof value !== "object" || seen.has(value)) return false;
+  if (value === null || typeof value !== "object") return !["function", "symbol", "bigint"].includes(typeof value);
+  if (seen.has(value)) return false;
   seen.add(value);
   const ok = Array.isArray(value) ? value.every((one) => plain(one, seen)) : Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every((one) => plain(one, seen));
   seen.delete(value);
@@ -25,31 +25,30 @@ export class CustomLayers {
   constructor(map, gl, camera) { this.#map = map; this.#gl = gl; this.#camera = camera; }
   any() { return this.#layers.size > 0; }
   get(id) { return this.#layers.get(id); }
-  #report(error) { this.#map.fire("error", { error }); }
+  #tell(act) { try { act(); } catch (error) { this.#map.fire("error", { error }); } }
   add(layer) {
     this.#layers.set(layer.id, layer);
-    try { layer.onAdd?.(this.#map, this.#gl); } catch (error) { this.#report(error); }
+    this.#tell(() => layer.onAdd?.(this.#map, this.#gl));
   }
   remove(id) {
     const layer = this.#layers.get(id);
     if (!layer) return;
     this.#layers.delete(id);
-    try { layer.onRemove?.(this.#map, this.#gl); } catch (error) { this.#report(error); }
+    this.#tell(() => layer.onRemove?.(this.#map, this.#gl));
   }
   clear() { for (const id of [...this.#layers.keys()]) this.remove(id); }
   prerender(gl, id) {
     const layer = this.#layers.get(id);
-    if (!layer?.prerender) return;
-    try { layer.prerender(gl, this.#camera()); } catch (error) { this.#report(error); }
+    if (layer?.prerender) this.#tell(() => layer.prerender(gl, this.#camera()));
   }
   /** `mode` is 0 on the screen, 1 on the screen with terrain, and 2 into a terrain tile. */
   draw(gl, id, mode, extra) {
     const layer = this.#layers.get(id);
     if (!layer) return;
-    try {
+    this.#tell(() => {
       if (mode === 2) {
         if (layer.renderToTerrainTile) layer.renderToTerrainTile(gl, { tileID: { canonical: { x: extra[1], y: extra[2], z: extra[0] }, wrap: extra[3] }, width: extra[4], height: extra[5] });
       } else if (!(mode === 1 && layer.renderToTerrainTile)) layer.render(gl, this.#camera());
-    } catch (error) { this.#report(error); }
+    });
   }
 }

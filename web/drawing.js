@@ -12,7 +12,7 @@ export class Drawing {
   #gl;
   #programs = []; // those that were needed so far
   #program; // the one in use
-  #how = 0;
+  #how = -1;
   #samplers;
   #marks = [ALL, 0];
   #shapes = new Map(); // number of a shape to where its points are, and its tables
@@ -94,20 +94,15 @@ export class Drawing {
   #baseState() {
     const gl = this.#gl;
     gl.bindVertexArray(null);
-    gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    for (const name of ["ARRAY_BUFFER", "PIXEL_UNPACK_BUFFER"]) gl.bindBuffer(gl[name], null);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.CULL_FACE);
+    for (const name of ["SCISSOR_TEST", "CULL_FACE", "STENCIL_TEST", "SAMPLE_ALPHA_TO_COVERAGE", "POLYGON_OFFSET_FILL"]) gl.disable(gl[name]);
     gl.cullFace(gl.BACK);
     gl.frontFace(gl.CCW);
-    gl.disable(gl.STENCIL_TEST);
     gl.stencilMask(0xFFFFFFFF);
     gl.stencilFunc(gl.ALWAYS, 0, 0xFF);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendColor(0, 0, 0, 0);
@@ -116,62 +111,14 @@ export class Drawing {
     gl.depthMask(true);
     gl.depthRange(0, 1);
     gl.depthFunc(gl.LEQUAL);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    for (const [name, value] of [["UNPACK_ALIGNMENT", 1], ["UNPACK_ROW_LENGTH", 0], ["UNPACK_SKIP_PIXELS", 0], ["UNPACK_SKIP_ROWS", 0], ["UNPACK_PREMULTIPLY_ALPHA_WEBGL", false], ["UNPACK_FLIP_Y_WEBGL", false]]) gl.pixelStorei(gl[name], value);
     this.#samplers ??= gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
     for (let unit = 0; unit < this.#samplers; unit++) gl.bindSampler(unit, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]);
     gl.viewport(0, 0, this.#target[1], this.#target[2]);
     this.#program = null;
-    this.#how = null;
+    this.#how = -1;
     this.#marks = [ALL, -1];
-  }
-
-  #customDefaults(how) {
-    this.#baseState();
-    const gl = this.#gl;
-    if (how & 128) {
-      gl.blendFuncSeparate(gl.CONSTANT_COLOR, gl.ONE, gl.CONSTANT_COLOR, gl.ONE);
-      gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0);
-    }
-    if (how & DEEP) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
-  }
-
-  /** Calls the prerender of each custom layer that this frame draws on the screen, before anything else is drawn. */
-  #prerender(calls) {
-    const found = [];
-    const seen = new Set();
-    const made = new Map();
-    let at = 0;
-    while (at < calls.length) {
-      const call = calls[at++];
-      if (call === CUSTOM) {
-        const [mode, , len] = calls.subarray(at, at + 3);
-        const id = new TextDecoder().decode(Uint8Array.from(calls.subarray(at + 3, at + 3 + len)));
-        at += 3 + len + (mode === 2 ? 6 : 0);
-        if (mode !== 2 && !seen.has(id)) { seen.add(id); found.push(id); }
-      } else if (call === DRAW) at += 10 + calls[at + 9];
-      else if (call === TARGET || call === WIPE) at += 5;
-      else if (call === MAKE) {
-        made.set(`${calls[at]}:${calls[at + 1]}`, this.#kinds[calls[at + 2]][0] === this.#gl.RGBA ? 4 : 1);
-        at += 6 + Math.max(calls[at + 5], 0);
-      } else if (call === COPY) at += 9;
-      else if (call === WRITE) {
-        const [number, table, , , width, height] = calls.subarray(at, at + 6);
-        const channels = made.get(`${number}:${table}`) ?? (this.#find(number, table)?.kind === this.#gl.RGBA ? 4 : 1);
-        at += 6 + width * height * channels;
-      } else if (call === ORDER) at += 2 + calls[at + 1];
-      else if (call === KEEP) at += 1;
-      else throw new Error(`there is no call ${call}`);
-    }
-    for (const id of found) {
-      this.#customDefaults(0);
-      try { this.canvas.custom.prerender(this.#gl, id); } finally { this.#baseState(); }
-    }
   }
 
   /** `pages` are the pictures of the page, by number. */
@@ -179,8 +126,6 @@ export class Drawing {
     const gl = this.#gl;
     if (this.canvas.custom.any()) {
       this.#target = [null, gl.drawingBufferWidth, gl.drawingBufferHeight];
-      this.#baseState();
-      this.#prerender(calls);
       this.#baseState();
     }
     let at = 0;
@@ -281,16 +226,25 @@ export class Drawing {
     else gl.uniform1i(at, calls[from]);
   }
 
-  /** Draws a custom layer, and puts back what its code may have changed. */
+  /** Draws or prerenders a custom layer, and puts back what its code may have changed. */
   #customCall(calls, at) {
     const gl = this.#gl;
     const [mode, how, len] = calls.subarray(at, at + 3);
     const id = new TextDecoder().decode(Uint8Array.from(calls.subarray(at + 3, at + 3 + len)));
     at += 3 + len;
     const extra = mode === 2 ? calls.subarray(at, at += 6) : undefined;
-    this.#customDefaults(how);
+    this.#baseState();
+    if (how & 128) {
+      gl.blendFuncSeparate(gl.CONSTANT_COLOR, gl.ONE, gl.CONSTANT_COLOR, gl.ONE);
+      gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0);
+    }
+    if (how & DEEP) {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+    } else gl.disable(gl.DEPTH_TEST);
     try {
-      this.canvas.custom.draw(gl, id, mode, extra);
+      if (mode === 3) this.canvas.custom.prerender(gl, id);
+      else this.canvas.custom.draw(gl, id, mode, extra);
     } finally {
       this.#baseState();
     }
@@ -299,18 +253,17 @@ export class Drawing {
 
   #set(how) {
     const gl = this.#gl;
-    const state = how;
-    const changed = this.#how === null ? 0x7ff : this.#how ^ state;
+    const changed = this.#how ^ how;
     if (!changed) return;
-    this.#how = state;
+    this.#how = how;
     const turn = (what, on) => { if (on) gl.enable(what); else gl.disable(what); };
     if (changed & DEEP) turn(gl.DEPTH_TEST, how & DEEP);
     if (changed & EXACT) gl.depthFunc(how & EXACT ? gl.EQUAL : gl.LEQUAL);
     if (changed & FRONT) turn(gl.CULL_FACE, how & FRONT);
     if (changed & UNSEEN) { const seen = !(how & UNSEEN); gl.colorMask(seen, seen, seen, seen); }
     if (changed & (ADDS | SCREENS | REPLACES | 384)) {
-      if (state & 128) {
-        if (state & 256) gl.blendFunc(gl.ONE, gl.ONE);
+      if (how & 128) {
+        if (how & 256) gl.blendFunc(gl.ONE, gl.ONE);
         else { gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE); gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0); }
       } else gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
     }

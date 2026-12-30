@@ -264,7 +264,6 @@ export class Map extends ImageCalls {
   setStyle(style, { globalState = this.#globalState } = {}) {
     if (this.#removed) return this;
     clearTimeout(this.#expiry);
-    this.#expiry = 0;
     this.#downloads.stop();
     this.#forgetFonts();
     this.#styled = false;
@@ -399,7 +398,6 @@ export class Map extends ImageCalls {
     this.#controls.stop();
     this.#input?.stop();
     clearTimeout(this.#expiry);
-    this.#expiry = 0;
     cancelAnimationFrame(this.#frame);
     this.#canvas.custom.clear();
     this.#canvas.remove();
@@ -429,11 +427,8 @@ export class Map extends ImageCalls {
   /** One timer for the next tile of the map that expires. */
   #setExpiry() {
     clearTimeout(this.#expiry);
-    this.#expiry = 0;
-    const at = this.#engine.nextExpiry(performance.now());
-    const delay = at - performance.now();
-    if (!(delay > 0) || delay > 2147483647) return;
-    this.#expiry = setTimeout(() => { this.#expiry = 0; this.triggerRepaint(); }, delay);
+    const delay = this.#engine.nextExpiry(performance.now()) - performance.now();
+    this.#expiry = delay > 0 && delay <= 2147483647 ? setTimeout(() => { this.#expiry = 0; this.triggerRepaint(); }, delay) : 0;
   }
 
   /** Gives the map a tile, or a picture that lies on it. */

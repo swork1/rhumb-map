@@ -25,7 +25,8 @@ pub const ORDER: f32 = 7.0
 /// Puts a copy of what is drawn so far into a picture of the same size: the number of that.
 pub const KEEP: f32 = 8.0
 /// Draws a custom layer with the page's own code: 0 on the screen, 1 on the screen with terrain, or 2 into a terrain tile; how it is
-/// drawn; the length of its id and its bytes; and for a terrain tile its zoom, column, row, world, width and height.
+/// drawn; the length of its id and its bytes; and for a terrain tile its zoom, column, row, world, width and height. Mode 3 calls its
+/// prerender, before anything else is drawn.
 pub const CUSTOM_CALL: f32 = 9.0
 
 /// How something is drawn, added.

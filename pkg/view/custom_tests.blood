@@ -14,9 +14,24 @@ test "a custom layer on the screen sends its id and how it is drawn" {
     assert steps[5] == graphics.CUSTOM_LAYER && steps[6] == 0.0 && steps[7] == graphics.DEEP && steps[8] == 4.0
     assert steps[9..13].to_vec() == bytes_of("mine")
     let calls = graphics.calls_of(steps, 128.0, 128.0, 1.0, 0.0, false)
-    assert calls.len() == 6 + 6 + 4 + 4
-    assert calls[12] == graphics.CUSTOM_CALL && calls[13] == 0.0 && calls[14] == graphics.DEEP && calls[15] == 4.0
-    assert calls[16..20].to_vec() == bytes_of("mine")
+    assert calls.len() == 4 + 4 + 6 + 6 + 4 + 4
+    assert calls[0] == graphics.CUSTOM_CALL && calls[1] == 3.0 && calls[2] == 0.0 && calls[3] == 4.0
+    assert calls[4..8].to_vec() == bytes_of("mine")
+    assert calls[20] == graphics.CUSTOM_CALL && calls[21] == 0.0 && calls[22] == graphics.DEEP && calls[23] == 4.0
+    assert calls[24..28].to_vec() == bytes_of("mine")
+}
+
+test "a custom layer prerenders once per frame, and only those on the screen" {
+    let steps: Vec<f32> = []
+    for (mode, id) in [(1.0f32, "one"), (0.0, "one"), (2.0, "tile")] {
+        for n in [graphics.CUSTOM_LAYER, mode, 0.0, id.len().to_f32()] { steps.push(n) }
+        for b in std.bytes.of_str(id) { steps.push(b.to_f32()) }
+        if mode == 2.0 { for n in [0.0f32, 1.0, 2.0, 0.0] { steps.push(n) } }
+    }
+    let calls = graphics.calls_of(steps, 128.0, 128.0, 1.0, 0.0, false)
+    assert calls[0] == graphics.CUSTOM_CALL && calls[1] == 3.0 && calls[3] == 3.0
+    assert calls[4..7].to_vec() == bytes_of("one")
+    assert calls[7] == graphics.TARGET
 }
 
 test "a hidden custom layer sends nothing" {
