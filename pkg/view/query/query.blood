@@ -85,7 +85,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                 let choice = source.Choice {
                     filter: if layer.filter() is .Some(n) { .Some(s.filters[n].expression) } else { .None },
                     sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false,
-                    round: layer.round_at(view.files[file].zoom_in(place, eye.zoom())),
+                    round: round_at(s, layer.rounding(), view.files[file].zoom_in(place, eye.zoom())),
                 }
                 if layer.look is .Symbol { symbol } {
                     let numbers = std.Set<u64>.new()

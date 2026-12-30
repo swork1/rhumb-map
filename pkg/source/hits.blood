@@ -48,24 +48,12 @@ pub fn Source.hits_each(
     let near_all = if near is .Some(part) { part.left <= 0.0 && part.top <= 0.0 && part.right >= 1.0 && part.bottom >= 1.0 } else { false }
     if s.data is .Some(data) && s.piece is .Some(piece) {
         let areas = areas_on(all, place)
-        let layer = if choice.round > 0.0 { geojson.round_layer(piece.layer, place, choice.round, place.z.to_f64()) } else { piece.layer }
-        let shapes = layer.shapes
-        let extent = layer.extent
-        let count = shapes.features.len()
-        let clean = areas.len() == 0 && states.is_empty()
+        let layer = piece.layer
+        let count = layer.shapes.features.len()
         for k in 0..count {
             let i = count - 1 - k
-            if near is .Some(part) && !near_all && !reaches(shapes, shapes.features[i], extent.to_f64(), part) { continue }
-            let .Some(far) = measure(layer, shapes.features[i], { => told(states, "", expression.Feature { inside: inside_of(areas, layer, i), ..data.features[piece.of[i]].clone() }) }, i) else { continue }
-            if clean {
-                let one = data.features[piece.of[i]]
-                if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
-                use(layer, one, shapes, i, extent, far, i)
-            } else {
-                let one = told(states, "", expression.Feature { inside: inside_of(areas, layer, i), ..data.features[piece.of[i]].clone() })
-                if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
-                use(layer, one, shapes, i, extent, far, i)
-            }
+            hit_one(layer, place, choice, near, near_all, i, i,
+                { => told(states, "", expression.Feature { inside: inside_of(areas, layer, i), ..data.features[piece.of[i]].clone() }) }, measure, use)
         }
         return
     }
@@ -75,17 +63,11 @@ pub fn Source.hits_each(
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
                 let columns = columns_for(all, place, s.id_of(name), tile.words, layer)
-                let layer = if choice.round > 0.0 { geojson.round_layer(layer, place, choice.round, choice.zoom) } else { layer }
-                let shapes = layer.shapes
-                let extent = layer.extent
-                let count = shapes.features.len()
+                let count = layer.shapes.features.len()
                 for k in 0..count {
                     let i = count - 1 - k
-                    if near is .Some(part) && !near_all && !reaches(shapes, shapes.features[i], extent.to_f64(), part) { continue }
-                    let .Some(far) = measure(layer, shapes.features[i], { => told(states, name, feature(tile.words, layer, columns, i)) }, before + i) else { continue }
-                    let one = told(states, name, feature(tile.words, layer, columns, i))
-                    if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
-                    use(layer, one, shapes, i, extent, far, before + i)
+                    hit_one(layer, place, choice, near, near_all, i, before + i,
+                        { => told(states, name, feature(tile.words, layer, columns, i)) }, measure, use)
                 }
                 before += count
             }
@@ -98,21 +80,41 @@ pub fn Source.hits_each(
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
             let columns = columns_for(all, place, s.id_of(name), map.words, layer)
-            let layer = if choice.round > 0.0 { geojson.round_layer(layer, place, choice.round, choice.zoom) } else { layer }
-            let shapes = layer.shapes
-            let extent = layer.extent
-            let count = shapes.features.len()
+            let count = layer.shapes.features.len()
             for k in 0..count {
                 let i = count - 1 - k
-                if near is .Some(part) && !near_all && !reaches(shapes, shapes.features[i], extent.to_f64(), part) { continue }
-                let .Some(far) = measure(layer, shapes.features[i], { => told(states, name, feature(map.words, layer, columns, i)) }, before + i) else { continue }
-                let one = told(states, name, feature(map.words, layer, columns, i))
-                if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
-                use(layer, one, shapes, i, extent, far, before + i)
+                hit_one(layer, place, choice, near, near_all, i, before + i,
+                    { => told(states, name, feature(map.words, layer, columns, i)) }, measure, use)
             }
             before += count
         }
     }
+}
+
+/// Finds one feature of a layer, rounding only it when it is near enough to matter, and hands it to `use` when it is hit.
+priv fn hit_one(
+    layer: rhumb_tile.Layer, place: rhumb_tile.Place, choice: Choice, near: Option<Part>, near_all: bool, index: u64, number: u64,
+    make: || -> expression.Feature,
+    measure: |rhumb_tile.Layer, rhumb_tile.Feature, || -> expression.Feature, u64| -> Option<f64>,
+    use: |rhumb_tile.Layer, expression.Feature, rhumb_tile.Shapes, u64, i64, f64, u64|,
+) {
+    let shapes = layer.shapes
+    let extent = layer.extent
+    if near is .Some(part) && !near_all && !reaches(shapes, shapes.features[index], extent.to_f64(), part) { return }
+    let rounded = if choice.round > 0.0 { geojson.round_feature(layer, place, choice.round, index) } else { Option<rhumb_tile.Layer>.None }
+    if rounded is .Some(drawn) {
+        let forms = drawn.shapes
+        if near is .Some(part) && !near_all && !reaches(forms, forms.features[0], drawn.extent.to_f64(), part) { return }
+        let one = make()
+        let .Some(far) = measure(drawn, forms.features[0], { => one.clone() }, 0u64) else { return }
+        if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { return }
+        use(drawn, one, forms, 0u64, drawn.extent, far, number)
+        return
+    }
+    let one = make()
+    let .Some(far) = measure(layer, shapes.features[index], { => one.clone() }, index) else { return }
+    if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { return }
+    use(layer, one, shapes, index, extent, far, number)
 }
 
 /// Whether the box around a feature touches this part of the tile.

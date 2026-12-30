@@ -279,7 +279,6 @@ fill-color/zoom-and-property-function
 fill-extrusion-ambient-occlusion-wall/literal
 fill-extrusion-ambient-occlusion-wall/opacity
 fill-extrusion-ambient-occlusion-wall/pattern
-fill-extrusion-ambient-occlusion-wall/terrain
 fill-extrusion-base/default
 fill-extrusion-base/function
 fill-extrusion-base/literal
@@ -318,7 +317,6 @@ fill-extrusion-pattern/opacity
 fill-extrusion-rounded-corner-distance/clamped
 fill-extrusion-rounded-corner-distance/grid-snapping
 fill-extrusion-rounded-corner-distance/hole
-fill-extrusion-rounded-corner-distance/houses
 fill-extrusion-rounded-corner-distance/meter-scale
 fill-extrusion-rounded-corner-distance/smooth-shading
 fill-extrusion-rounded-corner-distance/spikes

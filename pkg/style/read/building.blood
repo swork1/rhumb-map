@@ -20,7 +20,7 @@ priv const BUILDING_LAYOUT: [(str, Usual, bool); 1] = [
     ("fill-extrusion-rounded-corner-distance", .Number { n: 0.0, low: 0.0, high: std.f64.INFINITY }, ALL),
 ]
 
-priv fn read_building_layout(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>, mut props: LayerProps) -> Setting fails { BadStyle, std.json.Bad } {
+priv fn read_building_layout(layout: Option<std.json.Cursor>, at: str, mut missing: Vec<str>, mut props: LayerProps, mut style: Style) -> Option<u64> fails { BadStyle, std.json.Bad } {
     let own = named(BUILDING_LAYOUT)
     if layout is .Some(object) {
         let settings = object
@@ -32,7 +32,7 @@ priv fn read_building_layout(layout: Option<std.json.Cursor>, at: str, mut missi
         }
     }
     props.add_layout(own)
-    own.get("fill-extrusion-rounded-corner-distance")
+    style.use_rounding(own.raw("fill-extrusion-rounded-corner-distance"), own.get("fill-extrusion-rounded-corner-distance"))
 }
 
 /// `missing` says what it needs that cannot be drawn yet. Without anything in it, the source is in `style.sources` afterwards.
@@ -49,14 +49,13 @@ priv fn read_building(
     check_source(from, known, at, mut missing)?
     let own = read_paint(paint, at, named(BUILDING), mut missing)?
     props.add_paint(own)
-    let round = read_building_layout(layout, at, mut missing, mut props)?
+    let round = read_building_layout(layout, at, mut missing, mut props, mut style)?
     if missing.len() > 0 { return .None }
     .Some(.Building { building: Building {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter,
         color: own.get("fill-extrusion-color"), opacity: own.get("fill-extrusion-opacity"),
         height: own.get("fill-extrusion-height"), base: own.get("fill-extrusion-base"), darker: own.get("fill-extrusion-vertical-gradient"),
-        pattern: own.given("fill-extrusion-pattern"), by_feature: own.needs(), translate: own.shift("fill-extrusion"),
-        round, round_key: Setting.key(round),
+        pattern: own.given("fill-extrusion-pattern"), by_feature: own.needs(), translate: own.shift("fill-extrusion"), round,
         ao_wall_intensity: own.get("fill-extrusion-ambient-occlusion-wall-intensity"),
         ao_wall_radius: own.get("fill-extrusion-ambient-occlusion-wall-radius"),
         ao_ground_intensity: own.get("fill-extrusion-ambient-occlusion-ground-intensity"),

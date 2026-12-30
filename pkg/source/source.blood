@@ -263,7 +263,7 @@ priv fn Source.each_layer(
     s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, round: f64, mut groups: Groups, use: |rhumb_tile.Layer, Chosen, Vec<expression.Feature>|,
 ) {
     if s.data is .Some(data) && s.piece is .Some(piece) {
-        let layer = if round > 0.0 { geojson.round_layer(piece.layer, place, round, place.z.to_f64()) } else { piece.layer }
+        let layer = if round > 0.0 { geojson.round_layer(piece.layer, place, round) } else { piece.layer }
         let chosen = Chosen { groups: choose_own(choice, place, data, piece, mut groups), order: order_in_own(choice, place, data, piece), before: 0 }
         use(layer, chosen, groups.features)
         return
@@ -274,7 +274,7 @@ priv fn Source.each_layer(
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
                 let chosen = Chosen { groups: choose(choice, place, s.id_of(name), tile.words, layer, mut groups), order: order_in(choice, place, s.id_of(name), tile.words, layer), before }
-                let layer = if round > 0.0 { geojson.round_layer(layer, place, round, choice.zoom) } else { layer }
+                let layer = if round > 0.0 { geojson.round_layer(layer, place, round) } else { layer }
                 use(layer, chosen, groups.features)
                 before += layer.shapes.features.len()
             }
@@ -288,7 +288,7 @@ priv fn Source.each_layer(
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
             let chosen = Chosen { groups: choose(choice, place, s.id_of(name), map.words, layer, mut groups), order: order_in(choice, place, s.id_of(name), map.words, layer), before }
-            let layer = if round > 0.0 { geojson.round_layer(layer, place, round, choice.zoom) } else { layer }
+            let layer = if round > 0.0 { geojson.round_layer(layer, place, round) } else { layer }
             use(layer, chosen, groups.features)
             before += layer.shapes.features.len()
         }

@@ -29,147 +29,27 @@ pub fn is_boundary(a: rhumb_tile.Point, b: rhumb_tile.Point, extent: f64) -> boo
 
 /// Rounds a ring's corners by `distance` tile units and snaps the result to the integer grid.
 pub fn round_ring(ring: [rhumb_tile.Point], extent: f64, distance: f64) -> Vec<rhumb_tile.Point> {
-    round_ring_in(ring, extent, 1, extent, 0.0, [distance], extent)
-}
-
-/// Rounds a ring as MapLibre does, with the clipping of `cells` by `cells` overzoomed tiles taken into account.
-pub fn round_ring_in(
-    ring: [rhumb_tile.Point], extent: f64, cells: u64, cell_size: f64, buffer: f64, distances: [f64], source_extent: f64,
-) -> Vec<rhumb_tile.Point> {
     let count = ring.len()
-    if count < 3 { return copy_ring(ring) }
+    if count < 3 || distance <= 0.0 { return [p for p in ring] }
     let out: Vec<rhumb_tile.Point> = []
-    let min_x = ring[0].x
-    let max_x = ring[0].x
-    let min_y = ring[0].y
-    let max_y = ring[0].y
-    for p in ring {
-        if p.x < min_x { min_x = p.x }
-        if p.x > max_x { max_x = p.x }
-        if p.y < min_y { min_y = p.y }
-        if p.y > max_y { max_y = p.y }
-    }
     for i in 0..count {
         let previous = ring[if i == 0 { count - 1 } else { i - 1 }]
         let current = ring[i]
         let next = ring[(i + 1) % count]
-        if cells <= 1 {
-            if is_boundary(previous, current, extent) || is_boundary(current, next, extent) { out.push(current) }
-            else { append_corner(mut out, previous, current, next, distances[0], 0.0, 0.0) }
-        } else {
-            let base_x = (current.x.to_f64() / cell_size).floor().to_i64()
-            let base_y = (current.y.to_f64() / cell_size).floor().to_i64()
-            let last = cells.to_i64() - 1
-            let x0 = std.num.max(0i64, base_x - 1)
-            let x1 = std.num.min(last, base_x + 1)
-            let y0 = std.num.max(0i64, base_y - 1)
-            let y1 = std.num.min(last, base_y + 1)
-            let found = false
-            let best = 0.0
-            let best_ix = 0u64
-            let best_iy = 0u64
-            let best_previous = current
-            let best_next = current
-            if x0 <= x1 && y0 <= y1 {
-                for ix in x0..=x1 {
-                    for iy in y0..=y1 {
-                        let ox = ix.to_f64() * cell_size
-                        let oy = iy.to_f64() * cell_size
-                        if max_x.to_f64() < ox || min_x.to_f64() > ox + cell_size || max_y.to_f64() < oy || min_y.to_f64() > oy + cell_size { continue }
-                        let (vx, vy) = (current.x.to_f64() - ox, current.y.to_f64() - oy)
-                        if vx < -buffer || vx > cell_size + buffer || vy < -buffer || vy > cell_size + buffer { continue }
-                        let clipped_previous = clipped_neighbor(previous, current, ox, oy, cell_size, buffer, source_extent)
-                        let clipped_next = clipped_neighbor(next, current, ox, oy, cell_size, buffer, source_extent)
-                        let r = corner_radius_of(clipped_previous, current, clipped_next, distances[iy.to_u64()], ox, oy, cell_size)
-                        if !found || r < best {
-                            found = true
-                            best = r
-                            best_ix = ix.to_u64()
-                            best_iy = iy.to_u64()
-                            best_previous = clipped_previous
-                            best_next = clipped_next
-                        }
-                    }
-                }
-            }
-            if !found || best <= 0.0 {
-                out.push(current)
-            } else {
-                let (ox, oy) = (best_ix.to_f64() * cell_size, best_iy.to_f64() * cell_size)
-                append_corner(mut out, best_previous, current, best_next, distances[best_iy], ox, oy)
-            }
-        }
+        if is_boundary(previous, current, extent) || is_boundary(current, next, extent) { out.push(current) }
+        else { append_corner(mut out, previous, current, next, distance) }
     }
     let snapped = snap(out)
-    if snapped.len() < 3 { copy_ring(ring) } else { snapped }
-}
-
-/// Whether an edge lies on a line where the overzoomed tile was cut, in the tile's own coordinates.
-priv fn is_boundary_local(a: rhumb_tile.Point, b: rhumb_tile.Point, ox: f64, oy: f64, size: f64) -> bool {
-    let (ax, ay) = (a.x.to_f64() - ox, a.y.to_f64() - oy)
-    let (bx, by) = (b.x.to_f64() - ox, b.y.to_f64() - oy)
-    ax == bx && (ax < 0.0 || ax > size) || ay == by && (ay < 0.0 || ay > size)
-}
-
-/// The vertex next to a corner in the clipped ring of one overzoomed tile.
-priv fn clipped_neighbor(
-    neighbor: rhumb_tile.Point, current: rhumb_tile.Point, ox: f64, oy: f64, size: f64, buffer: f64, source_extent: f64,
-) -> rhumb_tile.Point {
-    let scale = 8192.0 / source_extent
-    let (cx, cy) = (current.x.to_f64() - ox, current.y.to_f64() - oy)
-    let (nx, ny) = (neighbor.x.to_f64() - ox, neighbor.y.to_f64() - oy)
-    if nx >= -buffer && nx <= size + buffer && ny >= -buffer && ny <= size + buffer { return neighbor }
-    let (p1x, p1y) = (cx / scale, cy / scale)
-    let (p2x, p2y) = (nx / scale, ny / scale)
-    let lo = -buffer / scale
-    let hi = size / scale + buffer / scale
-    let qx = p2x
-    let qy = p2y
-    if p2x < lo {
-        let t = (lo - p1x) / (p2x - p1x)
-        qx = lo
-        qy = p1y + (p2y - p1y) * t
-    } else if p2x > hi {
-        let t = (hi - p1x) / (p2x - p1x)
-        qx = hi
-        qy = p1y + (p2y - p1y) * t
-    }
-    if qy < lo {
-        let t = (lo - p1y) / (qy - p1y)
-        qx = p1x + (qx - p1x) * t
-        qy = lo
-    } else if qy > hi {
-        let t = (hi - p1y) / (qy - p1y)
-        qx = p1x + (qx - p1x) * t
-        qy = hi
-    }
-    rhumb_tile.Point { x: js_round(qx * scale) + ox.to_i64(), y: js_round(qy * scale) + oy.to_i64() }
-}
-
-/// How far a corner rounds in one clipped piece, or zero when it stays sharp there.
-priv fn corner_radius_of(
-    prev: rhumb_tile.Point, current: rhumb_tile.Point, next: rhumb_tile.Point, distance: f64, ox: f64, oy: f64, size: f64,
-) -> f64 {
-    if is_boundary_local(prev, current, ox, oy, size) || is_boundary_local(current, next, ox, oy, size) { return 0.0 }
-    let (cx, cy) = (current.x.to_f64() - ox, current.y.to_f64() - oy)
-    let (uax, uay) = (prev.x.to_f64() - ox - cx, prev.y.to_f64() - oy - cy)
-    let (ubx, uby) = (next.x.to_f64() - ox - cx, next.y.to_f64() - oy - cy)
-    let len_a = uax.hypot(uay)
-    let len_b = ubx.hypot(uby)
-    if len_a < 1e-6 || len_b < 1e-6 { return 0.0 }
-    let dot = (uax / len_a) * (ubx / len_b) + (uay / len_a) * (uby / len_b)
-    if dot.abs() > STRAIGHT_DOT { return 0.0 }
-    std.num.min(distance, std.num.min(len_a * EDGE_SHARE, len_b * EDGE_SHARE))
+    if snapped.len() < 3 { [p for p in ring] } else { snapped }
 }
 
 /// Replaces one corner with its arc, or keeps it when the turn is too shallow or too sharp.
 priv fn append_corner(
-    mut out: Vec<rhumb_tile.Point>, prev: rhumb_tile.Point, current: rhumb_tile.Point, next: rhumb_tile.Point,
-    distance: f64, ox: f64, oy: f64,
+    mut out: Vec<rhumb_tile.Point>, prev: rhumb_tile.Point, current: rhumb_tile.Point, next: rhumb_tile.Point, distance: f64,
 ) {
-    let (cx, cy) = (current.x.to_f64() - ox, current.y.to_f64() - oy)
-    let (uax, uay) = (prev.x.to_f64() - ox - cx, prev.y.to_f64() - oy - cy)
-    let (ubx, uby) = (next.x.to_f64() - ox - cx, next.y.to_f64() - oy - cy)
+    let (cx, cy) = (current.x.to_f64(), current.y.to_f64())
+    let (uax, uay) = (prev.x.to_f64() - cx, prev.y.to_f64() - cy)
+    let (ubx, uby) = (next.x.to_f64() - cx, next.y.to_f64() - cy)
     let len_a = uax.hypot(uay)
     let len_b = ubx.hypot(uby)
     if len_a < 1e-6 || len_b < 1e-6 { out.push(current); return }
@@ -189,11 +69,10 @@ priv fn append_corner(
     let (vax, vay, vbx, vby) = (tax - mx, tay - my, tbx - mx, tby - my)
     let sweep = (vax * vby - vay * vbx).atan2(vax * vbx + vay * vby)
     let steps = std.num.max(2.0, (sweep.abs() / ARC_STEP - 1e-6).ceil()).to_u64()
-    let (oix, oiy) = (ox.to_i64(), oy.to_i64())
     for s in 0..=steps {
         let turn = sweep * (s.to_f64() / steps.to_f64())
         let (sn, cs) = (turn.sin(), turn.cos())
-        out.push(rhumb_tile.Point { x: js_round(mx + cs * vax - sn * vay) + oix, y: js_round(my + sn * vax + cs * vay) + oiy })
+        out.push(rhumb_tile.Point { x: js_round(mx + cs * vax - sn * vay), y: js_round(my + sn * vax + cs * vay) })
     }
 }
 
@@ -211,72 +90,68 @@ priv fn snap(ring: Vec<rhumb_tile.Point>) -> Vec<rhumb_tile.Point> {
 /// Rounds like JavaScript's Math.round: halves go towards positive infinity.
 priv fn js_round(n: f64) -> i64 { (n + 0.5).floor().to_i64() }
 
-priv fn copy_ring(ring: [rhumb_tile.Point]) -> Vec<rhumb_tile.Point> {
-    let out: Vec<rhumb_tile.Point> = []
-    for p in ring { out.push(p) }
-    out
-}
-
 /// Rounds the rings of the areas of a layer and cuts them into triangles again. Other layers keep what they had.
-pub fn round_layer(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f64, zoom: f64) -> rhumb_tile.Layer {
-    let extent = layer.extent.to_f64()
-    let levels = if meters > 0.0 && zoom.floor() > place.z.to_f64() {
-        std.num.min((zoom.floor() - place.z.to_f64()).to_u64(), 4)
-    } else { 0 }
-    let cells = 1u64 << levels
-    let target = 8192.0 * cells.to_f64()
-    let factor = if layer.extent > 0 && extent < target && target.to_u64() % layer.extent.to_u64() == 0 { (target.to_u64() / layer.extent.to_u64()).to_i64() } else { 1 }
-    let scaled_extent = extent * factor.to_f64()
-    let cell_size = scaled_extent / cells.to_f64()
-    let buffer = std.num.max(128.0, (128.0 * extent / 4096.0).round()) * (8192.0 / extent)
-    let distances = cell_distances(meters, place, levels, cells)
-    if distances[0] <= 0.0 { return layer.clone() }
+pub fn round_layer(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f64) -> rhumb_tile.Layer {
+    let factor = scale_for(layer.extent)
+    let extent = layer.extent.to_f64() * factor.to_f64()
+    let distance = tile_units(meters, place, extent)
+    if distance <= 0.0 { return layer.clone() }
     let out = layer.clone()
-    out.extent = layer.extent * factor
     let old = std.mem.replace(mut out.shapes, rhumb_tile.Shapes.new())
     let shapes = rhumb_tile.Shapes.new()
     let had_lines = old.features.any({ f => f.kind != rhumb_tile.POINT && f.kind != rhumb_tile.AREA && f.triangles.len() > 0 })
     for i in 0..old.features.len() {
         let feature = old.features[i]
         let first_part = shapes.parts.len()
-        for pi in feature.parts.start..feature.parts.end {
-            let part = old.parts[pi]
-            let ring = scaled_ring(old.points_of(part), factor)
-            let first_point = shapes.points.len()
-            let rounded = part.role != .LeftOut && (feature.kind == rhumb_tile.AREA || part.closed) && ring.len() >= 3
-            if rounded { for p in round_ring_in(ring, scaled_extent, cells, cell_size, buffer, distances, extent) { shapes.points.push(p) } }
-            else { for p in ring { shapes.points.push(p) } }
-            shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start: first_point, end: shapes.points.len() }, closed: part.closed, role: part.role })
-        }
+        append_rounded_parts(mut shapes, old, feature, extent, distance, factor)
         shapes.features.push(rhumb_tile.Feature {
             kind: feature.kind, parts: rhumb_tile.Run { start: first_part, end: shapes.parts.len() },
             triangles: rhumb_tile.Run { start: 0, end: 0 }, parent: feature.parent,
         })
     }
+    out.extent = layer.extent * factor
     out.shapes = shapes
     cut_triangles(mut out, !had_lines)
     out
 }
 
-/// The rounding distance in the units of each row of overzoomed tiles.
-priv fn cell_distances(meters: f64, place: rhumb_tile.Place, levels: u64, cells: u64) -> Vec<f64> {
-    let out: Vec<f64> = []
-    let z = place.z + levels
-    let side = (1u64 << z).to_f64()
-    let base_y = place.y * cells
-    let circumference = 2.0 * std.f64.PI * EARTH_RADIUS
-    for row in 0..cells {
-        let y = (base_y.to_f64() + row.to_f64() + 0.5) / side
-        let latitude = (std.f64.PI * (1.0 - 2.0 * y)).sinh().atan()
-        let scale = 1.0 / latitude.cos()
-        out.push(if meters <= 0.0 { 0.0 } else { meters * (scale / circumference) * side * 8192.0 })
+/// Rounds one feature of a layer into a layer of its own, without cutting triangles again. `.None` when it has no ring to round.
+pub fn round_feature(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f64, index: u64) -> Option<rhumb_tile.Layer> {
+    let factor = scale_for(layer.extent)
+    let extent = layer.extent.to_f64() * factor.to_f64()
+    let distance = tile_units(meters, place, extent)
+    if distance <= 0.0 { return .None }
+    let feature = layer.shapes.features[index]
+    let roundable = false
+    for pi in feature.parts.start..feature.parts.end {
+        let part = layer.shapes.parts[pi]
+        if part.role != .LeftOut && (feature.kind == rhumb_tile.AREA || part.closed) && layer.shapes.points_of(part).len() >= 3 { roundable = true }
     }
-    out
+    if !roundable { return .None }
+    let shapes = rhumb_tile.Shapes.new()
+    append_rounded_parts(mut shapes, layer.shapes, feature, extent, distance, factor)
+    // Hit tests only ask whether a feature has triangles, not where they are, so the run is kept without cutting again.
+    shapes.features.push(rhumb_tile.Feature {
+        kind: feature.kind, parts: rhumb_tile.Run { start: 0, end: shapes.parts.len() },
+        triangles: feature.triangles, parent: feature.parent,
+    })
+    .Some(rhumb_tile.Layer { extent: layer.extent * factor, shapes, ..layer.clone() })
 }
 
-priv fn scaled_ring(ring: [rhumb_tile.Point], factor: i64) -> Vec<rhumb_tile.Point> {
-    if factor == 1 { return copy_ring(ring) }
-    let out: Vec<rhumb_tile.Point> = []
-    for p in ring { out.push(rhumb_tile.Point { x: p.x * factor, y: p.y * factor }) }
-    out
+/// How much the coordinates grow so that the tile has the 8192 grid MapLibre snaps to.
+priv fn scale_for(extent: i64) -> i64 {
+    if extent > 0 && extent < 8192 && 8192 % extent == 0 { 8192 / extent } else { 1 }
+}
+
+/// Appends the parts of one feature, with the rings that are areas or closed rounded.
+priv fn append_rounded_parts(mut shapes: rhumb_tile.Shapes, old: rhumb_tile.Shapes, feature: rhumb_tile.Feature, extent: f64, distance: f64, factor: i64) {
+    for pi in feature.parts.start..feature.parts.end {
+        let part = old.parts[pi]
+        let ring = [rhumb_tile.Point { x: p.x * factor, y: p.y * factor } for p in old.points_of(part)]
+        let first_point = shapes.points.len()
+        let rounded = part.role != .LeftOut && (feature.kind == rhumb_tile.AREA || part.closed) && ring.len() >= 3
+        if rounded { for p in round_ring(ring, extent, distance) { shapes.points.push(p) } }
+        else { for p in ring { shapes.points.push(p) } }
+        shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start: first_point, end: shapes.points.len() }, closed: part.closed, role: part.role })
+    }
 }

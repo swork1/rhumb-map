@@ -118,7 +118,7 @@ priv fn wall_normals(ring: [rhumb_tile.Point], extent: f64, outward: i64) -> Vec
         let (p, q) = (ring[i], ring[(i + 1) % count])
         let (dx, dy) = ((q.x - p.x).to_f64(), (q.y - p.y).to_f64())
         let side = outward.to_f64()
-        if dx == 0.0 && dy == 0.0 || boundary_edge(p, q, extent) { out.push(.None) }
+        if dx == 0.0 && dy == 0.0 || cut_edge(p, q, extent) { out.push(.None) }
         else { out.push(.Some((dy * side, -dx * side))) }
     }
     out
@@ -138,12 +138,6 @@ priv fn smooth_normal(perp: (f64, f64), neighbour: Option<(f64, f64)>) -> (f64, 
 priv fn unit(v: (f64, f64)) -> (f64, f64) {
     let length = v.0.hypot(v.1)
     if length <= 1e-12 { (0.0, 0.0) } else { (v.0 / length, v.1 / length) }
-}
-
-/// Whether an edge lies on a clip line of the tile, where corners stay sharp.
-priv fn boundary_edge(p: rhumb_tile.Point, q: rhumb_tile.Point, extent: f64) -> bool {
-    let (px, py, qx, qy) = (p.x.to_f64(), p.y.to_f64(), q.x.to_f64(), q.y.to_f64())
-    px == qx && (px < 0.0 || px > extent) || py == qy && (py < 0.0 || py > extent)
 }
 
 /// Which way a triangle turns in the tile, where down is more: positive for clockwise on the screen.

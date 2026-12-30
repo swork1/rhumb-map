@@ -1,28 +1,15 @@
-/// Finds the corner rounding of the layer that a wanted shape is for.
+/// How far corners are rounded, for a layer or a wanted shape.
 namespace view
 
-/// How far corners are rounded for this shape, in meters, at this zoom.
-pub fn round_of(s: style.Style, w: Wanted, zoom: f64) -> f64 {
-    if w.round == 0 { return 0.0 }
-    for layer in s.layers {
-        match layer.look {
-            .Fill { fill: f } => if w.kind == .Areas && f.source_layer == w.source_layer && f.filter == w.filter && f.sort == w.sort && style.Fill.round_key(f) == w.round { return f.round.number_at(zoom, .None) },
-            .Building { building: b } => if w.kind == .Buildings && b.source_layer == w.source_layer && b.filter == w.filter && style.Building.round_key(b) == w.round { return b.round.number_at(zoom, .None) },
-            _ => {}
-        }
-    }
-    0.0
+/// How far corners are rounded, in meters, at this zoom. `n` is one of the style's roundings.
+pub fn round_at(s: style.Style, n: Option<u64>, zoom: f64) -> f64 {
+    if n is .Some(i) { s.roundings[i].setting.number_at(zoom, .None) } else { 0.0 }
 }
 
-/// Whether the rounding of this shape's layer changes with the zoom.
+/// How far corners are rounded for this shape, in meters, at this zoom.
+pub fn round_of(s: style.Style, w: Wanted, zoom: f64) -> f64 { round_at(s, w.round, zoom) }
+
+/// Whether the rounding of this shape changes with the zoom.
 pub fn round_needs_zoom(s: style.Style, w: Wanted) -> bool {
-    for layer in s.layers {
-        let same = match layer.look {
-            .Fill { fill: f } => w.kind == .Areas && f.source_layer == w.source_layer && f.filter == w.filter && f.sort == w.sort && style.Fill.round_key(f) == w.round,
-            .Building { building: b } => w.kind == .Buildings && b.source_layer == w.source_layer && b.filter == w.filter && style.Building.round_key(b) == w.round,
-            _ => false,
-        }
-        if same { return layer.round_needs_zoom() }
-    }
-    false
+    if w.round is .Some(i) { s.roundings[i].setting.expression.needs.zoom } else { false }
 }

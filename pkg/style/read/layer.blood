@@ -164,6 +164,16 @@ pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key
     .Some(style.sorts.len() - 1)
 }
 
+/// The number of a rounding distance in the style. Layers with the same one share it.
+pub fn Style.use_rounding(mut style: Style, text: str, setting: Setting) -> Option<u64> {
+    if setting.is_always(0.0) { return .None }
+    for i in 0..style.roundings.len() { if style.roundings[i].text == text { return .Some(i) } }
+    let new = Rounding { text: text.clone(), setting: setting.clone() }
+    if style.free_roundings.try_pop() is .Some(i) { style.roundings[i] = new; return .Some(i) }
+    style.roundings.push(new)
+    .Some(style.roundings.len() - 1)
+}
+
 /// Reads a layout that has nothing but `key`, what features are sorted by.
 pub fn Style.read_only_sort(mut style: Style, layout: Option<std.json.Cursor>, at: str, key: str, mut missing: Vec<str>, mut props: LayerProps) -> Option<u64> fails { BadStyle, std.json.Bad } {
     let found: Option<u64> = .None

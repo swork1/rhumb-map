@@ -29,6 +29,7 @@ priv fn read_fill(
     let own = read_paint(paint, at, named(FILL), mut missing)?
     props.add_paint(own)
     let sort = style.read_only_sort(layout, at, "fill-sort-key", mut missing, mut props)?
+    let round = style.use_rounding(own.raw("fill-rounded-corner-distance"), own.get("fill-rounded-corner-distance"))
     if missing.len() > 0 { return .None }
     let (color, opacity, outline, pattern) = (own.get("fill-color"), own.get("fill-opacity"), own.given("fill-outline-color"), own.given("fill-pattern"))
     // A pattern has no outline.
@@ -36,7 +37,6 @@ priv fn read_fill(
     let by_feature = needs_of([color, opacity, last])
     .Some(.Fill { fill: Fill {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort,
-        color, opacity, pattern, soft: own.get("fill-antialias"), translate: own.shift("fill"), outline, by_feature, blend: own.blend("fill"),
-        round: own.get("fill-rounded-corner-distance"), round_key: Setting.key(own.get("fill-rounded-corner-distance")),
+        color, opacity, pattern, soft: own.get("fill-antialias"), translate: own.shift("fill"), outline, by_feature, blend: own.blend("fill"), round,
     } })
 }

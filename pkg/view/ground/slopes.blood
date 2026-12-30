@@ -51,8 +51,8 @@ priv fn View.find_slopes_of(mut view: View, mut steps: Vec<f32>, mut g: Ground, 
     }
     if number == 0 { view.counter += 1; number = view.counter }
     g.made += 1
-    let all = g.heights_net(spot, from)
-    for n in [graphics.HEIGHTS, number.to_f32(), HEIGHT_POINTS.to_f32()] { steps.push(n) }
+    let all = g.net(spot, from)
+    for n in [graphics.HEIGHTS, number.to_f32(), POINTS.to_f32()] { steps.push(n) }
     for n in all { steps.push(n) }
     g.slopes.insert(key, Slopes { number, from, all, used: view.drawings })
 }
@@ -70,9 +70,9 @@ pub fn Slopes.at(s: Slopes, x: f64, y: f64) -> f64 {
     let (i, j) = (std.num.min(right.to_u64(), PARTS - 1), std.num.min(down.to_u64(), PARTS - 1))
     let (across, along) = (right - i.to_f64(), down - j.to_f64())
     // The first point of each row, and the first row, are drawn lower.
-    let first = (j + HEIGHT_MARGIN + 1) * HEIGHT_POINTS + i + HEIGHT_MARGIN + 1
+    let first = (j + 1) * POINTS + i + 1
     let above = s.all[first].to_f64() * (1.0 - across) + s.all[first + 1].to_f64() * across
-    let below = s.all[first + HEIGHT_POINTS].to_f64() * (1.0 - across) + s.all[first + HEIGHT_POINTS + 1].to_f64() * across
+    let below = s.all[first + POINTS].to_f64() * (1.0 - across) + s.all[first + POINTS + 1].to_f64() * across
     above * (1.0 - along) + below * along
 }
 
