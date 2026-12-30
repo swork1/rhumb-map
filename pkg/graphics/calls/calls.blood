@@ -24,8 +24,8 @@ pub const WRITE: f32 = 6.0
 pub const ORDER: f32 = 7.0
 /// Puts a copy of what is drawn so far into a picture of the same size: the number of that.
 pub const KEEP: f32 = 8.0
-/// Draws a custom layer with the page's own code: 0 on the screen, 1 on the screen with terrain, or 2 into a terrain tile; whether it uses
-/// depth; the length of its id and its bytes; then the matrix for the screen, or the tile's zoom, column, row, world, width and height.
+/// Draws a custom layer with the page's own code: 0 on the screen, 1 on the screen with terrain, or 2 into a terrain tile; how it is
+/// drawn; the length of its id and its bytes; and for a terrain tile its zoom, column, row, world, width and height.
 pub const CUSTOM_CALL: f32 = 9.0
 
 /// How something is drawn, added.
@@ -36,6 +36,12 @@ pub const UNSEEN: f32 = 8.0 // no color
 pub const ADDS: f32 = 16.0 // colors add up
 pub const SCREENS: f32 = 32.0 // the same, but never above 1
 pub const REPLACES: f32 = 64.0 // what is below has no part in it
+/// The map shows how often each pixel is drawn, so this counts as one.
+pub const COUNTED: f32 = 128.0
+/// A picture of a whole layer, which stays one when the map counts.
+pub const LAYER_PICTURE: f32 = 256.0
+/// Programs that count are this much higher than those they count.
+pub const COUNTED_PROGRAM: f32 = 1024.0
 
 /// Which pixels the marks leave.
 pub const ALL: f32 = 0.0

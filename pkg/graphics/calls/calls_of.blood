@@ -41,14 +41,16 @@ pub struct Teller {
     resolution: f32,
     /// The cosine of the tilt above which photos are filtered sharply.
     sharp_from: f32,
+    /// The map shows how often each pixel is drawn.
+    overdraw: bool,
 }
 
-/// `width` and `height` are how many pixels the screen has, `ratio` is how many of those there are for one of the page, and `sharp_from` is the cosine of the pitch above which photos are filtered sharply.
-pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64, sharp_from: f32) -> Vec<f32> {
+/// `width` and `height` are how many pixels the screen has, `ratio` is how many of those there are for one of the page, `sharp_from` is the cosine of the pitch above which photos are filtered sharply, and `overdraw` shows how often each pixel is drawn.
+pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64, sharp_from: f32, overdraw: bool) -> Vec<f32> {
     let screen = Paper { picture: 0.0, width: width.to_f32(), height: height.to_f32(), ratio: ratio.to_f32(), tilt: [1.0, 0.0, 0.0, 0.0] }
     let t = Teller {
         calls: Vec.with_capacity(2 * steps.len()), start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
-        lift: [0.0, 0.0], sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0, sharp_from,
+        lift: [0.0, 0.0], sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0, sharp_from, overdraw,
     }
     t.target()
     let at = 0u64
@@ -102,8 +104,11 @@ pub fn Teller.draw(mut t: Teller, with: f32, mark: f32, points: (f32, f32, f32),
 }
 
 pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32, points: (f32, f32, f32), kind: f32, matrix: [f32]) {
+    let layer = with >= WITH_LAYER && with < WITH_LAYER + 16.0
+    let counted = if t.overdraw { with + COUNTED_PROGRAM } else { with }
+    let how = if t.overdraw { how + COUNTED + (if layer { LAYER_PICTURE } else { 0.0 }) } else { how }
     t.start = t.calls.len()
-    t.say([DRAW, with, how, marks, mark, points.0, 0.0, kind, points.1, points.2, 0.0])
+    t.say([DRAW, counted, how, marks, mark, points.0, 0.0, kind, points.1, points.2, 0.0])
     t.give(MATRIX, matrix)
     // A program keeps what it was given.
     if t.told[with.to_u64()] == t.changes { return }

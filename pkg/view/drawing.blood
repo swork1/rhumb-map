@@ -145,7 +145,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
             .Custom { custom: c } => {
                 clear = false
-                add_custom(mut d.steps, s.layers[i], c, s.terrain is .Some(_), eye)
+                add_custom(mut d.steps, s.layers[i], c, s.terrain is .Some(_))
             }
             .Fill { .. } | .Line { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => {
                 clear = false

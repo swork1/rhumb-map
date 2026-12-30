@@ -7,15 +7,17 @@ pub fn Teller.custom(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let mode = steps[at + 1]
     let count = steps[at + 3].to_u64()
     let after = at + 4 + count
+    let how = if t.overdraw { steps[at + 2] + COUNTED } else { steps[at + 2] }
     t.calls.push(CUSTOM_CALL)
-    for i in 1..after - at { t.calls.push(steps[at + i]) }
+    t.calls.push(mode)
+    t.calls.push(how)
+    for i in 3..after - at { t.calls.push(steps[at + i]) }
     if mode == 2.0 {
         for i in 0..4 { t.calls.push(steps[after + i]) }
         t.calls.push(t.paper.width)
         t.calls.push(t.paper.height)
         after + 4
     } else {
-        for i in 0..16 { t.calls.push(steps[after + i]) }
-        after + 16
+        after
     }
 }

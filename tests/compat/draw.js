@@ -188,7 +188,7 @@ void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = size; }`, R
   }
   render(gl, options) {
     gl.useProgram(this.screen);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.screen, "matrix"), false, options.modelViewProjectionMatrix);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.screen, "matrix"), false, options.defaultProjectionData.mainMatrix);
     gl.drawArrays(gl.POINTS, 0, 1);
   }
   renderToTerrainTile(gl, options) {
@@ -217,7 +217,7 @@ class Tent3d {
 uniform mat4 matrix;
 layout(location = 0) in vec3 point;
 void main() { gl_Position = matrix * vec4(point, 1.0); }`, RED);
-    const [x0, x1, south, north, middle, height] = [0.485, 0.495, 0.51, 0.49, 0.50, 400000];
+    const [x0, x1, south, north, middle, height] = [0.485, 0.495, 0.51, 0.49, 0.50, 400000 / 40030228.884];
     const a = [x0, south, 0], b = [x1, south, 0], c = [x1, north, 0], d = [x0, north, 0];
     const r0 = [x0, middle, height], r1 = [x1, middle, height];
     const faces = [[a, b, r1], [a, r1, r0], [d, c, r1], [d, r1, r0]];
@@ -232,7 +232,7 @@ void main() { gl_Position = matrix * vec4(point, 1.0); }`, RED);
   }
   render(gl, options) {
     gl.useProgram(this.program);
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "matrix"), false, options.modelViewProjectionMatrix);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "matrix"), false, options.defaultProjectionData.mainMatrix);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 12);
   }

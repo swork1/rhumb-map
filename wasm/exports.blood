@@ -267,6 +267,14 @@ pub fn map_go_on(map: u64, time: f64, width: f64, height: f64) -> u32 {
     }
 }
 
+/// Writes the matrices and numbers that a custom layer draws itself with, as `Camera.put_custom` in `pkg/camera/custom.blood` says.
+@export("map_custom_camera")
+pub fn map_custom_camera(map: u64, width: f64, height: f64, mut out: [f64]) -> u32 {
+    let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
+    eye.put_custom(mut out)
+    if out.len() >= camera.CUSTOM_NUMBERS { 1 } else { 0 }
+}
+
 /// Writes where the map looks: degrees east, degrees north, the zoom, its two limits, the zoom that it is on its way to,
 /// which way is up, how far it is tilted, and the two limits of that.
 @export("map_where")
@@ -407,7 +415,7 @@ pub fn map_draw(map: u64, width: f64, height: f64, ratio: f64) -> i32 {
     std.hot.with_box_mut<Held, i32>(map) { mut held =>
         held.view.ratio = ratio
         let drawing = held.view.draw_after(0, width, height)
-        held.calls = graphics.calls_of(drawing.steps, (width * ratio).floor(), (height * ratio).floor(), ratio, held.view.sharp_from())
+        held.calls = graphics.calls_of(drawing.steps, (width * ratio).floor(), (height * ratio).floor(), ratio, held.view.sharp_from(), held.view.counting())
         let count = held.calls.len().to_i32()
         if drawing.complete { count } else { -count }
     }
@@ -626,9 +634,8 @@ pub fn scale_bar(meters: f64, width: f64, unit: [u8], mut out: [u8]) -> u32 {
 
 /// Writes the two texts of a program of the graphics card and what programs take, with a 0 between them, and returns how long all are.
 @export("program_text")
-pub fn program_text(number: u32, overdraw: u32, mut out: [u8]) -> u32 {
+pub fn program_text(number: u32, mut out: [u8]) -> u32 {
     let .Some((place, paint)) = graphics.program(number.to_u64()) else { return 0 }
-    let paint = if overdraw != 0 { graphics.overdraw_paint(number.to_u64(), paint) } else { paint }
     let all = "$place\u{0}$paint\u{0}${graphics.TAKES}"
     if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
     all.len().to_u32()

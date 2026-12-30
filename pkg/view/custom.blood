@@ -2,9 +2,8 @@
 namespace view
 
 /// Adds the step for a custom layer on the screen, or for one in a terrain tile. The page's code draws it.
-pub fn add_custom(mut steps: Vec<f32>, layer: style.Layer, custom: style.Custom, terrain: bool, eye: camera.Camera) {
+pub fn add_custom(mut steps: Vec<f32>, layer: style.Layer, custom: style.Custom, terrain: bool) {
     add_custom_step(mut steps, layer.id, custom.is3d, if terrain { 1.0 } else { 0.0 })
-    for n in eye.with_buildings(eye.matrix(camera.Spot { z: 0, x: 0, y: 0, world: 0 })) { steps.push(n) }
 }
 
 pub fn add_custom_tile(mut steps: Vec<f32>, layer: style.Layer, area: camera.Spot) {
@@ -14,6 +13,6 @@ pub fn add_custom_tile(mut steps: Vec<f32>, layer: style.Layer, area: camera.Spo
 
 priv fn add_custom_step(mut steps: Vec<f32>, id: str, is3d: bool, mode: f32) {
     let bytes = std.bytes.of_str(id)
-    for n in [graphics.CUSTOM_LAYER, mode, if is3d { 1.0 } else { 0.0 }, bytes.len().to_f32()] { steps.push(n) }
+    for n in [graphics.CUSTOM_LAYER, mode, if is3d { graphics.DEEP } else { 0.0 }, bytes.len().to_f32()] { steps.push(n) }
     for b in bytes { steps.push(b.to_f32()) }
 }

@@ -44,6 +44,11 @@ pub const PROGRAMS: u64 = 320
 
 /// The two texts of a program. Nothing when there is none with this number.
 pub fn program(number: u64) -> Option<(str, str)> {
+    if number >= 1024 {
+        let base = number - 1024
+        let .Some((place, paint)) = program(base) else { return .None }
+        return .Some((place, overdraw_paint(base, paint)))
+    }
     let (place, paint) = match number / 16 {
         0 => (PLACE, PLAIN),
         1 => (PLACE, SOFT),

@@ -10,10 +10,10 @@ const WHOLE = -1;
 
 export class Drawing {
   #gl;
-  #programs = [[], []]; // those that were needed so far, without and with the overdraw inspector
+  #programs = []; // those that were needed so far
   #program; // the one in use
-  #overdraw = false;
   #how = 0;
+  #samplers;
   #marks = [ALL, 0];
   #shapes = new Map(); // number of a shape to where its points are, and its tables
   #pictures = new Map();
@@ -33,12 +33,9 @@ export class Drawing {
     this.#shapes.set(WHOLE, this.#points(2, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])));
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // The colors are multiplied by alpha already.
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
-
-  /** Shows how often each pixel is drawn, or stops showing it. */
-  setOverdraw(on) { this.#overdraw = Boolean(on); }
 
   /** `each` is how many numbers a point has. `order` says which points to draw, or is empty for all. */
   add({ number, each, points, order }) {
@@ -93,9 +90,99 @@ export class Drawing {
     for (const number of this.#pictures.keys()) if (number > 0) this.dropRaster(number);
   }
 
+  /** Puts the graphics card back the way this drawing expects it, after a custom layer or at the start of a frame with one. */
+  #baseState() {
+    const gl = this.#gl;
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.frontFace(gl.CCW);
+    gl.disable(gl.STENCIL_TEST);
+    gl.stencilMask(0xFFFFFFFF);
+    gl.stencilFunc(gl.ALWAYS, 0, 0xFF);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendColor(0, 0, 0, 0);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.depthRange(0, 1);
+    gl.depthFunc(gl.LEQUAL);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    this.#samplers ??= gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+    for (let unit = 0; unit < this.#samplers; unit++) gl.bindSampler(unit, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]);
+    gl.viewport(0, 0, this.#target[1], this.#target[2]);
+    this.#program = null;
+    this.#how = null;
+    this.#marks = [ALL, -1];
+  }
+
+  #customDefaults(how) {
+    this.#baseState();
+    const gl = this.#gl;
+    if (how & 128) {
+      gl.blendFuncSeparate(gl.CONSTANT_COLOR, gl.ONE, gl.CONSTANT_COLOR, gl.ONE);
+      gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0);
+    }
+    if (how & DEEP) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
+  }
+
+  /** Calls the prerender of each custom layer that this frame draws on the screen, before anything else is drawn. */
+  #prerender(calls) {
+    const found = [];
+    const seen = new Set();
+    const made = new Map();
+    let at = 0;
+    while (at < calls.length) {
+      const call = calls[at++];
+      if (call === CUSTOM) {
+        const [mode, , len] = calls.subarray(at, at + 3);
+        const id = new TextDecoder().decode(Uint8Array.from(calls.subarray(at + 3, at + 3 + len)));
+        at += 3 + len + (mode === 2 ? 6 : 0);
+        if (mode !== 2 && !seen.has(id)) { seen.add(id); found.push(id); }
+      } else if (call === DRAW) at += 10 + calls[at + 9];
+      else if (call === TARGET || call === WIPE) at += 5;
+      else if (call === MAKE) {
+        made.set(`${calls[at]}:${calls[at + 1]}`, this.#kinds[calls[at + 2]][0] === this.#gl.RGBA ? 4 : 1);
+        at += 6 + Math.max(calls[at + 5], 0);
+      } else if (call === COPY) at += 9;
+      else if (call === WRITE) {
+        const [number, table, , , width, height] = calls.subarray(at, at + 6);
+        const channels = made.get(`${number}:${table}`) ?? (this.#find(number, table)?.kind === this.#gl.RGBA ? 4 : 1);
+        at += 6 + width * height * channels;
+      } else if (call === ORDER) at += 2 + calls[at + 1];
+      else if (call === KEEP) at += 1;
+      else throw new Error(`there is no call ${call}`);
+    }
+    for (const id of found) {
+      this.#customDefaults(0);
+      try { this.canvas.custom.prerender(this.#gl, id); } finally { this.#baseState(); }
+    }
+  }
+
   /** `pages` are the pictures of the page, by number. */
   follow(calls, pages) {
     const gl = this.#gl;
+    if (this.canvas.custom.any()) {
+      this.#target = [null, gl.drawingBufferWidth, gl.drawingBufferHeight];
+      this.#baseState();
+      this.#prerender(calls);
+      this.#baseState();
+    }
     let at = 0;
     const take = (count) => calls.subarray(at, at += count);
     while (at < calls.length) {
@@ -148,8 +235,7 @@ export class Drawing {
     const gl = this.#gl;
     const [number, how, marks, mark, points, order, make, first, count, length] = calls.subarray(from, from += 10);
     const end = from + length;
-    const cache = this.#programs[this.#overdraw ? 1 : 0];
-    const { program, places } = cache[number] ??= makeProgram(gl, number, this.#overdraw);
+    const { program, places } = this.#programs[number] ??= makeProgram(gl, number);
     if (this.#program !== program) gl.useProgram(this.#program = program);
     for (let at = from, unit = 0; at < end;) {
       const place = places[calls[at]];
@@ -170,7 +256,7 @@ export class Drawing {
       }
       at += 3;
     }
-    this.#set(how, number >= 240 && number < 256);
+    this.#set(how);
     this.#stay(marks, mark);
     const { list, turns, wide } = this.#shapes.get(points);
     const kind = [gl.TRIANGLES, gl.TRIANGLE_STRIP, gl.LINES][make];
@@ -198,27 +284,22 @@ export class Drawing {
   /** Draws a custom layer, and puts back what its code may have changed. */
   #customCall(calls, at) {
     const gl = this.#gl;
-    const [mode, is3d, len] = calls.subarray(at, at + 3);
+    const [mode, how, len] = calls.subarray(at, at + 3);
     const id = new TextDecoder().decode(Uint8Array.from(calls.subarray(at + 3, at + 3 + len)));
     at += 3 + len;
-    const extra = calls.subarray(at, at += mode === 2 ? 6 : 16);
-    gl.bindVertexArray(null); gl.disable(gl.CULL_FACE); gl.disable(gl.STENCIL_TEST);
-    gl.activeTexture(gl.TEXTURE0); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD);
-    for (const [name, value] of [["UNPACK_ALIGNMENT", 4], ["UNPACK_PREMULTIPLY_ALPHA_WEBGL", false], ["UNPACK_FLIP_Y_WEBGL", false]]) gl.pixelStorei(gl[name], value);
-    if (this.#overdraw) { gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE); gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0); } else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.depthRange(0, 1);
-    if (is3d && mode !== 2) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
-    this.canvas.custom.draw(gl, id, mode, extra);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]); gl.viewport(0, 0, this.#target[1], this.#target[2]);
-    gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.depthMask(true); gl.depthRange(0, 1);
-    for (const name of ["UNPACK_ALIGNMENT", "UNPACK_ROW_LENGTH", "UNPACK_SKIP_PIXELS", "UNPACK_SKIP_ROWS", "UNPACK_PREMULTIPLY_ALPHA_WEBGL", "UNPACK_FLIP_Y_WEBGL"]) gl.pixelStorei(gl[name], name === "UNPACK_ALIGNMENT" ? 1 : 0);
-    this.#program = null; this.#how = null; this.#marks = [ALL, -1];
+    const extra = mode === 2 ? calls.subarray(at, at += 6) : undefined;
+    this.#customDefaults(how);
+    try {
+      this.canvas.custom.draw(gl, id, mode, extra);
+    } finally {
+      this.#baseState();
+    }
     return at;
   }
 
-  #set(how, layer = false) {
+  #set(how) {
     const gl = this.#gl;
-    const state = how | (this.#overdraw ? 128 | (layer ? 256 : 0) : 0);
+    const state = how;
     const changed = this.#how === null ? 0x7ff : this.#how ^ state;
     if (!changed) return;
     this.#how = state;

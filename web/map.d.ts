@@ -288,6 +288,7 @@ export class Map extends Evented<MapEvents> {
   /** Say which source it is, as in `getSource<GeoJSONSource>("places")`. */
   getSource<Kind extends Source = Source>(id: string): Kind | undefined;
   removeSource(id: string): this;
+  /** Custom layers get the projection matrices, nearZ, farZ and fov, without shaderData, getProjectionData or renderTerrainHeightMap. */
   /** `before` is the id of the layer that comes on top of it. Its source can be written in the layer. */
   addLayer(layer: LayerSpecification | (Omit<SourceLayerSpecification, "source"> & { source: SourceSpecification }), before?: string): this;
   getLayer(id: string): LayerSpecification | undefined;

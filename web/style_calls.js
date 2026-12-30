@@ -5,17 +5,23 @@ import { Moves } from "./moves.js";
 export class StyleCalls extends Moves {
   #engine;
   #change;
+  #custom;
 
   /** `change` takes the name of a call and what it was given, and returns the map. The rest is for `Moves`. */
-  constructor(engine, { change, ...rest }) {
+  constructor(engine, { change, custom, ...rest }) {
     super(engine, rest);
     this.#engine = engine;
     this.#change = change;
+    this.#custom = custom;
   }
 
-  getStyle() { return this.#engine.written("style"); }
-  getLayer(id) { return this.#engine.written("layer", id); }
-  getLayersOrder() { return this.getStyle()?.layers.map((l) => l.id) ?? []; }
+  getStyle() {
+    const style = this.#engine.written("style");
+    if (style) style.layers = style.layers.filter((layer) => layer.type !== "custom");
+    return style;
+  }
+  getLayer(id) { return this.#custom?.(id) ?? this.#engine.written("layer", id); }
+  getLayersOrder() { return this.#engine.written("style")?.layers.map((l) => l.id) ?? []; }
   getFilter(id) { return this.getLayer(id)?.filter; }
   getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
   getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }

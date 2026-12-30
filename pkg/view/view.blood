@@ -225,6 +225,9 @@ pub fn View.with_sight(view: View, eye: camera.Camera) -> camera.Camera { if vie
 /// Shows how often each pixel is drawn, in steps of one eighth: black is none, white is eight or more.
 pub fn View.show_overdraw(mut view: View, on: bool) { view.overdraw = on }
 
+/// Whether the map shows how often each pixel is drawn.
+pub fn View.counting(view: View) -> bool { view.overdraw }
+
 /// The pitch above which photos are filtered sharply, in degrees.
 pub fn View.set_anisotropic(mut view: View, pitch: f64) { view.anisotropic = pitch }
 

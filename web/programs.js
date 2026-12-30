@@ -3,8 +3,8 @@
 import { programText } from "./engine.js";
 
 /** Prepares the program with this number. `places` says where and how it takes its numbers, in the order of `pkg/graphics/calls/calls.blood`. */
-export function makeProgram(gl, number, overdraw = false) {
-  const [place, paint, takes] = programText(number, overdraw);
+export function makeProgram(gl, number) {
+  const [place, paint, takes] = programText(number);
   const program = gl.createProgram();
   for (const [kind, text] of [[gl.VERTEX_SHADER, place], [gl.FRAGMENT_SHADER, paint]]) {
     const shader = gl.createShader(kind);

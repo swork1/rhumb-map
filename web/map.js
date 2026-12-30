@@ -5,7 +5,7 @@ import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
 import { CooperativeGestures } from "./cooperative_gestures.js";
-import { CustomLayers } from "./custom_layers.js";
+import { CustomLayers, customLayerJSON } from "./custom_layers.js";
 import { DataEvents } from "./data_events.js";
 import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
@@ -78,6 +78,7 @@ export class Map extends ImageCalls {
       size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed,
       snap: options.bearingSnap ?? 7, maxBounds: options.maxBounds, copies: options.renderWorldCopies,
       calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call),
+      custom: (id) => this.#canvas?.custom.get(id),
     });
     this.#engine = engine;
     this.setAnisotropicFilterPitch(options.anisotropicFilterPitch);
@@ -105,19 +106,24 @@ export class Map extends ImageCalls {
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
-    this.#canvas.custom = new CustomLayers(this, this.#canvas.gl);
+    this.#canvas.custom = new CustomLayers(this, this.#canvas.gl, () => this.#engine.customCamera(this.#size()));
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {
       originalEvent.preventDefault();
-      if (!this.#removed) this.fire("webglcontextlost", { originalEvent });
+      if (this.#removed) return;
+      cancelAnimationFrame(this.#frame);
+      this.#frame = 0;
+      this.fire("webglcontextlost", { originalEvent });
     });
-    this.#canvas.element.addEventListener("webglcontextrestored", () => {
+    this.#canvas.element.addEventListener("webglcontextrestored", (originalEvent) => {
+      if (this.#removed) return;
       this.#canvas.restore();
       this.#engine.renewShapes();
       this.#uploads.forget();
+      this.#fit();
       this.triggerRepaint();
-      this.fire("webglcontextrestored");
+      this.fire("webglcontextrestored", { originalEvent });
     });
     this.#fit();
     const address = hash ? new Hash(hash === true ? "" : hash) : undefined;
@@ -209,7 +215,7 @@ export class Map extends ImageCalls {
   set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
   /** Colors each pixel by how often it was drawn: black none, white eight or more. */
   get showOverdrawInspector() { return this.#overdraw; }
-  set showOverdrawInspector(on) { if (this.#overdraw === Boolean(on)) return; this.#engine.showOverdraw(this.#overdraw = Boolean(on)); this.#canvas.setOverdraw(this.#overdraw); this.triggerRepaint(); }
+  set showOverdrawInspector(on) { if (this.#overdraw === Boolean(on)) return; this.#engine.showOverdraw(this.#overdraw = Boolean(on)); this.triggerRepaint(); }
   /** The pitch above which photos are filtered sharply, in degrees. */
   getAnisotropicFilterPitch() { return this.#anisotropic; }
   setAnisotropicFilterPitch(pitch) {
@@ -313,9 +319,11 @@ export class Map extends ImageCalls {
   #change(...call) {
     if (this.#removed) return this;
     if (!this.#styled) throw new Error(`${call[0]}: the style is not loaded yet`);
-    const { error, unsupported } = this.#engine.change(...call);
+    const custom = call[0] === "addLayer" && call[1]?.type === "custom";
+    const sent = custom ? [call[0], customLayerJSON(call[1]), call[2]] : call;
+    const { error, unsupported } = this.#engine.change(...sent);
     unsupported.forEach(warn);
-    if (!error && call[0] === "addLayer" && call[1]?.type === "custom") this.#canvas.custom.add(call[1]);
+    if (!error && custom) this.#canvas.custom.add(call[1]);
     if (!error && call[0] === "removeLayer") this.#canvas.custom.remove(call[1]);
     this.triggerRepaint();
     if (error) this.fire("error", { error: new Error(`${call[0]}: ${error}`) });
