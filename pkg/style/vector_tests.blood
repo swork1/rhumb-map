@@ -38,6 +38,37 @@ test "a source with settings that do nothing is used without them, and invalid s
     assert (try Style.from_json(r#"{"version": 8, "sources": {"v": {"type": "vector", "tiles": ["a"], "minzoom": 6, "maxzoom": 2}}, "layers": []}"#)).is_err()
 }
 
+test "vector sources take mvt or mlt encoding inline or by URL, and refuse anything else" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {
+        "a": {"type": "vector", "tiles": ["/a/{z}/{x}/{y}.mlt"], "encoding": "mlt"},
+        "b": {"type": "vector", "tiles": ["/b/{z}/{x}/{y}.mvt"], "encoding": "mvt"},
+        "c": {"type": "vector", "tiles": ["/c/{z}/{x}/{y}.mvt"]},
+        "d": {"type": "vector", "url": "/tiles.json", "encoding": "mlt"}
+    }, "layers": [
+        {"id": "a", "type": "fill", "source": "a", "source-layer": "x"},
+        {"id": "b", "type": "fill", "source": "b", "source-layer": "x"},
+        {"id": "c", "type": "fill", "source": "c", "source-layer": "x"},
+        {"id": "d", "type": "fill", "source": "d", "source-layer": "x"}
+    ]}"#)?
+    assert s.unsupported.len() == 0
+    if s.sources[0].vector is .Some(spec) { assert spec.mlt == .Some(true) } else { assert false }
+    if s.sources[1].vector is .Some(spec) { assert spec.mlt == .Some(false) } else { assert false }
+    if s.sources[2].vector is .Some(spec) { assert spec.mlt == .None } else { assert false }
+    if s.sources[3].vector is .Some(spec) { assert spec.mlt == .Some(true) } else { assert false }
+
+    let source = r#"{"version": 8, "sources": {"v": {"type": "vector", "tiles": ["/t/{z}/{x}/{y}.mlt"], "encoding": ENC}}, "layers": []}"#
+    for (enc, text) in [
+        ("\"mlt\"", ""),
+        ("\"mvt\"", ""),
+        ("\"pbf\"", "sources.v.encoding must be \"mvt\" or \"mlt\""),
+        ("5", "sources.v.encoding must be text"),
+        ("null", ""),
+    ] {
+        let bad = try { let _ = Style.from_json(source.replace("ENC", enc))?; "" } catch { BadStyle { at, why } => "$at $why" }
+        if text == "" { assert bad == "" } else { std.test.assert_eq("encoding $enc: $bad", bad, text) }
+    }
+}
+
 test "a property can be the id of features in tiles, for all layers or for some" {
     let style = r##"{"version": 8, "sources": {"v": {"type": "vector", "url": "URL", "promoteId": HOW}}, "layers": [{"id": "a", "type": "fill", "source": "v", "source-layer": "land"}]}"##
     for url in ["/a.rhumb", "/tiles.json"] {

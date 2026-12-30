@@ -1,0 +1,516 @@
+/// Tests of MLT v1 stream encodings: integers, booleans, FastPFOR, vertices and Morton codes.
+namespace mlt
+
+priv fn stream_of(bytes: [u8], boolean: bool) -> Stream fails { rhumb_tile.Bad } {
+    let at: u64 = 0
+    read_stream(bytes, mut at, bytes.len(), boolean)?
+}
+
+priv fn bad_stream(bytes: [u8], boolean: bool) -> bool {
+    let r = try stream_of(bytes, boolean)
+    r is .Err(_)
+}
+
+priv fn bad_u(bytes: [u8], s: Stream) -> bool {
+    let r = try decode_unsigned(bytes, s, false)
+    r is .Err(_)
+}
+
+priv fn bad_s(bytes: [u8], s: Stream) -> bool {
+    let r = try decode_signed(bytes, s, false)
+    r is .Err(_)
+}
+
+priv fn bad_fpf(bytes: [u8], s: Stream, need: u64) -> bool {
+    let r = try decode_fastpfor(bytes, s, need)
+    r is .Err(_)
+}
+
+priv fn bad_bools(bytes: [u8]) -> bool {
+    let r = try { let s = stream_of(bytes, true)?; decode_bools(bytes, s)? }
+    r is .Err(_)
+}
+
+priv fn be32(value: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_u32_be(value.to_u32())
+    out.into_vec()
+}
+
+priv fn pack_group(values: [u32], width: u64) -> Vec<u8> {
+    let count = values.len()
+    let word_count = (count * width + 31) / 32
+    let words: Vec<u64> = []
+    for _ in 0..word_count { words.push(0u64) }
+    if width > 0 {
+        let mask = if width >= 32 { 0xffffffffu64 } else { (1u64 << width) - 1 }
+        for j in 0..count {
+            let v = values[j].to_u64() & mask
+            let bit = j * width
+            let w = bit / 32
+            let sh = bit % 32
+            words[w] |= v << sh
+            if sh + width > 32 { words[w + 1] |= v >> (32 - sh) }
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    for w in words { out.push_u32_be(w.to_u32()) }
+    out.into_vec()
+}
+
+priv fn block_packed(values: [u32], width: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    if width > 0 {
+        for g in 0..8 {
+            let part = pack_group(values[g * 32..g * 32 + 32], width)
+            out.push_bytes(part.view_of())
+        }
+    }
+    out.into_vec()
+}
+
+priv fn reverse_words(bytes: Vec<u8>) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < bytes.len() {
+        out.push_byte(bytes[i + 3])
+        out.push_byte(bytes[i + 2])
+        out.push_byte(bytes[i + 1])
+        out.push_byte(bytes[i])
+        i += 4
+    }
+    out.into_vec()
+}
+
+priv fn fpf_page(blocks: Vec<(u8, u8, u8, Vec<u8>)>, packed: Vec<u8>, bitmap: u32, arrays: Vec<u8>) -> Vec<u8> {
+    let meta = std.bytes.Bytes.new()
+    for b in blocks {
+        meta.push_byte(b.0)
+        meta.push_byte(b.1)
+        if b.1 > 0 {
+            meta.push_byte(b.2)
+            meta.push_bytes(b.3.view_of())
+        }
+    }
+    let meta_size = meta.len()
+    while meta.len() % 4 != 0 { meta.push_byte(0) }
+    let stored = reverse_words(meta.into_vec())
+    let page = std.bytes.Bytes.new()
+    page.push_u32_be((1 + packed.len() / 4).to_u32())
+    page.push_bytes(packed.view_of())
+    page.push_u32_be(meta_size.to_u32())
+    page.push_bytes(stored.view_of())
+    page.push_u32_be(bitmap)
+    page.push_bytes(arrays.view_of())
+    page.into_vec()
+}
+
+priv fn tail_bytes(values: [u64]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for value in values {
+        let v = value
+        loop {
+            let chunk = (v & 0x7f).to_u8()
+            v >>= 7
+            if v == 0 { out.push_byte(chunk | 0x80); break }
+            out.push_byte(chunk)
+        }
+    }
+    while out.len() % 4 != 0 { out.push_byte(0) }
+    let raw = out.into_vec()
+    let rev = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < raw.len() {
+        rev.push_byte(raw[i + 3])
+        rev.push_byte(raw[i + 2])
+        rev.push_byte(raw[i + 1])
+        rev.push_byte(raw[i])
+        i += 4
+    }
+    rev.into_vec()
+}
+
+priv fn fpf_payload(blocks_words: u64, page: Vec<u8>, tail: Vec<u8>) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_u32_be(blocks_words.to_u32())
+    out.push_bytes(page.view_of())
+    out.push_bytes(tail.view_of())
+    out.into_vec()
+}
+
+priv fn fpf_stream(need: u64, payload: [u8]) -> Vec<u8> {
+    raw_stream(0x10, 0x01, need, payload)
+}
+
+test "unsigned integers: none, delta, rle and delta-rle with fixed and varint words" {
+    let b = raw_stream(0x10, 0x00, 3, le32s([1, 2, 4000000000]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [1, 2, 4000000000]
+    let b = raw_stream(0x10, 0x02, 3, varints([0, 127, 300000]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [0, 127, 300000]
+
+    let b = raw_stream(0x10, 0x20, 3, le32s([20, 4, 5]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [10, 12, 9]
+    let b = raw_stream(0x10, 0x22, 3, varints([20, 4, 5]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [10, 12, 9]
+
+    let b = rle_stream(0x10, 0x60, 4, 2, 5, le32s([3, 2, 7, 9]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [7, 7, 7, 9, 9]
+    let b = rle_stream(0x10, 0x62, 4, 2, 5, varints([3, 2, 7, 9]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [7, 7, 7, 9, 9]
+
+    let b = rle_stream(0x10, 0x2c, 4, 2, 5, le32s([3, 2, 20, 4]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [10, 20, 30, 32, 34]
+    let b = rle_stream(0x10, 0x2e, 4, 2, 5, varints([3, 2, 20, 4]))
+    assert decode_unsigned(b, stream_of(b, false)?, false)? == [10, 20, 30, 32, 34]
+
+    let b = raw_stream(0x10, 0x02, 2, varints([5, 1099511627776]))
+    assert decode_unsigned(b, stream_of(b, false)?, true)? == [5, 1099511627776]
+}
+
+test "signed integers: none, delta, rle and delta-rle with zigzag words" {
+    let b = raw_stream(0x10, 0x00, 3, le32s([9, 0, 14]))
+    assert decode_signed(b, stream_of(b, false)?, false)? == [-5, 0, 7]
+    let b = raw_stream(0x10, 0x20, 3, le32s([9, 14, 5]))
+    assert decode_signed(b, stream_of(b, false)?, false)? == [-5, 2, -1]
+    let b = rle_stream(0x10, 0x60, 4, 2, 4, le32s([2, 2, 9, 14]))
+    assert decode_signed(b, stream_of(b, false)?, false)? == [-5, -5, 7, 7]
+    let b = rle_stream(0x10, 0x2c, 4, 2, 4, le32s([3, 1, 9, 14]))
+    assert decode_signed(b, stream_of(b, false)?, false)? == [-5, -10, -15, -8]
+    let b = raw_stream(0x10, 0x02, 2, varints([1, 2199023255552]))
+    assert decode_signed(b, stream_of(b, false)?, true)? == [-1, 1099511627776]
+
+    // An integer stream cannot use a float encoding.
+    let floaty = Stream { kind: 0x10, encoding: 0x86, count: 1, length: 4, runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_u(le32s([1]), floaty) && bad_s(le32s([1]), floaty)
+    // Varint too large for 32 bits and non-shortest varint.
+    let too_big = raw_stream(0x10, 0x02, 1, [0xff, 0xff, 0xff, 0xff, 0x1f])
+    let too_big_s = stream_of(too_big, false)?
+    assert bad_u(too_big, too_big_s)
+    let long_var = raw_stream(0x10, 0x02, 1, [0x80, 0x80, 0x80, 0x80, 0x80, 0x00])
+    let long_var_s = stream_of(long_var, false)?
+    assert bad_u(long_var, long_var_s)
+    let nonshort = raw_stream(0x10, 0x02, 1, [0x80, 0x00])
+    let nonshort_s = stream_of(nonshort, false)?
+    assert bad_u(nonshort, nonshort_s)
+    let short_payload = raw_stream(0x10, 0x02, 3, varints([1, 2]))
+    assert bad_stream(short_payload, false)
+}
+
+test "FastPFOR tail-only, width zero, packed widths and exceptions" {
+    let tail = fpf_payload(0, [], tail_bytes([129, 0]))
+    let full = fpf_stream(2, tail)
+    assert decode_fastpfor(full, stream_of(full, false)?, 2)? == [129, 0]
+
+    // One width-zero block: 256 zeros.
+    let zero_page = fpf_page([(0u8, 0u8, 0u8, [])], [], 0, [])
+    let zero = fpf_payload(256, zero_page, [])
+    let full = fpf_stream(256, zero)
+    let zeros = decode_fastpfor(full, stream_of(full, false)?, 256)?
+    assert zeros.len() == 256 && zeros.all({ v => v == 0 })
+
+    // One width-1 block with alternating bits.
+    let alt: Vec<u32> = [(if i % 2 == 0 { 0u32 } else { 1u32 }) for i in 0..256]
+    let alt_page = fpf_page([(1u8, 0u8, 0u8, [])], block_packed(alt, 1), 0, [])
+    let alt_payload = fpf_payload(256, alt_page, [])
+    let full = fpf_stream(256, alt_payload)
+    let alt_out = decode_fastpfor(full, stream_of(full, false)?, 256)?
+    assert alt_out == [v.to_u64() for v in alt]
+
+    // Width 3 values cross 32-bit word boundaries.
+    let pat: Vec<u32> = [((i * 5 + 3) % 8).to_u32() for i in 0..256]
+    let pat_page = fpf_page([(3u8, 0u8, 0u8, [])], block_packed(pat, 3), 0, [])
+    let pat_payload = fpf_payload(256, pat_page, [])
+    let full = fpf_stream(256, pat_payload)
+    assert decode_fastpfor(full, stream_of(full, false)?, 256)? == [v.to_u64() for v in pat]
+
+    // k = 1 exceptions need no array and set bit `width` to one.
+    let base1: Vec<u32> = [0u32 for _ in 0..256]
+    let k1_page = fpf_page([(1u8, 2u8, 2u8, [5, 200])], block_packed(base1, 1), 0, [])
+    let k1_payload = fpf_payload(256, k1_page, [])
+    let full = fpf_stream(256, k1_payload)
+    let k1 = decode_fastpfor(full, stream_of(full, false)?, 256)?
+    assert k1[5] == 2 && k1[200] == 2 && k1[0] == 0 && k1[6] == 0
+
+    // k = 3 exception reads its high bits from the exception array.
+    let base2: Vec<u32> = [(if i == 7 { 1u32 } else { 0u32 }) for i in 0..256]
+    let k2_arrays = join([be32(1), pack_group([5], 3)])
+    let k2_page = fpf_page([(2u8, 1u8, 5u8, [7])], block_packed(base2, 2), 4, k2_arrays)
+    let k2_payload = fpf_payload(256, k2_page, [])
+    let full = fpf_stream(256, k2_payload)
+    let k2 = decode_fastpfor(full, stream_of(full, false)?, 256)?
+    assert k2[7] == 21 && k2[0] == 0 && k2[8] == 0
+
+    // Two blocks in one page plus a tail.
+    let two_page = fpf_page([
+        (0u8, 0u8, 0u8, []),
+        (1u8, 0u8, 0u8, []),
+    ], block_packed(alt, 1), 0, [])
+    let two_payload = fpf_payload(512, two_page, tail_bytes([7, 300]))
+    let full = fpf_stream(514, two_payload)
+    let two = decode_fastpfor(full, stream_of(full, false)?, 514)?
+    assert two.len() == 514 && two[0] == 0 && two[256] == 0 && two[257] == 1 && two[512] == 7 && two[513] == 300
+}
+
+test "FastPFOR damaged blocks and tails are refused" {
+    let tail = fpf_payload(0, [], tail_bytes([129, 0]))
+    let full = fpf_stream(2, tail)
+    let s = stream_of(full, false)?
+
+    // Wrong block count for the stream.
+    assert bad_fpf(full, s, 3)
+
+    // Tail length is not whole words, padding is not zero, or padding is too long.
+    let cut = fpf_payload(0, [], [0x00, 0x80, 0x81])
+    let cs = Stream { kind: 0x10, encoding: 0x01, count: 2, length: cut.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(cut, cs, 2)
+    let badpad = fpf_payload(0, [], [0x00, 0x00, 0x01, 0x81])
+    let bs = Stream { kind: 0x10, encoding: 0x01, count: 1, length: badpad.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(badpad, bs, 1)
+    let longpad = fpf_payload(0, [], [0x00, 0x00, 0x00, 0x00])
+    let ls = Stream { kind: 0x10, encoding: 0x01, count: 1, length: longpad.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(longpad, ls, 1)
+    let toomany = fpf_payload(0, [], tail_bytes([129, 0, 5]))
+    let ts = Stream { kind: 0x10, encoding: 0x01, count: 2, length: toomany.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(toomany, ts, 2)
+
+    // Page metadata errors.
+    let base: Vec<u32> = [0u32 for _ in 0..256]
+    let good = fpf_page([(1u8, 0u8, 0u8, [])], block_packed(base, 1), 0, []);
+    let good_payload = fpf_payload(256, good, []);
+    let gs = Stream { kind: 0x10, encoding: 0x01, count: 256, length: good_payload.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert decode_fastpfor(good_payload, gs, 256)?.len() == 256
+
+    // Page offset zero or past the end.
+    let zero_off = fpf_payload(256, be32(0), []);
+    let zs = Stream { kind: 0x10, encoding: 0x01, count: 256, length: zero_off.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(zero_off, zs, 256)
+    let far_off = fpf_payload(256, be32(1000), []);
+    let fs = Stream { kind: 0x10, encoding: 0x01, count: 256, length: far_off.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(far_off, fs, 256)
+
+    // Width above 32, bad exception width, unordered positions, missing metadata.
+    let wide = fpf_payload(256, fpf_page([(33u8, 0u8, 0u8, [])], [], 0, []), []);
+    let ws = Stream { kind: 0x10, encoding: 0x01, count: 256, length: wide.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(wide, ws, 256)
+    let bad_exc = fpf_payload(256, fpf_page([(1u8, 1u8, 1u8, [3])], block_packed(base, 1), 0, []), []);
+    let es = Stream { kind: 0x10, encoding: 0x01, count: 256, length: bad_exc.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(bad_exc, es, 256)
+    let unordered = fpf_payload(256, fpf_page([(1u8, 2u8, 2u8, [9, 9])], block_packed(base, 1), 0, []), []);
+    let us = Stream { kind: 0x10, encoding: 0x01, count: 256, length: unordered.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(unordered, us, 256)
+
+    // Exception bitmap does not match the arrays, and array count is wrong.
+    let k2_arrays = join([be32(1), pack_group([5], 3)]);
+    let bad_bitmap = fpf_payload(256, fpf_page([(2u8, 1u8, 5u8, [7])], block_packed(base, 2), 0, k2_arrays), []);
+    let bbs = Stream { kind: 0x10, encoding: 0x01, count: 256, length: bad_bitmap.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(bad_bitmap, bbs, 256)
+    let bad_count = fpf_payload(256, fpf_page([(2u8, 1u8, 5u8, [7])], block_packed(base, 2), 4, join([be32(2), pack_group([5], 3)])), []);
+    let bcs = Stream { kind: 0x10, encoding: 0x01, count: 256, length: bad_count.len(), runs: 0, rle_values: 0, bits: 0, shift: 0, payload: 0 }
+    assert bad_fpf(bad_count, bcs, 256)
+}
+
+test "Boolean RLE repeated runs, literals, padding and damage" {
+    let b = raw_stream(0x10, 0x60, 24, [0, 0xff])
+    let bits = decode_bools(b, stream_of(b, true)?)?
+    assert bits.len() == 24 && bits.all({ v => v == 1 })
+
+    let b = raw_stream(0x10, 0x60, 10, [254, 0xff, 0xfa])
+    let lit = decode_bools(b, stream_of(b, true)?)?
+    assert lit == [1, 1, 1, 1, 1, 1, 1, 1, 0, 1]
+
+    let b = raw_stream(0x10, 0x60, 30, [0, 0xff, 255, 0x00])
+    let mix = decode_bools(b, stream_of(b, true)?)?
+    assert mix.len() == 30 && mix[23] == 1 && mix[24] == 0 && mix[29] == 0
+
+    let b = raw_stream(0x10, 0x60, 0, [])
+    assert decode_bools(b, stream_of(b, true)?)?.len() == 0
+
+    // Bad boolean headers and RLE payloads.
+    assert bad_stream(raw_stream(0x10, 0x00, 1, [0xff]), true)
+    assert bad_stream(raw_stream(0x10, 0x60, 1, []), true)
+    assert bad_stream(raw_stream(0x10, 0x60, 1000, [1]), true)
+    assert bad_bools(raw_stream(0x10, 0x60, 24, [0]))
+    assert bad_bools(raw_stream(0x10, 0x60, 24, [1, 0xff]))
+    assert bad_bools(raw_stream(0x10, 0x60, 24, [254, 0xff]))
+    assert bad_bools(raw_stream(0x10, 0x60, 24, [255, 0xff]))
+}
+
+test "vertex streams: plain, componentwise delta and dictionary offsets" {
+    let plain_bytes = raw_stream(0x13, 0x00, 4, le32s([5, 8, 20, 3]))
+    let plain = stream_of(plain_bytes, false)?
+    let got_plain = decode_vertex(plain_bytes, plain)?
+    std.test.assert_eq("plain vertex", got_plain, [(-3i64, 4i64), (10i64, -2i64)])
+
+    let delta_bytes = raw_stream(0x13, 0x42, 6, varints([20, 40, 10, 3, 39, 44]))
+    let delta = stream_of(delta_bytes, false)?
+    let got_delta = decode_vertex(delta_bytes, delta)?
+    std.test.assert_eq("delta vertex", got_delta, [(10i64, 20i64), (15i64, 18i64), (-5i64, 40i64)])
+
+    let fixed_bytes = raw_stream(0x13, 0x40, 4, le32s([20, 40, 10, 3]))
+    let fixed = stream_of(fixed_bytes, false)?
+    let got_fixed = decode_vertex(fixed_bytes, fixed)?
+    std.test.assert_eq("fixed vertex", got_fixed, [(10i64, 20i64), (15i64, 18i64)])
+
+    let odd = raw_stream(0x13, 0x42, 3, [0, 0, 0])
+    let odd_s = stream_of(odd, false)?
+    let odd_r = try decode_vertex(odd, odd_s)
+    assert odd_r is .Err(_)
+    let wrong_enc = raw_stream(0x13, 0x20, 2, le32s([0, 0]))
+    let wrong_s = stream_of(wrong_enc, false)?
+    let wrong_r = try decode_vertex(wrong_enc, wrong_s)
+    assert wrong_r is .Err(_)
+
+    // Vertex dictionary and Morton dictionary through a full tile.
+    let dict_col = geometry_column([0, 0], 0x30, [
+        varint_stream(0x20, [1, 0]),
+        vertex_dict_stream([(5, 3), (12, 10)]),
+    ])
+    let dict_tile = layer_tile("dict", 64, 1, meta_geom(4), dict_col)
+    let words = rhumb_tile.Words.new()
+    let dict_layer = read_one(dict_tile, mut words)?
+    let shapes = dict_layer.shapes
+    assert shapes.points[0].x == 12 && shapes.points[0].y == 10
+    assert shapes.points[1].x == 5 && shapes.points[1].y == 3
+
+    let morton_col = geometry_column([0, 0], 0x30, [
+        varint_stream(0x20, [1, 0]),
+        morton_stream([219, 792], 5, 8),
+    ])
+    let morton_tile = layer_tile("morton", 64, 1, meta_geom(4), morton_col)
+    let morton_layer = read_one(morton_tile, mut words)?
+    let ms = morton_layer.shapes
+    assert ms.points[0].x == 12 && ms.points[0].y == 10
+    assert ms.points[1].x == 5 && ms.points[1].y == 3
+}
+
+test "Morton streams decode shifted coordinates and reject bad headers" {
+    let bytes = morton_stream([219, 792], 5, 8)
+    let s = stream_of(bytes, false)?
+    let got = decode_morton(bytes, s)?
+    std.test.assert_eq("morton", got, [(5i64, 3i64), (12i64, 10i64)])
+
+    let wrong_enc = morton_with(0x02, 1, 2, 0, [0, 0]);
+    let wrong_s = stream_of(wrong_enc, false)?
+    let wrong_r = try decode_morton(wrong_enc, wrong_s)
+    assert wrong_r is .Err(_)
+    let over = morton_stream([0], 17, 0);
+    assert bad_stream(over, false)
+    let huge_shift = morton_stream([0], 2, 0x80000000);
+    assert bad_stream(huge_shift, false)
+}
+
+test "float columns keep finite values and turn non-finite ones into nulls" {
+    let col = raw_stream(0x10, 0x00, 3, le32s([0x3fc00000, 0x7fc00000, 0x7f800000]))
+    let at: u64 = 0
+    let budget = Budget.new()
+    let cells = read_float_column(col, mut at, col.len(), false, false, .None, mut budget)?
+    assert cells.len() == 3
+    assert cells[0] == .Number { value: 1.5 }
+    assert cells[1] == .Nothing && cells[2] == .Nothing
+    let encoded = raw_stream(0x10, 0x02, 1, [0]);
+    let at2: u64 = 0
+    let budget2 = Budget.new()
+    let refused = try read_float_column(encoded, mut at2, encoded.len(), false, false, .None, mut budget2)
+    assert refused is .Err(_)
+    let short = raw_stream(0x10, 0x00, 2, le32s([0x3fc00000]));
+    let at3: u64 = 0
+    let budget3 = Budget.new()
+    let refused2 = try read_float_column(short, mut at3, short.len(), false, false, .None, mut budget3)
+    assert refused2 is .Err(_)
+}
+
+test "string columns reject bad layouts, UTF-8, dictionaries and FSST codes" {
+    let words = rhumb_tile.Words.new()
+    let budget = Budget.new()
+    let bad_utf8 = join([vint(2), varint_stream(0x30, [1]), raw_stream(0x10, 0x00, 1, [0xff])]);
+    let at: u64 = 0
+    let r = try read_string_column(bad_utf8, mut at, bad_utf8.len(), false, .None, mut words, mut budget)
+    assert r is .Err(_)
+
+    let bad_count = join([vint(2), varint_stream(0x30, [1, 2]), raw_stream(0x10, 0x00, 1, std.bytes.of_str("ab"))]);
+    let at2: u64 = 0
+    let r2 = try read_string_column(bad_count, mut at2, bad_count.len(), false, .None, mut words, mut budget)
+    assert r2 is .Err(_)
+
+    let bad_layout = vint(4);
+    let at3: u64 = 0
+    let r3 = try read_string_column(bad_layout, mut at3, bad_layout.len(), false, .None, mut words, mut budget)
+    assert r3 is .Err(_)
+
+    // Dictionary code out of range.
+    let bad_code = join([
+        vint(4), bool_stream(0x00, 1, [1]),
+        varint_stream(0x36, [1]), varint_stream(0x22, [2]),
+        raw_stream(0x11, 0x00, 1, std.bytes.of_str("a")),
+    ]);
+    let at4: u64 = 0
+    let r4 = try read_string_column(bad_code, mut at4, bad_code.len(), true, .None, mut words, mut budget)
+    assert r4 is .Err(_)
+
+    // FSST symbol length zero, symbol code outside table, and escape at end.
+    let zero_sym = join([
+        vint(5), varint_stream(0x35, [0]), raw_stream(0x15, 0x00, 1, []),
+        varint_stream(0x36, [1]), raw_stream(0x11, 0x00, 1, [0]), varint_stream(0x22, [0]),
+    ]);
+    let at5: u64 = 0
+    let r5 = try read_string_column(zero_sym, mut at5, zero_sym.len(), false, .None, mut words, mut budget)
+    assert r5 is .Err(_)
+    let bad_code2 = join([
+        vint(5), varint_stream(0x35, [1]), raw_stream(0x15, 0x00, 1, [97]),
+        varint_stream(0x36, [1]), raw_stream(0x11, 0x00, 1, [5]), varint_stream(0x22, [0]),
+    ]);
+    let at6: u64 = 0
+    let r6 = try read_string_column(bad_code2, mut at6, bad_code2.len(), false, .None, mut words, mut budget)
+    assert r6 is .Err(_)
+    let cut_escape = join([
+        vint(5), varint_stream(0x35, [1]), raw_stream(0x15, 0x00, 1, [97]),
+        varint_stream(0x36, [1]), raw_stream(0x11, 0x00, 1, [255]), varint_stream(0x22, [0]),
+    ]);
+    let at7: u64 = 0
+    let r7 = try read_string_column(cut_escape, mut at7, cut_escape.len(), false, .None, mut words, mut budget)
+    assert r7 is .Err(_)
+
+    // Shared dictionary with a code out of range and with an unknown layout.
+    let shared_bad = join([
+        vint(3), varint_stream(0x36, [1]), raw_stream(0x12, 0x00, 1, std.bytes.of_str("a")),
+        vint(1), varint_stream(0x22, [3]),
+    ]);
+    let at8: u64 = 0
+    let r8 = try read_shared_dict(shared_bad, mut at8, shared_bad.len(), [0], .None, mut words, mut budget)
+    assert r8 is .Err(_)
+    let shared_unknown = join([vint(1), varint_stream(0x10, [0])]);
+    let at9: u64 = 0
+    let r9 = try read_shared_dict(shared_unknown, mut at9, shared_unknown.len(), [0], .None, mut words, mut budget)
+    assert r9 is .Err(_)
+}
+
+test "varint and stream headers reject bad sizes and encodings" {
+    let bytes = [0x80u8, 0x00];
+    let at: u64 = 0
+    let r = try read_varint(bytes, mut at, bytes.len())
+    assert r is .Err(_)
+    let too_large = [0xffu8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02];
+    let at2: u64 = 0
+    let r2 = try read_varint(too_large, mut at2, too_large.len())
+    assert r2 is .Err(_)
+    let cut = [0x80u8];
+    let at3: u64 = 0
+    let r3 = try read_varint(cut, mut at3, cut.len())
+    assert r3 is .Err(_)
+
+    // Header cut off, unknown logical/physical encodings, RLE mismatch, limits.
+    assert bad_stream([0x10], false)
+    assert bad_stream(raw_stream(0x10, 0x04, 1, [0]), false)
+    assert bad_stream(raw_stream(0x10, 0x03, 1, [0]), false)
+    assert bad_stream(raw_stream(0x10, 0x60, 3, [0]), false)
+    assert bad_stream(raw_stream(0x10, 0x01, 1, [0, 0]), false)
+    assert bad_stream(raw_stream(0x10, 0x01, 1, []), false)
+    let huge_bytes = join([[0x10u8, 0x02u8], vint(WORDS_MOST + 1), vint(0)]);
+    let at4: u64 = 0
+    let r4 = try read_stream(huge_bytes, mut at4, huge_bytes.len(), false)
+    assert r4 is .Err(_)
+    let payload_cut = raw_stream(0x10, 0x00, 1, le32s([1]));
+    let cut_at: u64 = 0
+    let r5 = try read_stream(payload_cut, mut cut_at, payload_cut.len() - 1, false)
+    assert r5 is .Err(_)
+}

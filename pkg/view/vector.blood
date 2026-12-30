@@ -132,6 +132,7 @@ pub fn VectorTiles.give(mut v: VectorTiles, number: u64, move bytes: Vec<u8>, mu
             let fetched = tiles.parse_tilejson(bytes, v.inline.url)?
             let info = tiles.merge(v.inline, fetched)?
             source.set_mvt_zooms(info.min_zoom, info.max_zoom)
+            source.set_mlt(info.mlt)
             v.info = .Some(info)
         } catch {
             tiles.BadTileJson { why } => {

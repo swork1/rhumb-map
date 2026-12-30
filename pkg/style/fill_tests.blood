@@ -43,7 +43,6 @@ test "a fill pattern has no outline and can differ by feature" {
 
 test "areas that cannot be drawn yet are left out, and their source is not used" {
     let cases = [
-        (r#"{"type": "vector", "tiles": ["/{z}"], "encoding": "mlt"}"#, "", "encoding of a source"),
         (r#"{"type": "vector", "url": "/a.rhumb", "minzoom": 2}"#, "", "minzoom of a source"),
         (FILE, r#", "source-layer": "land", "filter": ["distance", {}]"#, "the expression \"distance\" for filter"),
         (FILE, r#", "source-layer": "land", "layout": {"fill-other": 1}"#, "fill-other"),

@@ -140,3 +140,4 @@ From others:
 | `pkg/view/placed.blood` | Paul S. Heckbert, [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf) |
 | `pkg/graphics/layers.blood` | [Compositing and Blending Level 1](https://www.w3.org/TR/compositing-1/) |
 | `pkg/color/names.blood`, `pkg/color/spaces.blood` | [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors), and Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/) |
+| `pkg/mlt/` | [MapLibre Tile specification](https://github.com/maplibre/maplibre-tile-spec), [CC0-1.0](https://github.com/maplibre/maplibre-tile-spec/blob/main/LICENSE) |

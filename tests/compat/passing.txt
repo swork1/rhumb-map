@@ -295,6 +295,7 @@ fill-extrusion-height/default
 fill-extrusion-height/function
 fill-extrusion-height/negative
 fill-extrusion-height/property-function
+fill-extrusion-height/steep-pitch-near-horizon
 fill-extrusion-height/zoom-and-property-function
 fill-extrusion-multiple/interleaved-layers
 fill-extrusion-multiple/multiple
@@ -784,6 +785,15 @@ line-width/very-overscaled
 line-width/zero-width
 line-width/zero-width-function
 linear-filter-opacity-edge/literal
+mlt/render-layers/render-building
+mlt/render-layers/render-building-extrusion
+mlt/render-layers/render-building-extrusion-untessellated
+mlt/render-layers/render-housenr
+mlt/render-layers/render-labels
+mlt/render-layers/render-landcover
+mlt/render-layers/render-landcover-untessellated
+mlt/render-layers/render-roads
+mlt/render-layers/render-water
 pixel-ratio/veryhigh
 projection/mercator/raster-planet
 projection/perspective
