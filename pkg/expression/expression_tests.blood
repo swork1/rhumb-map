@@ -47,6 +47,38 @@ test "a step or interpolate whose input is not a number gives nothing" {
     assert at_ten("[\"interpolate\", [\"linear\"], $zero, 1, 1, 2, 2]", .Number)? == "is not a number"
 }
 
+test "numbers keep their exact shortest text" {
+    assert Value.Number { n: 10.01953125 }.to_json() == "10.01953125"
+    assert Value.Number { n: 0.000000001 }.to_json() == "1e-9"
+    assert Value.Number { n: 1.0 / 3.0 }.to_json() == "0.3333333333333333"
+    assert Value.Number { n: 1.2345678901234567 }.to_json() == "1.2345678901234567"
+    assert Value.Number { n: -0.5 }.to_json() == "-0.5"
+    assert Value.Number { n: 123456789012345.0 }.to_json() == "123456789012345"
+}
+
+test "text with quotes, slashes and control signs is JSON" {
+    for text in ["plain", "a\"b\\c", "line\nbreak\ttab", "\u{1}"] {
+        assert Value.Text { text: text.clone() }.to_json() == std.json.encode(text)
+    }
+}
+
+test "properties, state and to-string keep exact numbers" {
+    let small = 0.000000001
+    let long = 1.0 / 3.0
+    let feature = Feature {
+        shape: .Point, id: .Number { n: 9007199254740992.0 }, names: ["small", "long"],
+        values: [.Number { n: small }, .Number { n: long }],
+        state: .Object { names: ["small", "long"], values: [.Number { n: small }, .Number { n: long }] }, inside: [],
+    }
+    assert read(r#"["get", "long"]"#, .Number)?.value(10.0, .Some(feature))?.to_json() == "0.3333333333333333"
+    assert read(r#"["get", "small"]"#, .Number)?.value(10.0, .Some(feature))?.to_text() == "1e-9"
+    assert read(r#"["to-string", ["get", "long"]]"#, .Text)?.value(10.0, .Some(feature))?.to_text() == "0.3333333333333333"
+    assert read(r#"["to-string", ["get", "small"]]"#, .Text)?.value(10.0, .Some(feature))?.to_text() == "1e-9"
+    assert read(r#"["feature-state", "small"]"#, .Any)?.value(10.0, .Some(feature))?.to_json() == "1e-9"
+    assert read(r#"["feature-state", "long"]"#, .Any)?.value(10.0, .Some(feature))?.to_json() == "0.3333333333333333"
+    assert feature.state.to_json() == "{\"small\":1e-9,\"long\":0.3333333333333333}"
+}
+
 test "it says what it needs" {
     let e = read(r#"["case", ["has", "a"], ["get", "b"], ["get", "a"]]"#, .Any)?
     assert e.needs.names == ["a", "b"] && e.needs.feature && !e.needs.zoom && !e.needs.id && !e.needs.all

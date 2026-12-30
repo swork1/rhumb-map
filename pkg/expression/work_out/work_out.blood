@@ -97,6 +97,43 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             let part = curve.part(input, stops[after - 1], stops[after])
             mix(work_out(args[after], at, mut known)?, work_out(args[after + 1], at, mut known)?, space, part)?
         }
+        .Add => {
+            let sum = 0.0
+            for arg in args { sum += number_in(work_out(arg, at, mut known)?)? }
+            .Number { n: sum }
+        }
+        .Times => {
+            let product = 1.0
+            for arg in args { product *= number_in(work_out(arg, at, mut known)?)? }
+            .Number { n: product }
+        }
+        .Minus => {
+            let first = number_in(work_out(args[0], at, mut known)?)?
+            .Number { n: if args.len() == 1 { -first } else { first - number_in(work_out(args[1], at, mut known)?)? } }
+        }
+        .Divide => {
+            let first = number_in(work_out(args[0], at, mut known)?)?
+            .Number { n: first / number_in(work_out(args[1], at, mut known)?)? }
+        }
+        .Rest => {
+            let first = number_in(work_out(args[0], at, mut known)?)?
+            let second = number_in(work_out(args[1], at, mut known)?)?
+            .Number { n: first - second * (first / second).trunc() }
+        }
+        .Power => {
+            let first = number_in(work_out(args[0], at, mut known)?)?
+            .Number { n: std.f64.pow(first, number_in(work_out(args[1], at, mut known)?)?) }
+        }
+        .Least => {
+            let least = std.f64.INFINITY
+            for arg in args { least = std.num.min(least, number_in(work_out(arg, at, mut known)?)?) }
+            .Number { n: least }
+        }
+        .Most => {
+            let most = std.f64.NEG_INFINITY
+            for arg in args { most = std.num.max(most, number_in(work_out(arg, at, mut known)?)?) }
+            .Number { n: most }
+        }
         .Equal | .Unequal | .Compare { .. } => {
             let a = work_out(args[0], at, mut known)?
             let b = work_out(args[1], at, mut known)?
@@ -128,9 +165,6 @@ priv fn Shape.name(shape: Shape) -> str {
 
 priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
     match op {
-        .Add | .Times | .Minus | .Divide | .Rest | .Power | .Least | .Most => {
-            .Number { n: arithmetic(op, [number_in(v)? for v in values]) }
-        }
         .Math { by } => .Number { n: by.of(number_in(values[0])?) },
         .List => .List { items: values.clone() },
         .Length | .At | .In | .IndexOf | .Slice => look(op, values)?,

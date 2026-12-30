@@ -1,19 +1,6 @@
 /// Calculating with numbers, and going from one value to another.
 namespace expression
 
-priv fn arithmetic(op: Op, n: Vec<f64>) -> f64 {
-    match op {
-        .Add => n.fold(0.0, { a, b => a + b }),
-        .Times => n.fold(1.0, { a, b => a * b }),
-        .Minus => if n.len() == 1 { -n[0] } else { n[0] - n[1] },
-        .Divide => n[0] / n[1],
-        .Rest => n[0] - n[1] * (n[0] / n[1]).trunc(),
-        .Power => std.f64.pow(n[0], n[1]),
-        .Least => n.fold(std.f64.INFINITY, { a, b => if b < a { b } else { a } }),
-        _ => n.fold(std.f64.NEG_INFINITY, { a, b => if b > a { b } else { a } }),
-    }
-}
-
 pub fn Math.of(by: Math, x: f64) -> f64 {
     match by {
         .Abs => x.abs(),
