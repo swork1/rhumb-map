@@ -222,12 +222,6 @@ pub fn map_set_tilting(map: u64, fingers: u32, mouse: u32, turns: u32) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_tilting(fingers != 0, mouse != 0, turns != 0) }
 }
 
-/// Whether the mouse may roll the map: 1, or 0.
-@export("map_set_rolling")
-pub fn map_set_rolling(map: u64, on: u32) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_rolling(on != 0) }
-}
-
 /// What moves the map now, as `Gesture.active` in `pkg/gesture/gesture.blood` says.
 @export("map_active")
 pub fn map_active(map: u64) -> u32 { std.hot.with_box<Held, u32>(map) { held => held.view.active() } }

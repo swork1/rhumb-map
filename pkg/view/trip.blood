@@ -122,9 +122,9 @@ priv fn turned_to(roll: f64, from: f64) -> f64 {
 priv fn View.look(mut view: View, eye: camera.Camera) {
     view.motion.moved = true
     if view.zoom != .Some(eye.zoom()) { view.motion.zoomed = true }
-    if view.bearing != .Some(eye.bearing()) { view.motion.rotated = true }
-    if view.pitch != .Some(eye.pitch()) { view.motion.tilted = true }
-    if view.roll != .Some(eye.roll()) { view.motion.rolled = true }
+    if (view.bearing ?? 0.0) != eye.bearing() { view.motion.rotated = true }
+    if (view.pitch ?? 0.0) != eye.pitch() { view.motion.tilted = true }
+    if (view.roll ?? 0.0) != eye.roll() { view.motion.rolled = true }
     view.center = .Some(eye.center())
     view.pitch = .Some(eye.pitch())
     view.bearing = .Some(eye.bearing())

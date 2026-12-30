@@ -72,7 +72,6 @@ export class Engine {
 
   /** Whether fingers tilt the map, and whether the mouse tilts and turns it. */
   setTilting(fingers, mouse, turns) { wasm.map_set_tilting(this.#map, fingers ? 1 : 0, mouse ? 1 : 0, turns ? 1 : 0); }
-  setRolling(on) { wasm.map_set_rolling(this.#map, on ? 1 : 0); }
 
   /** Whether the map moves now because of "dragPan", or another of these. */
   isActive(name) { return (wasm.map_active(this.#map) & (1 << ["dragPan", "dragRotate", "touchZoomRotate", "touchPitch", "scrollZoom", "doubleClickZoom"].indexOf(name))) !== 0; }

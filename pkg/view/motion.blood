@@ -94,9 +94,6 @@ pub fn View.set_turning(mut view: View, snap: f64, twists: bool, pinches: bool, 
 /// Says whether two fingers may tilt the map, and whether the mouse does while it turns it.
 pub fn View.set_tilting(mut view: View, fingers: bool, mouse: bool, turns: bool) { view.motion.gesture.let_tilt(fingers, mouse, turns) }
 
-/// Says whether the mouse may roll the map while it turns it.
-pub fn View.set_rolling(mut view: View, on: bool) { view.motion.gesture.let_roll(on) }
-
 pub fn View.active(view: View) -> u32 { view.motion.gesture.active() }
 
 /// Says whether one finger or the mouse may drag the map, and whether two quick taps zoom in.

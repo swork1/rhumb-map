@@ -38,7 +38,7 @@ export class Input {
       const mouse = event.pointerType === "mouse";
       const rolling = mouse && event.button === 2 && event.ctrlKey && this.#rolls();
       const turning = mouse && !rolling && (event.button === 2 || event.button === 0 && event.getModifierState(turnKey));
-      if (turning ? !this.#turns() : mouse && event.button !== 0) return;
+      if (turning ? !this.#turns() : mouse && !rolling && event.button !== 0) return;
       // Hear of it outside the map too. A pointer that is gone already cannot do that.
       try { holder.setPointerCapture(event.pointerId); } catch { return; }
       this.#held.add(event.pointerId);

@@ -30,7 +30,7 @@ class DragPan extends Switch {
 }
 
 /** The names are those that a page uses, as in `map.dragPan.disable()`. */
-export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true, rollEnabled = false }) {
+export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true }) {
   const all = {
     dragPan: new DragPan(dragPan, (opts) => engine.setGlide(opts)), doubleClickZoom: new Switch(doubleClickZoom), scrollZoom: new ScrollZoom(scrollZoom), dragRotate: new Switch(dragRotate),
     touchZoomRotate: new TouchZoomRotate(touchZoomRotate), touchPitch: new Switch(touchPitch),
@@ -53,8 +53,5 @@ export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZo
   const tilts = () => engine.setTilting(isOn("touchPitch"), pitchWithRotate && tilt.isEnabled(), turn.isEnabled());
   for (const one of [all.touchPitch, tilt, turn]) one.listen(tilts);
   all.dragRotate.withParts({ Pitch: tilt, Rotation: turn });
-  const roll = new Switch(rollEnabled);
-  const rolls = () => engine.setRolling(isOn("dragRotate") && roll.isEnabled());
-  for (const one of [all.dragRotate, roll]) one.listen(rolls);
   return all;
 }
