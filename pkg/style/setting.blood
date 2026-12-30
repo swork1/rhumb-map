@@ -237,7 +237,6 @@ pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str
     if s.form == .Places && given is .List { items } && items.len() > 0 && is_side(items[0].to_text()) && !is_places(given) {
         fail BadStyle { at, why: "must have an offset of two numbers after each place" }
     }
-    if s.form == .Places && given is .List { items } && items.len() > 0 && items[0].to_text().starts_with("interpolate") { missing.push("interpolate for $key"); return }
     if s.form == .Places && is_places(given) {
         s.given = true
         s.expression = expression.Expression.constant(given)

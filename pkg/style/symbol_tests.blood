@@ -10,6 +10,10 @@ priv fn wrong(layout: str, paint: str) -> str {
     try { std.text.join(Style.from_json(icons(layout, paint))?.unsupported, "\n") } catch { BadStyle { at, why } => "$at $why" }
 }
 
+priv fn point_at_x(x: f64) -> expression.Feature {
+    expression.Feature { shape: .Point, id: .Null, names: ["x"], values: [.Number { n: x }], state: .Null, inside: [] }
+}
+
 test "a symbol layer has icons, and how they lie" {
     let s = Style.from_json(icons(r#"{"icon-image": "{kind}-15", "icon-size": 2, "icon-offset": [3, -4], "icon-anchor": "top", "icon-allow-overlap": true}"#,
         r##"{"icon-color": "#ff0000", "icon-opacity": 0.5, "icon-translate": [1, 2]}"##))?
@@ -39,7 +43,7 @@ test "what is wrong or missing in a symbol layer is said" {
         (r#"{"text-field": ["format", ["image", "a"]], "text-overlap": "always"}"#, "{}", ""),
         (r#"{"text-field": "a", "text-variable-anchor": ["top", "up"]}"#, "{}", "layers[0].layout.text-variable-anchor[1] must be \"center\", \"left\", \"right\", \"top\", \"bottom\", \"top-left\", \"top-right\", \"bottom-left\", \"bottom-right\""),
         (r#"{"text-field": "a", "text-variable-anchor-offset": ["top", 1]}"#, "{}", "layers[0].layout.text-variable-anchor-offset must have an offset of two numbers after each place"),
-        (r#"{"text-field": "a", "text-variable-anchor-offset": ["interpolate", ["linear"], ["zoom"], 1, ["literal", ["top", [0, 1]]], 2, ["literal", ["top", [0, 2]]]]}"#, "{}", "layer \"i\": interpolate for text-variable-anchor-offset"),
+        (r#"{"text-field": "a", "text-variable-anchor-offset": ["interpolate", ["linear"], ["zoom"], 1, ["literal", ["top", [0, 1]]], 2, ["literal", ["top", [0, 2]]]]}"#, "{}", ""),
         (r#"{"text-field": "", "text-writing-mode": ["vertical"]}"#, "{}", ""),
         (r#"{"text-field": "a", "text-overlap": "always", "icon-text-fit": "all"}"#, "{}", "layers[0].layout.icon-text-fit must be \"none\", \"width\", \"height\", \"both\""),
         (r#"{"icon-image": "a", "icon-padding": [1, 2, 3, 4, 5]}"#, "{}", "layers[0].layout.icon-padding must be a number, or up to four"),
@@ -107,6 +111,19 @@ test "words can have several sides to try" {
     let .Some(words) = s.layouts[0].words else { fail std.Malformed { at: 0 } }
     assert words.has_sides() && words.sides.words_at(0.0) == ["top", "left"]
     assert words.places.places_at(0.0, .None) == [("bottom-left", (1.0, -2.0))]
+}
+
+test "the sides of words can come from the feature, and their offsets between two stops" {
+    let s = Style.from_json(icons(r#"{"text-field": "a", "text-variable-anchor-offset": ["interpolate", ["linear"], ["get", "x"], 1, ["literal", ["top", [-3, -3]]], 10, ["literal", ["top", [3, 3]]]]}"#, "{}"))?
+    let .Some(words) = s.layouts[0].words else { fail std.Malformed { at: 0 } }
+    let low = words.places.places_at(0.0, .Some(point_at_x(0.0)))
+    let middle = words.places.places_at(0.0, .Some(point_at_x(5.0)))
+    let high = words.places.places_at(0.0, .Some(point_at_x(10.0)))
+    assert low == [("top", (-3.0, -3.0))] && high == [("top", (3.0, 3.0))]
+    assert middle.len() == 1 && middle[0].0 == "top" && (middle[0].1.0 - (-1.0 / 3.0)).abs() < 1e-9 && (middle[0].1.1 - (-1.0 / 3.0)).abs() < 1e-9
+    let mixed = Style.from_json(icons(r#"{"text-field": "a", "text-variable-anchor-offset": ["interpolate", ["linear"], ["get", "x"], 1, ["literal", ["top", [0, 0]]], 10, ["literal", ["left", [0, 0]]]]}"#, "{}"))?
+    let .Some(bad) = mixed.layouts[0].words else { fail std.Malformed { at: 0 } }
+    assert bad.places.places_at(0.0, .Some(point_at_x(5.0))) == []
 }
 
 test "icons and words can be raised above their place, or above zero" {
