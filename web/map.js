@@ -205,6 +205,8 @@ export class Map extends ImageCalls {
     this.#engine.showHelps(...Object.values(this.#helps));
     this.triggerRepaint();
   }
+  /** Stops or starts loading the tiles of a source, for the picture tests. */
+  _pauseTiles(id, on = true) { this.#engine.pauseTiles(id, on, this.#size()); this.triggerRepaint(); return this; }
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration() { return this.#fades; }
   setFadeDuration(duration) { this.#fades = duration; this.#engine.fade(duration); return this; }

@@ -583,6 +583,13 @@ pub fn map_keep_apart(map: u64, sources: u32) { std.hot.with_box_mut<Held, ()>(m
 @export("map_fade")
 pub fn map_fade(map: u64, lasts: f64) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.fade(lasts) } }
 
+/// Stops or starts loading the tiles of one source, by its id: 1 stops it, 0 starts it.
+@export("map_pause_tiles")
+pub fn map_pause_tiles(map: u64, paused: u32, width: f64, height: f64, id: [u8]) {
+    let name = std.text.from_utf8_slice(id) catch { std.Malformed { .. } => { return } }
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.pause_source(name, paused != 0, width, height) }
+}
+
 /// Whether to show the padding, the room of icons and words, and the tiles: 1, or 0.
 @export("map_show_helps")
 pub fn map_show_helps(map: u64, padding: u32, boxes: u32, tiles: u32) {

@@ -157,6 +157,9 @@ export class Engine {
   /** How long icons and words take to come or go, in milliseconds. */
   fade(duration) { wasm.map_fade(this.#map, duration); }
 
+  /** Stops or starts loading the tiles of a source, by its id. */
+  pauseTiles(id, on, { width, height }) { this.#withText("map_pause_tiles", id, on ? 1 : 0, width, height); }
+
   /** Whether any did in the last drawing, so another has to follow. */
   isFading() { return wasm.map_fading(this.#map) === 1; }
 

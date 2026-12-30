@@ -215,6 +215,15 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
 
 pub fn View.with_sight(view: View, eye: camera.Camera) -> camera.Camera { if view.sight is .Some(angle) { eye.seeing(angle) } else { eye } }
 
+/// Stops or starts loading the tiles of the source with this id. While stopped, the map keeps the tiles that it had.
+pub fn View.pause_source(mut view: View, id: str, paused: bool, width: f64, height: f64) {
+    let eye = view.camera(width, height)
+    for i in 0..view.files.len() {
+        if view.files[i].id != id { continue }
+        if paused { view.files[i].pause(eye) } else { view.files[i].resume() }
+    }
+}
+
 pub fn View.padding(view: View) -> camera.Padding { view.padding }
 
 /// How far something is moved to the right and down, before the map is tilted.

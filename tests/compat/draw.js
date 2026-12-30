@@ -110,7 +110,11 @@ async function follow(map, test, ours, answer, operations, clock, isIdle) {
       await paint(canvas, given[2]);
       await render(map);
     } else if (name === "addImage") await addImage(map, ...given);
-    else if (typeof map[name] === "function") map[name](...given);
+    else if (name === "pauseTiles" || name === "resumeTiles") {
+      const on = name === "pauseTiles";
+      if (map._pauseTiles) map._pauseTiles(given[0], on);
+      else (on ? map.style.tileManagers[given[0]].pause() : map.style.tileManagers[given[0]].resume());
+    } else if (typeof map[name] === "function") map[name](...given);
     else throw new Missing(`${name}()`);
   }
 }

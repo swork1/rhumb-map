@@ -206,6 +206,24 @@ test "the credits of sources that are used are told once" {
     assert v.credits() == r#"["Two"]"#
 }
 
+test "a paused source keeps its tiles while the map zooms, until it is resumed" {
+    let style = r#"{"version": 8, "zoom": 0, "sources": {"d": {"type": "geojson", "data": {"type": "Polygon", "coordinates": [[[-10, -10], [-10, 10], [10, 10], [10, -10], [-10, -10]]]}}}, "layers": [
+        {"id": "a", "type": "fill", "source": "d", "paint": {"fill-color": "green"}}]}"#
+    let v = View.new()
+    assert v.set_style(style)?.len() == 0
+    assert v.draw(64.0, 64.0).complete
+    let first = v.take_news()
+    assert first.shapes.len() == 1 && first.orders.len() == 0
+    v.pause_source("d", true, 64.0, 64.0)
+    v.jump(.None, .Some(2.0), .None, .None)
+    assert v.draw(64.0, 64.0).complete
+    let paused = v.take_news()
+    assert paused.shapes.len() == 0 && paused.orders.len() == 0
+    v.pause_source("d", false, 64.0, 64.0)
+    let _ = v.draw(64.0, 64.0)
+    assert v.take_news().shapes.len() > 0
+}
+
 test "a turn tells its start and its end, also when it goes on for a while" {
     let v = View.new()
     v.jump(.None, .Some(3.0), .None, .None)
