@@ -138,6 +138,12 @@ export class Moves extends Evented {
   getHorizontalFieldOfView() { const { width, height } = this.#size(); return height > 0 ? Math.atan(Math.tan(this.getVerticalFieldOfView() * Math.PI / 360) * width / height) * 360 / Math.PI : 0; }
   /** How high the ground is where the camera looks, in meters as it is drawn. */
   getCameraTargetElevation() { return this.#engine.where(this.#size())[18]; }
+  /** How high the middle of the screen is drawn, in meters above sea level. */
+  getCenterElevation() { return this.#engine.where(this.#size())[18]; }
+  setCenterElevation(elevation, data) { return this.jumpTo({ elevation }, data); }
+  /** Whether the middle of the screen follows the ground. */
+  getCenterClampedToGround() { return this.#engine.where(this.#size())[20] === 1; }
+  setCenterClampedToGround(on) { if (!this.#isRemoved()) this.#engine.setCenterClamped(on); }
   setVerticalFieldOfView(angle, data) {
     if (this.#isRemoved()) return this;
     const before = this.getVerticalFieldOfView();
@@ -218,11 +224,11 @@ export class Moves extends Evented {
   }
 
   /** Goes to a place at once. */
-  jumpTo({ center, zoom, bearing, pitch, roll, padding, ...rest }, data) {
+  jumpTo({ center, zoom, bearing, pitch, roll, elevation, padding, ...rest }, data) {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
     if (padding !== undefined) this.#engine.pad(readPadding(padding, this.#edges()));
-    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch, roll);
+    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch, roll, elevation);
     this.triggerRepaint();
     this.#changed(events, data);
     return this;

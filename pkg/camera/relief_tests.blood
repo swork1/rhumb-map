@@ -28,6 +28,28 @@ test "high ground is higher up on a tilted screen, and nearer" {
     assert still.abs() < 0.0001
 }
 
+test "a raised middle keeps the place under it and draws the ground lower" {
+    let base = Camera.new(Center { lon: 10.0, lat: 20.0 }, 12.0, 800.0, 600.0).facing(35.0).tilted(60.0)
+    let raised = base.with_elevation(1000.0)
+    assert raised.elevation() == 1000.0
+    let (middle_x, middle_y) = raised.point_of(raised.center())
+    assert (middle_x - 400.0).abs() < 1e-6 && (middle_y - 300.0).abs() < 1e-6
+    let place = raised.place_at(700.0, 100.0)
+    let (x, y) = raised.point_of(place)
+    assert (x - 700.0).abs() < 0.001 && (y - 100.0).abs() < 0.001
+    let (_, low) = base.point_at(base.center(), 0.0)
+    let (_, lower) = raised.point_at(raised.center(), 0.0)
+    assert lower > low + 20.0
+    // The ground of a tile is drawn where the frame puts it.
+    let spot = raised.spots(0, 14)[0]
+    let (right, down) = raised.tile_at(spot).at(0.5, 0.5)
+    let (clip_right, clip_up, _) = drawn(raised.matrix_on_ground(spot), 0.5, 0.5, 0.0)
+    assert (((clip_right + 1.0) * 400.0 - right).abs() < 0.01) && ((1.0 - clip_up) * 300.0 - down).abs() < 0.01
+    // Through the raised middle, the ground at sea level is further away and higher on the screen.
+    let back = raised.under_at(400.0, 300.0, 0.0)
+    assert back.1 < -1.0
+}
+
 test "tiles beside the screen are drawn when their hills reach into it" {
     let eye = Camera.new(Center { lon: 0.001, lat: 45.0 }, 14.0, 1000.0, 800.0).tilted(30.0)
     let flat = eye.spots(0, 22)

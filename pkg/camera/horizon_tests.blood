@@ -14,6 +14,17 @@ test "the horizon is lower on a steeper map, and further from close by" {
     assert Camera.new(Center { lon: 0.0, lat: 0.0 }, 20.0, 500.0, 400.0).tilted(85.0).depths().far > 5.0 * far
 }
 
+test "past straight down the ground still ends below the middle, measured from the raised center" {
+    let eye = Camera.new(Center { lon: 35.38, lat: 31.55 }, 10.0, 512.0, 512.0).with_elevation(10000.0).tilted(95.0)
+    let .Some((begin, end)) = eye.horizon() else { assert false; return }
+    let least = eye.least_horizon()
+    assert least < -70.0 && least > -85.0
+    assert end < 0.0 && end > -80.0 && begin >= least && begin <= end && begin > end - 1.000001
+    assert eye.depths().far > 1.0 && eye.depths().far.is_finite()
+    // The middle looks at the sky, and ground is below the horizon.
+    assert !eye.is_below_sky(0.0) && !eye.is_below_sky(300.0) && eye.is_below_sky(350.0) && eye.is_below_sky(500.0)
+}
+
 test "fog and the end of the ground are measured from the sea, also on a mountain" {
     let flat = Camera.new(Center { lon: 0.0, lat: 0.0 }, 12.0, 500.0, 400.0).tilted(80.0)
     let high = flat.on_ground(Relief { base: 1000.0, low: 500.0, high: 1500.0, deepest: 500.0, times: 1.0 })

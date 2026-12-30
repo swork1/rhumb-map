@@ -14,13 +14,14 @@ void main() {
   float right = (gl_FragCoord.x - size.x / 2.0 * (1.0 + tilt.z)) / ratio;
   float up = (gl_FragCoord.y - size.y / 2.0 * (1.0 + tilt.w)) / ratio;
   float above = up * roll.x - right * roll.y;
-  if (above > marks.y) {
+  // A small part of a pixel of sky under the end of the ground keeps rounding from leaving a crack.
+  if (above > marks.y - 0.05) {
     float near = 1.0 - clamp(marks.z > 0.0 ? (above - marks.x) / marks.z : 1.0, 0.0, 1.0);
     vec4 sky = mix(colors[0], colors[1], near * near);
     result = vec4(sky.rgb * sky.a, sky.a);
   } else {
     if (!over || marks.w == 0.0) discard;
-    vec4 fog = fog_at(above / marks.y);
+    vec4 fog = fog_at(clamp(above / marks.y, 0.0, 1.0));
     result = vec4(fog.rgb * fog.a, fog.a);
   }
 }

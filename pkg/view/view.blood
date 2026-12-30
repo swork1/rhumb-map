@@ -9,6 +9,10 @@ pub struct View {
     bearing: Option<f64>,
     pitch: Option<f64>,
     roll: Option<f64>,
+    /// How high the middle of the screen is drawn, in meters above sea level.
+    elevation: f64,
+    /// Whether the middle of the screen follows the ground, or keeps its own elevation.
+    clamped: bool,
     /// How many degrees the screen shows from top to bottom. Without it, as many as usual.
     pub sight: Option<f64>,
     /// Room that the page keeps free at the edges.
@@ -135,7 +139,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [] }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, elevation: 0.0, clamped: true, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [] }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], warnings: [], tile_errors: [] } }
@@ -210,11 +214,25 @@ pub fn View.take_news(mut view: View) -> News {
 pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
     let roll = view.roll ?? if view.style is .Some(s) { s.roll ?? 0.0 } else { 0.0 }
     let eye = view.with_sight(camera.Camera.beside(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.motion.within_limits(view.zoom ?? 0.0), width, height, view.padding)).kept_in(view.motion.limits).facing(view.bearing ?? 0.0).tilted(view.motion.within_pitch(view.pitch ?? 0.0)).rolled(roll)
-    let .Some(g) = view.ground else { return eye }
-    let .Some(s) = view.style else { return eye }
-    let .Some(t) = s.terrain else { return eye }
+    let .Some(g) = view.ground else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
+    let .Some(s) = view.style else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
+    let .Some(t) = s.terrain else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
     let times = t.exaggeration.number_at(eye.zoom(), .None)
-    eye.on_ground(g.relief(eye, times))
+    let relief = g.relief(eye, times)
+    let drawn = if !view.clamped { view.elevation } else if g.held is .Some(held) { held * times } else { view.elevation }
+    eye.with_relief(relief).with_elevation(drawn)
+}
+
+/// Whether the middle of the screen follows the ground.
+pub fn View.center_clamped(view: View) -> bool { view.clamped }
+
+pub fn View.set_center_clamped(mut view: View, on: bool) { view.clamped = on }
+
+/// Whether the style has ground with heights.
+pub fn View.has_terrain(view: View) -> bool {
+    let .Some(_) = view.ground else { return false }
+    let .Some(s) = view.style else { return false }
+    s.terrain is .Some(_)
 }
 
 pub fn View.with_sight(view: View, eye: camera.Camera) -> camera.Camera { if view.sight is .Some(angle) { eye.seeing(angle) } else { eye } }

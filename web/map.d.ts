@@ -18,6 +18,8 @@ export interface CameraOptions {
   pitch?: number;
   /** How far the screen is rolled around its middle, in degrees. */
   roll?: number;
+  /** How high the center point is, in meters above sea level. */
+  elevation?: number;
   /** Room that stays free at the edges. */
   padding?: number | PaddingOptions;
 }
@@ -49,7 +51,9 @@ export interface MapOptions {
   container: string | HTMLElement;
   /** A style, or its address. */
   style?: string | StyleSpecification;
-  center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number; roll?: number;
+  center?: LngLatLike; zoom?: number; bearing?: number; pitch?: number; roll?: number; elevation?: number;
+  /** Whether the elevation of the center point follows the ground, or stays where it is. */
+  centerClampedToGround?: boolean;
   bounds?: LngLatBoundsLike; fitBoundsOptions?: CameraForBoundsOptions;
   minZoom?: number | null; maxZoom?: number | null; minPitch?: number | null; maxPitch?: number | null;
   maxBounds?: LngLatBoundsLike | null; renderWorldCopies?: boolean;
@@ -248,6 +252,12 @@ export class Map extends Evented<MapEvents> {
   setVerticalFieldOfView(angle?: number | null, data?: EventData): this;
   /** How high the ground is where the camera looks, in meters as it is drawn. */
   getCameraTargetElevation(): number;
+  /** How high the middle of the screen is drawn, in meters above sea level. */
+  getCenterElevation(): number;
+  setCenterElevation(elevation: number, data?: EventData): this;
+  /** Whether the middle of the screen follows the ground. */
+  getCenterClampedToGround(): boolean;
+  setCenterClampedToGround(centerClampedToGround: boolean): void;
   getFreeCameraOptions(): FreeCameraOptions;
   setFreeCameraOptions(camera: FreeCameraOptions, data?: EventData): this;
   calculateCameraOptionsFromTo(from: LngLatLike, fromHeight: number, to: LngLatLike, toHeight: number): { center: LngLat; zoom: number; bearing: number; pitch: number };

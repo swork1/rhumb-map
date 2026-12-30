@@ -195,9 +195,13 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         if g.waits { complete = false }
         name_orders(mut by.news, mut before, g.id)
         // New heights can bring other tiles into view.
-        eye = eye.on_ground(g.relief(eye, times))
+        eye = eye.with_relief(g.relief(eye, times))
+        if view.clamped && g.held is .None && view.motion.going is .None {
+            view.elevation = g.base * times
+            eye = eye.with_elevation(view.elevation)
+        }
         view.ground = .Some(g)
-    }
+    } else if view.clamped { view.elevation = 0.0 }
     for i in 0..view.files.len() {
         if i > 0 { name_orders(mut by.news, mut before, s.sources[i - 1].id) }
         if !view.shows(i, eye.zoom()) {

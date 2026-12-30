@@ -233,9 +233,25 @@ test "a tilt stays within its limits, and tells its start and its end" {
     assert v.tell() == MOVE_START | PITCH_START | MOVE | PITCH | PITCH_END | MOVE_END
     assert v.camera(512.0, 512.0).pitch() == 60.0
     v.limit_pitch(20.0, 99.0)
-    assert v.camera(512.0, 512.0).pitch() == 80.0 && v.pitch_limits() == (20.0, camera.PITCH_MOST)
+    assert v.camera(512.0, 512.0).pitch() == 80.0 && v.pitch_limits() == (20.0, 99.0)
     v.jump(.None, .None, .None, .Some(0.0), .None)
     assert v.camera(512.0, 512.0).pitch() == 20.0
+}
+
+test "the middle keeps its height only when it does not follow the ground" {
+    let v = View.new()
+    assert v.center_clamped()
+    v.jump_to(.None, .None, .None, .None, .None, .Some(250.0))
+    assert v.camera(512.0, 512.0).elevation() == 0.0
+    v.set_center_clamped(false)
+    assert !v.center_clamped()
+    v.jump_to(.None, .None, .None, .None, .None, .Some(250.0))
+    assert v.camera(512.0, 512.0).elevation() == 250.0
+    v.jump_to(.Some(camera.Center { lon: 10.0, lat: 20.0 }), .Some(4.0), .None, .None, .None, .None)
+    assert v.camera(512.0, 512.0).elevation() == 250.0
+    v.set_center_clamped(true)
+    v.jump(.Some(camera.Center { lon: 10.0, lat: 20.0 }), .None, .None, .None, .None)
+    assert v.camera(512.0, 512.0).elevation() == 0.0
 }
 
 test "the colors along a line are sent once, and let go with the layer" {

@@ -21,7 +21,19 @@ pub struct Relief {
 
 pub const FLAT: Relief = Relief { base: 0.0, low: 0.0, high: 0.0, deepest: 0.0, times: 0.0 }
 
-pub fn Camera.on_ground(c: Camera, relief: Relief) -> Camera { Camera { relief, ..c } }
+pub fn Camera.on_ground(c: Camera, relief: Relief) -> Camera { Camera { relief, elevation: relief.base * relief.times, ..c } }
+
+/// The same camera on ground of this relief, at the elevation that it already has.
+pub fn Camera.with_relief(c: Camera, relief: Relief) -> Camera { Camera { relief, ..c } }
+
+/// The same camera with its middle drawn so many meters above sea level.
+pub fn Camera.with_elevation(c: Camera, meters: f64) -> Camera { Camera { elevation: meters, ..c } }
+
+/// How high the point in the middle of the screen is drawn, in meters above sea level.
+pub fn Camera.elevation(c: Camera) -> f64 { c.elevation }
+
+/// How many pixels lower the plane of the relief is than the point in the middle of the screen.
+pub fn Camera.base_below(c: Camera) -> f64 { (c.elevation - c.relief.base * c.relief.times) * c.pixels_of_meter() }
 
 /// The same camera for tiles in which something stands up to so many meters high.
 pub fn Camera.with_tall(c: Camera, meters: f64) -> Camera { Camera { tall: meters, ..c } }
@@ -45,7 +57,7 @@ pub fn Camera.pixels_of_meter(c: Camera) -> f64 { c.world() / AROUND * (PI * (1.
 pub fn Camera.nearer_up(c: Camera) -> f64 { if c.height > 0.0 { c.up / (c.height * c.away) } else { 0.0 } }
 
 /// Whether the map before it is tilted looks the same as on the screen.
-pub fn Camera.is_even(c: Camera) -> bool { c.pitch == 0.0 && c.relief.times == 0.0 && c.roll_sin == 0.0 && c.roll_cos == 1.0 }
+pub fn Camera.is_even(c: Camera) -> bool { c.pitch == 0.0 && c.relief.times == 0.0 && c.roll_sin == 0.0 && c.roll_cos == 1.0 && c.base_below() == 0.0 }
 
 /// The tile for what stands on the ground at one place in it, which is so many meters high there. `climb` is how many meters higher the
 /// ground gets from the left side of the tile to the right one, and from the top to the bottom, if it goes on as around the place.
@@ -80,7 +92,7 @@ pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f6
     let at = (f.left + right, f.top + down)
     // From there to the eye.
     let way = (-at.0, c.height * c.away * c.lean - at.1)
-    let up = c.height * c.away * c.up - f.higher
+    let up = c.height * c.away * c.up + c.base_below() - f.higher
     let long = way.0.hypot(way.1)
     let most = (c.relief.high - c.relief.base) * rise - f.higher
     if most <= 0.0 || up <= 0.0 { return false }
@@ -99,13 +111,27 @@ pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f6
 /// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.
 pub fn Camera.under_at(c: Camera, x: f64, y: f64, higher: f64) -> (f64, f64) {
     let (right, down) = c.unrolled_pair(x - c.middle().0, y - c.middle().1)
-    let nearer = higher * c.up / (c.height * c.away)
-    let at = (down * (1.0 - nearer) + higher * c.lean) / std.num.max(c.up + down * c.lean_of(), c.up / c.depths().far)
-    (right * std.num.max(1.0 - at * c.lean_of() - nearer, 0.0), at)
+    let h = higher - c.base_below()
+    let num = c.up - h / (c.height * c.away)
+    let denom = c.up + down * c.lean_of()
+    let far = c.depths().far
+    // A height above the eye is met behind it: keep that place where it is, without reaching to the side.
+    let distance = if num < 0.0 && c.up > 0.0 {
+        if denom == 0.0 { far } else { num / denom }
+    } else {
+        let kept = if num >= 0.0 { std.num.max(denom, num / far) } else { std.num.min(denom, num / far) }
+        if kept == 0.0 { far } else { num / kept }
+    }
+    let across = if distance > 0.0 { right * distance } else { 0.0 }
+    if c.lean.abs() < 1e-12 { return (across, down * distance / c.up) }
+    (across, (1.0 - distance - h * c.nearer_up()) / c.lean_of())
 }
 
 /// Whether the ground is seen at this height of the screen, and not only sky.
-pub fn Camera.is_below_sky(c: Camera, y: f64) -> bool { c.pitch == 0.0 || c.up + (y - c.middle().1) * c.lean_of() > c.up / c.depths().far }
+pub fn Camera.is_below_sky(c: Camera, y: f64) -> bool {
+    if c.pitch == 0.0 { return true }
+    if c.horizon() is .Some((begin, _)) { y > c.middle().1 - begin } else { true }
+}
 
 /// How the ground under a point of the screen is searched: in so many steps, and then halfway between two of them so many times.
 priv const LOOK_STEPS: u64 = 400
@@ -140,7 +166,7 @@ priv fn Camera.place_away(c: Camera, x: f64, y: f64, away: f64, world: f64) -> (
     let (right, down) = c.unrolled_pair(x - c.middle().0, y - c.middle().1)
     let (below, behind) = (down * away, c.height * c.away * (away - 1.0))
     let (east, south) = c.on_map(right * away, below * c.up - behind * c.lean)
-    ((c.x + east / world, c.y + south / world), -behind * c.up - below * c.lean)
+    ((c.x + east / world, c.y + south / world), -behind * c.up - below * c.lean + c.base_below())
 }
 
 /// Where a place of so many meters is on the screen, or beside it.
@@ -163,7 +189,7 @@ pub fn Camera.holding_at(c: Camera, place: (f64, f64), meters: f64, x: f64, y: f
 /// The place of the world under the eye, and how many meters high the eye is, in the heights of the ground.
 pub fn Camera.place_of_eye(c: Camera) -> ((f64, f64), f64) {
     let (east, south) = c.on_map(0.0, c.height * c.away * c.lean)
-    ((c.x + east / c.world(), c.y + south / c.world()), c.relief.base + c.up * c.meters_to_middle())
+    ((c.x + east / c.world(), c.y + south / c.world()), c.relief.base + c.base_below() / c.rise() + c.up * c.meters_to_middle())
 }
 
 /// How far the eye is from the middle of the screen, in the same meters.
@@ -181,7 +207,7 @@ pub fn Camera.zoom_at(c: Camera, place: (f64, f64), meters: f64) -> f64 {
 pub fn Camera.box_with_hills(c: Camera) -> [f64; 4] {
     let (low, high) = c.lowest_and_highest()
     // Ground as high as the eye is seen from there to the horizon.
-    let most = 0.8 * c.height * c.away / c.up
+    let most = 0.8 * c.height * c.away / c.up.abs()
     let all = around(c.corners())
     for level in [low, high] {
         let higher = std.num.min(level, most)
@@ -219,6 +245,7 @@ pub struct Sight {
 
 pub fn Camera.sight(c: Camera) -> Sight {
     let (low, high) = c.lowest_and_highest()
+    let (low, high) = (low - c.base_below(), high - c.base_below())
     let (middle, lean, nearer) = (c.middle(), c.lean_of(), c.up / (c.height * c.away))
     // The way from the eye, like the edges: it gets less to the front and up.
     let away = [c.sin * lean, -c.cos * lean, -nearer, 1.0]
@@ -285,12 +312,12 @@ priv fn Camera.raising(c: Camera, matrix: [f32; 16], rise: f64, base: f64) -> [f
 pub fn Camera.way_to(c: Camera, spot: Spot) -> f64 {
     let f = c.tile_at(spot)
     let (_, down) = f.turn(f.side / 2.0, f.side / 2.0)
-    1.0 - (f.top + down) * c.lean_of()
+    1.0 - (f.top + down) * c.lean_of() + c.base_below() * c.nearer_up()
 }
 
 /// A camera at this zoom that looks straight down on a tile, which just fills its screen.
 pub fn Camera.over(spot: Spot, zoom: f64) -> Camera {
     let across = (1u64 << spot.z).to_f64()
     let side = TILE * std.f64.pow(2.0, zoom) / across
-    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, roll: 0.0, roll_cos: 1.0, roll_sin: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
+    Camera { x: (spot.x.to_f64() + 0.5) / across, y: (spot.y.to_f64() + 0.5) / across, zoom, width: side, height: side, aside: (0.0, 0.0), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, roll: 0.0, roll_cos: 1.0, roll_sin: 0.0, away: AWAY, relief: FLAT, elevation: 0.0, tall: 0.0, limits: FREE }
 }

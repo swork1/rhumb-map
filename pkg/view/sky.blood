@@ -12,7 +12,8 @@ pub fn fog_thickness(eye: camera.Camera) -> f64 {
 
 /// Whether fog is drawn on the ground: the style has a sky, and the map is tilted far enough.
 pub fn has_ground_fog(s: style.Style, eye: camera.Camera) -> bool {
-    s.sky is .Some(_) && fog_thickness(eye) > 0.0
+    let .Some(sky) = s.sky else { return false }
+    fog_thickness(eye) > 0.0 && sky.fog_from.number_at(eye.zoom(), .None) < 1.0
 }
 
 pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bool) {
@@ -25,10 +26,10 @@ pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bo
         }
         return
     }
-    let fog = fog_thickness(eye)
+    let zoom = eye.zoom()
+    let fog = if sky.fog_from.number_at(zoom, .None) >= 1.0 { 0.0 } else { fog_thickness(eye) }
     let half = eye.tall() / 2.0
     if fog == 0.0 && end >= eye.up_most() { return }
-    let zoom = eye.zoom()
     let depths = eye.depths()
     let all = 1.0 / (1.0 - depths.sea / depths.far)
     steps.push(graphics.SKY)

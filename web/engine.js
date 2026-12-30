@@ -47,8 +47,10 @@ export class Engine {
     this.#map = undefined;
   }
 
-  /** Goes to a place and a zoom, with a direction on top, tilted and rolled by so much. Without one of them, it stays as it is, or as the style says. Returns the events. */
-  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN, pitch = NaN, roll = NaN) { return this.#events("map_jump", lng, lat, zoom, bearing, pitch, roll); }
+  /** Goes to a place and a zoom, with a direction on top, tilted, rolled and raised by so much. Without one of them, it stays as it is, or as the style says. Returns the events. */
+  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN, pitch = NaN, roll = NaN, elevation = NaN) { return this.#events("map_jump", lng, lat, zoom, bearing, pitch, roll, elevation); }
+  /** Whether the middle of the screen follows the ground. */
+  setCenterClamped(on) { wasm.map_set_center_clamped(this.#map, on ? 1 : 0); }
 
   /** Puts the eye at a place on the square map of the world. */
   putEye({ x, y, z }, bearing, pitch, { width, height }) { return this.#events("map_put_eye", x, y, z, bearing, pitch, width, height); }
@@ -97,8 +99,8 @@ export class Engine {
   /** Moves the map on by itself if it does that. Returns the events since the last time. */
   goOn(time, { width, height }) { return this.#events("map_go_on", time, width, height); }
 
-  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left, then roll]` */
-  where({ width, height }) { return this.#map === undefined ? this.#last : this.#doubles("map_where", 20, width, height); }
+  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left, then elevation, roll, and whether the middle follows the ground]` */
+  where({ width, height }) { return this.#map === undefined ? this.#last : this.#doubles("map_where", 21, width, height); }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
   setStyle(json, base = "", state = {}) {

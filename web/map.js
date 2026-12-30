@@ -28,7 +28,7 @@ import { Uploads } from "./uploads.js";
 import { version } from "./version.js";
 import { WORDS } from "./words.js";
 
-const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "roll", "minPitch", "maxPitch", "maxBounds", "renderWorldCopies", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
+const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "roll", "elevation", "centerClampedToGround", "minPitch", "maxPitch", "maxBounds", "renderWorldCopies", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "rollEnabled", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
@@ -81,7 +81,7 @@ export class Map extends ImageCalls {
     for (const [name, value] of Object.entries(options)) {
       if ((!OPTIONS.includes(name) || (name === "refreshExpiredTiles" && value === true)) && value !== undefined) warn(`the option "${name}"`);
     }
-    const { container, style, center, zoom, bearing, pitch, roll, pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
+    const { container, style, center, zoom, bearing, pitch, roll, elevation = 0, centerClampedToGround = true, pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, projection, cooperativeGestures = false, locale, hash = false, rollEnabled = false } = options;
     if (projection && ((typeof projection === "string" ? projection : projection.type ?? projection.name) ?? "mercator") !== "mercator") warn("projection");
@@ -93,10 +93,11 @@ export class Map extends ImageCalls {
     const start = center && LngLat.convert(center);
     this.#engine.limitZoom(minZoom, maxZoom);
     this.#engine.limitPitch(minPitch, maxPitch);
+    this.#engine.setCenterClamped(centerClampedToGround);
     this.#engine.chooseFonts(localFontFamily || "", localIdeographFontFamily || "");
     this.#engine.keepApart(!crossSourceCollisions);
     this.setFadeDuration(fadeDuration);
-    this.#engine.jump(start, zoom, bearing, pitch, roll);
+    this.#engine.jump(start, zoom, bearing, pitch, roll, elevation);
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = element("div", "mapboxgl-canvas-container", this.#container);

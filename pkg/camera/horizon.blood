@@ -21,26 +21,35 @@ pub struct Depths {
 
 pub fn Camera.depths(c: Camera) -> Depths {
     let away = c.height * c.away
-    let meter = c.pixels_of_meter() / (away * c.up)
-    let base = c.relief.base * c.relief.times
-    let sea = std.num.max(1.0 + base * meter, 0.5)
-    let lowest = std.num.min(std.num.min(base, c.relief.deepest * c.relief.times), base + 1.0 / meter - BELOW)
+    let limited = std.num.min(c.pitch, FLATTEST) * PI / 180.0
+    let meter = c.pixels_of_meter() / (away * limited.cos())
+    let sea = std.num.max(1.0 + c.elevation * meter, 0.5)
+    let altitude = c.up * away / c.pixels_of_meter() + c.elevation
+    let lowest = std.num.min(std.num.min(c.elevation, c.relief.deepest * c.relief.times), altitude - BELOW)
     let down = if lowest < 0.0 { sea - lowest * meter } else { sea }
     // The highest that ground is seen: at the top of the screen, or a little below the horizon.
     let flattest = (FLATTEST - c.pitch) * PI / 180.0
     let near_horizon = if c.pitch == 0.0 { flattest } else { (std.num.min(SHARE * c.up / c.lean, flattest.tan())).atan() }
     let top = std.num.min((c.up_most() / away).atan(), std.num.max(near_horizon, (90.0 - FLATTEST) * PI / 180.0))
-    let more = c.lean * top.sin() / std.num.max((PI / 2.0 - c.pitch * PI / 180.0 - top).sin(), 0.01)
+    let more = limited.sin() * top.sin() / std.num.max((PI / 2.0 - c.pitch * PI / 180.0 - top).sin(), 0.01)
     Depths { sea, far: down * (1.0 + more) * OVER_FAR }
 }
 
-/// Where the sky begins, and where flat ground at sea level ends, in pixels above the middle of the screen. Nothing without a tilt.
+/// Where flat ground at sea level meets the sky on a tilted map, in pixels above the middle of the screen.
+pub fn Camera.least_horizon(c: Camera) -> f64 {
+    let away = c.height * c.away
+    away * std.num.min(SHARE * c.up / c.lean, ((FLATTEST - c.pitch) * PI / 180.0).tan())
+}
+
+/// Where the sky begins, and where the ground ends, in pixels above the middle of the screen. Nothing without a tilt.
 pub fn Camera.horizon(c: Camera) -> Option<(f64, f64)> {
     if c.pitch == 0.0 { return .None }
     let away = c.height * c.away
-    let lowest = std.num.min(std.num.min(c.relief.base, c.relief.deepest), 0.0)
-    let high = c.up + (c.relief.base - lowest) * c.rise() / away
+    let least = c.least_horizon()
+    let ground = std.num.min(std.num.min(0.0, c.elevation), c.relief.deepest * c.relief.times)
+    let height = away * c.up + (c.elevation - ground) * c.pixels_of_meter()
+    if c.lean <= 1e-6 || height <= 0.0 { return .Some((least, least)) }
+    let high = c.up + (c.elevation - ground) * c.pixels_of_meter() / away
     let end = away * (c.up - high / c.depths().far) / c.lean
-    let least = away * std.num.min(SHARE * c.up / c.lean, ((FLATTEST - c.pitch) * PI / 180.0).tan())
     .Some((std.num.max(end - 1.0, least), end))
 }

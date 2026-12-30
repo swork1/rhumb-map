@@ -102,15 +102,21 @@ pub fn map_new() -> u64 { std.hot.box_new<Held>(Held { view: view.View.new(), an
 @export("map_remove")
 pub fn map_remove(map: u64) { std.hot.box_drop<Held>(map) }
 
-/// Goes to a place, in degrees. What is not a number stays as it is, or as the style says. Returns what happened, as in
+/// Goes to a place, in degrees, and an elevation in meters. What is not a number stays as it is, or as the style says. Returns what happened, as in
 /// `pkg/view/motion.blood`.
 @export("map_jump")
-pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f64, roll: f64) -> u32 {
+pub fn map_jump(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f64, roll: f64, elevation: f64) -> u32 {
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
         let center = if lon == lon && lat == lat { Option<camera.Center>.Some(camera.Center { lon, lat }) } else { Option<camera.Center>.None }
-        held.view.jump(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None }, if bearing - bearing == 0.0 { Option<f64>.Some(bearing) } else { Option<f64>.None }, if pitch == pitch { Option<f64>.Some(pitch) } else { Option<f64>.None }, if roll == roll { Option<f64>.Some(roll) } else { Option<f64>.None })
+        held.view.jump_to(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None }, if bearing - bearing == 0.0 { Option<f64>.Some(bearing) } else { Option<f64>.None }, if pitch == pitch { Option<f64>.Some(pitch) } else { Option<f64>.None }, if roll == roll { Option<f64>.Some(roll) } else { Option<f64>.None }, if elevation == elevation { Option<f64>.Some(elevation) } else { Option<f64>.None })
         held.view.tell()
     }
+}
+
+/// Whether the middle of the screen follows the ground: 1, or 0.
+@export("map_set_center_clamped")
+pub fn map_set_center_clamped(map: u64, on: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_center_clamped(on != 0) }
 }
 
 /// Puts the eye at a place, as `pkg/camera/eye.blood` says, with this bearing and pitch. Returns what happened, like `map_jump`.
@@ -276,7 +282,8 @@ pub fn map_go_on(map: u64, time: f64, width: f64, height: f64) -> u32 {
 }
 
 /// Writes where the map looks: degrees east, degrees north, the zoom, its two limits, the zoom that it is on its way to,
-/// which way is up, how far it is tilted, the two limits of that, and how far the screen is rolled.
+/// which way is up, how far it is tilted, the two limits of that, and how far the screen is rolled, with the height of
+/// the middle of the screen and whether it follows the ground.
 @export("map_where")
 pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
@@ -286,8 +293,9 @@ pub fn map_where(map: u64, width: f64, height: f64, mut out: [f64]) {
     let (lowest, highest) = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.pitch_limits() }
     let ahead = std.hot.with_box<Held, f64>(map) { held => held.view.zoom_ahead(width, height) }
     let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
-    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z, eye.base() * eye.times(), eye.roll()]
-    for i in 0..std.num.min(out.len(), 20) { out[i] = parts[i] }
+    let clamped = std.hot.with_box<Held, bool>(map) { held => held.view.center_clamped() }
+    let parts = [center.lon, center.lat, eye.zoom(), least, most, ahead, eye.bearing(), eye.pitch(), lowest, highest, edges.top, edges.right, edges.bottom, edges.left, eye.angle(), at.x, at.y, at.z, eye.elevation(), eye.roll(), if clamped { 1.0 } else { 0.0 }]
+    for i in 0..std.num.min(out.len(), 21) { out[i] = parts[i] }
 }
 
 /// Reads a style, resolving relative URLs against `base` when non-empty. `state` is a JSON object with the page's values for the whole style. Returns the length of the answer, a `StyleAnswer` in JSON, which `map_answer` gives.

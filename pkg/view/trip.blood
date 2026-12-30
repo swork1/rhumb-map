@@ -13,6 +13,7 @@ pub struct Trip {
     pub bearing: Option<f64>,
     pub pitch: Option<f64>,
     pub roll: Option<f64>,
+    pub elevation: Option<f64>,
     /// Room to keep free at the top, right, bottom and left from then on, or empty.
     pub padding: Vec<f64>,
     /// Where the place comes, in pixels from the middle of the screen.
@@ -39,6 +40,8 @@ priv struct Going {
     padding: (camera.Padding, camera.Padding),
     duration: f64,
     easing: Vec<f64>,
+    /// The elevation of the middle of the screen at the start and at the end, in meters above sea level.
+    elevation: (f64, f64),
     /// When its first step was.
     start: Option<f64>,
 }
@@ -64,12 +67,16 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
     }
     let duration = trip.duration ?? if trip.fly { 1000.0 * travel.length() / trip.speed } else { EASE_TIME }
     if trip.duration_most is .Some(most) && duration > most { duration = 0.0 }
+    let target = if view.clamped && view.has_terrain() {
+        view.height_at(travel.goal().center(), true) ?? from.elevation()
+    } else { trip.elevation ?? from.elevation() }
     if !(duration > 0.0) {
         view.padding = padding
+        view.elevation = target
         view.look(travel.goal())
         return
     }
-    view.motion.going = .Some(Going { travel, padding: (view.padding, padding), duration, easing: trip.easing.clone(), start: .None })
+    view.motion.going = .Some(Going { travel, padding: (view.padding, padding), duration, easing: trip.easing.clone(), elevation: (from.elevation(), target), start: .None })
 }
 
 /// The map stays where it is now.
@@ -90,6 +97,7 @@ pub fn View.go_further(mut view: View, time: f64) {
     let part = (time - start) / going.duration
     if part >= 1.0 {
         view.padding = going.padding.1
+        view.elevation = going.elevation.1
         view.look(going.travel.goal())
         view.motion.going = .None
         return
@@ -97,9 +105,10 @@ pub fn View.go_further(mut view: View, time: f64) {
     if part > 0.0 {
         let done = camera.eased(part, going.easing)
         view.padding = going.padding.0.towards(going.padding.1, done)
+        view.elevation = going.elevation.0 + (going.elevation.1 - going.elevation.0) * done
         view.look(going.travel.at(done))
     }
-    if going.start is .None { view.motion.going = .Some(Going { travel: going.travel.clone(), padding: going.padding, duration: going.duration, easing: going.easing.clone(), start: .Some(start) }) }
+    if going.start is .None { view.motion.going = .Some(Going { travel: going.travel.clone(), padding: going.padding, duration: going.duration, easing: going.easing.clone(), elevation: going.elevation, start: .Some(start) }) }
 }
 
 /// The direction to turn to from `from`: the short way, and near what it is now.

@@ -98,7 +98,8 @@ pub fn Camera.quarters(c: Camera, spot: Spot) -> Vec<Spot> {
 priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64, finer: f64) -> Vec<(f64, Spot)> {
     let (area, sight, world) = (c.area(), c.sight(), c.world())
     let far = c.height * c.away
-    let above = far * c.up
+    // How high the eye is above the middle of the map, in pixels.
+    let above = (far * c.up).abs()
     let (east, south) = c.on_map(0.0, far * c.lean)
     let loading = c.distance_loading()
     let middle = std.num.max(zoom, 0.0).to_u64()
@@ -123,8 +124,10 @@ priv fn Camera.spots_by_distance(c: Camera, zoom: f64, min: u64, max: u64, finer
             let (across, along) = (std.num.max((dx - east).abs() - half, 0.0), std.num.max((dy - south).abs() - half, 0.0))
             let distance = across * across + along * along + above * above
             // The usual angle keeps our form. At another angle MapLibre's formula is used, with the same finer far tiles.
-            if loading == 1.0 { distance * distance * distance > (if spot.z < middle { limit_far } else { limit }) * half * half * half * half }
-            else { distance.pow(1.0 + loading / 2.0) > (if spot.z < middle { tilt_limit_far } else { tilt_limit }) * half * half }
+            // Past straight down the eye looks back, so no tile is far because its zoom is low.
+            let far = c.up >= 0.0 && spot.z < middle
+            if loading == 1.0 { distance * distance * distance > (if far { limit_far } else { limit }) * half * half * half * half }
+            else { distance.pow(1.0 + loading / 2.0) > (if far { tilt_limit_far } else { tilt_limit }) * half * half }
         }
         if is_small { found.push((dx * dx + dy * dy, spot)); continue }
         for i in 0..4u64 { open.push(Spot { z: spot.z + 1, x: spot.x * 2 + i % 2, y: spot.y * 2 + i / 2, world: spot.world }) }
