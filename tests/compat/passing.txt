@@ -22,6 +22,7 @@ background-pattern/zoomed
 basic-v9/z0
 basic-v9/z0-narrow-y
 basic-v9/z0-wide-x
+bright-v9/z0
 canvas/default
 canvas/power-of-two
 canvas/update
@@ -87,6 +88,8 @@ circle-translate-anchor/viewport
 circle-translate/default
 circle-translate/function
 circle-translate/literal
+collator/default
+collator/resolved-locale
 color-relief/custom-encoding-all-zero-factors
 color-relief/custom-encoding-zero-factor
 color-relief/hillshade
@@ -218,6 +221,10 @@ combinations/symbol-translucent--hillshade-translucent
 combinations/symbol-translucent--line-translucent
 combinations/symbol-translucent--raster-translucent
 combinations/symbol-translucent--symbol-translucent
+custom-layer-js/depth
+custom-layer-js/null-island
+custom-layer-js/tent-3d
+custom-layer-js/uniform-buffer-bindings
 debug/collision-horizon-cutoff
 debug/collision-icon-text-line-translate
 debug/collision-icon-text-point-translate
@@ -240,12 +247,14 @@ debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-map/t
 debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-map
 debug/collision-text-translate/rotation-alignment-viewport/pitch-alignment-viewport/text-translate-anchor-viewport
 debug/collision-variable-anchor/base
+debug/overdraw
 debug/padding/ease-to-btm-distort
 debug/padding/ease-to-left-distort
 debug/padding/ease-to-no-distort
 debug/padding/ease-to-right-distort
 debug/padding/ease-to-top-distort
 debug/padding/set-padding
+distance/paint-text
 empty/empty
 extent/1024-circle
 extent/1024-fill
@@ -343,6 +352,7 @@ fill-layer-blend/lighten
 fill-layer-blend/luminosity
 fill-layer-blend/multiply
 fill-layer-blend/no-features
+fill-layer-blend/overdraw-inspector
 fill-layer-blend/overlap
 fill-layer-blend/overlay
 fill-layer-blend/plus-lighter
@@ -1063,8 +1073,10 @@ regressions/mapbox-gl-js#7066
 regressions/mapbox-gl-js#7172
 regressions/mapbox-gl-js#7271
 regressions/mapbox-gl-js#7302
+regressions/mapbox-gl-js#7708
 regressions/mapbox-gl-js#8026
 regressions/mapbox-gl-js#8273
+regressions/mapbox-gl-js#8817
 regressions/mapbox-gl-js#9009
 regressions/mapbox-gl-js#9518
 regressions/mapbox-gl-native#10849
@@ -1082,6 +1094,7 @@ regressions/mapbox-gl-native#6820
 regressions/mapbox-gl-native#6903
 regressions/mapbox-gl-native#7241
 regressions/mapbox-gl-native#7357
+regressions/mapbox-gl-native#7572
 regressions/mapbox-gl-native#7714
 regressions/mapbox-gl-native#7792
 regressions/mapbox-gl-native#8078
