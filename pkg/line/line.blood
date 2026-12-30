@@ -76,6 +76,12 @@ pub fn Lines.differ(mut lines: Lines, kinds: Vec<Kind>) { lines.kinds = kinds.cl
 pub fn Lines.know(mut lines: Lines, ways: Vec<(f64, f64)>) { lines.ways = ways.clone() }
 
 /// How many numbers there are for each corner.
+///
+/// `web/drawing.js` gives consecutive pairs of numbers to attribute places 0, 1, 2, ..., and a last single number to
+/// the group in place 3. So fields past place 3 must come in pairs, or a trailing single would overwrite the group:
+/// `Offset` adds five (group, distance, shift x/y, offset_far), and `Kind.graded` adds three (part start, end,
+/// progress), so they take six and four. A graded line asks for GroupAndDistance instead of Offset, so its total is
+/// still 12, as before.
 pub fn Lines.each(lines: Lines) -> u64 {
     NUMBERS + match lines.more { .Nothing => 0, .Group => 1, .GroupAndDistance => 2, .Offset => 6 } + if lines.kind.graded { 4 } else { 0 }
 }
@@ -264,6 +270,16 @@ priv fn join_shift(from: Way, to: Way) -> Way {
     capped(from.side().plus(to.side()).times(1.0 / denom))
 }
 
+/// How far around a turn a round slice lies, from 0 to 1. `cos` is the cosine between the two ways.
+/// Mixing their normals straight turns faster in the middle than around a circle; this bends the mix so the slices
+/// spread evenly, as a round turn does. The two curves in `cos` are fits for that bend.
+priv fn round_fraction(cos: f64, part: f64) -> f64 {
+    let middle = part - 0.5
+    let quartic = 1.0904 + cos * (-3.2452 + cos * (3.55645 - cos * 1.43519))
+    let quadratic = 0.848013 + cos * (-1.06021 + cos * 0.215638)
+    part + part * middle * (part - 1.0) * (quartic * middle * middle + quadratic)
+}
+
 /// A turn from one way to another. `closes` says that the line ends in this turn, where it also started.
 /// `given` is the way a point near the turn moves sideways, when it is not the turn's own.
 priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: bool, given: Option<Way>) {
@@ -295,20 +311,16 @@ priv fn Lines.turn(mut lines: Lines, mut pen: Pen, from: Way, to: Way, closes: b
     let (first, inner) = if outside > 0.0 { (edge.left, edge.right) } else { (edge.right, edge.left) }
     let last = first
     if lines.kind.join == .Round {
+        // MapLibre uses a slice for every 20 degrees of the turn, estimated from the two normals.
         let cos_half = ((1.0 + cos) / 2.0).sqrt()
-        let approx = 2.0 * (2.0 - 2.0 * cos_half).sqrt()
-        let steps = std.num.max((approx * 9.0 / std.f64.PI).round().to_u64(), 1)
-        let prev = from.side()
-        let diff = to.side().plus(prev.times(-1.0))
-        let A = 1.0904 + cos * (-3.2452 + cos * (3.55645 - cos * 1.43519))
-        let B = 0.848013 + cos * (-1.06021 + cos * 0.215638)
-        for m in 1..steps {
-            let t = m.to_f64() / steps.to_f64()
-            if t != 0.5 {
-                let t2 = t - 0.5
-                t = t + t * t2 * (t - 1.0) * (A * t2 * t2 + B)
-            }
-            let turned = prev.plus(diff.times(t))
+        let angle = 2.0 * (2.0 - 2.0 * cos_half).sqrt()
+        let slices = std.num.max((angle * 9.0 / std.f64.PI).round().to_u64(), 1)
+        let first_normal = from.side()
+        let last_normal = to.side()
+        let change = last_normal.plus(first_normal.times(-1.0))
+        for m in 1..slices {
+            let t = round_fraction(cos, m.to_f64() / slices.to_f64())
+            let turned = first_normal.plus(change.times(t))
             let long = (turned.x * turned.x + turned.y * turned.y).sqrt()
             let next = lines.put(pen, Corner { beside: turned.times(outside / long), ..old }, shift)
             for n in [inner, last, next] { lines.order.push(n) }
@@ -431,66 +443,37 @@ priv fn near_point(at: Way, other: Way, near: f64, unit: f64) -> Option<Way> {
 priv fn near_turns(way: [Way], closed: bool, near: f64, offset: bool, unit: f64) -> Vec<Node> {
     let all: Vec<Node> = []
     let count = way.len()
-    if !closed {
-        let last = way[0]
-        all.push(Node { at: way[0], shift: .None })
-        for i in 1..count - 1 {
-            let at = way[i]
-            let before = way[i - 1]
-            let after = way[i + 1]
-            let from = heading(before, at)
-            let to = heading(at, after)
-            let sharp = from.dot(to) < SHARP
-            let join: Option<Way> = if sharp && offset { Option.Some(join_shift(from, to)) } else { .None }
-            if sharp && distance(last, at) > 2.0 * near {
-                if near_point(at, last, near, unit) is .Some(point) {
-                    all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(from.side(), j)) } else { .None } })
-                }
+    if count == 0 { return all }
+    let last = way[0]
+    // A ring adds one step at the end for the near point before its first corner.
+    let steps = if closed && count > 2 { count + 1 } else { count }
+    for step in 0..steps {
+        let i = step % count
+        let at = way[i]
+        let wrap = step == count
+        let end = !closed && (i == 0 || i + 1 == count)
+        let before = way[(i + count - 1) % count]
+        let after = way[(i + 1) % count]
+        let from = if end { at } else { heading(before, at) }
+        let to = if end { at } else { heading(at, after) }
+        let sharp = !end && from.dot(to) < SHARP
+        let join: Option<Way> = if sharp && offset { Option.Some(join_shift(from, to)) } else { .None }
+        if sharp && (wrap || !closed || i > 0) {
+            let origin = if closed { before } else { last }
+            if near_point(at, origin, near, unit) is .Some(point) {
+                all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(from.side(), j)) } else { .None } })
             }
+        }
+        if !wrap {
             all.push(Node { at, shift: .None })
             let next = at
-            if sharp && i + 1 < count {
+            if sharp {
                 if near_point(at, after, near, unit) is .Some(point) {
                     all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(to.side(), j)) } else { .None } })
                     next = point
                 }
             }
-            last = next
-        }
-        if count > 1 { all.push(Node { at: way[count - 1], shift: .None }) }
-        return all
-    }
-    for i in 0..count {
-        let at = way[i]
-        let before = way[(i + count - 1) % count]
-        let after = way[(i + 1) % count]
-        let from = heading(before, at)
-        let to = heading(at, after)
-        let sharp = from.dot(to) < SHARP
-        let join: Option<Way> = if sharp && offset { Option.Some(join_shift(from, to)) } else { .None }
-        if sharp && i > 0 {
-            if near_point(at, before, near, unit) is .Some(point) {
-                all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(from.side(), j)) } else { .None } })
-            }
-        }
-        all.push(Node { at, shift: .None })
-        if sharp {
-            if near_point(at, after, near, unit) is .Some(point) {
-                all.push(Node { at: point, shift: if join is .Some(j) { .Some(near_shift(to.side(), j)) } else { .None } })
-            }
-        }
-    }
-    if count > 2 {
-        let at = way[0]
-        let before = way[count - 1]
-        let after = way[1]
-        let from = heading(before, at)
-        let to = heading(at, after)
-        if from.dot(to) < SHARP {
-            if near_point(at, before, near, unit) is .Some(point) {
-                let shift: Option<Way> = if offset { Option.Some(near_shift(from.side(), join_shift(from, to))) } else { .None }
-                all.push(Node { at: point, shift })
-            }
+            if !closed { last = next }
         }
     }
     all

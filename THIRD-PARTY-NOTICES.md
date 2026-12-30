@@ -115,7 +115,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/camera/covering.blood` | How coarse far tiles are at other fields of view (`covering_tiles.ts`) |
 | `pkg/graphics/hillshade.blood`, `pkg/view/hills/` | Shading hills, slopes at low zooms, tile borders |
 | `pkg/graphics/heatmap.blood`, `pkg/view/heatmap.blood` | The curve of a point, the size of its square, the smaller picture, the colors |
-| `pkg/line/line.blood` | When one kind of turn becomes another |
+| `pkg/line/line.blood` | When one kind of turn becomes another, and the slices and spacing of a round turn |
 | `pkg/symbol/lines.blood` | Breaking text into lines |
 | `pkg/symbol/bend.blood` | Circles along words |
 | `pkg/symbol/along.blood` | Cutting tiles that are shown larger (`vector_tile_overzoomed.ts`) |

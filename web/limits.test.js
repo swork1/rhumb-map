@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { openBrowser } from "../tests/browser/open_browser.js";
 
-const browser = await openBrowser();
+// A 1x1 blue PNG, and a one-line vector tile across the middle of layer "roads".
+const BLUE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==", "base64");
+const ROAD = Buffer.from("Ghp4AgoFcm9hZHMSDBgCIggJAIAgCoBAACiAIA==", "base64");
+const browser = await openBrowser({ files: { "/tiles/0/0/0.png": BLUE, "/tiles/0/0/0.mvt": ROAD } });
 after(() => browser.close());
 
 /** Runs in the page: makes a map, does what `does` says, and tells the edges of what can be seen after each step. */
@@ -49,6 +52,46 @@ test("a map can go out below zoom 0, down to -2, unless its minZoom says otherwi
     ["setZoom", -5], ["setMinZoom", 1], ["setZoom", -1]] });
   assert.ok(seen[1][4] < 0, `${seen[1]}`);
   assert.equal(seen[3][4], 1);
+});
+
+test("at zoom -2, vector and raster sources draw zoom 0 tiles, and minZoom resets to -2", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 100px; height: 100px";
+    const errors = [];
+    const map = new Map({
+      container, center: [0, 0], zoom: -2, interactive: false, attributionControl: false, preserveDrawingBuffer: true, fadeDuration: 0,
+      style: {
+        version: 8,
+        sources: {
+          r: { type: "raster", tiles: ["/tiles/{z}/{x}/{y}.png"], minzoom: 0, maxzoom: 0 },
+          v: { type: "vector", tiles: ["/tiles/{z}/{x}/{y}.mvt"], minzoom: 0, maxzoom: 0 },
+        },
+        layers: [
+          { id: "r", type: "raster", source: "r", paint: { "raster-fade-duration": 0 } },
+          { id: "l", type: "line", source: "v", "source-layer": "roads", paint: { "line-color": "#ff0000", "line-width": 20 } },
+        ],
+      },
+    });
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("idle");
+    const gl = map.getCanvas().getContext("webgl2");
+    const px = new Uint8Array(4);
+    gl.readPixels(50, 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const tiles = performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname).filter((path) => path.startsWith("/tiles/"));
+    const least = map.getMinZoom();
+    map.setMinZoom(1);
+    map.setMinZoom();
+    const reset = map.getMinZoom();
+    map.remove();
+    return { pixel: [...px], errors, tiles, least, reset };
+  });
+  assert.deepEqual(seen.errors, []);
+  assert.ok(seen.pixel[0] > 200 && seen.pixel[2] < 30, `expected the red line, got ${seen.pixel}`);
+  assert.ok(seen.tiles.includes("/tiles/0/0/0.png") && seen.tiles.includes("/tiles/0/0/0.mvt"), `${seen.tiles}`);
+  assert.ok(seen.tiles.every((path) => path.startsWith("/tiles/0/")), `${seen.tiles}`);
+  assert.equal(seen.least, -2);
+  assert.equal(seen.reset, -2);
 });
 
 test("without copies, the world is never narrower than the map", async () => {

@@ -66,7 +66,7 @@ test "names that double a value each time do not fill the memory" {
     for doubled in [r#"["concat", ["var", "a"], ["var", "a"]]"#, r#"["semiliteral", [["var", "a"], ["var", "a"]]]"#] {
         let text = "[\"length\", [\"concat\", [\"var\", \"a\"]]]"
         for _ in 0..60 { text = "[\"let\", \"a\", $doubled, $text]" }
-        assert at_ten("[\"let\", \"a\", [\"get\", \"name\"], $text]", .Number)? == "is not a number"
+        assert at_ten("[\"let\", \"a\", [\"get\", \"name\"], $text]", .Number)? == "is too large"
     }
 }
 

@@ -116,7 +116,7 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             let values = [work_out(arg, at, mut known)? for arg in args]
             let result = calculate(node.op, values)?
             // These can double what they get, so a few dozen of them inside each other could fill the memory.
-            if node.op is .Concat | .Join | .List | .Format { .. } && result.size() > SIZE_MOST { fail NoValue { why: "is not a ${"number"}" } }
+            if node.op is .Concat | .Join | .List | .Format { .. } && result.size() > SIZE_MOST { fail NoValue { why: "is too large" } }
             result
         }
     }
@@ -196,7 +196,4 @@ priv fn sorts(order: Order, a: Value, b: Value) -> bool fails { NoValue } {
     }
     match order { .Less => less, .LessOrEqual => less || same, .More => !less && !same, .MoreOrEqual => !less }
 }
-
-
-
 
