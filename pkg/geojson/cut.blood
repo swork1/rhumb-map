@@ -73,11 +73,11 @@ priv fn cut_ring(spots: Vec<Spot>, box: Bounds) -> Vec<Spot> {
 priv fn ring_beside(ring: Vec<Spot>, band: Band, border: f64, side: f64) -> Vec<Spot> {
     let kept: Vec<Spot> = []
     for i in 0..ring.len() {
-        let (from, to) = (ring[if i == 0 { ring.len() - 1 } else { i - 1 }], ring[i])
+        let (from, to) = (ring[i], ring[(i + 1) % ring.len()])
         let was_in = (band.of(from) - border) * side >= 0.0
         let is_in = (band.of(to) - border) * side >= 0.0
+        if was_in { kept.push(from) }
         if was_in != is_in { kept.push(band.meet(from, to, border)) }
-        if is_in { kept.push(to) }
     }
     kept
 }

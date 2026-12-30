@@ -251,6 +251,12 @@ pub fn Style.free_unused(mut style: Style) {
         style.sorts[i].text = ""
         style.free_sorts.push(i)
     }
+    style.free_roundings = []
+    for i in 0..style.roundings.len() {
+        if style.layers.any({ l => l.rounding() == .Some(i) }) { continue }
+        style.roundings[i].text = ""
+        style.free_roundings.push(i)
+    }
     style.free_ends = []
     for i in 0..style.ends.len() {
         if style.layers.any({ l => l.look is .Line { line: one } && one.ends == .Some(i) }) { continue }

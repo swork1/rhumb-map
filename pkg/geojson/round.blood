@@ -1,0 +1,157 @@
+/// Rounds the corners of polygon rings, as MapLibre does, before a tile is cut into triangles and drawn.
+namespace geojson
+
+/// The mean radius of the Earth in meters, as Web Mercator uses it.
+priv const EARTH_RADIUS: f64 = 6371008.8
+/// The cosine of the shallowest turn that is not rounded, 5 degrees.
+priv const STRAIGHT_DOT: f64 = 0.9961946980917455
+/// How much of an edge a corner may take, at most.
+priv const EDGE_SHARE: f64 = 0.2
+/// How many radians one segment of an arc spans at most, 30 degrees.
+priv const ARC_STEP: f64 = 0.5235987755982988
+
+/// The rounding distance in units of a tile, from meters at the middle of the tile.
+pub fn tile_units(meters: f64, place: rhumb_tile.Place, extent: f64) -> f64 {
+    if meters <= 0.0 { return 0.0 }
+    let side = (1u64 << place.z).to_f64()
+    let y = (place.y.to_f64() + 0.5) / side
+    let latitude = (std.f64.PI * (1.0 - 2.0 * y)).sinh().atan()
+    let scale = 1.0 / latitude.cos()
+    let circumference = 2.0 * std.f64.PI * EARTH_RADIUS
+    meters * (scale / circumference) * side * extent
+}
+
+/// Whether an edge lies on a line where the tile was cut, so its corners stay sharp.
+pub fn is_boundary(a: rhumb_tile.Point, b: rhumb_tile.Point, extent: f64) -> bool {
+    let (ax, ay, bx, by) = (a.x.to_f64(), a.y.to_f64(), b.x.to_f64(), b.y.to_f64())
+    ax == bx && (ax < 0.0 || ax > extent) || ay == by && (ay < 0.0 || ay > extent)
+}
+
+/// Rounds a ring's corners by `distance` tile units and snaps the result to the integer grid.
+pub fn round_ring(ring: [rhumb_tile.Point], extent: f64, distance: f64) -> Vec<rhumb_tile.Point> {
+    let count = ring.len()
+    if count < 3 || distance <= 0.0 { return [p for p in ring] }
+    let out: Vec<rhumb_tile.Point> = []
+    for i in 0..count {
+        let previous = ring[if i == 0 { count - 1 } else { i - 1 }]
+        let current = ring[i]
+        let next = ring[(i + 1) % count]
+        if is_boundary(previous, current, extent) || is_boundary(current, next, extent) { out.push(current) }
+        else { append_corner(mut out, previous, current, next, distance) }
+    }
+    let snapped = snap(out)
+    if snapped.len() < 3 { [p for p in ring] } else { snapped }
+}
+
+/// Replaces one corner with its arc, or keeps it when the turn is too shallow or too sharp.
+priv fn append_corner(
+    mut out: Vec<rhumb_tile.Point>, prev: rhumb_tile.Point, current: rhumb_tile.Point, next: rhumb_tile.Point, distance: f64,
+) {
+    let (cx, cy) = (current.x.to_f64(), current.y.to_f64())
+    let (uax, uay) = (prev.x.to_f64() - cx, prev.y.to_f64() - cy)
+    let (ubx, uby) = (next.x.to_f64() - cx, next.y.to_f64() - cy)
+    let len_a = uax.hypot(uay)
+    let len_b = ubx.hypot(uby)
+    if len_a < 1e-6 || len_b < 1e-6 { out.push(current); return }
+    let (uax, uay, ubx, uby) = (uax / len_a, uay / len_a, ubx / len_b, uby / len_b)
+    let dot = uax * ubx + uay * uby
+    if dot.abs() > STRAIGHT_DOT { out.push(current); return }
+    let radius = std.num.min(distance, std.num.min(len_a * EDGE_SHARE, len_b * EDGE_SHARE))
+    if radius <= 0.0 { out.push(current); return }
+    let (tax, tay) = (cx + uax * radius, cy + uay * radius)
+    let (tbx, tby) = (cx + ubx * radius, cy + uby * radius)
+    let (bx, by) = (uax + ubx, uay + uby)
+    let blen = bx.hypot(by)
+    let cos_half = ((1.0 + dot) / 2.0).sqrt()
+    if blen < 1e-12 || cos_half < 1e-12 { out.push(current); return }
+    let reach = radius / cos_half
+    let (mx, my) = (cx + bx / blen * reach, cy + by / blen * reach)
+    let (vax, vay, vbx, vby) = (tax - mx, tay - my, tbx - mx, tby - my)
+    let sweep = (vax * vby - vay * vbx).atan2(vax * vbx + vay * vby)
+    let steps = std.num.max(2.0, (sweep.abs() / ARC_STEP - 1e-6).ceil()).to_u64()
+    for s in 0..=steps {
+        let turn = sweep * (s.to_f64() / steps.to_f64())
+        let (sn, cs) = (turn.sin(), turn.cos())
+        out.push(rhumb_tile.Point { x: js_round(mx + cs * vax - sn * vay), y: js_round(my + sn * vax + cs * vay) })
+    }
+}
+
+/// Rounds to the integer grid, drops points that land on their neighbour, and drops a repeated last point.
+priv fn snap(ring: Vec<rhumb_tile.Point>) -> Vec<rhumb_tile.Point> {
+    let out: Vec<rhumb_tile.Point> = []
+    for p in ring {
+        if out.len() > 0 && out[out.len() - 1] == p { continue }
+        out.push(p)
+    }
+    while out.len() > 1 && out[0] == out[out.len() - 1] { let _ = out.try_pop() }
+    out
+}
+
+/// Rounds like JavaScript's Math.round: halves go towards positive infinity.
+priv fn js_round(n: f64) -> i64 { (n + 0.5).floor().to_i64() }
+
+/// Rounds the rings of the areas of a layer and cuts them into triangles again. Other layers keep what they had.
+pub fn round_layer(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f64) -> rhumb_tile.Layer {
+    let factor = scale_for(layer.extent)
+    let extent = layer.extent.to_f64() * factor.to_f64()
+    let distance = tile_units(meters, place, extent)
+    if distance <= 0.0 { return layer.clone() }
+    let out = layer.clone()
+    let old = std.mem.replace(mut out.shapes, rhumb_tile.Shapes.new())
+    let shapes = rhumb_tile.Shapes.new()
+    let had_lines = old.features.any({ f => f.kind != rhumb_tile.POINT && f.kind != rhumb_tile.AREA && f.triangles.len() > 0 })
+    for i in 0..old.features.len() {
+        let feature = old.features[i]
+        let first_part = shapes.parts.len()
+        append_rounded_parts(mut shapes, old, feature, extent, distance, factor)
+        shapes.features.push(rhumb_tile.Feature {
+            kind: feature.kind, parts: rhumb_tile.Run { start: first_part, end: shapes.parts.len() },
+            triangles: rhumb_tile.Run { start: 0, end: 0 }, parent: feature.parent,
+        })
+    }
+    out.extent = layer.extent * factor
+    out.shapes = shapes
+    cut_triangles(mut out, !had_lines)
+    out
+}
+
+/// Rounds the shape of one feature into a layer of its own, without its properties and without cutting triangles again. `.None` when it has no ring to round.
+pub fn round_feature(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f64, index: u64) -> Option<rhumb_tile.Layer> {
+    let factor = scale_for(layer.extent)
+    let extent = layer.extent.to_f64() * factor.to_f64()
+    let distance = tile_units(meters, place, extent)
+    if distance <= 0.0 { return .None }
+    let feature = layer.shapes.features[index]
+    let roundable = false
+    for pi in feature.parts.start..feature.parts.end {
+        let part = layer.shapes.parts[pi]
+        if part.role != .LeftOut && (feature.kind == rhumb_tile.AREA || part.closed) && layer.shapes.points_of(part).len() >= 3 { roundable = true }
+    }
+    if !roundable { return .None }
+    let shapes = rhumb_tile.Shapes.new()
+    append_rounded_parts(mut shapes, layer.shapes, feature, extent, distance, factor)
+    // Hit tests only ask whether a feature has triangles, not where they are, so the run is kept without cutting again.
+    shapes.features.push(rhumb_tile.Feature {
+        kind: feature.kind, parts: rhumb_tile.Run { start: 0, end: shapes.parts.len() },
+        triangles: feature.triangles, parent: feature.parent,
+    })
+    .Some(rhumb_tile.Layer { name: layer.name, extent: layer.extent * factor, version: layer.version, grows: layer.grows, shapes, ids: [], columns: [] })
+}
+
+/// How much the coordinates grow so that the tile has the 8192 grid MapLibre snaps to.
+priv fn scale_for(extent: i64) -> i64 {
+    if extent > 0 && extent < 8192 && 8192 % extent == 0 { 8192 / extent } else { 1 }
+}
+
+/// Appends the parts of one feature, with the rings that are areas or closed rounded.
+priv fn append_rounded_parts(mut shapes: rhumb_tile.Shapes, old: rhumb_tile.Shapes, feature: rhumb_tile.Feature, extent: f64, distance: f64, factor: i64) {
+    for pi in feature.parts.start..feature.parts.end {
+        let part = old.parts[pi]
+        let ring = [rhumb_tile.Point { x: p.x * factor, y: p.y * factor } for p in old.points_of(part)]
+        let first_point = shapes.points.len()
+        let rounded = part.role != .LeftOut && (feature.kind == rhumb_tile.AREA || part.closed) && ring.len() >= 3
+        if rounded { for p in round_ring(ring, extent, distance) { shapes.points.push(p) } }
+        else { for p in ring { shapes.points.push(p) } }
+        shapes.parts.push(rhumb_tile.Part { points: rhumb_tile.Run { start: first_point, end: shapes.points.len() }, closed: part.closed, role: part.role })
+    }
+}

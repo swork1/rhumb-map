@@ -93,7 +93,7 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
 
 /// Whether a setting of a layer is in its `"layout"`. All others are in `"paint"`.
 priv fn is_layout(name: str) -> bool {
-    name == "visibility" || name.ends_with("-sort-key") || has_rule(ENDS, name) || has_rule(LAYOUT, name)
+    name == "visibility" || name.ends_with("-sort-key") || has_rule(ENDS, name) || has_rule(LAYOUT, name) || has_rule(BUILDING_LAYOUT, name)
 }
 
 priv fn has_rule(rules: [(str, Usual, bool)], key: str) -> bool {
@@ -162,6 +162,16 @@ pub fn Style.read_sort(mut style: Style, value: std.json.Cursor, place: str, key
     if style.free_sorts.try_pop() is .Some(i) { style.sorts[i] = new; return .Some(i) }
     style.sorts.push(new)
     .Some(style.sorts.len() - 1)
+}
+
+/// The number of a rounding distance in the style. Layers with the same one share it.
+pub fn Style.use_rounding(mut style: Style, text: str, setting: Setting) -> Option<u64> {
+    if setting.is_always(0.0) { return .None }
+    for i in 0..style.roundings.len() { if style.roundings[i].text == text { return .Some(i) } }
+    let new = Rounding { text: text.clone(), setting: setting.clone() }
+    if style.free_roundings.try_pop() is .Some(i) { style.roundings[i] = new; return .Some(i) }
+    style.roundings.push(new)
+    .Some(style.roundings.len() - 1)
 }
 
 /// Reads a layout that has nothing but `key`, what features are sorted by.

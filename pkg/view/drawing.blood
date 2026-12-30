@@ -335,8 +335,8 @@ priv fn add_making(mut all: Vec<Making>, new: Making) {
     all.push(new.clone())
 }
 
-priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter, sort: f.sort, old: false } }
-priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind, ends: l.ends }, filter: l.filter, sort: l.sort, old: false } }
+priv fn wanted_areas(f: style.Fill) -> Wanted { Wanted { source_layer: f.source_layer.clone(), kind: .Areas, filter: f.filter, sort: f.sort, old: false, round: f.round } }
+priv fn wanted_lines(l: style.Line) -> Wanted { Wanted { source_layer: l.source_layer.clone(), kind: .Lines { kind: l.kind, ends: l.ends }, filter: l.filter, sort: l.sort, old: false, round: .None } }
 
 priv fn place_of(spot: camera.Spot) -> rhumb_tile.Place { rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y } }
 

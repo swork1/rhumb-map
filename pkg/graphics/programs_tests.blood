@@ -13,6 +13,10 @@ test "a program says how it differs" {
     assert line.contains("vec2 side_of(vec4 side)") && line.contains("#define BY 0\n") && line.contains("#define SHIFT\n") && !line.contains("#define PAT")
     let .Some((outline, _)) = program((WITH_OUTLINE + BY).to_u64()) else { fail std.Malformed { at: 0 } }
     assert outline.contains("#define BY 1\n")
+    let .Some((place, paint)) = program((WITH_BUILDING + AO).to_u64()) else { fail std.Malformed { at: 0 } }
+    assert place.contains("#define AO\n") && paint.contains("#define AO\n") && !place.contains("#define SHIFT")
+    let .Some((plain, _)) = program((WITH_BUILDING).to_u64()) else { fail std.Malformed { at: 0 } }
+    assert !plain.contains("#define AO\n") && !plain.contains("#define SHIFT")
 }
 
 test "with dashes and a pattern, each line has dashes of its own" {

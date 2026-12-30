@@ -4,8 +4,8 @@ namespace style
 pub struct Named {
     /// What there is, from a table.
     rules: view [(str, Usual, bool)],
-    /// What the style says something about.
-    found: Vec<(str, Setting)>,
+    /// What the style says something about, and what it wrote for it.
+    found: Vec<(str, Setting, str)>,
 }
 
 /// Settings that a style can say something about. Each rule has a name, what it can be, and [[EACH]] or [[ALL]].
@@ -37,7 +37,7 @@ priv fn read_paint(paint: Option<std.json.Cursor>, at: str, move named: Named, m
 pub fn Named.read(mut n: Named, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) -> bool fails { BadStyle, std.json.Bad } {
     let .Some(s) = usual_of(n.rules, key) else { return false }
     s.read(value, place, key, mut missing)?
-    n.found.push((key.clone(), s))
+    n.found.push((key.clone(), s, text_of(value)?))
     true
 }
 
@@ -52,7 +52,7 @@ pub fn Named.read_or_miss(mut n: Named, value: std.json.Cursor, place: str, key:
 pub fn Named.query_settings(n: view Named) -> Vec<(str, Setting)> {
     let found: Vec<(str, Setting)> = []
     for i in 0..n.found.len() {
-        let (name, s) = n.found[n.found.len() - 1 - i]
+        let (name, s, _) = n.found[n.found.len() - 1 - i]
         if !s.is_given() || found.any({ one => one.0 == name }) { continue }
         found.push((name.clone(), s.clone()))
     }
@@ -69,10 +69,19 @@ pub fn Named.get(n: Named, key: str) -> Setting {
 pub fn Named.given(n: Named, key: str) -> Option<Setting> {
     // The last counts when a style says it twice.
     for i in 0..n.found.len() {
-        let (name, s) = n.found[n.found.len() - 1 - i]
+        let (name, s, _) = n.found[n.found.len() - 1 - i]
         if name == key && s.is_given() { return .Some(s.clone()) }
     }
     .None
+}
+
+/// What the style wrote for a setting it gives, or empty when it gives none.
+pub fn Named.raw(n: Named, key: str) -> str {
+    for i in 0..n.found.len() {
+        let (name, s, text) = n.found[n.found.len() - 1 - i]
+        if name == key && s.is_given() { return text.clone() }
+    }
+    ""
 }
 
 /// What they all need together, if any of them differs by feature.

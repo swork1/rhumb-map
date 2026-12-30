@@ -33,6 +33,8 @@ pub struct Wish {
     pub id_from: str,
     /// The text of [[line.Ends]], or nothing.
     pub ends: str,
+    /// How far polygon corners are rounded, in meters.
+    pub round: f64,
 }
 
 /// A shape that was made. Where nothing came of a wish, there is none.
@@ -135,7 +137,7 @@ pub fn do_job(bytes: [u8]) -> Done {
         let groups = source.Groups.new()
         let choice = source.Choice {
             filter: if filter is .Some(f) { .Some(f) } else { .None }, sort: if sort is .Some(e) { .Some(e) } else { .None }, zoom: job.zoom,
-            looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset,
+            looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset, round: w.round,
         }
         let points = make(from, number, place, w.kind, w.source_layer, if ends is .Some(e) { .Some(e) } else { .None }, choice, mut groups)
         if points.drawn() > 0 { done.shapes.push(Made { number: w.number, points, groups: groups.features }) }
