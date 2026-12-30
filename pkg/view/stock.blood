@@ -35,7 +35,11 @@ pub fn View.give_letters(mut view: View, number: u64, bytes: Vec<u8>) -> bool {
 /// The page draws the letters of a file that cannot be had.
 pub fn View.refuse_letters(mut view: View, number: u64, why: str) -> bool {
     if !view.stock.letters.waits_for(number) { return false }
-    view.news.warnings.push("a file of letters: $why. They are drawn with the fonts of this device")
+    if view.stock.letters.face_order(number) {
+        view.news.warnings.push("a font face: $why. Its letters are drawn with other fonts")
+    } else {
+        view.news.warnings.push("a file of letters: $why. They are drawn with the fonts of this device")
+    }
     view.stock.letters.refuse(number)
     true
 }

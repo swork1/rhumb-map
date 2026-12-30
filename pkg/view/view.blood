@@ -177,7 +177,8 @@ pub fn View.set_style_from(mut view: View, text: str, base: str, state: str) -> 
     view.news.cancel = cancel
     view.stock.images.drop_leaving()
     view.stock.missing = []
-    view.stock.letters = letters.Letters.new(letters.From { url: new.glyphs.clone(), everything: view.fonts.everything.clone(), ideographs: view.fonts.ideographs.clone() })
+    let faces = [letters.Face { name: f.name.clone(), url: f.url.clone(), ranges: f.ranges.clone() } for f in new.font_faces]
+    view.stock.letters = letters.Letters.new(letters.From { url: new.glyphs.clone(), everything: view.fonts.everything.clone(), ideographs: view.fonts.ideographs.clone(), faces })
     view.told = std.Set.new()
     view.sheets = [Sheet.new(s) for s in new.sprites]
     view.files = [MapFile.new(s, mut view.news) for s in new.sources]

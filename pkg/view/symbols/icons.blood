@@ -25,7 +25,8 @@ pub fn MapFile.icons_of(
             if stock.images.find(name) is .None && !used.any({ u => u.0 == name }) { used.push((name.clone(), 0)) }
         }
         let name = icon_of(layout, stock.images, zoom, feature)
-        let one = Drawn { name: name.clone(), sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), choices: [], forms: [], turned: [], bent: [] }
+        let height = if layout.has_height() { layout.height.number_at(zoom, feature) } else { 0.0 }
+        let one = Drawn { name: name.clone(), sort: sort_of(layout, zoom, feature), turn: layout.turn.number_at(zoom, feature), height, choices: [], forms: [], turned: [], bent: [] }
         let slot = if name != "" { stock.atlas.slot(stock.images, name) } else { Option<images.Slot>.None }
         if slot is .Some(at) && stock.images.find(name) is .Some(image) {
             if !used.any({ u => u.0 == name }) { used.push((name, at.id)) }
@@ -148,6 +149,6 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
     }
     let looks = looks_of_icons(s.icons, layout, view.stock.images, straight, ratio, zoom, .None)
     let differs = s.icons.by_feature is .Some(_)
-    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.icons_turn(zoom), lies: layout.icons_lie(zoom), perspective: !layout.offset.is_given(), layer: if differs { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.icons_turn(zoom), lies: layout.icons_lie(zoom), perspective: !layout.offset.is_given(), lift: layout.has_height(), absolute: layout.height_absolute(zoom), layer: if differs { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, s.icons, paint, view.ground, eye)
 }
