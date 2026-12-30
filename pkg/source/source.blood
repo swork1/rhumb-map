@@ -205,7 +205,7 @@ pub fn Source.fold_layer(mut s: Source, name: str) {
 /// The areas in the layers with this name, in a tile that was found.
 pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Fill {
     let areas = fill.Fill.new(choice.looks is .Some(_))
-    s.each_layer(number, place, name, choice, 0.0, mut groups) { layer, chosen, _ => areas.add(layer, chosen.groups, chosen.order) }
+    s.each_layer(number, place, name, choice, choice.round, mut groups) { layer, chosen, _ => areas.add(layer, chosen.groups, chosen.order) }
     areas
 }
 

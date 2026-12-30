@@ -6,6 +6,7 @@ pub fn round_of(s: style.Style, w: Wanted, zoom: f64) -> f64 {
     if w.round == 0 { return 0.0 }
     for layer in s.layers {
         match layer.look {
+            .Fill { fill: f } => if w.kind == .Areas && f.source_layer == w.source_layer && f.filter == w.filter && f.sort == w.sort && style.Fill.round_key(f) == w.round { return f.round.number_at(zoom, .None) },
             .Building { building: b } => if w.kind == .Buildings && b.source_layer == w.source_layer && b.filter == w.filter && style.Building.round_key(b) == w.round { return b.round.number_at(zoom, .None) },
             _ => {}
         }
@@ -17,6 +18,7 @@ pub fn round_of(s: style.Style, w: Wanted, zoom: f64) -> f64 {
 pub fn round_needs_zoom(s: style.Style, w: Wanted) -> bool {
     for layer in s.layers {
         let same = match layer.look {
+            .Fill { fill: f } => w.kind == .Areas && f.source_layer == w.source_layer && f.filter == w.filter && f.sort == w.sort && style.Fill.round_key(f) == w.round,
             .Building { building: b } => w.kind == .Buildings && b.source_layer == w.source_layer && b.filter == w.filter && style.Building.round_key(b) == w.round,
             _ => false,
         }

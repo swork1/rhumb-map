@@ -1,7 +1,8 @@
 /// Layers of type `fill`: areas with a color.
 namespace style
 
-priv const FILL: [(str, Usual, bool); 9] = [
+priv const FILL: [(str, Usual, bool); 10] = [
+    ("fill-rounded-corner-distance", .Number { n: 0.0, low: 0.0, high: std.f64.INFINITY }, ALL),
     ("fill-color", .Black, EACH),
     ("fill-opacity", PART, EACH),
     ("fill-outline-color", .Black, EACH),
@@ -36,5 +37,6 @@ priv fn read_fill(
     .Some(.Fill { fill: Fill {
         source: style.use_source(from, known)?, source_layer: from.layer.clone() ?? "", filter: from.filter, sort,
         color, opacity, pattern, soft: own.get("fill-antialias"), translate: own.shift("fill"), outline, by_feature, blend: own.blend("fill"),
+        round: own.get("fill-rounded-corner-distance"), round_key: Setting.key(own.get("fill-rounded-corner-distance")),
     } })
 }

@@ -251,6 +251,10 @@ pub struct Fill {
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
     blend: Blend,
+    /// How far corners are rounded, in meters.
+    pub round: Setting,
+    /// A number for what the style wrote for the rounding.
+    pub round_key: u64,
 }
 
 /// Lines, and the outlines of areas. Lengths are in pixels of the page.
