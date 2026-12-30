@@ -314,8 +314,6 @@ pub fn RasterSource.next_expiry(r: RasterSource, now: f64) -> f64 {
     most
 }
 
-
-
 pub fn RasterSource.refuse(mut r: RasterSource, number: u64, why: str, mut news: News) -> bool {
     if r.meta_order == .Some(number) {
         r.meta_order = .None

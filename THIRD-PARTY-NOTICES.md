@@ -132,8 +132,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/view/placed.blood` | When a picture bends instead of tilts |
 | `pkg/geojson/update.blood` | The order of changes (`geojson_source_diff.ts`) |
 | `pkg/camera/eye.blood`, `pkg/gesture/glide.blood`, `web/moves.js` | A camera from two places, and how a drag glides on (`mercator_camera_solver.ts`, `map.ts`, `drag_pan.ts`, `handler_inertia.ts`) |
-| `pkg/style/read/layer.blood`, `pkg/style/style.blood`, `pkg/graphics/calls/custom.blood`, `pkg/view/custom.blood`, `web/custom_layers.js`, `web/drawing.js` | Custom layers: their fields and rendering mode, drawing on the screen and in terrain tiles, and the graphics state around them (`style_layer/custom_style_layer.ts`, `webgl/draw/draw_custom.ts`, `render/painter.ts`, `webgl/render_to_texture.ts`, `webgl/context.ts`, `render/frame_render_context.ts`, `camera/mercator_camera_math.ts`, `tile/terrain_tile_manager.ts`, `render/terrain.ts`) |
-| `pkg/graphics/calls/calls_of.blood`, `pkg/graphics/calls/papers.blood`, `pkg/view/raster.blood`, `pkg/view/ground/`, `web/deliveries.js`, `web/downloads.js` | Sharp filtering of photos by pitch, refreshing expired tiles, and the edges of ground pictures (`webgl/program/line_program.ts`, `webgl/draw/draw_line.ts`, `shaders/glsl/line.vertex.glsl`, `shaders/glsl/line.fragment.glsl`, `shaders/glsl/terrain.fragment.glsl`, `shaders/glsl/fill_outline.vertex.glsl`, `shaders/glsl/fill_outline.fragment.glsl`, `source/raster_tile_source.ts`, `render/texture_settings.ts`, `webgl/texture.ts`, `source/pixels_to_tile_units.ts`, `webgl/draw/draw_fill.ts`) |
+| `pkg/graphics/calls/custom.blood`, `pkg/view/raster.blood`, `web/drawing.js` | Custom layers and sharp photos (`draw_custom.ts`, `terrain.fragment.glsl`, `raster_tile_source.ts`) |
 
 From others:
 

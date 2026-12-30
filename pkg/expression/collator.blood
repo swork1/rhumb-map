@@ -59,6 +59,22 @@ priv fn letter_of(c: u32) -> Option<(u32, u32, bool)> {
     if c >= 'A' && c <= 'Z' { return .Some((c - 'A' + 1, 0, true)) }
     if c >= 'a' && c <= 'z' { return .Some((c - 'a' + 1, 0, false)) }
     for entry in MARKED { if entry.0 == c { return .Some((entry.1, entry.2, entry.3)) } }
+    // Greek and Cyrillic letters keep their own bases, away from Latin and from non-letters.
+    if c >= 0x391 && c <= 0x3A9 { if c != 0x3A2 { return .Some((100 + (c - 0x391), 0, true)) } }
+    if c >= 0x3B1 && c <= 0x3C9 { return .Some((if c == 0x3C2 { 118 } else { 100 + (c - 0x3B1) }, 0, false)) }
+    match c {
+        0x386 => return .Some((100, 1, true)), 0x388 => return .Some((104, 1, true)), 0x389 => return .Some((106, 1, true)),
+        0x38A => return .Some((108, 1, true)), 0x38C => return .Some((114, 1, true)), 0x38E => return .Some((119, 1, true)),
+        0x38F => return .Some((123, 1, true)), 0x3AA => return .Some((108, 3, true)), 0x3AB => return .Some((119, 3, true)),
+        0x3AC => return .Some((100, 1, false)), 0x3AD => return .Some((104, 1, false)), 0x3AE => return .Some((106, 1, false)),
+        0x3AF => return .Some((108, 1, false)), 0x3CC => return .Some((114, 1, false)), 0x3CD => return .Some((119, 1, false)),
+        0x3CE => return .Some((123, 1, false)), 0x3CA => return .Some((108, 3, false)), 0x3CB => return .Some((119, 3, false)),
+        0x390 => return .Some((108, 1, false)), 0x3B0 => return .Some((119, 1, false)),
+        _ => {}
+    }
+    if c >= 0x410 && c <= 0x42F { return .Some((200 + (c - 0x410), 0, true)) }
+    if c >= 0x430 && c <= 0x44F { return .Some((200 + (c - 0x430), 0, false)) }
+    if c == 0x401 || c == 0x451 { return .Some((205, 1, c == 0x401)) }
     .None
 }
 
@@ -68,12 +84,23 @@ priv fn language_of(locale: str) -> str {
     if parts.len() > 0 { parts[0].clone() } else { "en" }
 }
 
+/// The languages whose letters sort differently from the default.
+const LANGUAGES: [str; 7] = ["en", "de", "sv", "da", "nb", "no", "nn"]
+
+priv fn has_rules(lang: str) -> bool {
+    for one in LANGUAGES { if one == lang { return true } }
+    false
+}
+
 /// The locale that a collator resolves to, as a page's browser writes it.
+///
+/// A language with rules of its own keeps its tag. Any other language resolves to the default `en-US`,
+/// as a browser does with a tag it does not know.
 pub fn collator_locale(locale: str) -> str {
     if locale == "" { return "en" }
     let parts = locale.replace("_", "-").split("-")
     let lang = if parts.len() > 0 { parts[0].lower() } else { "en" }
-    if lang == "dk" { return "en-US" }
+    if !has_rules(lang) { return "en-US" }
     let out = lang
     for i in 1..parts.len() {
         let part = parts[i]

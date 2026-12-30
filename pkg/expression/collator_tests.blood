@@ -20,11 +20,20 @@ test "a collator compares letters, marks and case for its locale" {
     assert collator_compare("z", "å", "sv", false, false) < 0
     assert collator_compare("å", "ä", "sv", false, false) < 0
     assert collator_compare("ä", "ö", "sv", false, false) < 0
+    assert collator_compare("α", "Α", "en", false, false) == 0
+    assert collator_compare("α", "Α", "en", true, false) < 0
+    assert collator_compare("ά", "α", "en", false, false) == 0
+    assert collator_compare("ά", "α", "en", false, true) > 0
+    assert collator_compare("д", "Д", "en", false, false) == 0
+    assert collator_compare("д", "Д", "en", true, false) < 0
+    assert collator_compare("ё", "е", "en", false, false) == 0
+    assert collator_compare("ё", "е", "en", false, true) > 0
 }
 
 test "a collator resolves its locale" {
     assert collator_locale("") == "en"
     assert collator_locale("dk") == "en-US"
+    assert collator_locale("fr") == "en-US"
     assert collator_locale("en-us") == "en-US"
     assert collator_locale("de-DE") == "de-DE"
 }
