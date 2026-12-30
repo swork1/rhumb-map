@@ -38,6 +38,21 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
         }
         .Or => work_out(args[0], at, mut known) catch { NoValue { .. } => work_out(args[1], at, mut known)? },
         .Zoom => .Number { n: at.zoom },
+        .Collator => {
+            let locale = text(work_out(args[0], at, mut known)?)?
+            let case_sensitive = flag(work_out(args[1], at, mut known)?)?
+            let diacritic_sensitive = flag(work_out(args[2], at, mut known)?)?
+            .Collator { locale, case_sensitive, diacritic_sensitive }
+        }
+        .ResolvedLocale => {
+            let value = work_out(args[0], at, mut known)?
+            let .Collator { locale, .. } = value else { fail unfit(.Collator, value) }
+            .Text { text: collator_locale(locale) }
+        }
+        .Distance { shapes } => {
+            let feature = if at.feature is .Some(f) { Option<Feature>.Some(f.to_owned()) } else { Option<Feature>.None }
+            .Number { n: distance_of(shapes, feature)? }
+        }
         .Given { value } => value.clone(),
         .Own { .. } => at.own.to_owned(),
         .Seen { at: i } => if at.own is .List { items } && i < items.len() { items[i].clone() } else { .Number { n: 0.0 } },
@@ -137,7 +152,21 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
         .Equal | .Unequal | .Compare { .. } => {
             let a = work_out(args[0], at, mut known)?
             let b = work_out(args[1], at, mut known)?
-            .Flag { on: match node.op { .Compare { order } => sorts(order, a, b)?, .Unequal => a != b, _ => a == b } }
+            if args.len() == 3 {
+                let value = work_out(args[2], at, mut known)?
+                let .Collator { locale, case_sensitive, diacritic_sensitive } = value else { fail unfit(.Collator, value) }
+                if a is .Text { text: x } && b is .Text { text: y } {
+                    let order = collator_compare(x, y, locale, case_sensitive, diacritic_sensitive)
+                    let on = if node.op is .Equal { order == 0 } else if node.op is .Unequal { order != 0 } else if node.op is .Compare { order: which } {
+                        match which { .Less => order < 0, .LessOrEqual => order <= 0, .More => order > 0, .MoreOrEqual => order >= 0 }
+                    } else { false }
+                    return .Flag { on }
+                }
+                if node.op is .Compare { fail NoValue { why: "Cannot use collator to compare non-string types." } }
+                .Flag { on: match node.op { .Unequal => a != b, _ => a == b } }
+            } else {
+                .Flag { on: match node.op { .Compare { order } => sorts(order, a, b)?, .Unequal => a != b, _ => a == b } }
+            }
         }
         .ToColor | .ToNumber => {
             let failed = NoValue { why: "has no value" }

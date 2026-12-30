@@ -62,9 +62,9 @@ priv fn choose_own(choice: Choice, place: rhumb_tile.Place, data: geojson.Data, 
     let to_look = if choice.looks is .Some(needs) { areas_on(needs, place) } else { [] }
     for i in 0..piece.of.len() {
         let f = data.features[piece.of[i]]
-        if choice.filter is .Some(filter) && !passes(filter, choice.zoom, f, to_pass, piece.layer, i) { chosen.push(.None); continue }
+        if choice.filter is .Some(filter) && !passes(filter, choice.zoom, with_geometry(f, filter.needs, piece.layer, i, place), to_pass, piece.layer, i) { chosen.push(.None); continue }
         let .Some(needs) = choice.looks else { chosen.push(.Some(0)); continue }
-        let one = only(f, needs)
+        let one = only(with_geometry(f, needs, piece.layer, i, place), needs)
         one.inside = inside_of(to_look, piece.layer, i)
         chosen.push(.Some(groups.number_of(one)))
     }
@@ -101,7 +101,7 @@ priv fn order_in(choice: Choice, place: rhumb_tile.Place, id_from: str, words: r
 priv fn order_in_own(choice: Choice, place: rhumb_tile.Place, data: geojson.Data, piece: geojson.Piece) -> Vec<(f64, u64)> {
     let .Some(sort) = choice.sort else { return [] }
     let areas = areas_on(sort.needs, place)
-    order_of(sort, choice.zoom, piece.of.len(), { i => expression.Feature { inside: inside_of(areas, piece.layer, i), ..data.features[piece.of[i]].clone() } })
+    order_of(sort, choice.zoom, piece.of.len(), { i => expression.Feature { inside: inside_of(areas, piece.layer, i), ..with_geometry(data.features[piece.of[i]].clone(), sort.needs, piece.layer, i, place) } })
 }
 
 priv fn passes(filter: expression.Expression, zoom: f64, f: expression.Feature, areas: Vec<expression.Area>, layer: rhumb_tile.Layer, i: u64) -> bool {
@@ -111,7 +111,7 @@ priv fn passes(filter: expression.Expression, zoom: f64, f: expression.Feature, 
 
 /// A feature with no more than what is asked for.
 priv fn only(f: expression.Feature, needs: expression.Needs) -> expression.Feature {
-    let one = expression.Feature { shape: f.shape, id: if needs.id { f.id.clone() } else { .Null }, names: [], values: [], state: .Null, inside: [] }
+    let one = expression.Feature { shape: f.shape, id: if needs.id { f.id.clone() } else { .Null }, names: [], values: [], state: .Null, inside: [], geometry: if needs.geometry { f.geometry.clone() } else { .None } }
     for i in 0..f.names.len() {
         if !needs.all && !needs.names.contains(f.names[i]) { continue }
         one.names.push(f.names[i].clone())
@@ -135,6 +135,9 @@ priv struct Columns {
     id_from: str,
     /// The areas to look in, seen from this tile.
     areas: Vec<expression.Area>,
+    /// Whether the shapes of the features are asked for.
+    geometry: bool,
+    tile: (u64, u64, u64),
 }
 
 priv fn columns_for(needs: expression.Needs, place: rhumb_tile.Place, id_from: str, words: rhumb_tile.Words, layer: rhumb_tile.Layer) -> Columns {
@@ -146,7 +149,7 @@ priv fn columns_for(needs: expression.Needs, place: rhumb_tile.Place, id_from: s
             if shown || needs.id && name == id_from { found.push(Known { from, at, name: name.to_owned(), shown }) }
         }
     }
-    Columns { list: found, id_from: id_from.clone(), areas: areas_on(needs, place) }
+    Columns { list: found, id_from: id_from.clone(), areas: areas_on(needs, place), geometry: needs.geometry, tile: (place.z, place.x, place.y) }
 }
 
 priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Columns, i: u64) -> expression.Feature {
@@ -172,7 +175,23 @@ priv fn feature(words: rhumb_tile.Words, layer: rhumb_tile.Layer, columns: Colum
         _ => expression.Shape.Unknown,
     }
     if columns.id_from == "" && i < layer.ids.len() { if layer.ids[i] is .Some(n) { id = .Number { n: n.to_f64() } } }
-    expression.Feature { shape, id, names, values, state: .Null, inside: inside_of(columns.areas, layer, i) }
+    let geometry: Option<expression.TileGeometry> = if columns.geometry { .Some(geometry_of(layer, i, columns.tile, shape)) } else { .None }
+    expression.Feature { shape, id, names, values, state: .Null, inside: inside_of(columns.areas, layer, i), geometry }
+}
+
+priv fn geometry_of(layer: rhumb_tile.Layer, i: u64, tile: (u64, u64, u64), shape: expression.Shape) -> expression.TileGeometry {
+    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
+    let whole = layer.shapes.features[i].parts
+    for n in whole.start..whole.end {
+        let part = layer.shapes.parts[n]
+        parts.push(([(p.x.to_f64(), p.y.to_f64()) for p in layer.shapes.points_of(part)], part.role == .Hole))
+    }
+    expression.geometry_from_layer(shape, parts, tile, layer.extent.to_f64())
+}
+
+priv fn with_geometry(f: expression.Feature, needs: expression.Needs, layer: rhumb_tile.Layer, i: u64, place: rhumb_tile.Place) -> expression.Feature {
+    if !needs.geometry { return f.clone() }
+    expression.Feature { geometry: .Some(geometry_of(layer, i, (place.z, place.x, place.y), f.shape)), ..f.clone() }
 }
 
 priv fn areas_on(needs: expression.Needs, place: rhumb_tile.Place) -> Vec<expression.Area> { [a.on(place.z, place.x, place.y) for a in needs.areas] }

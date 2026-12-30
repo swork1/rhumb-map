@@ -19,6 +19,12 @@ pub enum Op {
     Or
 
     Zoom
+    /// How texts are compared: the locale, whether case counts, whether marks count.
+    Collator
+    /// The locale that a collator resolves to.
+    ResolvedLocale
+    /// The shortest distance in meters from the feature to this GeoJSON.
+    Distance { shapes: Vec<Shapes> }
     /// What the page or the style gave for everything.
     Given { value: Value }
     /// What only one setting knows: how dense a heatmap is or how far along a line something is, from 0 to 1, or what a cluster has so far.

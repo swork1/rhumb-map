@@ -29,8 +29,8 @@ test "a line has all that the style says" {
 
 test "lines that cannot be drawn yet are left out" {
     for (settings, want) in [
-        (r#", "paint": {"line-width": ["distance", {}]}"#, "the expression \"distance\" for line-width"),
-        (r#", "filter": ["==", ["distance", {}], 0]"#, "the expression \"distance\" for filter"),
+        (r#", "paint": {"line-width": ["number-format", 1, {"locale": "zz"}]}"#, "the locale \"zz\" for \"number-format\" for line-width"),
+        (r#", "filter": ["==", ["number-format", 1, {"locale": "zz"}], 0]"#, "the locale \"zz\" for \"number-format\" for filter"),
     ] {
         let s = Style.from_json(with_lines(settings))?
         assert s.layers.len() == 0
