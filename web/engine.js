@@ -13,7 +13,7 @@ wasm.__wasm_call_ctors?.();
 const memory = new Memory(wasm);
 
 // In the order of `pkg/view/motion.blood`.
-const EVENTS = ["movestart", "zoomstart", "rotatestart", "pitchstart", "dragstart", "move", "zoom", "rotate", "pitch", "drag", "dragend", "zoomend", "rotateend", "pitchend", "moveend"];
+const EVENTS = ["movestart", "zoomstart", "rotatestart", "pitchstart", "rollstart", "dragstart", "move", "zoom", "rotate", "pitch", "roll", "drag", "dragend", "zoomend", "rotateend", "pitchend", "rollend", "moveend"];
 const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 
 /** The two texts of a program of the graphics card, for the corners and for the pixels, and the names of what programs take. */
@@ -47,8 +47,8 @@ export class Engine {
     this.#map = undefined;
   }
 
-  /** Goes to a place and a zoom, with a direction on top and tilted by so much. Without one of them, it stays as it is, or as the style says. Returns the events. */
-  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN, pitch = NaN) { return this.#events("map_jump", lng, lat, zoom, bearing, pitch); }
+  /** Goes to a place and a zoom, with a direction on top, tilted and rolled by so much. Without one of them, it stays as it is, or as the style says. Returns the events. */
+  jump({ lng = NaN, lat = NaN } = {}, zoom = NaN, bearing = NaN, pitch = NaN, roll = NaN) { return this.#events("map_jump", lng, lat, zoom, bearing, pitch, roll); }
 
   /** Puts the eye at a place on the square map of the world. */
   putEye({ x, y, z }, bearing, pitch, { width, height }) { return this.#events("map_put_eye", x, y, z, bearing, pitch, width, height); }
@@ -68,6 +68,7 @@ export class Engine {
 
   /** Whether fingers tilt the map, and whether the mouse tilts and turns it. */
   setTilting(fingers, mouse, turns) { wasm.map_set_tilting(this.#map, fingers ? 1 : 0, mouse ? 1 : 0, turns ? 1 : 0); }
+  setRolling(on) { wasm.map_set_rolling(this.#map, on ? 1 : 0); }
 
   /** Whether the map moves now because of "dragPan", or another of these. */
   isActive(name) { return (wasm.map_active(this.#map) & (1 << ["dragPan", "dragRotate", "touchZoomRotate", "touchPitch", "scrollZoom", "doubleClickZoom"].indexOf(name))) !== 0; }
@@ -86,9 +87,9 @@ export class Engine {
   /** `[longitude, latitude, zoom]` to see an area: what `readFit` gives. `undefined` when there is no room for it. */
   fit(given, { width, height }) { return callDoubles(given, 3, (at, len, out, outLen) => wasm.map_fit(this.#map, at, len, width, height, out, outLen)); }
 
-  /** `what` is "down" for the mouse, "finger", "move", "up", "lost", "turn", or "touch" for a finger that does not move the map alone. */
+  /** `what` is "down" for the mouse, "finger", "move", "up", "lost", "turn", "roll", or "touch" for a finger that does not move the map alone. */
   finger(what, id, x, y, time, { width, height }) {
-    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn", "touch", "finger"].indexOf(what), id, x, y, time, width, height);
+    wasm.map_finger(this.#map, ["down", "move", "up", "lost", "turn", "touch", "finger", "roll"].indexOf(what), id, x, y, time, width, height);
   }
 
   wheel(x, y, turn, unit, fine) { wasm.map_wheel(this.#map, x, y, turn, unit, fine ? 1 : 0); }
@@ -96,8 +97,8 @@ export class Engine {
   /** Moves the map on by itself if it does that. Returns the events since the last time. */
   goOn(time, { width, height }) { return this.#events("map_go_on", time, width, height); }
 
-  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left]` */
-  where({ width, height }) { return this.#map === undefined ? this.#last : this.#doubles("map_where", 19, width, height); }
+  /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left, then roll]` */
+  where({ width, height }) { return this.#map === undefined ? this.#last : this.#doubles("map_where", 20, width, height); }
 
   /** Returns `{ error, unsupported }`: why the style was refused, or "", and what cannot be drawn yet. */
   setStyle(json, base = "", state = {}) {

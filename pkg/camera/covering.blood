@@ -57,7 +57,7 @@ priv fn Camera.spots_of(c: Camera, z: u64) -> Vec<(f64, Spot)> {
     let (left, right) = ((area[0] * side).floor().to_i64(), (area[2] * side).ceil().to_i64())
     let top = within((area[1] * side).floor(), 0.0, side - 1.0).to_u64()
     let bottom = within((area[3] * side).ceil(), 1.0, side).to_u64()
-    let is_box = c.bearing == 0.0 && c.pitch == 0.0 && c.relief.times == 0.0 && c.tall == 0.0
+    let is_box = c.bearing == 0.0 && c.pitch == 0.0 && c.roll_sin == 0.0 && c.roll_cos == 1.0 && c.relief.times == 0.0 && c.tall == 0.0
     let (sight, wide) = (c.sight(), c.world() / side)
     let found: Vec<(f64, Spot)> = []
     for column in left..right {

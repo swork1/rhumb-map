@@ -138,7 +138,7 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
     if !layout.has_icons() { return }
     let zoom = eye.zoom()
     let ratio = view.ratio
-    let straight = !layout.icons_turn(zoom) || eye.bearing() == 0.0
+    let straight = !layout.icons_turn(zoom) || eye.bearing() == 0.0 && eye.roll() == 0.0
     let wanted = wanted_icons(s).aged(old)
     if s.icons.by_feature is .Some(needs) {
         let all = std.mem.replace(mut view.stock.images, images.Images.new())
@@ -149,6 +149,6 @@ pub fn View.draw_icons(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
     }
     let looks = looks_of_icons(s.icons, layout, view.stock.images, straight, ratio, zoom, .None)
     let differs = s.icons.by_feature is .Some(_)
-    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.icons_turn(zoom), lies: layout.icons_lie(zoom), perspective: !layout.offset.is_given(), lift: layout.has_height(), absolute: layout.height_absolute(zoom), layer: if differs { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.icons_turn(zoom), on_map: layout.icons_turn(zoom), lies: layout.icons_lie(zoom), perspective: !layout.offset.is_given(), lift: layout.has_height(), absolute: layout.height_absolute(zoom), layer: if differs { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, s.icons, paint, view.ground, eye)
 }

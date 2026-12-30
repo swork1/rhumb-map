@@ -29,6 +29,7 @@ pub struct Style {
     /// Which way is up, in degrees clockwise from north.
     pub bearing: Option<f64>,
     pub pitch: Option<f64>,
+    pub roll: Option<f64>,
     /// In degrees: how far east, then how far north.
     pub center: Option<(f64, f64)>,
     pub sprites: Vec<Sprite>,

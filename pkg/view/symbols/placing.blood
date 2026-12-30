@@ -71,7 +71,7 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
     let layers: Vec<u64> = []
     let .Some(s) = view.style else { return }
     let (cx, cy) = eye.spot_at_middle()
-    let place = [cx, cy, eye.zoom(), eye.bearing(), eye.pitch(), eye.width, eye.height]
+    let place = [cx, cy, eye.zoom(), eye.bearing(), eye.pitch(), eye.roll(), eye.width, eye.height]
     let moved = view.last_place != .Some(place)
     let crowds: Vec<symbol.Crowd> = []
     for _ in 0..(if view.apart { view.files.len() } else { 1 }) { crowds.push(symbol.Crowd.new(eye.width, eye.height)) }
@@ -124,7 +124,7 @@ priv fn MapFile.sort_turned(mut file: MapFile, mut steps: Vec<f32>, from: camera
     let key = place_of(from).key()
     let .Some(old) = file.tiles.get_view(key) else { return }
     let .Some(at) = place_in(old.made, wanted) else { return }
-    if old.made[at].bearing == eye.bearing() { return }
+    if old.made[at].bearing == eye.bearing() && old.made[at].roll == eye.roll() { return }
     let made = old.made[at]
     let frame = eye.tile_at(from)
     let keys: Vec<f64> = Vec.with_capacity(2 * made.spots.len())
@@ -142,6 +142,7 @@ priv fn MapFile.sort_turned(mut file: MapFile, mut steps: Vec<f32>, from: camera
     let .Some(tile) = file.tiles.remove(key) else { return }
     tile.made[at].order = order
     tile.made[at].bearing = eye.bearing()
+    tile.made[at].roll = eye.roll()
     file.tiles.insert(key, tile)
 }
 
@@ -320,7 +321,7 @@ priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame,
     let near = perspective_at(frame, spot) >= PERSPECTIVE_LEAST
     let turn = if turns { -eye.bearing() + if !lying && !eye.is_even() { leaning(spot, frame, eye) } else { 0.0 } } else { 0.0 }
     let size = if lying && varies { 1.0 } else { size_on(frame, spot, lying) }
-    let areas = [symbol.Area.of(if lying { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else {
+    let areas = [symbol.Area.of(if lying { if turns { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { on_screen_view(c.box.shrunk(1.0 / size), spot.turn, spot, frame, eye) } } else {
         let box = c.box.turned(spot.turn + turn)
         let cut = symbol.Box { left: cut_to_tile(box.left), top: cut_to_tile(box.top), right: cut_to_tile(box.right), bottom: cut_to_tile(box.bottom) }
         cut.shrunk(1.0 / size).moved(at)
@@ -404,7 +405,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
             let on = shows[i].since > 0.0 && choices[shows[i].choice].form == form
             let (right, down) = if on { let (r, d) = choices[shows[i].choice].shift; (r + along.0, d + along.1) } else { (0.0f64, 0.0f64) }
             let more = if leans { leaning(spot, frame, eye) } else { 0.0 }
-            let over = (more + if flips && is_upside_down(spot.way - eye.bearing() + more) { 180.0 } else { 0.0 }).to_f32()
+            let over = (if flips && is_upside_down(spot.way - eye.bearing() + more) { 180.0f64 } else { 0.0f64 }).to_f32()
             for n in [if on { shows[i].mark().to_f32() } else { 0.0 }, right.to_f32(), down.to_f32(), over] { steps.push(n) }
             if lifted { for n in [lift, ground_height, 0.0, 0.0] { steps.push(n.to_f32()) } }
         }
@@ -454,7 +455,11 @@ priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layou
         return (.Some((symbol.Area { boxes, round: true }, number_of(course))), true)
     }
     let on = place_on_line(spot, frame, lying)
-    let .Some(course) = own.way(standing, made.lines[spot.line], on, scale, upright) else { return none }
+    let .Some(course) = if lying {
+        own.way_placed(standing, made.lines[spot.line], on, scale, upright, { right, down => on_map_screen(frame, slopes, spot, right, down) })
+    } else {
+        own.way(standing, made.lines[spot.line], on, scale, upright)
+    } else { return none }
     let form: u64 = if course.down { 1 } else { 0 }
     if lying && !eye.is_even() {
         for (right, down) in forms[form].circles_on_screen(made.lines[spot.line], on, scale, radius, { right, down => on_map_screen(frame, slopes, spot, right, down) }) {

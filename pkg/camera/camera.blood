@@ -41,6 +41,10 @@ pub struct Camera {
     pitch: f64,
     up: f64,
     lean: f64,
+    /// How far the screen is rolled around the middle, in degrees, and the cosine and sine of that.
+    roll: f64,
+    roll_cos: f64,
+    roll_sin: f64,
     /// How many times the height of the screen the eye is away from the middle.
     away: f64,
     relief: Relief,
@@ -98,7 +102,8 @@ pub fn Frame.slopes_at(f: Frame, x: f64, y: f64) -> ((f64, f64), (f64, f64)) {
         let (more, lower) = if i == 0 { f.turn(1.0, 0.0) } else { f.turn(0.0, 1.0) }
         let up = more * f.climb.0 + lower * f.climb.1
         let nearer = lower * f.eye.lean_of() + up * f.eye.nearer_up()
-        slopes[i] = ((more + across * nearer) / distance, (lower * f.eye.up - up * f.eye.lean + along * nearer) / distance)
+        let (x, y) = ((more + across * nearer) / distance, (lower * f.eye.up - up * f.eye.lean + along * nearer) / distance)
+        slopes[i] = f.eye.rolled_pair(x, y)
     }
     ((slopes[0].0, slopes[1].0), (slopes[0].1, slopes[1].1))
 }
@@ -132,7 +137,7 @@ pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera 
 
 /// The same with room left free at the edges. What it looks at is in the middle of the rest.
 pub fn Camera.beside(center: Center, zoom: f64, width: f64, height: f64, padding: Padding) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, ZOOM_LEAST, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, ZOOM_LEAST, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, roll: 0.0, roll_cos: 1.0, roll_sin: 0.0, away: AWAY, relief: FLAT, tall: 0.0, limits: FREE }
     c.stay_inside()
     c
 }
@@ -154,6 +159,30 @@ pub fn Camera.tilted(c: Camera, pitch: f64) -> Camera {
     let angle = within(pitch, 0.0, PITCH_MOST)
     if angle == 0.0 { return Camera { pitch: 0.0, up: 1.0, lean: 0.0, ..c } }
     Camera { pitch: angle, up: (angle * PI / 180.0).cos(), lean: (angle * PI / 180.0).sin(), ..c }
+}
+
+/// The same camera, rolled around the middle by so many degrees. Positive rolls the picture counter-clockwise.
+pub fn Camera.rolled(c: Camera, roll: f64) -> Camera {
+    let angle = if roll == 0.0 { 0.0 } else { roll - 360.0 * (roll / 360.0).round() }
+    let (cos, sin) = if angle == 0.0 { (1.0f64, 0.0f64) } else if angle == 90.0 { (0.0f64, 1.0f64) } else if angle == -90.0 { (0.0f64, -1.0f64) } else if angle.abs() == 180.0 { (-1.0f64, 0.0f64) }
+        else { ((angle * PI / 180.0).cos(), (angle * PI / 180.0).sin()) }
+    Camera { roll, roll_cos: cos, roll_sin: sin, ..c }
+}
+
+/// How far the screen is rolled around the middle, in degrees.
+pub fn Camera.roll(c: Camera) -> f64 { c.roll }
+
+/// A screen offset in pixels to the right and down, rolled with the picture.
+pub fn Camera.rolled_pair(c: Camera, right: f64, down: f64) -> (f64, f64) { (right * c.roll_cos + down * c.roll_sin, -right * c.roll_sin + down * c.roll_cos) }
+
+/// The other way around.
+pub fn Camera.unrolled_pair(c: Camera, right: f64, down: f64) -> (f64, f64) { (right * c.roll_cos - down * c.roll_sin, right * c.roll_sin + down * c.roll_cos) }
+
+/// The same for what WebGL takes as right and up, from -1 to 1, where the screen may not be square.
+pub fn Camera.rolled_clip(c: Camera, x: f64, y: f64) -> (f64, f64) {
+    if c.roll_sin == 0.0 && c.roll_cos == 1.0 { return (x, y) }
+    let (tall, wide) = (c.height / c.width, c.width / c.height)
+    (x * c.roll_cos - y * tall * c.roll_sin, x * wide * c.roll_sin + y * c.roll_cos)
 }
 
 /// The same camera, with an eye that sees so many degrees from the top of the screen to the bottom.
@@ -178,7 +207,8 @@ pub fn Camera.tilt(c: Camera) -> (f64, f64) { (c.up, c.lean_of()) }
 pub fn Camera.seen(c: Camera, right: f64, down: f64, higher: f64) -> (f64, f64) {
     let distance = c.distance(down, higher)
     let (x, y) = c.middle()
-    (right / distance + x, (down * c.up - higher * c.lean) / distance + y)
+    let (right, down) = c.rolled_pair(right / distance, (down * c.up - higher * c.lean) / distance)
+    (right + x, down + y)
 }
 
 /// The point of the screen where the place is that it looks at. The map turns and tilts around it.
@@ -186,10 +216,19 @@ pub fn Camera.middle(c: Camera) -> (f64, f64) { (c.width / 2.0 + c.aside.0, c.he
 
 /// The other way around. Above the horizon, this is as far away as can be seen.
 pub fn Camera.under(c: Camera, x: f64, y: f64) -> (f64, f64) {
-    let (right, down) = (x - c.middle().0, y - c.middle().1)
+    let (right, down) = c.unrolled_pair(x - c.middle().0, y - c.middle().1)
     if c.pitch == 0.0 { return (right, down) }
     let distance = c.up / std.num.max(c.up + down * c.lean_of(), c.up / c.depths().far)
     (right * distance, (1.0 - distance) / c.lean_of())
+}
+
+/// How many pixels above the middle of the screen the rolled up direction reaches the screen's edge.
+pub fn Camera.up_most(c: Camera) -> f64 {
+    let (x, y) = c.middle()
+    let (sin, cos) = (c.roll_sin, c.roll_cos)
+    let right = std.num.max(x * sin, (x - c.width) * sin)
+    let up = std.num.max(y * cos, (y - c.height) * cos)
+    right + up
 }
 
 pub fn Camera.tall(c: Camera) -> f64 { c.height }
@@ -342,11 +381,13 @@ pub fn Camera.matrix(c: Camera, spot: Spot) -> [f32; 16] {
 priv fn Camera.matrix_of(c: Camera, east: f64, south: f64, width: f64, height: f64) -> [f32; 16] {
     let (x, y) = c.on_screen(east, south)
     let (across, down) = (2.0 / c.width, 2.0 / c.height)
+    let (c0, c1) = (c.rolled_clip(width * c.cos * across, width * c.sin * c.up * down), c.rolled_clip(height * c.sin * across, -height * c.cos * c.up * down))
+    let (t0, t1) = c.rolled_clip(x * across, -y * c.up * down)
     c.set_aside([
-        (width * c.cos * across).to_f32(), (width * c.sin * c.up * down).to_f32(), 0.0, (width * c.sin * c.lean_of()).to_f32(),
-        (height * c.sin * across).to_f32(), (-height * c.cos * c.up * down).to_f32(), 0.0, (-height * c.cos * c.lean_of()).to_f32(),
+        c0.0.to_f32(), c0.1.to_f32(), 0.0, (width * c.sin * c.lean_of()).to_f32(),
+        c1.0.to_f32(), c1.1.to_f32(), 0.0, (-height * c.cos * c.lean_of()).to_f32(),
         0.0, 0.0, 1.0, 0.0,
-        (x * across).to_f32(), (-y * c.up * down).to_f32(), 0.0, (1.0 - y * c.lean_of()).to_f32(),
+        t0.to_f32(), t1.to_f32(), 0.0, (1.0 - y * c.lean_of()).to_f32(),
     ])
 }
 
@@ -387,8 +428,9 @@ priv fn within(x: f64, low: f64, high: f64) -> f64 { if x < low { low } else if 
 pub fn Camera.shifted(c: Camera, matrix: [f32; 16], right: f64, down: f64) -> [f32; 16] {
     let new = matrix
     let (nearer, (x, y)) = (down * c.lean_of(), c.aside())
-    new[12] += (2.0 * right / c.width - x * nearer).to_f32()
-    new[13] -= (2.0 * down * c.up / c.height + y * nearer).to_f32()
+    let (dx, dy) = c.rolled_clip(2.0 * right / c.width, -2.0 * down * c.up / c.height)
+    new[12] += (dx - x * nearer).to_f32()
+    new[13] += (dy - y * nearer).to_f32()
     new[15] -= nearer.to_f32()
     new
 }

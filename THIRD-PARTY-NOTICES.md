@@ -130,6 +130,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/view/placed.blood` | When a picture bends instead of tilts |
 | `pkg/geojson/update.blood` | The order of changes (`geojson_source_diff.ts`) |
 | `pkg/camera/eye.blood`, `pkg/gesture/glide.blood`, `web/moves.js` | A camera from two places, and how a drag glides on (`mercator_camera_solver.ts`, `map.ts`, `drag_pan.ts`, `handler_inertia.ts`) |
+| `pkg/camera/camera.blood`, `pkg/camera/travel.blood`, `pkg/view/symbols/projected.blood`, `pkg/gesture/gesture.blood`, `web/input.js` | Rolling the camera, its shortest-way turns, labels on a rolled map, and Ctrl with the right button (`mercator_camera_math.ts`, `ui/camera.ts`, `symbol/projection.ts`, `symbol/collision_index.ts`, `sky_program.ts`, `handler/mouse.ts`, `handler/shim/drag_rotate.ts`) |
 
 From others:
 

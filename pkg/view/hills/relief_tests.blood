@@ -9,7 +9,7 @@ priv const SHADE: str = r#"{"id": "h", "type": "hillshade", "source": "dem"}"#
 /// The first step that gives heights: the number of the slopes, and that of the heights.
 priv fn table_in(steps: Vec<f32>) -> (f32, f32) {
     let at = 5u64
-    while at < steps.len() && steps[at] == graphics.TILT { at += 5 }
+    while at < steps.len() && steps[at] == graphics.TILT { at += 7 }
     if at < steps.len() && steps[at] == graphics.SLOPES { (steps[at + 1], steps[at + 4]) } else { (0.0, 0.0) }
 }
 

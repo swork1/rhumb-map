@@ -143,6 +143,7 @@ priv struct Made {
     /// The order in which its places are placed when draw order follows height but placement order follows the source.
     place_order: Vec<u64>,
     bearing: f64,
+    roll: f64,
 }
 
 /// What the numbers of a table were worked out from.

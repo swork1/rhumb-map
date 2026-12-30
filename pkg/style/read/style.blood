@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], sorts: [], free_sorts: [], ends: [], free_ends: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, center: .None, sprites: [], glyphs: .None, font_faces: [], terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), state: with_values(read_state(root)?, state)?, softly: [], unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], sorts: [], free_sorts: [], ends: [], free_ends: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, roll: .None, center: .None, sprites: [], glyphs: .None, font_faces: [], terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), state: with_values(read_state(root)?, state)?, softly: [], unsupported: [] }
     style.read_parts(root, base)?
     style
 }
@@ -11,7 +11,6 @@ priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails 
 /// Reads into a style that has nothing yet.
 pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fails { BadStyle, std.json.Bad } {
     let version = false
-    let turned: Vec<str> = []
     let sources: Option<std.json.Cursor> = .None
     let layers: Option<std.json.Cursor> = .None
     let terrain: Option<std.json.Cursor> = .None
@@ -53,7 +52,7 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
             "center" => { style.center = .Some(read_center(value, "center")?) }
             "bearing" => { style.bearing = .Some(number(value, key, -std.f64.INFINITY, std.f64.INFINITY)?) }
             "pitch" => { style.pitch = .Some(number(value, key, -1000.0, 1000.0)?) }
-            "roll" => { if number(value, key, -1000.0, 1000.0)? != 0.0 { turned.push(key.clone()) } }
+            "roll" => { style.roll = .Some(number(value, key, -1000.0, 1000.0)?) }
             "name" | "metadata" | "centerAltitude" | "state" | "$$comment" => {}
             "glyphs" => {
                 if tiles.kind_of(value)? != .Null {
@@ -93,9 +92,6 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
         i += 1
     }
     style.known = known
-    // A solid background looks the same from everywhere.
-    let patterned = style.layers.any({ l => l.look is .Background { background: b } && b.pattern is .Some(_) })
-    if patterned || style.layers.any({ l => l.source() is .Some(_) }) { for key in turned { style.unsupported.push(key.clone()) } }
 }
 
 priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.Bad } {

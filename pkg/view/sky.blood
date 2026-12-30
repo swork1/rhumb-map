@@ -19,7 +19,7 @@ pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bo
     let .Some((begin, end)) = eye.horizon() else { return }
     let .Some(sky) = s.sky else {
         // Without a sky, the page is seen above the ground.
-        if over && end < eye.above() {
+        if over && end < eye.up_most() {
             for n in [graphics.SKY, 2.0] { steps.push(n) }
             for i in 0..20u64 { steps.push(if i == 12 { begin.to_f32() } else if i == 13 { end.to_f32() } else { 0.0 }) }
         }
@@ -27,7 +27,7 @@ pub fn add_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, over: bo
     }
     let fog = fog_thickness(eye)
     let half = eye.tall() / 2.0
-    if fog == 0.0 && end >= eye.above() { return }
+    if fog == 0.0 && end >= eye.up_most() { return }
     let zoom = eye.zoom()
     let depths = eye.depths()
     let all = 1.0 / (1.0 - depths.sea / depths.far)

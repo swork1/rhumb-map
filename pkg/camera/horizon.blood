@@ -29,7 +29,7 @@ pub fn Camera.depths(c: Camera) -> Depths {
     // The highest that ground is seen: at the top of the screen, or a little below the horizon.
     let flattest = (FLATTEST - c.pitch) * PI / 180.0
     let near_horizon = if c.pitch == 0.0 { flattest } else { (std.num.min(SHARE * c.up / c.lean, flattest.tan())).atan() }
-    let top = std.num.min((c.middle().1 / away).atan(), std.num.max(near_horizon, (90.0 - FLATTEST) * PI / 180.0))
+    let top = std.num.min((c.up_most() / away).atan(), std.num.max(near_horizon, (90.0 - FLATTEST) * PI / 180.0))
     let more = c.lean * top.sin() / std.num.max((PI / 2.0 - c.pitch * PI / 180.0 - top).sin(), 0.01)
     Depths { sea, far: down * (1.0 + more) * OVER_FAR }
 }

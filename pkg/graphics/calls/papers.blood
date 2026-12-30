@@ -76,7 +76,7 @@ pub fn Teller.paint(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if step == PICTURE {
         let (picture, side) = (steps[at + 1], steps[at + 2])
         t.screen = .Some(t.paper)
-        t.paper = Paper { picture, width: side, height: side, ratio: steps[at + 3], tilt: [1.0, 0.0, 0.0, 0.0] }
+        t.paper = Paper { picture, width: side, height: side, ratio: steps[at + 3], tilt: [1.0, 0.0, 0.0, 0.0], roll: [1.0, 0.0] }
         t.say([MAKE, picture, 0.0, COLORS, side, side, -1.0])
         t.target()
         t.say([WIPE, 3.0, 0.0, 0.0, 0.0, 0.0])
