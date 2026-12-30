@@ -94,7 +94,7 @@ pub fn MapFile.send(
         return true
     }
     if by.away >= AWAY_MOST { return false }
-    let job = workshop.Job { z: place.z, x: place.x, y: place.y, zoom: whole_zoom, shapes: [] }
+    let job = workshop.Job { z: place.z, x: place.x, y: place.y, zoom: whole_zoom, mlt: file.source.is_mlt(), shapes: [] }
     let shapes: Vec<(u64, Wanted)> = []
     for w in going {
         let .Some(kind) = w.of.kind.for_workshop() else { continue }
