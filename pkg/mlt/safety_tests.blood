@@ -61,7 +61,8 @@ priv fn reads_whole_tile(bytes: [u8]) -> bool {
     let words = rhumb_tile.Words.new()
     let r = try {
         let frames = read_frames(bytes)?
-        for f in frames { let _ = read_layer(bytes, f.from, f.to, mut words)? }
+        let budget = Budget.new()
+        for f in frames { let _ = read_layer(bytes, f.from, f.to, mut words, mut budget)? }
         1u64
     }
     r is .Ok(_)
@@ -101,11 +102,11 @@ test "string columns share one layer memory budget" {
     let words = rhumb_tile.Words.new()
     let f1 = read_frames(one)?
     let budget1 = Budget.limit(250)
-    let ok = try { let _ = read_layer_with(one, f1[0].from, f1[0].to, mut words, mut budget1)?; true } catch { rhumb_tile.Bad { .. } => false }
+    let ok = try { let _ = read_layer(one, f1[0].from, f1[0].to, mut words, mut budget1)?; true } catch { rhumb_tile.Bad { .. } => false }
     assert ok
     let f2 = read_frames(two)?
     let budget2 = Budget.limit(250)
-    let failed = try { let _ = read_layer_with(two, f2[0].from, f2[0].to, mut words, mut budget2)?; false } catch { rhumb_tile.Bad { why } => why == "bad layer" }
+    let failed = try { let _ = read_layer(two, f2[0].from, f2[0].to, mut words, mut budget2)?; false } catch { rhumb_tile.Bad { why } => why == "bad layer" }
     assert failed
 }
 

@@ -304,13 +304,7 @@ priv fn read_one_column(
 }
 
 /// Reads one layer body into a `rhumb_tile.Layer`.
-pub fn read_layer(bytes: [u8], from: u64, to: u64, mut words: rhumb_tile.Words) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
-    let budget = Budget.new()
-    let layer = read_layer_with(bytes, from, to, mut words, mut budget)?
-    layer
-}
-
-priv fn read_layer_with(
+pub fn read_layer(
     bytes: [u8], from: u64, to: u64, mut words: rhumb_tile.Words, mut budget: Budget,
 ) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
     if from > to || to > bytes.len() { fail rhumb_tile.Bad { why: "bad layer" } }

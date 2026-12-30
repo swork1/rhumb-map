@@ -4,15 +4,15 @@ namespace mlt
 /// The most values one stream may decode to. Keeps damaged tiles from taking all memory.
 pub const WORDS_MOST: u64 = 4_000_000
 
-/// The most bytes one layer's decoded streams and cells may take.
-pub const LAYER_BYTES_MOST: u64 = 32 * 1024 * 1024
+/// The most bytes that the layers of a tile that are read together may take, unpacked.
+pub const BYTES_MOST: u64 = 128 * 1024 * 1024
 
-/// A memory budget shared by everything one layer decodes.
+/// How much memory is left for what is unpacked. All layers that are read together share it.
 pub struct Budget {
     left: u64,
 }
 
-pub fn Budget.new() -> Budget { Budget { left: LAYER_BYTES_MOST } }
+pub fn Budget.new() -> Budget { Budget { left: BYTES_MOST } }
 
 pub fn Budget.limit(limit: u64) -> Budget { Budget { left: limit } }
 

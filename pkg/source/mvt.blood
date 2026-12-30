@@ -162,6 +162,7 @@ priv fn unpack_tile(move bytes: Vec<u8>) -> Vec<u8> fails { rhumb_tile.Bad } {
 }
 
 priv fn ensure_layers(mut tile: MvtTile, names: [str]) fails { rhumb_tile.Bad } {
+    let budget = mlt.Budget.new()
     for name in names {
         if tile.loaded.contains(name) { continue }
         let _ = tile.loaded.insert(name.clone())
@@ -170,7 +171,7 @@ priv fn ensure_layers(mut tile: MvtTile, names: [str]) fails { rhumb_tile.Bad } 
                 if tile.frames[i].name != name { continue }
                 let from = tile.frames[i].from
                 let to = tile.frames[i].to
-                let layer = mlt.read_layer(tile.bytes, from, to, mut tile.words)?
+                let layer = mlt.read_layer(tile.bytes, from, to, mut tile.words, mut budget)?
                 tile.size += layer_size(layer)
                 tile.layers.push(layer)
             }

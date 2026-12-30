@@ -178,7 +178,8 @@ priv fn layer_cells(layer: rhumb_tile.Layer, words: rhumb_tile.Words, name: str)
 priv fn read_one(tile: [u8], mut words: rhumb_tile.Words) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
     let frames = read_frames(tile)?
     if frames.len() == 0 { fail rhumb_tile.Bad { why: "no frames" } }
-    read_layer(tile, frames[0].from, frames[0].to, mut words)?
+    let budget = Budget.new()
+    read_layer(tile, frames[0].from, frames[0].to, mut words, mut budget)?
 }
 
 priv fn why_of(result: Result<rhumb_tile.Layer, rhumb_tile.Bad>) -> str {
