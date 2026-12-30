@@ -67,6 +67,7 @@ const MAPS = {
   "5000 circles on 3D ground": () => ({ zoom: 12, pitch: 60, sources: { s: dem(), p: { type: "geojson", data: points() } }, terrain: { source: "s", exaggeration: 1 }, layer: { type: "circle", source: "p", paint: { "circle-radius": 8, "circle-color": "#c00" } } }),
   buildings: () => ({ zoom: 14, pitch: 60, source: { type: "geojson", data: buildings() }, layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" } } }),
   "buildings with a pattern": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-pattern": "bricks" } } }),
+  "buildings with rounded corners": () => ({ ...MAPS.buildings(), layer: { type: "fill-extrusion", paint: { "fill-extrusion-height": ["get", "height"], "fill-extrusion-color": "#c96" }, layout: { "fill-extrusion-rounded-corner-distance": 2 } } }),
   "one of 5000 areas after the other in another color": () => ({ zoom: 13, still: true, source: { type: "geojson", data: buildings() }, layer: { type: "fill", paint: { "fill-color": ["case", ["boolean", ["feature-state", "on"], false], "#f00", "#c96"] } } }),
 };
 const drawnOn = () => {
