@@ -1,0 +1,218 @@
+/// SIMD-FastPFOR blocks of MLT v1: 256-value big-endian blocks, pages and the reverse-varint tail.
+namespace mlt
+
+@derive(Copy)
+priv struct BlockMeta {
+    width: u8,
+    max_width: u8,
+    exceptions: u8,
+    pos_start: u64,
+}
+
+priv fn meta_byte(bytes: [u8], start: u64, k: u64) -> u8 {
+    let word = std.bytes.load_u32_be(bytes, start + (k / 4) * 4).to_u64()
+    ((word >> (8 * (k % 4))) & 0xff).to_u8()
+}
+
+/// Decodes `need` 32-bit words from a v1 FastPFOR stream.
+pub fn decode_fastpfor(bytes: [u8], s: Stream, need: u64) -> Vec<u64> fails { rhumb_tile.Bad } {
+    let end = s.payload + s.length
+    let pos: u64 = s.payload
+    if pos > end || end - pos < 4 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+    let block_values = std.bytes.load_u32_be(bytes, pos).to_u64()
+    pos += 4
+    if block_values != (need / 256) * 256 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+    let blocks_left = block_values / 256
+    let pages = (blocks_left + 255) / 256
+    let out: Vec<u64> = Vec.with_capacity(need)
+    let cursor: Vec<u64> = Vec.filled(33, 0u64)
+    for _ in 0..pages {
+        if pos + 4 > end { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let page_start = pos
+        let meta_offset = std.bytes.load_u32_be(bytes, pos).to_u64()
+        pos += 4
+        if meta_offset < 1 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        if meta_offset > (end - page_start) / 4 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let meta_size_pos = page_start + meta_offset * 4
+        if meta_size_pos > end || end - meta_size_pos < 4 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let page_blocks = if blocks_left > 256 { 256 } else { blocks_left }
+        let meta_size = std.bytes.load_u32_be(bytes, meta_size_pos).to_u64()
+        let meta_start = meta_size_pos + 4
+        if meta_size > end - meta_start { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let meta_padded = ((meta_size + 3) / 4) * 4
+        if meta_padded > end - meta_start { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let metas: Vec<BlockMeta> = []
+        let positions: Vec<u8> = []
+        let need_by_k: Vec<u64> = Vec.filled(33, 0u64)
+        let meta_pos: u64 = 0
+        for _ in 0..page_blocks {
+            if meta_pos + 2 > meta_size { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            let width = meta_byte(bytes, meta_start, meta_pos)
+            let exceptions = meta_byte(bytes, meta_start, meta_pos + 1)
+            meta_pos += 2
+            let max_width: u8 = 0
+            if width > 32 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            let pos_start = positions.len()
+            if exceptions > 0 {
+                if meta_pos + 1 > meta_size { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+                max_width = meta_byte(bytes, meta_start, meta_pos)
+                meta_pos += 1
+                if max_width > 32 || max_width <= width { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+                if meta_pos + exceptions.to_u64() > meta_size { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+                let prev: u64 = 0
+                let first = true
+                for e in 0..exceptions.to_u64() {
+                    let p = meta_byte(bytes, meta_start, meta_pos + e)
+                    if !first && p.to_u64() <= prev { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+                    first = false
+                    prev = p.to_u64()
+                    positions.push(p)
+                }
+                meta_pos += exceptions.to_u64()
+                let k = max_width.to_u64() - width.to_u64()
+                if k >= 2 { need_by_k[k] += exceptions.to_u64() }
+            }
+            metas.push(BlockMeta { width, max_width, exceptions, pos_start })
+        }
+        if meta_pos != meta_size { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let expected_words: u64 = 0
+        for m in metas { expected_words += m.width.to_u64() * 8 }
+        if meta_offset - 1 != expected_words { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let packed_start = page_start + 4
+        let after_meta = meta_start + meta_padded
+        if after_meta + 4 > end { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let bitmap = std.bytes.load_u32_be(bytes, after_meta).to_u64()
+        let expected_bitmap: u64 = 0
+        for k in 2..=32 { if need_by_k[k] > 0 { expected_bitmap |= 1u64 << (k - 1) } }
+        if bitmap != expected_bitmap { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let arrays: Vec<Vec<u64>> = []
+        for _ in 0..33 { arrays.push(Vec.new()) }
+        let arr_pos: u64 = after_meta + 4
+        for k in 2..=32 {
+            let expected = need_by_k[k]
+            if expected == 0 { continue }
+            if arr_pos > end || end - arr_pos < 4 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            let count = std.bytes.load_u32_be(bytes, arr_pos).to_u64()
+            arr_pos += 4
+            if count > 65536 || count != expected { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            let words = (count / 32) * k + ((count % 32) * k + 31) / 32
+            if words > (end - arr_pos) / 4 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            let vals: Vec<u64> = Vec.with_capacity(count)
+            let remaining = count
+            let word_cursor: u64 = 0
+            while remaining > 0 {
+                let group_count = if remaining > 32 { 32 } else { remaining }
+                let group_words = (group_count * k + 31) / 32
+                unpack_group(bytes, arr_pos + word_cursor * 4, k, group_count, group_words, mut vals)?
+                word_cursor += group_words
+                remaining -= group_count
+            }
+            if word_cursor != words { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            arrays[k] = vals
+            arr_pos += words * 4
+        }
+        pos = arr_pos
+        let word_offset: u64 = 0
+        for m in metas {
+            let block_start = out.len()
+            let width = m.width.to_u64()
+            if width == 0 {
+                for _ in 0..256 { out.push(0) }
+            } else {
+                for g in 0..8 {
+                    unpack_group(bytes, packed_start + (word_offset + g * width) * 4, width, 32, width, mut out)?
+                }
+            }
+            if m.exceptions > 0 {
+                let k = m.max_width.to_u64() - width
+                for e in 0..m.exceptions.to_u64() {
+                    let at_in_block = positions[m.pos_start + e].to_u64()
+                    let high: u64 = if k == 1 {
+                        1u64
+                    } else {
+                        let idx = cursor[k]
+                        if idx >= arrays[k].len() { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+                        cursor[k] = idx + 1
+                        arrays[k][idx]
+                    }
+                    out[block_start + at_in_block] |= high << width
+                }
+            }
+            word_offset += width * 8
+        }
+        if word_offset != expected_words { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        blocks_left -= page_blocks
+    }
+    if blocks_left != 0 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+    if pos > end { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+    let tail = decode_tail(bytes, pos, end, need - block_values)?
+    for v in tail { out.push(v) }
+    if out.len() != need { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+    out
+}
+
+priv fn unpack_group(bytes: [u8], base: u64, width: u64, count: u64, words: u64, mut out: Vec<u64>) fails { rhumb_tile.Bad } {
+    if width == 0 {
+        for _ in 0..count { out.push(0) }
+        return
+    }
+    let mask = if width == 32 { 0xffffffffu64 } else { (1u64 << width) - 1 }
+    for j in 0..count {
+        let bit = j * width
+        let w = bit / 32
+        let sh = bit % 32
+        if w >= words { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        let w0 = std.bytes.load_u32_be(bytes, base + w * 4).to_u64()
+        if sh + width <= 32 {
+            out.push((w0 >> sh) & mask)
+        } else {
+            if w + 1 >= words { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            let w1 = std.bytes.load_u32_be(bytes, base + (w + 1) * 4).to_u64()
+            out.push(((w0 >> sh) | (w1 << (32 - sh))) & mask)
+        }
+    }
+}
+
+priv fn tail_byte(bytes: [u8], start: u64, at: u64) -> u8 {
+    let word = std.bytes.load_u32_be(bytes, start + (at / 4) * 4).to_u64()
+    ((word >> (8 * (at % 4))) & 0xff).to_u8()
+}
+
+priv fn decode_tail(bytes: [u8], start: u64, end: u64, count: u64) -> Vec<u64> fails { rhumb_tile.Bad } {
+    let out: Vec<u64> = Vec.with_capacity(count)
+    if (end - start) % 4 != 0 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+    if count == 0 {
+        if start != end { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        return out
+    }
+    let length = end - start
+    let pos: u64 = 0
+    while pos < length {
+        let value_start = pos
+        let value: u64 = 0
+        let shift: u64 = 0
+        let used: u64 = 0
+        let finished = false
+        while pos < length {
+            let b = tail_byte(bytes, start, pos)
+            pos += 1
+            used += 1
+            if used > 5 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            if used == 5 && (b & 0x7f) > 0x0f { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            value |= (b & 0x7f).to_u64() << shift
+            if b & 0x80 != 0 { finished = true; break }
+            shift += 7
+        }
+        if !finished {
+            if length - value_start > 3 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            for i in value_start..length {
+                if tail_byte(bytes, start, i) != 0 { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+            }
+            break
+        }
+        if out.len() >= count { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+        out.push(value)
+    }
+    if out.len() != count { fail rhumb_tile.Bad { why: "bad FastPFOR" } }
+    out
+}

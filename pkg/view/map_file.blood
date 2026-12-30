@@ -177,7 +177,9 @@ pub fn MapFile.new(from: style.Source, mut news: News) -> MapFile {
     let source = if from.geojson is .Some(g) { source.Source.from_geojson(g.options.clone()) }
         else if vector is .Some(v) {
             let (min_zoom, max_zoom) = v.zooms() ?? (0, 22)
-            source.Source.from_mvt(min_zoom, max_zoom)
+            let s = source.Source.from_mvt(min_zoom, max_zoom)
+            if v.info is .Some(info) { s.set_mlt(info.mlt) }
+            s
         } else { source.Source.new() }
     source.id_from = from.id_from.clone()
     if from.geojson is .Some(g) && g.text != "" {

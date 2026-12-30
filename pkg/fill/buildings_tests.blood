@@ -132,8 +132,9 @@ test "walls of a rounded ring share normals at shallow corners and keep them at 
     c.rounded = true
     c.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes: long, ids: [], columns: [] }, [.Some(0)])
     assert (c.points[(4 + 1) * BUILDING_EACH + 2] - (-0.25)).abs() < 0.0001
-    // At its other end a much longer neighbour takes over instead.
-    assert (c.points[(4 + 4 + 1) * BUILDING_EACH + 2] - 0.1988).abs() < 0.001
+    // The short wall takes the long one's normal at its start, and keeps its own at the sharp turn after.
+    assert (c.points[(4 + 4 + 0) * BUILDING_EACH + 2] - (-0.25)).abs() < 0.0001
+    assert (c.points[(4 + 4 + 1) * BUILDING_EACH + 2] - (-0.1762)).abs() < 0.001
 }
 
 test "a building beside the tile is left out with its roof" {
