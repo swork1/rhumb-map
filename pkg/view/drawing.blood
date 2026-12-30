@@ -185,13 +185,14 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
     let complete = true
     let eye = from
     let before = view.news.orders.len()
+    let now = view.time
     let .Some(s) = view.style else { return true }
     let by = Maker {
         stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0, sends: view.sends, away: view.away,
     }
     if std.mem.take(mut view.ground) is .Some(g) {
         let times = if s.terrain is .Some(t) { t.exaggeration.number_at(eye.zoom(), .None) } else { 1.0 }
-        g.waits = !g.load(eye, times, view.ratio, view.drawings, mut by.news, mut by.counter)
+        g.waits = !g.load(eye, times, view.ratio, view.drawings, now, mut by.news, mut by.counter)
         if g.waits { complete = false }
         name_orders(mut by.news, mut before, g.id)
         // New heights can bring other tiles into view.
@@ -213,7 +214,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         }
         view.files[i].tall = std.num.max(view.files[i].tall, height_of_buildings(s, i, eye.zoom()))
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let settled = r.load(view.files[i].tile_eye(eye), view.ratio, mut by.news, mut by.counter)
+            let settled = r.load(view.files[i].tile_eye(eye), view.ratio, now, mut by.news, mut by.counter)
             view.files[i].raster = .Some(r)
             view.files[i].settled = settled
             if !settled { complete = false }
@@ -227,7 +228,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         }
         let wanted = std.mem.take(mut view.files[i].wanted)
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
-            let (v_settled, spots) = v.load(view.files[i].eye(eye), view.files[i].source, mut by.news, mut by.counter)
+            let (v_settled, spots) = v.load(view.files[i].eye(eye), view.files[i].source, now, mut by.news, mut by.counter)
             view.files[i].vector = .Some(v)
             view.files[i].make_room(spots, view.asked)
             let here = true

@@ -62,6 +62,10 @@ pub struct View {
     rooms: Vec<(u64, Vec<f32>)>,
     /// Shows how often each pixel is drawn.
     overdraw: bool,
+    /// The pitch above which photos are filtered sharply, in degrees.
+    anisotropic: f64,
+    /// The time of the last frame, in milliseconds since the page started.
+    time: f64,
 }
 
 /// What the page has to do or know, gathered until it asks.
@@ -136,7 +140,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [], overdraw: false }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [], overdraw: false, anisotropic: 20.0, time: 0.0 }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], warnings: [], tile_errors: [] } }
@@ -219,6 +223,12 @@ pub fn View.with_sight(view: View, eye: camera.Camera) -> camera.Camera { if vie
 
 /// Shows how often each pixel is drawn, in steps of one eighth: black is none, white is eight or more.
 pub fn View.show_overdraw(mut view: View, on: bool) { view.overdraw = on }
+
+/// The pitch above which photos are filtered sharply, in degrees.
+pub fn View.set_anisotropic(mut view: View, pitch: f64) { view.anisotropic = pitch }
+
+/// The cosine of [[View.anisotropic]], which the graphics card's calls compare with how far the map is tilted.
+pub fn View.sharp_from(view: View) -> f32 { (view.anisotropic * std.f64.PI / 180.0).cos().to_f32() }
 
 /// Stops or starts loading the tiles of the source with this id. While stopped, the map keeps the tiles that it had.
 pub fn View.pause_source(mut view: View, id: str, paused: bool, width: f64, height: f64) {

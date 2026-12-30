@@ -66,8 +66,9 @@ export interface MapOptions {
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
   projection?: string | { type?: string; name?: string } | null;
   antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; failIfMajorPerformanceCaveat?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
-  /** `false` is what we do already; `true` warns. */
+  /** Whether tiles are asked for again when their cache lifetime ends. */
   refreshExpiredTiles?: boolean;
+  anisotropicFilterPitch?: number | null;
   /** No key, no logo, and no timing, metrics or test mode here. */
   accessToken?: string; logoPosition?: ControlPosition; collectResourceTiming?: boolean; performanceMetricsCollection?: boolean; testMode?: boolean;
 }
@@ -203,6 +204,8 @@ export class Map extends Evented<MapEvents> {
   /** How long words and icons take to come or go, in milliseconds. */
   getFadeDuration(): number;
   setFadeDuration(duration: number): this;
+  getAnisotropicFilterPitch(): number;
+  setAnisotropicFilterPitch(pitch?: number | null): this;
 
   isMoving(): boolean;
   isZooming(): boolean;

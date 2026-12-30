@@ -6,9 +6,10 @@ export class Downloads {
   #stop = new AbortController();
   #each = new Map();
   #transform;
+  #refresh;
 
   /** `transform(url, kind)` of the page may return `{ url }` to use another address, and more of what `fetch` takes, such as `headers`. */
-  constructor(transform) { this.#transform = transform; }
+  constructor(transform, refresh = true) { this.#transform = transform; this.#refresh = refresh; }
   setTransform(transform) { this.#transform = transform; }
 
   /** Stops what is on its way. Nothing is heard of it any more. */
@@ -45,7 +46,9 @@ export class Downloads {
         answer.body?.cancel();
         throw new Error(end ? "the server cannot send parts of files, and the whole file is too large" : "the file is too large");
       }
-      return { whole, bytes: new Uint8Array(await answer.arrayBuffer()) };
+      const control = answer.headers.get("cache-control"), age = control && /max-age=(\d+)/i.exec(control);
+      const until = age ? Number(age[1]) * 1000 : control ? NaN : Date.parse(answer.headers.get("expires") ?? "") - Date.now();
+      return { whole, bytes: new Uint8Array(await answer.arrayBuffer()), expires: tile && this.#refresh && until > 0 ? performance.now() + until : 0 };
     });
   }
 

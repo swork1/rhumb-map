@@ -38,14 +38,16 @@ pub struct Teller {
     pattern: Option<u64>,
     gradient: Option<f32>,
     resolution: f32,
+    /// The cosine of the tilt above which photos are filtered sharply.
+    sharp_from: f32,
 }
 
-/// `width` and `height` are how many pixels the screen has, and `ratio` is how many of those there are for one of the page.
-pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64) -> Vec<f32> {
+/// `width` and `height` are how many pixels the screen has, `ratio` is how many of those there are for one of the page, and `sharp_from` is the cosine of the pitch above which photos are filtered sharply.
+pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64, sharp_from: f32) -> Vec<f32> {
     let screen = Paper { picture: 0.0, width: width.to_f32(), height: height.to_f32(), ratio: ratio.to_f32(), tilt: [1.0, 0.0, 0.0, 0.0] }
     let t = Teller {
         calls: Vec.with_capacity(2 * steps.len()), start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
-        sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0,
+        sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0, sharp_from,
     }
     t.target()
     let at = 0u64

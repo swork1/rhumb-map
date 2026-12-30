@@ -199,14 +199,17 @@ export class Engine {
   /** Makes all shapes again, for a graphics card that lost them. */
   renewShapes() { wasm.map_renew_shapes(this.#map); }
 
-  /** Brings the bytes of a download, and whether they are the whole file. */
-  give(download, whole, bytes) { this.#withBytes("map_give", bytes, BigInt(download), whole ? 1 : 0); }
+  /** Brings the bytes of a download, whether they are the whole file, and when a tile expires. */
+  give(download, whole, bytes, expires = 0) { this.#withBytes("map_give", bytes, BigInt(download), whole ? 1 : 0, expires); }
 
-  /** Says that a picture was downloaded, and its size. */
-  givePicture(download, { width, height }) { wasm.map_give_picture(this.#map, BigInt(download), width, height); }
+  /** Says that a picture was downloaded, its size, and when a tile expires. */
+  givePicture(download, { width, height }, expires = 0) { wasm.map_give_picture(this.#map, BigInt(download), width, height, expires); }
 
-  /** Brings the pixels of a picture of heights. */
-  giveHeights(download, { width, height, data }) { this.#withBytes("map_give_heights", data, BigInt(download), width, height); }
+  /** Brings the pixels of a picture of heights, and when its tile expires. */
+  giveHeights(download, { width, height, data }, expires = 0) { this.#withBytes("map_give_heights", data, BigInt(download), width, height, expires); }
+
+  /** The pitch above which photos are filtered sharply, in degrees. */
+  setAnisotropic(pitch) { wasm.map_set_anisotropic(this.#map, pitch); }
 
   /** How high a place is in meters, as it is drawn or as it is. NaN when that is not known. */
   height({ lng, lat }, exaggerated) { return wasm.map_height(this.#map, lng, lat, exaggerated ? 1 : 0); }

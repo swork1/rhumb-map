@@ -1,6 +1,6 @@
 namespace graphics
 
-priv fn told(steps: Vec<f32>) -> Vec<f32> { calls_of(steps, 300.0, 200.0, 2.0) }
+priv fn told(steps: Vec<f32>) -> Vec<f32> { calls_of(steps, 300.0, 200.0, 2.0, 0.9396926) }
 
 /// Where each call starts.
 priv fn starts(calls: Vec<f32>) -> Vec<u64> {
@@ -86,6 +86,19 @@ test "a line takes its colors from the picture of its stops, and the next one do
     assert calls[at[1] + 1..at[1] + 7].to_vec() == [9.0, 0.0, FOURS, 2.0, 1.0, 8.0]
     assert calls[at[2] + 1] == WITH_GRADIENT && calls[at[3] + 1] == WITH_LINE
     assert calls[at[3] - 8..at[3]].to_vec() == [STOPS, 0.0, 9.0, 0.0, NEAREST, RESOLUTION, 1.0, 512.0]
+}
+
+test "photos are sharp from the pitch that the page chose" {
+    let steps: Vec<f32> = [TILT, 0.8, 0.5, 0.1, 0.2, RASTER, 4.0, 1.0]
+    for _ in 0..6 { steps.push(0.0) }
+    for _ in 0..4 { steps.push(0.0) }
+    for _ in 0..16 { steps.push(0.0) }
+    for (sharp, want) in [(0.9396926f32, SHARP), (0.5, CLOSEST)] {
+        let calls = calls_of(steps.clone(), 300.0, 200.0, 2.0, sharp)
+        let at = 0u64
+        while calls[at] != FROM_ATLAS { at += 1 }
+        assert calls[at + 4] == want
+    }
 }
 
 test "a layer goes to a picture, and only some ways to blend need a copy of what is below" {

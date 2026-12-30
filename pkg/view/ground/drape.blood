@@ -373,7 +373,7 @@ priv fn Ground.let_go(mut g: Ground, now: u64, mut news: News) {
     for i in 0..unused.len() - GROUND_KEEP { g.drop_tile(unused[order[i]].1, mut news) }
 }
 
-priv fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
+pub fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
     let _ = g.used.remove(key)
     if g.pictures.remove(key) is .Some(p) { if g.spare.len() < SPARE_MOST { g.spare.push(p.number) } else { news.gone_pictures.push(p.number) } }
     if g.nets.remove(key) is .Some(n) { news.gone.push(n.number) }

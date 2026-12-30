@@ -16,12 +16,15 @@ pub struct HeightTable {
 pub fn HeightTable.numbers(t: HeightTable) -> Vec<u64> { [n for n in [t.slopes, t.heights] if n != 0] }
 
 /// Takes the pixels of a picture of heights for a source that draws hillshade. Returns false when nobody waits for it.
-pub fn RasterSource.give_heights(mut r: RasterSource, number: u64, width: u64, height: u64, pixels: [u8], now: f64, mut news: News) -> bool {
+pub fn RasterSource.give_heights(mut r: RasterSource, number: u64, width: u64, height: u64, pixels: [u8], now: f64, expires: f64, mut news: News) -> bool {
     let .Some(key) = r.place_of_order(number) else { return false }
     let .Some(enc) = r.encoding else { return r.refuse(number, "a picture of heights for a source that has none", mut news) }
     let .Some(grid) = heights.Grid.read(width, height, pixels, enc) else { return r.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
+    if r.grids.contains(key) {
+        if r.tables.remove(key) is .Some(table) { for n in table.numbers() { news.gone_pictures.push(n) } }
+    }
     r.grids.insert(key, grid)
-    r.give_picture(number, now)
+    r.give_picture(number, now, expires, mut news)
 }
 
 /// The height of a pixel of a tile, which can be one beside the tile. If the next tile is not here, that is as high as the last one in this.

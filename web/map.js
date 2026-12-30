@@ -33,7 +33,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
   "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "projection", "failIfMajorPerformanceCaveat",
-  "refreshExpiredTiles", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
+  "refreshExpiredTiles", "anisotropicFilterPitch", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
 const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
 
@@ -57,6 +57,7 @@ export class Map extends ImageCalls {
   #fades;
   #repaints = false;
   #overdraw = false;
+  #anisotropic = 20;
   #helps = { showPadding: false, showCollisionBoxes: false, showTileBoundaries: false };
   #globalState; // what the page gives to each style
   #added; // what the page adds to the events of this movement
@@ -77,9 +78,10 @@ export class Map extends ImageCalls {
       calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call),
     });
     this.#engine = engine;
+    this.setAnisotropicFilterPitch(options.anisotropicFilterPitch);
     this.#data = new DataEvents(this, engine, () => this.#removed);
     for (const [name, value] of Object.entries(options)) {
-      if ((!OPTIONS.includes(name) || (name === "refreshExpiredTiles" && value === true)) && value !== undefined) warn(`the option "${name}"`);
+      if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
     const { container, style, center, zoom, bearing, pitch, pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
@@ -87,7 +89,7 @@ export class Map extends ImageCalls {
     if (projection && ((typeof projection === "string" ? projection : projection.type ?? projection.name) ?? "mercator") !== "mercator") warn("projection");
     this.#globalState = globalState;
     this.#words = { ...WORDS, ...locale };
-    this.#downloads = new Downloads(transformRequest);
+    this.#downloads = new Downloads(transformRequest, options.refreshExpiredTiles !== false);
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
@@ -204,6 +206,16 @@ export class Map extends ImageCalls {
   /** Colors each pixel by how often it was drawn: black none, white eight or more. */
   get showOverdrawInspector() { return this.#overdraw; }
   set showOverdrawInspector(on) { if (this.#overdraw === Boolean(on)) return; this.#engine.showOverdraw(this.#overdraw = Boolean(on)); this.#canvas.setOverdraw(this.#overdraw); this.triggerRepaint(); }
+  /** The pitch above which photos are filtered sharply, in degrees. */
+  getAnisotropicFilterPitch() { return this.#anisotropic; }
+  setAnisotropicFilterPitch(pitch) {
+    pitch ??= 20;
+    if (pitch > 180) throw new Error("anisotropicFilterPitch must be less than or equal to 180");
+    if (pitch < 0) throw new Error("anisotropicFilterPitch must be greater than or equal to 0");
+    this.#engine.setAnisotropic(this.#anisotropic = pitch);
+    this.triggerRepaint();
+    return this;
+  }
   #help(name, on) {
     this.#helps[name] = Boolean(on);
     this.#engine.showHelps(...Object.values(this.#helps));
@@ -379,7 +391,7 @@ export class Map extends ImageCalls {
     if (order.source) this.#data.orders(order.source, tile);
     const came = await deliver(order, {
       engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this._pictures,
-      addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed,
+      addRaster: (...given) => this.#addRaster(...given), again: () => this.triggerRepaint(), isRemoved: () => this.#removed,
     });
     if (!came) return;
     this.triggerRepaint();
@@ -387,10 +399,10 @@ export class Map extends ImageCalls {
   }
 
   /** Gives the map a tile, or a picture that lies on it. */
-  #addRaster(number, image) {
+  #addRaster(number, image, expires) {
     const size = sizeOf(image);
     this.#canvas.addRaster(number, image);
-    this.#engine.givePicture(number, size);
+    this.#engine.givePicture(number, size, expires);
   }
 
   async #work({ number, job }) {

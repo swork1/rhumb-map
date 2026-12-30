@@ -325,7 +325,11 @@ pub fn MapFile.held(file: MapFile, place: rhumb_tile.Place, wanted: Wanted) -> O
 
 /// Takes the bytes of an order. An order from an earlier style is not known any more, and its bytes are left alone.
 /// `whole` says that the server sent the whole file instead of a part.
-pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) {
+pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) { view.give_until(number, whole, 0.0, move bytes) }
+
+/// The same, for a tile that expires at `expires`, in milliseconds since the page started. 0 for never.
+pub fn View.give_until(mut view: View, number: u64, whole: bool, expires: f64, move bytes: Vec<u8>) {
+    let expires = if expires > view.time { expires } else { 0.0 }
     if view.give_sheet(number, bytes) || view.give_letters(number, bytes) { return }
     if std.mem.take(mut view.ground) is .Some(g) {
         let hit = g.source.give_meta(number, bytes, mut view.news) || g.source.give_nothing(number)
@@ -339,9 +343,13 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
             if hit { return }
         }
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
-            let hit = v.give(number, move bytes.clone(), mut view.files[i].source, mut view.news)
+            let hit = v.give(number, move bytes.clone(), expires, mut view.files[i].source, mut view.news)
+            let renewed = v.take_renewed()
             view.files[i].vector = .Some(v)
-            if hit { return }
+            if hit {
+                if renewed is .Some(key) { view.files[i].renew_tile(key, mut view.news) }
+                return
+            }
         }
         let .Some(at) = view.files[i].settle(number) else { continue }
         let had_data = view.files[i].source.zooms() is .Some(_)
@@ -352,6 +360,13 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
         if at == source.WHOLE && had_data { view.files[i].drop_tiles(mut view.news) }
         return
     }
+}
+
+/// Lets go of the shapes of a tile whose bytes came again, so that they are made from the new ones.
+pub fn MapFile.renew_tile(mut file: MapFile, key: u64, mut news: News) {
+    if file.tiles.remove(key) is .Some(tile) { for m in tile.made { news.gone.push(m.held.number) } }
+    let _ = file.used.remove(key)
+    if file.half is .Some(half) && half.key == key { file.forget_half(mut news) }
 }
 
 /// Says that an order cannot be downloaded.

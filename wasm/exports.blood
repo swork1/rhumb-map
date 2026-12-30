@@ -407,7 +407,7 @@ pub fn map_draw(map: u64, width: f64, height: f64, ratio: f64) -> i32 {
     std.hot.with_box_mut<Held, i32>(map) { mut held =>
         held.view.ratio = ratio
         let drawing = held.view.draw_after(0, width, height)
-        held.calls = graphics.calls_of(drawing.steps, (width * ratio).floor(), (height * ratio).floor(), ratio)
+        held.calls = graphics.calls_of(drawing.steps, (width * ratio).floor(), (height * ratio).floor(), ratio, held.view.sharp_from())
         let count = held.calls.len().to_i32()
         if drawing.complete { count } else { -count }
     }
@@ -533,21 +533,21 @@ priv fn copy(mut out: [f32], from: [f32]) { for i in 0..std.num.min(out.len(), f
 
 /// Brings a download. `whole` is 1 when the server sent the whole file instead of the part.
 @export("map_give")
-pub fn map_give(map: u64, download: u64, whole: u32, bytes: [u8]) {
+pub fn map_give(map: u64, download: u64, whole: u32, expires: f64, bytes: [u8]) {
     let own = std.slice.to_vec(bytes)
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give(download, whole != 0, move own) }
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_until(download, whole != 0, expires, move own) }
 }
 
-/// Brings the size of a picture that was downloaded.
+/// Brings the size of a picture that was downloaded, and when a tile expires, in milliseconds since the page started.
 @export("map_give_picture")
-pub fn map_give_picture(map: u64, download: u64, width: u32, height: u32) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_picture(download, width.to_u64(), height.to_u64()) }
+pub fn map_give_picture(map: u64, download: u64, width: u32, height: u32, expires: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_picture_until(download, width.to_u64(), height.to_u64(), expires) }
 }
 
 /// Brings the pixels of a picture of heights: red, green, blue and alpha of each.
 @export("map_give_heights")
-pub fn map_give_heights(map: u64, download: u64, width: u32, height: u32, pixels: [u8]) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_heights(download, width.to_u64(), height.to_u64(), pixels) }
+pub fn map_give_heights(map: u64, download: u64, width: u32, height: u32, expires: f64, pixels: [u8]) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_heights_until(download, width.to_u64(), height.to_u64(), expires, pixels) }
 }
 
 /// How high a place is, in meters. `exaggerated` is 1 for how it is drawn. It is not a number when that is not known.
@@ -582,6 +582,10 @@ pub fn map_keep_apart(map: u64, sources: u32) { std.hot.with_box_mut<Held, ()>(m
 /// How long icons and words take to come or go, in milliseconds.
 @export("map_fade")
 pub fn map_fade(map: u64, lasts: f64) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.fade(lasts) } }
+
+/// The pitch above which photos are filtered sharply, in degrees.
+@export("map_set_anisotropic")
+pub fn map_set_anisotropic(map: u64, pitch: f64) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_anisotropic(pitch) } }
 
 /// Shows how often each pixel is drawn: 1 shows it, 0 not.
 @export("map_show_overdraw")

@@ -74,6 +74,31 @@ test "vector tiles use floor zoom, cancel out-of-view requests, handle 404 silen
     assert retry.len() == 1 && retry[0].url == orders[1].url
 }
 
+test "an expired vector tile is asked for again and its shapes are made from the new bytes" {
+    let v = View.new()
+    let _ = v.set_style(VEC_STYLE)?
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 4
+    for i in 0..orders.len() {
+        if i == 0 { v.give_until(orders[i].number, true, 5000.0, simple_square_mvt()) } else { v.give(orders[i].number, true, simple_square_mvt()) }
+    }
+    assert v.draw(512.0, 512.0).complete
+    let _ = v.take_news()
+    v.go_on(4000.0, 512.0, 512.0)
+    assert v.draw(512.0, 512.0).complete
+    assert v.take_news().orders.len() == 0
+    v.go_on(6000.0, 512.0, 512.0)
+    assert !v.draw(512.0, 512.0).complete
+    let again = v.take_news().orders
+    assert again.len() == 1 && again[0].url == orders[0].url && again[0].number != orders[0].number
+    v.give_until(again[0].number, true, 0.0, simple_square_mvt())
+    let renewed = v.take_news()
+    assert renewed.gone.len() > 0
+    assert v.draw(512.0, 512.0).complete
+    assert v.take_news().orders.len() == 0
+}
+
 test "vector TileJSON resolves relative URLs, updates credits and zooms, and supports addSource/removeSource" {
     let v = View.new()
     let _ = v.set_style(VEC_TILEJSON)?

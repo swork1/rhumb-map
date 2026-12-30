@@ -47,6 +47,13 @@ test "a background over areas covers them" {
     assert steps(mut v) == [graphics.CLEAR, 1.0, 1.0, 1.0, 1.0, graphics.COVER, 0.0, 0.0, 0.5, 0.5]
 }
 
+test "the pitch for sharp photos starts at 20 degrees and can be changed" {
+    let v = View.new()
+    assert v.anisotropic == 20.0
+    v.set_anisotropic(45.0)
+    assert v.anisotropic == 45.0 && v.sharp_from() == (45.0 * std.f64.PI / 180.0).cos().to_f32()
+}
+
 test "an overdraw inspector clears black and draws each background as a cover" {
     let v = View.new()
     let _ = v.set_style(TWO)?

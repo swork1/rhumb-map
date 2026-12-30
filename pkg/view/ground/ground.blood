@@ -62,8 +62,8 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
-pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, drawings: u64, mut news: News, mut counter: u64) -> bool {
-    let settled = g.source.load(eye, ratio, mut news, mut counter)
+pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, drawings: u64, now: f64, mut news: News, mut counter: u64) -> bool {
+    let settled = g.source.load(eye, ratio, now, mut news, mut counter)
     for s in g.source.spots(eye) { g.source.used.insert(tiles.tile_key(s.z, s.x, s.y), drawings) }
     g.source.evict(drawings, mut news)
     for key in g.grids.keys() { if !g.source.tiles.contains(key) { let _ = g.grids.remove(key) } }
@@ -107,12 +107,13 @@ priv fn Ground.measure(mut g: Ground, eye: camera.Camera, times: f64) {
 }
 
 /// Takes the pixels of a picture of heights. Returns false when nobody waits for it.
-pub fn Ground.give(mut g: Ground, number: u64, width: u64, height: u64, pixels: [u8], now: f64, mut news: News) -> bool {
+pub fn Ground.give(mut g: Ground, number: u64, width: u64, height: u64, pixels: [u8], now: f64, expires: f64, mut news: News) -> bool {
     let .Some(key) = g.source.place_of_order(number) else { return false }
     let .Some(grid) = heights.Grid.read(width, height, pixels, g.encoding) else { return g.source.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
+    if g.grids.contains(key) { g.drop_tile(key, mut news) }
     g.grids.insert(key, grid)
     g.note_zooms()
-    g.source.give_picture(number, now)
+    g.source.give_picture(number, now, expires, mut news)
 }
 
 priv fn Ground.note_zooms(mut g: Ground) {
@@ -220,15 +221,18 @@ pub fn View.height_at(view: View, place: camera.Center, exaggerated: bool) -> Op
     .Some(if exaggerated { meters * t.exaggeration.number_at(view.zoom ?? 0.0, .None) } else { meters })
 }
 
-pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, pixels: [u8]) {
+pub fn View.give_heights(mut view: View, number: u64, width: u64, height: u64, pixels: [u8]) { view.give_heights_until(number, width, height, 0.0, pixels) }
+
+pub fn View.give_heights_until(mut view: View, number: u64, width: u64, height: u64, expires: f64, pixels: [u8]) {
+    let expires = if expires > view.time { expires } else { 0.0 }
     if std.mem.take(mut view.ground) is .Some(g) {
-        let hit = g.give(number, width, height, pixels, view.clock.now, mut view.news)
+        let hit = g.give(number, width, height, pixels, view.clock.now, expires, mut view.news)
         view.ground = .Some(g)
         if hit { return }
     }
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let hit = r.give_heights(number, width, height, pixels, view.clock.now, mut view.news)
+            let hit = r.give_heights(number, width, height, pixels, view.clock.now, expires, mut view.news)
             view.files[i].raster = .Some(r)
             if hit { return }
         }
