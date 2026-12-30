@@ -7,6 +7,9 @@ pub struct Light {
     pub anchor: Setting,
     pub color: Setting,
     pub intensity: Setting,
+    /// The light that reaches what the sun does not. When not given, the color of the light, and `1 - intensity`.
+    pub ambient_color: Setting,
+    pub ambient_intensity: Setting,
     /// How far away it is, where 1 is usual, and its direction: degrees clockwise from the top, and how many degrees it is from straight above.
     pub position: Setting,
 }
@@ -14,7 +17,10 @@ pub struct Light {
 pub fn Light.usual() -> Light {
     Light {
         anchor: Setting.word("viewport map").for_all(), color: Setting.colored(1.0, 1.0, 1.0).for_all(),
-        intensity: Setting.number(0.5, 0.0, 1.0).for_all(), position: Setting.three(1.15, 210.0, 30.0).for_all(),
+        intensity: Setting.number(0.5, 0.0, 1.0).for_all(),
+        ambient_color: Setting.colored(1.0, 1.0, 1.0).for_all(),
+        ambient_intensity: Setting.number(1.0, 0.0, 1.0).for_all(),
+        position: Setting.three(1.15, 210.0, 30.0).for_all(),
     }
 }
 
@@ -30,6 +36,8 @@ priv fn read_light(value: std.json.Cursor, mut missing: Vec<str>) -> Light fails
             "anchor" => light.anchor.read(field.value, "light", key, mut missing)?,
             "color" => light.color.read(field.value, "light", key, mut missing)?,
             "intensity" => light.intensity.read(field.value, "light", key, mut missing)?,
+            "ambient-color" => light.ambient_color.read(field.value, "light", key, mut missing)?,
+            "ambient-intensity" => light.ambient_intensity.read(field.value, "light", key, mut missing)?,
             "position" => light.position.read(field.value, "light", key, mut missing)?,
             _ => { if tiles.kind_of(field.value)? != .Null && !key.ends_with("-transition") { missing.push("$key of light") } }
         }

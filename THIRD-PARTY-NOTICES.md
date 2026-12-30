@@ -124,6 +124,8 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/view/symbols/placing.blood`, `projected.blood` | Room and order of labels, and words along lines on tilted maps and hills (`collision_index.ts`, `placement.ts`, `pauseable_placement.ts`, `projection.ts`, `variable_text_anchor.ts`) |
 | `pkg/view/symbols/boxes.blood`, `pkg/view/helps.blood` | The lines that help to find mistakes |
 | `pkg/view/buildings.blood`, `pkg/view/query/building_hit.blood` | Buildings with a pattern, and finding buildings |
+| `pkg/geojson/round.blood`, `pkg/fill/buildings.blood` | Rounded corners of areas and buildings, and wall normals at rounded corners (`round_polygon_corners.ts`, `fill_bucket_builder.ts`, `fill_extrusion_bucket_builder.ts`) |
+| `pkg/graphics/buildings.blood`, `pkg/view/buildings.blood` | Ambient light and wall ambient occlusion of buildings (`fill_extrusion.vertex.glsl`, `fill_extrusion.fragment.glsl`, `fill_extrusion_pattern.vertex.glsl`, `fill_extrusion_pattern.fragment.glsl`, `fill_extrusion_program.ts`, `light.ts`) |
 | `pkg/view/query/query.blood`, `pkg/style/setting.blood` | Which paint and layout values a query answer reports, and the order of flat and 3D features (`feature_index.ts`, `style.ts`) |
 | `pkg/view/placed.blood` | When a picture bends instead of tilts |
 | `pkg/geojson/update.blood` | The order of changes (`geojson_source_diff.ts`) |

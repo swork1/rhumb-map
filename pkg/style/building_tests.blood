@@ -23,6 +23,39 @@ test "a light with a mistake is refused" {
     }
 }
 
+test "the light has an ambient part, given or taken from the light itself" {
+    let plain = Style.from_json(r##"{"version": 8, "sources": {}, "layers": []}"##)?
+    assert !plain.light.ambient_color.is_given() && !plain.light.ambient_intensity.is_given()
+    assert plain.light.ambient_color.color_at(3.0, .None) == color.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
+    let s = Style.from_json(r##"{"version": 8, "sources": {}, "layers": [], "light": {"intensity": 0.4, "ambient-color": "#3a4a7a", "ambient-intensity": ["interpolate", ["linear"], ["zoom"], 0, 0.2, 10, 0.8]}}"##)?
+    assert s.light.ambient_color.is_given() && s.light.ambient_intensity.is_given()
+    let c = s.light.ambient_color.color_at(3.0, .None)
+    assert c.r < 0.5 && c.b > c.r && c.a == 1.0
+    assert (s.light.ambient_intensity.number_at(5.0, .None) - 0.5).abs() < 0.001
+    let _ = s.change(r##"["setLight", {"ambient-color": "#00ff00", "ambient-intensity": 0}]"##)?
+    assert s.light.ambient_intensity.is_given() && s.light.ambient_intensity.number_at(3.0, .None) == 0.0
+    assert s.to_json().contains("ambient-color") && s.to_json().contains("ambient-intensity")
+    let _ = s.change(r##"["setLight", null]"##)?
+    assert !s.light.ambient_color.is_given() && !s.light.ambient_intensity.is_given() && !s.to_json().contains("\"light\"")
+}
+
+test "ambient light values out of range, or by feature, are refused" {
+    let cases = [
+        (r##""ambient-intensity": 2"##, "light.ambient-intensity", "must be from 0 to 1"),
+        (r##""ambient-intensity": -0.5"##, "light.ambient-intensity", "must be from 0 to 1"),
+        (r##""ambient-intensity": ["get", "x"]"##, "light.ambient-intensity", "cannot differ by feature"),
+        (r##""ambient-color": "nope""##, "light.ambient-color", "is \"nope\", which is not a color"),
+    ]
+    for (field, at, why) in cases {
+        let text = "{\"version\": 8, \"sources\": {}, \"layers\": [], \"light\": {$field}}"
+        let said = try { let _ = Style.from_json(text)?; "nothing" } catch { BadStyle { at, why: reason } => "$at $reason" }
+        assert said.starts_with(at) && said.ends_with(why)
+    }
+    let s = Style.from_json(r##"{"version": 8, "sources": {}, "layers": []}"##)?
+    let said = try { let _ = s.change(r##"["setLight", {"ambient-intensity": 2}]"##)?; "nothing" } catch { BadStyle { at, why } => "$at $why" }
+    assert said == "light.ambient-intensity must be from 0 to 1" && !s.light.ambient_intensity.is_given()
+}
+
 test "walls darken near the ground, and that can follow the zoom" {
     let s = Style.from_json(r##"{"version": 8, "sources": {"a": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [
         {"id": "plain", "type": "fill-extrusion", "source": "a"},

@@ -33,7 +33,8 @@ flat out highp float aoIntensity;
   flat out highp vec4 outRect, outTint;
   flat out highp vec4 outLook;
   out highp float outDark;
-  flat out highp vec3 outLight;
+  flat out highp vec3 outLight, outAmbient;
+  flat out highp float outExplicit;
 #endif
 void main() {
   vec4 shade = look(0), sizes = look(1);
@@ -48,9 +49,8 @@ void main() {
   float turn = beside.x * 6.283185307179586;
   float faces = clamp(dot(roof ? vec3(0, 0, 1) : vec3(cos(turn), sin(turn), 0), looks[0].xyz), 0.0, 1.0);
   // The stronger the light, the darker is what it does not reach. Dark colors get more than their own brightness.
-  float ambient = 1.0 - strong;
   float peak = max(1.0 + strong - dot(shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0);
-  float bright = mix(ambient, peak, faces);
+  float direct = faces * (peak - (1.0 - strong));
   float dark = 1.0;
   if (!roof && looks[1].w > 0.0) {
     float least = 0.98 - 0.28 * strong, most = sqrt(sizes.y / 150.0);
@@ -61,10 +61,10 @@ void main() {
   // Even black is a little bright, and so is what a colored light has nothing of.
   // One that is clear does not hide others.
   if (sizes.z <= 0.0) gl_Position = vec4(0, 0, -2, 1);
-  vec3 minColor = 0.3 * (1.0 - looks[1].rgb);
-  lit = vec4(clamp((shade.rgb + 0.03) * bright * dark * looks[1].rgb, minColor, vec3(1)), 1) * sizes.z;
-  float direct = faces * (peak - ambient);
-  litDirect = clamp((shade.rgb + 0.03) * direct * dark * looks[1].rgb, minColor, vec3(1)) * sizes.z;
+  vec3 minColor = looks[3].w > 0.0 ? vec3(0.0) : 0.3 * (1.0 - looks[1].rgb);
+  vec3 ambientLight = looks[3].rgb;
+  lit = vec4(clamp((shade.rgb + 0.03) * (ambientLight + direct * looks[1].rgb) * dark, minColor, vec3(1)), 1) * sizes.z;
+  litDirect = clamp((shade.rgb + 0.03) * direct * looks[1].rgb * dark, minColor, vec3(1)) * sizes.z;
   float radius = looks[2].z;
   aoIntensity = looks[2].y;
   float groundHere = height_at(point) * looks[2].x;
@@ -78,6 +78,8 @@ void main() {
   outLook = vec4(place.z, looks[0].w, faces, sizes.z);
   outDark = dark;
   outLight = looks[1].rgb;
+  outAmbient = looks[3].rgb;
+  outExplicit = looks[3].w;
 #endif
 }
 "#
@@ -98,7 +100,8 @@ out vec4 result;
   flat in highp vec4 outRect, outTint;
   flat in highp vec4 outLook;
   in highp float outDark;
-  flat in highp vec3 outLight;
+  flat in highp vec3 outLight, outAmbient;
+  flat in highp float outExplicit;
 #else
   in highp vec4 lit;
   in highp vec3 litDirect;
@@ -113,14 +116,13 @@ void main() {
   float alpha = outLook.x < 0.0 ? smoothstep(-0.84 / max(-outLook.x, 1e-6), 0.84 / max(-outLook.x, 1e-6), (found.a - 0.75) * 8.0) * outTint.a : found.a;
   vec3 color = outLook.x < 0.0 ? outTint.rgb / max(outTint.a, 1e-6) : found.rgb / max(found.a, 1e-6);
   float strong = outLook.y;
-  float ambient = 1.0 - strong;
   float peak = max(0.5 + strong, 1.0);
-  vec3 minColor = 0.3 * (1.0 - outLight);
-  vec3 lighting = clamp((mix(ambient, peak, outLook.z) * outDark) * outLight, minColor, vec3(1));
+  float direct = outLook.z * (peak - (1.0 - strong));
+  vec3 minColor = outExplicit > 0.0 ? vec3(0.0) : 0.3 * (1.0 - outLight);
+  vec3 lighting = clamp((outAmbient + direct * outLight) * outDark, minColor, vec3(1));
   float oneMinusS = 1.0 - clamp(aoHeight, 0.0, 1.0);
   float occlusion = aoIntensity * oneMinusS * sqrt(oneMinusS);
   if (occlusion > 0.0) {
-    float direct = outLook.z * (peak - ambient);
     vec3 directLighting = clamp(direct * outDark * outLight, minColor, vec3(1));
     lighting = mix(lighting, directLighting, occlusion);
   }

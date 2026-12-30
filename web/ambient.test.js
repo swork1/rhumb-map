@@ -63,6 +63,93 @@ test("walls darken near the ground at runtime and by zoom", async () => {
   assert.deepEqual(property, ["interpolate", ["linear"], ["zoom"], 16, 0, 17, 1]);
 });
 
+/** Runs in the page: draws a white building on black and tells the average color of what is drawn after each light. */
+async function drawLight({ Map }, { data, changes = [] }) {
+  const container = document.body.appendChild(document.createElement("div"));
+  container.style.cssText = "width: 128px; height: 128px";
+  const map = new Map({ container, style: {
+    version: 8, sources: { houses: { type: "geojson", data } },
+    layers: [
+      { id: "back", type: "background", paint: { "background-color": "#000000" } },
+      { id: "houses", type: "fill-extrusion", source: "houses", paint: { "fill-extrusion-color": "#ffffff", "fill-extrusion-height": 40 } },
+    ],
+  }, center: [0.02, 0.02], zoom: 17, pitch: 60, preserveDrawingBuffer: true });
+  const errors = [];
+  map.on("error", ({ error }) => errors.push(error.message));
+  await map.once("idle");
+  const gl = map.getCanvas().getContext("webgl2");
+  const look = () => {
+    const w = map.getCanvas().width, h = map.getCanvas().height;
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const sum = [0, 0, 0];
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] || pixels[i + 1] || pixels[i + 2]) { sum[0] += pixels[i]; sum[1] += pixels[i + 1]; sum[2] += pixels[i + 2]; count++; }
+    }
+    return sum.map((part) => count ? Math.round(part / count) : 0);
+  };
+  const seen = [look()];
+  const lights = [map.getLight()];
+  for (const [name, ...given] of changes) {
+    map[name](...given);
+    await map.once("idle");
+    seen.push(look());
+    lights.push(map.getLight());
+  }
+  map.remove();
+  return { seen, errors, lights };
+}
+
+const about = (a, b, allowed = 1) => a.every((part, i) => Math.abs(part - b[i]) <= allowed);
+
+test("ambient light can change at runtime and falls back to the light itself", async () => {
+  const white = { intensity: 0.3, color: "#ffffff" };
+  const { seen, errors, lights } = await browser.run(drawLight, { data, changes: [
+    ["setLight", white],
+    ["setLight", { ...white, "ambient-color": "#ffffff", "ambient-intensity": 0.7 }],
+    ["setLight", { ...white, "ambient-color": "#0000ff", "ambient-intensity": 0.7 }],
+    ["setLight", { ...white, "ambient-color": "#0000ff" }],
+    ["setLight", { ...white, "ambient-intensity": 0.7 }],
+    ["setLight", null],
+  ] });
+  assert.deepEqual(errors, []);
+  const [usual, fallback, explicit, blue, blueFallback, intensityFallback, again] = seen;
+  assert.ok(about(usual, again), `${usual} and ${again}`);
+  assert.ok(about(fallback, explicit), `${fallback} and ${explicit}`);
+  assert.ok(about(blueFallback, blue), `${blueFallback} and ${blue}`);
+  assert.ok(about(intensityFallback, explicit), `${intensityFallback} and ${explicit}`);
+  assert.ok(blue[0] < explicit[0] - 20 && blue[2] >= explicit[2] - 2, `${blue} and ${explicit}`);
+  assert.deepEqual(lights[3], { ...white, "ambient-color": "#0000ff", "ambient-intensity": 0.7 });
+  assert.equal(lights[6], null);
+});
+
+test("ambient light values out of range are refused with their places", async () => {
+  const refused = await browser.run(async ({ Map }, { data }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const map = new Map({ container, style: {
+      version: 8, sources: { houses: { type: "geojson", data } },
+      layers: [{ id: "houses", type: "fill-extrusion", source: "houses" }],
+    } });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    await map.once("load");
+    map.setLight({ "ambient-intensity": 2 });
+    map.setLight({ "ambient-intensity": -0.5 });
+    map.setLight({ "ambient-intensity": ["get", "x"] });
+    map.setLight({ "ambient-color": "nope" });
+    map.remove();
+    return errors;
+  }, { data });
+  assert.deepEqual(refused, [
+    "setLight: light.ambient-intensity must be from 0 to 1",
+    "setLight: light.ambient-intensity must be from 0 to 1",
+    "setLight: light.ambient-intensity cannot differ by feature",
+    'setLight: light.ambient-color is "nope", which is not a color',
+  ]);
+});
+
 test("ambient occlusion values out of range are refused with their places", async () => {
   const refused = await browser.run(async ({ Map }, { data }) => {
     const container = document.body.appendChild(document.createElement("div"));
