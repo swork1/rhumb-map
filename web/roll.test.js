@@ -18,17 +18,20 @@ test("a map rolls, says so, and finds its places again", async () => {
     map.setRoll(0);
     const flat = map.project([12, 21]);
     map.setRoll(170);
+    const least = [];
+    map.on("roll", () => least.push(Math.abs(map.getRoll())));
+    const ended = map.once("moveend");
     map.easeTo({ roll: -170, duration: 200 });
-    const halfway = await new Promise((done) => map.on("roll", () => { if (Math.abs(map.getRoll()) > 172) done(Math.abs(map.getRoll())); }));
-    await map.once("moveend");
+    await ended;
     const end = map.getRoll();
     map.remove();
-    return { start, back: [back.lng, back.lat], moved: Math.hypot(spot.x - flat.x, spot.y - flat.y), halfway, end, events: [...new Set(events)] };
+    return { start, back: [back.lng, back.lat], moved: Math.hypot(spot.x - flat.x, spot.y - flat.y), least: Math.min(...least), end, events: [...new Set(events)] };
   });
   assert.equal(seen.start, 170);
   assert.ok(Math.hypot(seen.back[0] - 12, seen.back[1] - 21) < 1e-6, `${seen.back}`);
   assert.ok(seen.moved > 10, `${seen.moved}`);
-  assert.ok(seen.halfway > 170, `${seen.halfway}`);
+  // It goes the short way, over 180. A slow computer may see only the end.
+  assert.ok(seen.least >= 170 - 1e-9, `${seen.least}`);
   assert.equal(Math.round(((seen.end % 360) + 360) % 360), 190);
   assert.deepEqual(seen.events, ["rollstart", "roll", "rollend"]);
 });
