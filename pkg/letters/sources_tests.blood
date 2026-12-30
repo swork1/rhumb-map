@@ -20,6 +20,8 @@ test "a file is ordered once for all its letters" {
     all.give(5, FILE)?
     assert !all.waits_for(5)
     assert [all.find("Open Sans", 65, mut count), all.find("Open Sans", 66, mut count), all.find("Open Sans", 300, mut count)] == [.Here, .Nowhere, .NotYet]
+    // A letter that the file does not have is not waited for in a text that goes down either.
+    assert all.find_vertical("Open Sans", 66, 66, mut count) == .Nowhere
     let .Some(a) = all.get("Open Sans", 65) else { fail std.NotFound {} }
     assert a.advance == 9.0
     assert all.get("Other", 65) is .None

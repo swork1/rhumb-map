@@ -82,7 +82,9 @@ priv fn order_face(mut all: Letters, i: u64, vertical: bool, mut counter: u64) -
 /// vertical alternate is on its way.
 pub fn Letters.find_vertical(mut all: Letters, stack: str, key: u64, base: u64, mut counter: u64) -> Found {
     let .Some(n) = all.number_of(stack) else { return .Nowhere }
-    if all.stacks[n].letters.get_view(key) is .None { return .NotYet }
+    // A letter that no file has is not on its way: the text shows without it.
+    let plain = all.find(stack, key, mut counter)
+    if plain != .Here { return plain }
     let vkey = vertical_key(key)
     if all.stacks[n].no_vertical.contains(vkey) { return .Nowhere }
     if all.stacks[n].letters.contains(vkey) { return .Here }
