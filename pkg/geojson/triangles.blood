@@ -10,23 +10,28 @@ pub fn Piece.fold_areas(mut piece: Piece) {
 
 /// Fills in the triangles of `layer`, once. When `areas_only` is true, only polygon features are triangulated.
 pub fn fold_triangles(mut layer: rhumb_tile.Layer, areas_only: bool) {
+    if layer.shapes.triangles.len() == 0 { cut_triangles(mut layer, areas_only) }
+}
+
+/// Cuts the areas of `layer` into triangles again, whatever triangles it had before.
+pub fn cut_triangles(mut layer: rhumb_tile.Layer, areas_only: bool) {
     let shapes = std.mem.replace(mut layer.shapes, rhumb_tile.Shapes.new())
-    if shapes.triangles.len() == 0 {
-        for i in 0..shapes.features.len() {
-            let kind = shapes.features[i].kind
-            if kind == rhumb_tile.POINT || areas_only && kind != rhumb_tile.AREA { continue }
-            let parts = shapes.features[i].parts
-            let start = shapes.triangles.len()
-            let from = parts.start
-            while from < parts.end {
-                // An outline, then its holes.
-                let end = from + 1
-                while end < parts.end && shapes.parts[end].role == .Hole { end += 1 }
-                if !areas_only || shapes.parts[from].role == .Outline { add_triangles(mut shapes, from, end) }
-                from = end
-            }
-            shapes.features[i].triangles = rhumb_tile.Run { start, end: shapes.triangles.len() }
+    shapes.triangles = []
+    for i in 0..shapes.features.len() {
+        shapes.features[i].triangles = rhumb_tile.Run { start: 0, end: 0 }
+        let kind = shapes.features[i].kind
+        if kind == rhumb_tile.POINT || areas_only && kind != rhumb_tile.AREA { continue }
+        let parts = shapes.features[i].parts
+        let start = shapes.triangles.len()
+        let from = parts.start
+        while from < parts.end {
+            // An outline, then its holes.
+            let end = from + 1
+            while end < parts.end && shapes.parts[end].role == .Hole { end += 1 }
+            if !areas_only || shapes.parts[from].role == .Outline { add_triangles(mut shapes, from, end) }
+            from = end
         }
+        shapes.features[i].triangles = rhumb_tile.Run { start, end: shapes.triangles.len() }
     }
     layer.shapes = shapes
 }

@@ -1,7 +1,7 @@
 /// The icons of a layer.
 namespace view
 
-priv fn wanted_icons(s: style.Symbol) -> Wanted { Wanted { source_layer: s.source_layer.clone(), kind: .Icons { layout: s.layout }, filter: s.filter, sort: .None, old: false } }
+priv fn wanted_icons(s: style.Symbol) -> Wanted { Wanted { source_layer: s.source_layer.clone(), kind: .Icons { layout: s.layout }, filter: s.filter, sort: .None, old: false, round: 0 } }
 
 /// The name of the icon of a feature: the first that is there, or else the first that the style names. Empty when it has none.
 priv fn icon_of(layout: style.Layout, all: images.Images, zoom: f64, feature: Option<view expression.Feature>) -> str {

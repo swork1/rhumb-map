@@ -11,6 +11,8 @@ priv const STEPS: f64 = 4096.0
 /// the ring the point is comes last.
 pub struct Buildings {
     patterned: bool,
+    /// Whether the rings were rounded, so walls share normals at their corners.
+    pub rounded: bool,
     pub points: Vec<f32>,
     /// Three points for each triangle: which of those above they are.
     pub triangles: Vec<u32>,
@@ -18,7 +20,7 @@ pub struct Buildings {
 
 pub const BUILDING_EACH: u64 = 5
 
-pub fn Buildings.new(patterned: bool) -> Buildings { Buildings { patterned, points: [], triangles: [] } }
+pub fn Buildings.new(patterned: bool) -> Buildings { Buildings { patterned, rounded: false, points: [], triangles: [] } }
 
 /// How many numbers there are for each point.
 pub fn Buildings.each(b: Buildings) -> u64 { if b.patterned { BUILDING_EACH + 1 } else { BUILDING_EACH } }
@@ -69,30 +71,78 @@ pub fn Buildings.add(mut b: Buildings, layer: rhumb_tile.Layer, groups: [Option<
         }
         for (i, ground) in rings {
             let part = shapes.parts[i]
-            b.add_walls(shapes.points_of(part), layer.extent, part.role == .Hole, ground, group)
+            b.add_walls(shapes.points_of(part), layer.extent, part.role == .Hole, ground, group, b.rounded)
         }
     }
 }
 
 /// The walls along a ring. Those outside of the tile are in the next one, or only there because the area was cut.
-priv fn Buildings.add_walls(mut b: Buildings, ring: [rhumb_tile.Point], extent: i64, hole: bool, ground: f32, group: u64) {
+priv fn Buildings.add_walls(mut b: Buildings, ring: [rhumb_tile.Point], extent: i64, hole: bool, ground: f32, group: u64, rounded: bool) {
     let count = ring.len()
     if count < 2 { return }
     let twice: f64 = 0.0
     for i in 0..count { let (p, q) = (ring[i], ring[(i + 1) % count]); twice += p.x.to_f64() * q.y.to_f64() - q.x.to_f64() * p.y.to_f64() }
     let outward = if (twice > 0.0) == hole { -1i64 } else { 1 }
     let (along, total) = along_of(ring, extent.to_f64())
+    let normals = if rounded { wall_normals(ring, extent.to_f64(), outward) } else { [] }
     for i in 0..count {
         let (p, q) = (ring[i], ring[(i + 1) % count])
         if cut_edge(p, q, extent.to_f64()) { continue }
-        let way = facing((q.y - p.y) * outward, (p.x - q.x) * outward)
+        if rounded && normals[i] is .None { continue }
+        let (way_p, way_q) = if rounded {
+            let perp = normals[i] ?? (0.0, 0.0)
+            let previous = normals[if i == 0 { count - 1 } else { i - 1 }]
+            let next = normals[(i + 1) % count]
+            let start = smooth_normal(perp, previous)
+            let end = smooth_normal(perp, next)
+            (facing_f64(start.0, start.1), facing_f64(end.0, end.1))
+        } else {
+            let way = facing((q.y - p.y) * outward, (p.x - q.x) * outward)
+            (way, way)
+        }
         let (along_p, along_q) = if i + 1 < count { (along[i + 1], along[i]) } else { (total, along[i]) }
         let first = b.next()
-        for (at, top, far) in [(p, false, along_p), (q, false, along_q), (p, true, along_p), (q, true, along_q)] { b.push(at, extent.to_f64(), way, ground, group, top, far) }
+        for (at, top, far, way) in [(p, false, along_p, way_p), (q, false, along_q, way_q), (p, true, along_p, way_p), (q, true, along_q, way_q)] { b.push(at, extent.to_f64(), way, ground, group, top, far) }
         // Seen from outside, the wall turns the same way for an outline and a hole.
         let order = if outward < 0 { [0u32, 1, 2, 2, 1, 3] } else { [0u32, 2, 1, 2, 3, 1] }
         for n in order { b.triangles.push(first + n) }
     }
+}
+
+/// The outward normal of each edge of a rounded ring, or nothing for a boundary or zero-length edge.
+priv fn wall_normals(ring: [rhumb_tile.Point], extent: f64, outward: i64) -> Vec<Option<(f64, f64)>> {
+    let count = ring.len()
+    let out: Vec<Option<(f64, f64)>> = []
+    for i in 0..count {
+        let (p, q) = (ring[i], ring[(i + 1) % count])
+        let (dx, dy) = ((q.x - p.x).to_f64(), (q.y - p.y).to_f64())
+        let side = outward.to_f64()
+        if dx == 0.0 && dy == 0.0 || boundary_edge(p, q, extent) { out.push(.None) }
+        else { out.push(.Some((dy * side, -dx * side))) }
+    }
+    out
+}
+
+/// A wall's normal at a corner: its own at a sharp turn or when much longer than its neighbour, else shared.
+priv fn smooth_normal(perp: (f64, f64), neighbour: Option<(f64, f64)>) -> (f64, f64) {
+    let .Some(other) = neighbour else { return unit(perp) }
+    let (length, other_length) = (perp.0.hypot(perp.1), other.0.hypot(other.1))
+    let dot = perp.0 * other.0 + perp.1 * other.1
+    let sharp = dot < 0.8191520442889918 * length * other_length
+    if sharp || length >= 2.0 * other_length { return unit(perp) }
+    if other_length >= 2.0 * length { return unit(other) }
+    unit((perp.0 + other.0, perp.1 + other.1))
+}
+
+priv fn unit(v: (f64, f64)) -> (f64, f64) {
+    let length = v.0.hypot(v.1)
+    if length <= 1e-12 { (0.0, 0.0) } else { (v.0 / length, v.1 / length) }
+}
+
+/// Whether an edge lies on a clip line of the tile, where corners stay sharp.
+priv fn boundary_edge(p: rhumb_tile.Point, q: rhumb_tile.Point, extent: f64) -> bool {
+    let (px, py, qx, qy) = (p.x.to_f64(), p.y.to_f64(), q.x.to_f64(), q.y.to_f64())
+    px == qx && (px < 0.0 || px > extent) || py == qy && (py < 0.0 || py > extent)
 }
 
 /// Which way a triangle turns in the tile, where down is more: positive for clockwise on the screen.
@@ -123,9 +173,11 @@ priv fn along_of(ring: [rhumb_tile.Point], extent: f64) -> (Vec<f64>, f64) {
 
 /// Which way a wall looks that has this much to the east and south in front of it: a part of a whole turn from east over south, more
 /// than -0.5 and up to 0.5 for west.
-priv fn facing(east: i64, south: i64) -> f32 {
-    if south == 0 { return if east < 0 { 0.5 } else { 0.0 } }
-    (south.to_f64().atan2(east.to_f64()) / 6.283185307179586).to_f32()
+priv fn facing(east: i64, south: i64) -> f32 { facing_f64(east.to_f64(), south.to_f64()) }
+
+priv fn facing_f64(east: f64, south: f64) -> f32 {
+    if south == 0.0 { return if east < 0.0 { 0.5 } else { 0.0 } }
+    (south.atan2(east) / 6.283185307179586).to_f32()
 }
 
 /// The lowest and the highest of these.

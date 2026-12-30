@@ -59,6 +59,8 @@ pub struct Setting {
     words: str,
     /// What only this setting knows: `heatmap-density`, `line-progress`, `elevation` or nothing.
     own: str,
+    /// A number for what the style wrote, or 0 when it says nothing.
+    key: u64,
 }
 
 pub fn Setting.number(n: f64, low: f64, high: f64) -> Setting { Setting.of(.Number { n }, low, high) }
@@ -71,16 +73,16 @@ pub fn Setting.flag(on: bool) -> Setting { Setting.of(.Flag { on }, 0.0, 0.0).fo
 pub fn Setting.numbers() -> Setting { Setting.of(.List { items: [] }, 0.0, 0.0) }
 
 priv fn Setting.of(value: expression.Value, low: f64, high: f64) -> Setting {
-    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, form: .Plain, words: "", own: "" }
+    Setting { expression: expression.Expression.constant(value), otherwise: value.clone(), low, high, for_all: false, given: false, form: .Plain, words: "", own: "", key: 0 }
 }
 
 /// The colors of a heatmap, from its density. The default goes from clear blue to red.
 pub fn Setting.heatmap_color() -> Setting {
     let text = r#"["interpolate",["linear"],["heatmap-density"],0,"rgba(0, 0, 255, 0)",0.1,"royalblue",0.3,"cyan",0.5,"lime",0.7,"yellow",1,"red"]"#
     let fallback = expression.Value.Color { color: color.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
-    let parsed = std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => { return Setting { expression: expression.Expression.constant(fallback), otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: "", own: "heatmap-density" } } }
+    let parsed = std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => { return Setting { expression: expression.Expression.constant(fallback), otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: "", own: "heatmap-density", key: 0 } } }
     let e = expression.Expression.read(expression.Value.from_json(parsed), .Color) catch { expression.Wrong { .. } | expression.NotYet { .. } => expression.Expression.constant(fallback) }
-    Setting { expression: e, otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: "", own: "heatmap-density" }
+    Setting { expression: e, otherwise: fallback, low: 0.0, high: 0.0, for_all: true, given: false, form: .Plain, words: "", own: "heatmap-density", key: 0 }
 }
 
 /// The colors of heights.
@@ -125,6 +127,8 @@ pub fn Setting.is_always(s: Setting, n: f64) -> bool { s.expression.always() is 
 /// The word that it always is.
 pub fn Setting.only_word(s: Setting) -> Option<str> { if s.expression.always() is .Some(value) { .Some(value.to_text()) } else { .None } }
 pub fn Setting.is_given(s: Setting) -> bool { s.given }
+/// A number for what the style wrote for it, or 0 when it says nothing.
+pub fn Setting.key(s: Setting) -> u64 { s.key }
 pub fn Setting.is_step(s: Setting) -> bool { s.expression.stepped() }
 pub fn Setting.needs(s: Setting) -> expression.Needs { s.expression.needs.clone() }
 
@@ -231,8 +235,12 @@ pub fn Setting.flag_at(s: Setting, zoom: f64) -> bool { s.value(zoom, .None) == 
 
 /// Takes what a style says, where `null` is the same as nothing. `missing` says what it needs that is not there yet.
 pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
-    let given = expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?)
+    let raw = value.raw()?
+    let given = expression.Value.from_json(std.json.Value.parse_bytes(raw)?)
     if given is .Null { return }
+    let fingerprint: u64 = 14695981039346656037
+    for b in raw { fingerprint = std.u64.wrapping_mul(fingerprint ^ b.to_u64(), 1099511628211) }
+    s.key = if fingerprint == 0 { 1 } else { fingerprint }
     let at = "$place.$key"
     if s.form == .Places && given is .List { items } && items.len() > 0 && is_side(items[0].to_text()) && !is_places(given) {
         fail BadStyle { at, why: "must have an offset of two numbers after each place" }

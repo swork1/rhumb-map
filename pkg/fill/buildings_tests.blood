@@ -106,6 +106,36 @@ test "the pattern along a wall does not count the edges that were cut at the til
     assert along == [0.3, 0.0, 0.3, 0.0, 0.5, 0.3, 0.5, 0.3, 0.8, 0.5, 0.8, 0.5]
 }
 
+test "walls of a rounded ring share normals at shallow corners and keep them at sharp ones" {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [at(10, 10), at(60, 10), at(90, 30), at(10, 60)]
+    shapes.parts = [rhumb_tile.Part { points: run(0, 4), closed: true, role: .Outline }]
+    shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 1), triangles: run(0, 0), parent: .None }]
+    let b = Buildings.new(false)
+    b.rounded = true
+    b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+    // Four roof points, then four points for each of the four walls.
+    assert b.points.len() == (4 + 4 * 4) * BUILDING_EACH
+    // A 33.7 degree turn shares the average normal at its end and at the next wall's start.
+    assert (b.points[(4 + 0) * BUILDING_EACH + 2] - (-0.25)).abs() < 0.0001
+    assert (b.points[(4 + 1) * BUILDING_EACH + 2] - (-0.2110)).abs() < 0.001
+    assert (b.points[(4 + 4 + 0) * BUILDING_EACH + 2] - (-0.2110)).abs() < 0.001
+    // The next turn is sharp, so that wall keeps its own normal.
+    assert (b.points[(4 + 4 + 1) * BUILDING_EACH + 2] - (-0.1564)).abs() < 0.001
+
+    // A wall twice as long as its neighbour keeps its own normal, and the short one takes it.
+    let long = rhumb_tile.Shapes.new()
+    long.points = [at(10, 10), at(110, 10), at(130, 20), at(10, 60)]
+    long.parts = [rhumb_tile.Part { points: run(0, 4), closed: true, role: .Outline }]
+    long.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: run(0, 1), triangles: run(0, 0), parent: .None }]
+    let c = Buildings.new(false)
+    c.rounded = true
+    c.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes: long, ids: [], columns: [] }, [.Some(0)])
+    assert (c.points[(4 + 1) * BUILDING_EACH + 2] - (-0.25)).abs() < 0.0001
+    // At its other end a much longer neighbour takes over instead.
+    assert (c.points[(4 + 4 + 1) * BUILDING_EACH + 2] - 0.1988).abs() < 0.001
+}
+
 test "a building beside the tile is left out with its roof" {
     let shapes = rhumb_tile.Shapes.new()
     shapes.points = [at(-10, 20), at(-1, 20), at(-1, 60)]

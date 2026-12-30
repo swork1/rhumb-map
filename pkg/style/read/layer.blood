@@ -93,7 +93,7 @@ priv fn read_layer(json: str, at: str, known: Vec<KnownSource>, mut style: Style
 
 /// Whether a setting of a layer is in its `"layout"`. All others are in `"paint"`.
 priv fn is_layout(name: str) -> bool {
-    name == "visibility" || name.ends_with("-sort-key") || has_rule(ENDS, name) || has_rule(LAYOUT, name)
+    name == "visibility" || name.ends_with("-sort-key") || has_rule(ENDS, name) || has_rule(LAYOUT, name) || has_rule(BUILDING_LAYOUT, name)
 }
 
 priv fn has_rule(rules: [(str, Usual, bool)], key: str) -> bool {

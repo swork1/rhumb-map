@@ -311,6 +311,10 @@ pub struct Building {
     /// What all these need, if any of them differs by feature.
     pub by_feature: Option<expression.Needs>,
     pub translate: Shift,
+    /// How far corners are rounded, in meters.
+    pub round: Setting,
+    /// A number for what the style wrote for the rounding.
+    pub round_key: u64,
 }
 
 pub fn Building.color_at(b: Building, zoom: f64, feature: Option<view expression.Feature>) -> color.Color { b.color.color_at(zoom, feature) }

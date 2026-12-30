@@ -1,0 +1,84 @@
+namespace geojson
+
+priv fn round_place() -> rhumb_tile.Place { rhumb_tile.Place { z: 0, x: 0, y: 0 } }
+
+priv fn round_xy(points: [rhumb_tile.Point]) -> Vec<(i64, i64)> { [(p.x, p.y) for p in points] }
+
+priv fn round_square(x: i64, y: i64, size: i64) -> Vec<rhumb_tile.Point> {
+    [rhumb_tile.Point { x, y }, rhumb_tile.Point { x: x + size, y }, rhumb_tile.Point { x: x + size, y: y + size }, rhumb_tile.Point { x, y: y + size }]
+}
+
+test "a rounding distance in meters becomes tile units at the middle of a tile" {
+    let place = round_place()
+    assert tile_units(0.0, place, 4096.0) == 0.0 && tile_units(-5.0, place, 4096.0) == 0.0
+    let one = tile_units(1.0, place, 4096.0)
+    assert one > 0.0001 && one < 0.00011
+    // Nearer the poles a meter spans more tile units than at the equator.
+    let north = tile_units(1.0, rhumb_tile.Place { z: 2, x: 0, y: 0 }, 4096.0)
+    let middle = tile_units(1.0, rhumb_tile.Place { z: 2, x: 0, y: 1 }, 4096.0)
+    assert north > middle && middle > 0.0
+}
+
+test "a square's corners become arcs on the integer grid, clamped to a share of each edge" {
+    let ring = round_square(0, 0, 100)
+    let got = round_xy(round_ring(ring, 4096.0, 20.0))
+    assert got == [
+        (0, 20), (3, 10), (10, 3), (20, 0),
+        (80, 0), (90, 3), (97, 10), (100, 20),
+        (100, 80), (97, 90), (90, 97), (80, 100),
+        (20, 100), (10, 97), (3, 90), (0, 80),
+    ]
+    // A long distance is limited to a fifth of the shortest edge.
+    let narrow = [rhumb_tile.Point { x: 0, y: 0 }, rhumb_tile.Point { x: 20, y: 0 }, rhumb_tile.Point { x: 20, y: 100 }, rhumb_tile.Point { x: 0, y: 100 }]
+    let clamped = round_xy(round_ring(narrow, 4096.0, 100.0))
+    assert clamped[0] == (0, 4) && clamped.contains((4, 0)) && clamped.len() > 4
+    assert clamped.contains((20, 4)) && clamped.contains((16, 0))
+    // Zero distance keeps the ring sharp.
+    assert round_xy(round_ring(ring, 4096.0, 0.0)) == [(0, 0), (100, 0), (100, 100), (0, 100)]
+}
+
+test "a shallow turn and an edge cut at the tile's side stay sharp" {
+    // A turn of about three degrees is too straight to round.
+    let shallow = [
+        rhumb_tile.Point { x: -100, y: 0 }, rhumb_tile.Point { x: 0, y: 0 },
+        rhumb_tile.Point { x: 100, y: 5 }, rhumb_tile.Point { x: 100, y: 105 }, rhumb_tile.Point { x: -100, y: 105 },
+    ]
+    let got = round_xy(round_ring(shallow, 4096.0, 20.0))
+    assert got.contains((0, 0)) && got.len() > 5
+    // The corners beside an edge that lies on a clip line outside the tile stay sharp.
+    let clipped = [
+        rhumb_tile.Point { x: -10, y: 10 }, rhumb_tile.Point { x: -10, y: 50 },
+        rhumb_tile.Point { x: 50, y: 50 }, rhumb_tile.Point { x: 50, y: 10 },
+    ]
+    let cut = round_xy(round_ring(clipped, 4096.0, 20.0))
+    assert cut.contains((-10, 50)) && cut.contains((-10, 10))
+    assert cut.contains((42, 50)) && cut.contains((50, 42))
+}
+
+test "rounding an overzoomed tile clips neighbours and takes the smallest radius across its cells" {
+    // Two cells of 8192 in a source tile of 4096, as at one level of overzoom.
+    let ring = round_square(6000, 6000, 4000)
+    let got = round_xy(round_ring_in(ring, 16384.0, 2, 8192.0, 256.0, [1000.0, 1000.0], 4096.0))
+    // The neighbour at 10000 is clipped to 8448, so the corner takes a fifth of 2448.
+    assert got.contains((6000, 6490)) && got.contains((6490, 6000))
+    // A ring wholly inside one cell rounds as it would without overzoom.
+    let inside = round_square(2000, 2000, 1000)
+    let plain = round_xy(round_ring(inside, 16384.0, 20.0))
+    assert round_xy(round_ring_in(inside, 16384.0, 2, 8192.0, 256.0, [20.0, 20.0], 4096.0)) == plain
+}
+
+test "rounding a layer rounds its areas, retriangulates them, and scales to the target grid" {
+    let layer = rhumb_tile.Layer { name: 0, extent: 8192, version: 2, grows: false, shapes: rhumb_tile.Shapes.new(), ids: [], columns: [] }
+    layer.shapes.points = round_square(1000, 1000, 1000)
+    layer.shapes.parts = [rhumb_tile.Part { points: rhumb_tile.Run { start: 0, end: 4 }, closed: true, role: .Outline }]
+    layer.shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: rhumb_tile.Run { start: 0, end: 1 }, triangles: rhumb_tile.Run { start: 0, end: 0 }, parent: .None }]
+    let place = rhumb_tile.Place { z: 10, x: 0, y: 0 }
+    // Nothing to round keeps the layer as it was.
+    let same = round_layer(layer, place, 0.0, 10.0)
+    assert same.extent == 8192 && same.shapes.points.len() == 4 && same.shapes.triangles.len() == 0
+    let rounded = round_layer(layer, place, 100.0, 10.0)
+    assert rounded.extent == 8192 && rounded.shapes.points.len() > 4 && rounded.shapes.triangles.len() > 0
+    // At zoom 11 the source tile becomes two cells each way, on a grid twice as large.
+    let over = round_layer(layer, place, 100.0, 11.0)
+    assert over.extent == 16384 && over.shapes.points.len() > 4 && over.shapes.triangles.len() > 0
+}

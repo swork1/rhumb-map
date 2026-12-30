@@ -85,6 +85,7 @@ pub fn View.query_by(mut view: View, text: str, width: f64, height: f64, quick: 
                 let choice = source.Choice {
                     filter: if layer.filter() is .Some(n) { .Some(s.filters[n].expression) } else { .None },
                     sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false,
+                    round: layer.round_at(view.files[file].zoom_in(place, eye.zoom())),
                 }
                 if layer.look is .Symbol { symbol } {
                     let numbers = std.Set<u64>.new()
@@ -250,7 +251,7 @@ pub fn View.query_source(mut view: View, text: str, width: f64, height: f64) -> 
         if !done.insert(place.key()) { continue }
         let .Some(number) = view.files[file].find_all(place, wanted) else { continue }
         let needs = if more is .Some(filter) { filter.needs.clone() } else { expression.Needs.nothing() }
-        let choice = source.Choice { filter: .None, sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false }
+        let choice = source.Choice { filter: .None, sort: .None, zoom: view.files[file].zoom_in(place, eye.zoom()), looks: .Some(needs), measured: false, offset: false, round: 0.0 }
         let hits = view.files[file].source.hits(number, place, source_layer, choice, view.files[file].states, .None) { _, _, _, _ => Option<f64>.Some(0.0) }
         for h in hits {
             if more is .Some(filter) && !filter.passes(eye.zoom(), h.feature) { continue }

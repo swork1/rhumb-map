@@ -48,7 +48,7 @@ pub fn Source.hits_each(
     let near_all = if near is .Some(part) { part.left <= 0.0 && part.top <= 0.0 && part.right >= 1.0 && part.bottom >= 1.0 } else { false }
     if s.data is .Some(data) && s.piece is .Some(piece) {
         let areas = areas_on(all, place)
-        let layer = piece.layer
+        let layer = if choice.round > 0.0 { geojson.round_layer(piece.layer, place, choice.round, place.z.to_f64()) } else { piece.layer }
         let shapes = layer.shapes
         let extent = layer.extent
         let count = shapes.features.len()
@@ -75,6 +75,7 @@ pub fn Source.hits_each(
             for layer in tile.layers {
                 if tile.words.text(layer.name) != name { continue }
                 let columns = columns_for(all, place, s.id_of(name), tile.words, layer)
+                let layer = if choice.round > 0.0 { geojson.round_layer(layer, place, choice.round, choice.zoom) } else { layer }
                 let shapes = layer.shapes
                 let extent = layer.extent
                 let count = shapes.features.len()
@@ -97,6 +98,7 @@ pub fn Source.hits_each(
         for layer in tile.layers {
             if map.words.text(layer.name) != name { continue }
             let columns = columns_for(all, place, s.id_of(name), map.words, layer)
+            let layer = if choice.round > 0.0 { geojson.round_layer(layer, place, choice.round, choice.zoom) } else { layer }
             let shapes = layer.shapes
             let extent = layer.extent
             let count = shapes.features.len()
