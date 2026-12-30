@@ -1,6 +1,5 @@
 import { element } from "./element.js";
 
-
 /** A bar that says how long it is on the earth, in the middle of the map. */
 export class ScaleControl {
   #map;
@@ -46,5 +45,4 @@ export class ScaleControl {
     this.#bar.style.width = `${width}px`;
     this.#bar.textContent = `${nice} ${this.#map._getUIString(`ScaleControl.${name}`)}`;
   }
-
 }

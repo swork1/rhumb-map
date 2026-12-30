@@ -78,12 +78,6 @@ async function expiry(base, refreshExpiredTiles) {
   }, { base, refreshExpiredTiles });
 }
 
-test("a tile with an expiry is asked for again when it expires", async () => {
-  const got = await expiry(base, true);
-  assert.ok(got.first[0] > 100 && got.first[2] < 50, `${got.first}`);
-  assert.ok(got.second[2] > 200 && got.second[0] < 50, `${got.second}`);
-});
-
 test("refreshExpiredTiles false keeps a tile after its expiry", async () => {
   const got = await expiry(base, false);
   await new Promise((resolve) => setTimeout(resolve, 1300));

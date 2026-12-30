@@ -59,9 +59,9 @@ test "the pitch for sharp photos starts at 20 degrees and can be changed" {
 test "an overdraw inspector clears black and draws each background as a cover" {
     let v = View.new()
     let _ = v.set_style(TWO)?
-    v.show_overdraw(true)
+    v.show_helps(Helps { padding: false, boxes: false, tiles: false, overdraw: true })
     assert steps(mut v) == [graphics.CLEAR, 0.0, 0.0, 0.0, 1.0, graphics.COVER, 1.0, 0.0, 0.0, 1.0, graphics.COVER, 0.0, 0.0, 0.5, 0.5]
-    v.show_overdraw(false)
+    v.show_helps(Helps { padding: false, boxes: false, tiles: false, overdraw: false })
     assert steps(mut v) == [graphics.CLEAR, 0.5, 0.0, 0.5, 1.0]
 }
 

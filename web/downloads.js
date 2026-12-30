@@ -7,10 +7,16 @@ export class Downloads {
   #each = new Map();
   #epoch = 0;
   #transform;
-
   #refresh;
+  #engine;
+
   /** `transform(url, kind)` of the page may return `{ url }` to use another address, and more of what `fetch` takes, such as `headers`. */
-  constructor(transform, refresh = true, engine) { this.#transform = transform; this.#refresh = refresh; this.engine = engine; }
+  constructor(transform, engine, refresh = true) {
+    this.#transform = transform;
+    this.#engine = engine;
+    this.#refresh = refresh;
+  }
+
   setTransform(transform) { this.#transform = transform; }
   get epoch() { return this.#epoch; }
 
@@ -49,7 +55,8 @@ export class Downloads {
         answer.body?.cancel();
         throw new Error(end ? "the server cannot send parts of files, and the whole file is too large" : "the file is too large");
       }
-      return { whole, bytes: new Uint8Array(await answer.arrayBuffer()), expires: this.engine.expiry(answer.headers.get("cache-control"), answer.headers.get("expires"), tile, this.#refresh) };
+      const expires = this.#engine.expiry(answer.headers.get("cache-control"), answer.headers.get("expires"), tile, this.#refresh);
+      return { whole, bytes: new Uint8Array(await answer.arrayBuffer()), expires };
     });
   }
 

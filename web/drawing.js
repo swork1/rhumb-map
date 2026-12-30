@@ -6,6 +6,8 @@ const [DRAW, TARGET, WIPE, MAKE, COPY, WRITE, ORDER, KEEP, CUSTOM] = [1, 2, 3, 4
 const [DEEP, EXACT, FRONT, UNSEEN, ADDS, SCREENS, REPLACES] = [1, 2, 4, 8, 16, 32, 64];
 const [ALL, MARKED, MARKS] = [0, 1, 2];
 const [SMALLER, CLOSEST] = [2, 4];
+const [OVERDRAW, LAYERED] = [128, 256]; // in `how` too, for showing how often each pixel is drawn
+const UNITS = 32; // for pictures. Each WebGL 2 has these.
 const WHOLE = -1;
 
 export class Drawing {
@@ -13,15 +15,14 @@ export class Drawing {
   #programs = []; // those that were needed so far
   #program; // the one in use
   #how = 0;
-  #samplers;
   #marks = [ALL, 0];
   #shapes = new Map(); // number of a shape to where its points are, and its tables
   #pictures = new Map();
   #kinds; // how WebGL calls what a picture can hold
   #sharp; // how to let pictures stay sharp when they are seen from the side. Most graphics cards can do that.
   #rooms = []; // for the marks of pictures
-
   #target = [null, 0, 0]; // what is drawn on, and its size in pixels
+
   constructor(gl, canvas) {
     this.#gl = gl;
     this.canvas = canvas;
@@ -93,28 +94,48 @@ export class Drawing {
   /** Blends the way `how` says: overdraw adds up, and a picture of a layer stays whole. */
   #blend(how) {
     const gl = this.#gl;
-    if (how & 128) {
-      if (how & 256) gl.blendFunc(gl.ONE, gl.ONE);
+    if (how & OVERDRAW) {
+      if (how & LAYERED) gl.blendFunc(gl.ONE, gl.ONE);
       else { gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE); gl.blendColor(1 / 8, 1 / 8, 1 / 8, 0); }
     } else gl.blendFunc(gl.ONE, how & ADDS ? gl.ONE : how & SCREENS ? gl.ONE_MINUS_SRC_COLOR : how & REPLACES ? gl.ZERO : gl.ONE_MINUS_SRC_ALPHA);
   }
-  /** Puts the graphics card back the way this drawing expects it, after a custom layer or at the start of a frame with one. */
-  #baseState(how = 0) {
-    const gl = this.#gl; gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
+
+  /** The page also draws with this WebGL. This puts back what it may have changed, except for the programs and pictures that each call sets. */
+  #takeBack(how = 0) {
+    const gl = this.#gl;
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     for (const name of ["ARRAY_BUFFER", "PIXEL_UNPACK_BUFFER"]) gl.bindBuffer(gl[name], null);
-    for (const name of ["SCISSOR_TEST", "CULL_FACE", "STENCIL_TEST", "SAMPLE_ALPHA_TO_COVERAGE", "POLYGON_OFFSET_FILL"]) gl.disable(gl[name]);
-    gl.cullFace(gl.BACK); gl.frontFace(gl.CCW); gl.stencilMask(0xFFFFFFFF); gl.stencilFunc(gl.ALWAYS, 0, 0xFF); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-    gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); this.#blend(how);
-    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.depthRange(0, 1); gl.depthFunc(gl.LEQUAL);
-    for (const [name, value] of [["UNPACK_ALIGNMENT", 1], ["UNPACK_ROW_LENGTH", 0], ["UNPACK_SKIP_PIXELS", 0], ["UNPACK_SKIP_ROWS", 0], ["UNPACK_PREMULTIPLY_ALPHA_WEBGL", false], ["UNPACK_FLIP_Y_WEBGL", false]]) gl.pixelStorei(gl[name], value);
-    this.#samplers ??= gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS); for (let unit = 0; unit < this.#samplers; unit++) gl.bindSampler(unit, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target[0]); gl.viewport(0, 0, this.#target[1], this.#target[2]);
-    this.#program = null; this.#how = null; this.#marks = [ALL, -1];
+    for (const name of ["SCISSOR_TEST", "STENCIL_TEST", "SAMPLE_ALPHA_TO_COVERAGE", "POLYGON_OFFSET_FILL"]) gl.disable(gl[name]);
+    gl.cullFace(gl.BACK);
+    gl.frontFace(gl.CCW);
+    gl.stencilMask(0xFFFFFFFF);
+    gl.clearStencil(0);
+    gl.clearDepth(1);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.depthMask(true);
+    gl.depthRange(0, 1);
+    for (const name of ["ROW_LENGTH", "SKIP_PIXELS", "SKIP_ROWS", "PREMULTIPLY_ALPHA_WEBGL", "FLIP_Y_WEBGL"]) gl.pixelStorei(gl[`UNPACK_${name}`], 0);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    for (let unit = 0; unit < UNITS; unit++) gl.bindSampler(unit, null);
+    const [frame, width, height] = this.#target;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.viewport(0, 0, width, height);
+    this.#program = null;
+    this.#marks = [ALL, -1];
+    this.#how = null;
+    this.#set(how);
   }
+
   /** `pages` are the pictures of the page, by number. */
   follow(calls, pages) {
     const gl = this.#gl;
-    if (this.canvas.custom.any()) { this.#target = [null, gl.drawingBufferWidth, gl.drawingBufferHeight]; this.#baseState(); }
+    if (this.canvas.custom.any()) {
+      this.#target = [null, gl.drawingBufferWidth, gl.drawingBufferHeight];
+      this.#takeBack();
+    }
     let at = 0;
     const take = (count) => calls.subarray(at, at += count);
     while (at < calls.length) {
@@ -215,19 +236,19 @@ export class Drawing {
 
   /** Draws or prerenders a custom layer, and puts back what its code may have changed. */
   #customCall(calls, at) {
-    const gl = this.#gl;
     const [mode, how, len] = calls.subarray(at, at + 3);
     const id = new TextDecoder().decode(Uint8Array.from(calls.subarray(at + 3, at + 3 + len)));
     at += 3 + len;
     const extra = mode === 2 ? calls.subarray(at, at += 6) : undefined;
-    this.#baseState(how);
-    if (how & DEEP) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else gl.disable(gl.DEPTH_TEST);
-    try { if (mode === 3) this.canvas.custom.prerender(gl, id); else this.canvas.custom.draw(gl, id, mode, extra); } finally { this.#baseState(); }
+    this.#takeBack(how);
+    this.canvas.custom.draw(id, mode, extra);
+    this.#takeBack();
     return at;
   }
+
   #set(how) {
     const gl = this.#gl;
-    const changed = this.#how === null ? 0x7ff : this.#how ^ how;
+    const changed = this.#how === null ? -1 : this.#how ^ how;
     if (!changed) return;
     this.#how = how;
     const turn = (what, on) => { if (on) gl.enable(what); else gl.disable(what); };
@@ -235,7 +256,7 @@ export class Drawing {
     if (changed & EXACT) gl.depthFunc(how & EXACT ? gl.EQUAL : gl.LEQUAL);
     if (changed & FRONT) turn(gl.CULL_FACE, how & FRONT);
     if (changed & UNSEEN) { const seen = !(how & UNSEEN); gl.colorMask(seen, seen, seen, seen); }
-    if (changed & (ADDS | SCREENS | REPLACES | 384)) this.#blend(how);
+    if (changed & (ADDS | SCREENS | REPLACES | OVERDRAW | LAYERED)) this.#blend(how);
   }
 
   #stay(marks, mark) {

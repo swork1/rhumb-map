@@ -2,9 +2,11 @@
 
 import { element } from "./element.js";
 import { Switch } from "./switch.js";
-import { ZOOM_KEY, ZOOM_WORDS } from "./words.js";
 
 const SHOWN = 800; // milliseconds after the last try
+const IS_MAC = navigator.userAgent.includes("Mac");
+/** The key that people hold to zoom with the wheel, and the name of the words about it. */
+const [ZOOM_KEY, ZOOM_WORDS] = IS_MAC ? ["metaKey", "ScrollZoomBlocker.CmdMessage"] : ["ctrlKey", "ScrollZoomBlocker.CtrlMessage"];
 
 export class CooperativeGestures extends Switch {
   #map;

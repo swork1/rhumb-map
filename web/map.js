@@ -5,7 +5,7 @@ import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
 import { Controls } from "./controls.js";
 import { CooperativeGestures } from "./cooperative_gestures.js";
-import { makeCustomLayers } from "./custom_layers.js";
+import { CustomLayers } from "./custom_layers.js";
 import { DataEvents } from "./data_events.js";
 import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
@@ -56,11 +56,10 @@ export class Map extends ImageCalls {
   #moving = false; #zooming = false; #rotating = false;
   #words;
   #fades;
-  #expiry = 0;
+  #expiry;
   #repaints = false;
-  #overdraw = false;
-  #anisotropic = 20;
-  #helps = { showPadding: false, showCollisionBoxes: false, showTileBoundaries: false };
+  #anisotropic;
+  #helps = { showPadding: false, showCollisionBoxes: false, showTileBoundaries: false, showOverdrawInspector: false };
   #globalState; // what the page gives to each style
   #added; // what the page adds to the events of this movement
   #input;
@@ -91,7 +90,7 @@ export class Map extends ImageCalls {
     if (projection && ((typeof projection === "string" ? projection : projection.type ?? projection.name) ?? "mercator") !== "mercator") warn("projection");
     this.#globalState = globalState;
     this.#words = { ...engine.words(), ...locale };
-    this.#downloads = new Downloads(transformRequest, options.refreshExpiredTiles !== false, engine);
+    this.#downloads = new Downloads(transformRequest, engine, options.refreshExpiredTiles !== false);
     this.#container = typeof container === "string" ? document.getElementById(container) : container;
     if (!(this.#container instanceof HTMLElement)) throw new Error(`there is no container "${container}" on the page`);
     const start = center && LngLat.convert(center);
@@ -107,7 +106,7 @@ export class Map extends ImageCalls {
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
     this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
-    this.#canvas.custom = makeCustomLayers(this, this.#canvas.gl, () => this.#engine.customCamera(this.#size()));
+    this.#canvas.custom = new CustomLayers(this, this.#canvas.gl, () => this.#engine.customCamera(this.#size()));
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
     this.#canvas.element.addEventListener("webglcontextlost", (originalEvent) => {
@@ -200,7 +199,7 @@ export class Map extends ImageCalls {
   redraw() { if (!this.#removed) this.#draw(); return this; }
   setTransformRequest(fn) { this.#downloads.setTransform(fn); this._loads.setTransform(fn); return this; }
   getLayer(id) { return this.#canvas?.custom.get(id) ?? super.getLayer(id); }
-  /** What the map calls something, by the names in `words.js`. Controls of a page use this too. */
+  /** What the map calls something, by the names in `words_json` in `pkg/view/view.blood`. Controls of a page use this too. */
   _getUIString(name) { return this.#words[name] ?? name; }
   _scaleBar(meters, width, unit) { return this.#engine.scaleBar(meters, width, unit); }
   getCooperativeGestures() { return this.cooperativeGestures?.isEnabled() ?? false; }
@@ -217,11 +216,17 @@ export class Map extends ImageCalls {
   get showTileBoundaries() { return this.#helps.showTileBoundaries; }
   set showTileBoundaries(on) { this.#help("showTileBoundaries", on); }
   /** Colors each pixel by how often it was drawn: black none, white eight or more. */
-  get showOverdrawInspector() { return this.#overdraw; }
-  set showOverdrawInspector(on) { if (this.#overdraw === Boolean(on)) return; this.#engine.showOverdraw(this.#overdraw = Boolean(on)); this.triggerRepaint(); }
+  get showOverdrawInspector() { return this.#helps.showOverdrawInspector; }
+  set showOverdrawInspector(on) { this.#help("showOverdrawInspector", on); }
   /** The pitch above which photos are filtered sharply, in degrees. */
   getAnisotropicFilterPitch() { return this.#anisotropic; }
-  setAnisotropicFilterPitch(pitch) { this.#engine.setAnisotropic(this.#anisotropic = pitch ?? 20); this.triggerRepaint(); return this; }
+  setAnisotropicFilterPitch(pitch) {
+    this.#engine.setAnisotropic(pitch ?? 20);
+    this.#anisotropic = pitch ?? 20;
+    this.triggerRepaint();
+    return this;
+  }
+
   #help(name, on) {
     this.#helps[name] = Boolean(on);
     this.#engine.showHelps(...Object.values(this.#helps));
@@ -421,9 +426,12 @@ export class Map extends ImageCalls {
   /** One timer for the next tile of the map that expires, set when tiles come or go and when it fires. */
   #setExpiry() {
     clearTimeout(this.#expiry);
-    const now = performance.now(), delay = this.#engine.nextExpiry(now) - now;
-    this.#expiry = delay > 0 && delay <= 2147483647 ? setTimeout(() => { this.#expiry = 0; this.#setExpiry(); this.triggerRepaint(); }, delay) : 0;
+    const now = performance.now();
+    const delay = this.#engine.nextExpiry(now) - now;
+    // A browser runs a longer timer at once.
+    if (delay > 0 && delay < 2 ** 31) this.#expiry = setTimeout(() => { this.#setExpiry(); this.triggerRepaint(); }, delay);
   }
+
   /** Gives the map a tile, or a picture that lies on it. */
   #addRaster(number, image, expires) {
     const size = sizeOf(image);

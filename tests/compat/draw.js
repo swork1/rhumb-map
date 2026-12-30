@@ -111,10 +111,8 @@ async function follow(map, test, ours, answer, operations, clock, isIdle) {
       await render(map);
     } else if (name === "addImage") await addImage(map, ...given);
     else if (name === "addCustomLayer") { map.addLayer(customLayer(given[0]), given[1]); await render(map); }
-    else if (name === "pauseTiles" || name === "resumeTiles") {
-      const manager = map.style?.tileManagers?.[given[0]];
-      if (manager) (name === "pauseTiles" ? manager.pause() : manager.resume());
-    } else if (typeof map[name] === "function") map[name](...given);
+    else if (!ours && (name === "pauseTiles" || name === "resumeTiles")) map.style.tileManagers[given[0]][name === "pauseTiles" ? "pause" : "resume"]();
+    else if (typeof map[name] === "function") map[name](...given);
     else throw new Missing(`${name}()`);
   }
 }

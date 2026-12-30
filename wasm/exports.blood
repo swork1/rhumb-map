@@ -619,14 +619,10 @@ pub fn cache_expiry(control: [u8], expires: [u8], wall: f64, page: f64, tile: u3
     source.cache_expiry(a, b, wall, page, tile != 0, refresh != 0)
 }
 
-/// Shows how often each pixel is drawn: 1 shows it, 0 not.
-@export("map_show_overdraw")
-pub fn map_show_overdraw(map: u64, on: u32) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.show_overdraw(on != 0) } }
-
-/// Whether to show the padding, the room of icons and words, and the tiles: 1, or 0.
+/// Whether to show the padding, the room of icons and words, the tiles, and how often each pixel is drawn: 1, or 0.
 @export("map_show_helps")
-pub fn map_show_helps(map: u64, padding: u32, boxes: u32, tiles: u32) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.show_helps(view.Helps { padding: padding != 0, boxes: boxes != 0, tiles: tiles != 0 }) }
+pub fn map_show_helps(map: u64, padding: u32, boxes: u32, tiles: u32, overdraw: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.show_helps(view.Helps { padding: padding != 0, boxes: boxes != 0, tiles: tiles != 0, overdraw: overdraw != 0 }) }
 }
 
 /// When the next tile expires, after `now`, in milliseconds since the page started. 0 when none does.

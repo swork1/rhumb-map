@@ -20,9 +20,6 @@ class ScrollZoom extends AroundSwitch {
   setWheelZoomRate(rate) { this.rates[1] = rate * 450; }
 }
 
-/** With `around: "center"`, two fingers zoom and turn around the middle of the map instead of the one between them. */
-class TouchZoomRotate extends AroundSwitch {}
-
 class DragPan extends Switch {
   #setGlide;
   constructor(on, setGlide) { super(on); this.#setGlide = setGlide; if (on && typeof on === "object") setGlide(on); }
@@ -33,7 +30,7 @@ class DragPan extends Switch {
 export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true }) {
   const all = {
     dragPan: new DragPan(dragPan, (opts) => engine.setGlide(opts)), doubleClickZoom: new Switch(doubleClickZoom), scrollZoom: new ScrollZoom(scrollZoom), dragRotate: new Switch(dragRotate),
-    touchZoomRotate: new TouchZoomRotate(touchZoomRotate), touchPitch: new Switch(touchPitch),
+    touchZoomRotate: new AroundSwitch(touchZoomRotate), touchPitch: new Switch(touchPitch),
   };
   for (const [name, one] of Object.entries(all)) one.isActive = () => engine.isActive(name);
   const isOn = (name) => all[name].isEnabled();

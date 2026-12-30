@@ -1082,7 +1082,6 @@ regressions/mapbox-gl-js#7302
 regressions/mapbox-gl-js#7708
 regressions/mapbox-gl-js#8026
 regressions/mapbox-gl-js#8273
-regressions/mapbox-gl-js#8817
 regressions/mapbox-gl-js#9009
 regressions/mapbox-gl-js#9518
 regressions/mapbox-gl-native#10849

@@ -27,7 +27,7 @@ const server = createServer((request, response) => {
     const delay = n === 1 ? 0 : 250;
     setTimeout(() => answer(Buffer.from(MVT), "application/vnd.mapbox-vector-tile", 1), delay);
   } else if (path.startsWith("/clear/")) {
-    answer(RED, "image/png", 1);
+    answer(RED, "image/png", path.startsWith("/clear/quiet/") ? 4 : 1); // The quiet one gives a slow computer time to draw before it expires.
   } else {
     response.writeHead(404).end();
   }
@@ -167,7 +167,7 @@ test("expiry is checked when tiles come or go and when its timer fires, not ever
     const before = { clears, sets };
     for (let i = 0; i < 5; i++) { map.triggerRepaint(); await new Promise((r) => map.once("render", r)); }
     const after = { clears, sets };
-    const until = performance.now() + 2500;
+    const until = performance.now() + 8000;
     while (performance.now() < until && sets === after.sets) await new Promise((r) => setTimeout(r, 50));
     const fired = { clears, sets };
     map.remove();

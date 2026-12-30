@@ -6,6 +6,8 @@ pub struct Helps {
     pub padding: bool,
     pub boxes: bool,
     pub tiles: bool,
+    /// How often each pixel is drawn, in steps of one eighth: black is none, white is eight or more.
+    pub overdraw: bool,
 }
 
 /// So high the names of tiles are, in pixels of the page.

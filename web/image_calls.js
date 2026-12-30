@@ -12,7 +12,7 @@ export class ImageCalls extends StyleCalls {
     this.#engine = engine;
     this.#context = context;
     this._pictures = new Pictures();
-    this._loads = new Downloads(context.transformRequest, true, engine);
+    this._loads = new Downloads(context.transformRequest, engine);
   }
 
   /**

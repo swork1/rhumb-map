@@ -18,9 +18,13 @@ const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 
 /** The two texts of a program of the graphics card, for the corners and for the pixels, and the names of what programs take. */
 export function programText(number) {
-  const read = (to, room) => wasm.program_text(number, to, room);
-  return memory.text(read(0, 0), read).split("\0");
+  return written((...out) => wasm.program_text(number, ...out)).split("\0");
 }
+
+/** A text of which `read` tells the length, and which it writes when there is room. */
+const written = (read) => memory.text(read(0, 0), read);
+
+const withTexts = (a, b, use) => memory.withText(a, (...first) => memory.withText(b, (...second) => use(...first, ...second)));
 
 function callDoubles(input, count, use) {
   return memory.lend(8 * (input.length + count), (at) => {
@@ -155,14 +159,12 @@ export class Engine {
     return { complete: count > 0, calls: memory.numbers(Math.abs(count), (at, size) => wasm.map_calls(this.#map, at, size)) };
   }
 
-  /** Whether to show the padding, the room of icons and words, and the tiles. */
-  showHelps(padding, boxes, tiles) { wasm.map_show_helps(this.#map, padding, boxes, tiles); }
+  /** Whether to show the padding, the room of icons and words, the tiles, and how often each pixel is drawn. */
+  showHelps(...which) { wasm.map_show_helps(this.#map, ...which); }
 
   /** How long icons and words take to come or go, in milliseconds. */
   fade(duration) { wasm.map_fade(this.#map, duration); }
 
-  /** Shows how often each pixel is drawn. */
-  showOverdraw(on) { wasm.map_show_overdraw(this.#map, on ? 1 : 0); }
   /** Whether any did in the last drawing, so another has to follow. */
   isFading() { return wasm.map_fading(this.#map) === 1; }
 
@@ -201,32 +203,58 @@ export class Engine {
 
   /** Brings the bytes of a download, whether they are the whole file, and when a tile expires. */
   give(download, whole, bytes, expires = 0) { this.#withBytes("map_give", bytes, BigInt(download), whole ? 1 : 0, expires); }
+
   /** Says that a picture was downloaded, its size, and when a tile expires. */
   givePicture(download, { width, height }, expires = 0) { wasm.map_give_picture(this.#map, BigInt(download), width, height, expires); }
+
   /** Brings the pixels of a picture of heights, and when its tile expires. */
   giveHeights(download, { width, height, data }, expires = 0) { this.#withBytes("map_give_heights", data, BigInt(download), width, height, expires); }
-  /** The pitch above which photos are filtered sharply, in degrees. Throws when it is out of range. */
-  setAnisotropic(pitch) { const error = wasm.map_set_anisotropic(this.#map, pitch); if (error) throw new Error(`anisotropicFilterPitch must be ${error === 1 ? "less than or equal to 180" : "greater than or equal to 0"}`); }
-  /** When a tile expires, from its response headers and the clocks of the page, in milliseconds since it started. */
-  expiry(control, expires, tile, refresh) { return memory.withText(control ?? "", (a, n) => memory.withText(expires ?? "", (b, m) => wasm.cache_expiry(a, n, b, m, Date.now(), performance.now(), tile ? 1 : 0, refresh ? 1 : 0))); }
+
+  /** The pitch above which photos are filtered sharply, in degrees. */
+  setAnisotropic(pitch) {
+    const error = wasm.map_set_anisotropic(this.#map, pitch);
+    if (error) throw new Error(`anisotropicFilterPitch must be ${error === 1 ? "less than or equal to 180" : "greater than or equal to 0"}`);
+  }
+
+  /** When a tile expires, from two headers of its answer, in milliseconds since the page started. 0 for never. */
+  expiry(control, expires, tile, refresh) {
+    return withTexts(control ?? "", expires ?? "", (...both) => wasm.cache_expiry(...both, Date.now(), performance.now(), tile ? 1 : 0, refresh ? 1 : 0));
+  }
+
   /** When the next tile expires, after `now`, or 0 when none does. */
   nextExpiry(now) { return wasm.map_next_expiry(this.#map, now); }
-  /** The matrices and numbers for a custom layer, in f64, as `Camera.put_custom` says. The main matrix is the second argument itself. */
+
+  /** What a custom layer gets to draw with: the main matrix, and as its fields the rest that `Camera.put_custom` says. */
   customCamera({ width, height }) {
     const all = memory.doubles(51, (at, size) => wasm.map_custom_camera(this.#map, width, height, at, size));
     const mainMatrix = all.slice(32, 48);
-    return Object.assign(mainMatrix, { defaultProjectionData: { mainMatrix, fallbackMatrix: mainMatrix }, modelViewProjectionMatrix: all.slice(16, 32), projectionMatrix: all.slice(0, 16), nearZ: all[48], farZ: all[49], fov: all[50] });
+    return Object.assign(mainMatrix, {
+      defaultProjectionData: { mainMatrix, fallbackMatrix: mainMatrix },
+      modelViewProjectionMatrix: all.slice(16, 32), projectionMatrix: all.slice(0, 16),
+      nearZ: all[48], farZ: all[49], fov: all[50],
+    });
   }
-  /** The width, unit name and number of a scale bar that is `width` pixels wide. */
-  scaleBar(meters, width, unit) { return memory.withText(unit, (at, size) => { const read = (to, room) => wasm.scale_bar(meters, width, at, size, to, room); return memory.text(read(0, 0), read).split("\0"); }); }
+
+  /** The width, unit name and number of a scale bar that is at most `width` pixels wide. */
+  scaleBar(meters, width, unit) {
+    return memory.withText(unit, (...name) => written((...out) => wasm.scale_bar(meters, width, ...name, ...out))).split("\0");
+  }
+
   /** What a map says to people, by name. */
-  words() { const read = (to, room) => wasm.ui_words(to, room); return JSON.parse(memory.text(read(0, 0), read)); }
-  /** The place in a page address as `[zoom, latitude, longitude, bearing, pitch]`, or `undefined`. */
-  hashRead(hash, start) { const text = memory.withText(hash, (h, hn) => memory.withText(start, (s, sn) => { const read = (to, room) => wasm.hash_read(h, hn, s, sn, to, room); return memory.text(read(0, 0), read); })); const found = text && JSON.parse(text); return found && { center: [found[2], found[1]], zoom: found[0], bearing: found[3], pitch: found[4] }; }
-  /** A page address with the place written, or with its own part removed when `zoom` is NaN. */
-  hashWrite(hash, start, zoom, lng, lat, bearing, pitch) { return memory.withText(hash, (h, hn) => memory.withText(start, (s, sn) => { const read = (to, room) => wasm.hash_write(h, hn, s, sn, zoom, lng, lat, bearing, pitch, to, room); return memory.text(read(0, 0), read); })); }
+  words() { return JSON.parse(written(wasm.ui_words)); }
 
+  /** The place in the address of a page, for `jumpTo`, or `undefined`. */
+  hashRead(hash, start) {
+    const text = withTexts(hash, start, (...both) => written((...out) => wasm.hash_read(...both, ...out)));
+    if (!text) return undefined;
+    const [zoom, lat, lng, bearing, pitch] = JSON.parse(text);
+    return { center: [lng, lat], zoom, bearing, pitch };
+  }
 
+  /** The address of a page with a place in it, or without its own part when there is no place. */
+  hashWrite(hash, start, zoom = NaN, lng = 0, lat = 0, bearing = 0, pitch = 0) {
+    return withTexts(hash, start, (...both) => written((...out) => wasm.hash_write(...both, zoom, lng, lat, bearing, pitch, ...out)));
+  }
 
   /** How high a place is in meters, as it is drawn or as it is. NaN when that is not known. */
   height({ lng, lat }, exaggerated) { return wasm.map_height(this.#map, lng, lat, exaggerated ? 1 : 0); }
