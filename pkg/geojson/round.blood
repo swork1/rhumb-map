@@ -115,7 +115,7 @@ pub fn round_layer(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f64
     out
 }
 
-/// Rounds one feature of a layer into a layer of its own, without cutting triangles again. `.None` when it has no ring to round.
+/// Rounds the shape of one feature into a layer of its own, without its properties and without cutting triangles again. `.None` when it has no ring to round.
 pub fn round_feature(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f64, index: u64) -> Option<rhumb_tile.Layer> {
     let factor = scale_for(layer.extent)
     let extent = layer.extent.to_f64() * factor.to_f64()
@@ -135,7 +135,7 @@ pub fn round_feature(layer: rhumb_tile.Layer, place: rhumb_tile.Place, meters: f
         kind: feature.kind, parts: rhumb_tile.Run { start: 0, end: shapes.parts.len() },
         triangles: feature.triangles, parent: feature.parent,
     })
-    .Some(rhumb_tile.Layer { extent: layer.extent * factor, shapes, ..layer.clone() })
+    .Some(rhumb_tile.Layer { name: layer.name, extent: layer.extent * factor, version: layer.version, grows: layer.grows, shapes, ids: [], columns: [] })
 }
 
 /// How much the coordinates grow so that the tile has the 8192 grid MapLibre snaps to.

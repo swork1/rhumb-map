@@ -50,6 +50,18 @@ pub fn Source.hits_each(
         let areas = areas_on(all, place)
         let layer = piece.layer
         let count = layer.shapes.features.len()
+        if areas.len() == 0 && states.is_empty() && choice.round <= 0.0 {
+            // Nothing has to be added to the features, so they are not copied.
+            for k in 0..count {
+                let i = count - 1 - k
+                if near is .Some(part) && !near_all && !reaches(layer.shapes, layer.shapes.features[i], layer.extent.to_f64(), part) { continue }
+                let one = data.features[piece.of[i]]
+                let .Some(far) = measure(layer, layer.shapes.features[i], { => one.clone() }, i) else { continue }
+                if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { continue }
+                use(layer, one, layer.shapes, i, layer.extent, far, i)
+            }
+            return
+        }
         for k in 0..count {
             let i = count - 1 - k
             hit_one(layer, place, choice, near, near_all, i, i,
@@ -105,14 +117,14 @@ priv fn hit_one(
     if rounded is .Some(drawn) {
         let forms = drawn.shapes
         if near is .Some(part) && !near_all && !reaches(forms, forms.features[0], drawn.extent.to_f64(), part) { return }
+        let .Some(far) = measure(drawn, forms.features[0], make, 0u64) else { return }
         let one = make()
-        let .Some(far) = measure(drawn, forms.features[0], { => one.clone() }, 0u64) else { return }
         if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { return }
         use(drawn, one, forms, 0u64, drawn.extent, far, number)
         return
     }
+    let .Some(far) = measure(layer, shapes.features[index], make, index) else { return }
     let one = make()
-    let .Some(far) = measure(layer, shapes.features[index], { => one.clone() }, index) else { return }
     if choice.filter is .Some(filter) && !filter.passes(choice.zoom, one) { return }
     use(layer, one, shapes, index, extent, far, number)
 }
