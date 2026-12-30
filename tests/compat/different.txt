@@ -1,6 +1,8 @@
 # MapLibre's render tests that we draw differently on purpose, or that depend on the computer: the name of the test, a space, and the reason.
 circle-radius/antimeridian Half of this circle is in a copy of the world that only touches the edge of the screen, and we do not draw tiles for that.
 icon-text-fit/image-in-text The letters come from the fonts of the computer, so they do not look the same everywhere.
+text-local-glyphs/cjk The same.
+text-local-ideographs/cjk-symbols The same.
 text-field/formatted-images-vertical Next to large letters, MapLibre moves a large image in a column, and all letters with it, to the side. We keep them in the middle.
 text-field/formatted-vertical-align-vertical-text The same.
 text-writing-mode/line_label/mixed MapLibre counts the last digit of a text that goes down as narrower than the room that it gets, so the text is not in the middle of its place. Ours is.
