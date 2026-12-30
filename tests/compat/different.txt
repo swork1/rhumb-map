@@ -54,3 +54,29 @@ line-gradient-dasharray/property-function The same.
 line-gradient-dasharray/step-gradient The same.
 line-gradient-dasharray/translucent The same.
 line-offset/sharp-corners-dasharray-gradient MapLibre draws the dashes of a line that changes color shorter than the style asks for. We draw them as long as it says.
+terrain/heatmap MapLibre lays a heat map flat over the picture, so it shines through hills. Ours lies on the ground, and hills hide it.
+text-pitch-alignment/map-text-depthtest MapLibre fills the background only where the world is. We also fill it past the edge of the world.
+text-pitch-alignment/viewport-text-depthtest The same.
+debug/collision-variable-anchor/pitched The same.
+debug/collision-variable-anchor/rotated The same.
+debug/collision-variable-anchor/pitched-and-rotated The same.
+regressions/mapbox-gl-js#5911 The same.
+regressions/mapbox-gl-js#5911a The same.
+terrain-shading/default Far hills use tiles of other zooms than in MapLibre, so that near and far fit together.
+terrain/symbol-add-terrain The same.
+terrain/fill-extrusion-multipolygon The same.
+terrain/rtt-mipmap-minification/pitch-70 The same.
+debug/raster The names of tiles are written with another font.
+debug/tile The same.
+debug/tile-raster The same.
+raster-masking/overlapping-zoom The same.
+query/fill-features-in/rotated In tiles that are drawn larger than usual, MapLibre answers with cut pieces, and some of them twice. We answer with each whole feature once.
+query/fill-features-in/tilted The same.
+query/fill-translate-anchor/viewport The same.
+query/fill/overscaled The same.
+query/line-translate-anchor/map The same.
+query/line-translate-anchor/viewport The same.
+query/line-width-features-in/tilt-inside The same.
+query/symbol-features-in/tilted-inside The same.
+query/symbol/filtered The same.
+query/symbol/rotated-inside The same.
