@@ -408,6 +408,7 @@ export class Map extends ImageCalls {
       addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed,
     });
     if (!came) return;
+    if (order.tile) this.#setExpiry();
     this.triggerRepaint();
     if (order.source) this.#data.came(order.source, tile);
   }
@@ -417,11 +418,11 @@ export class Map extends ImageCalls {
     this.#fonts.clear();
   }
 
-  /** One timer for the next tile of the map that expires. */
+  /** One timer for the next tile of the map that expires, set when tiles come or go and when it fires. */
   #setExpiry() {
     clearTimeout(this.#expiry);
-    const delay = this.#engine.nextExpiry(performance.now()) - performance.now();
-    this.#expiry = delay > 0 && delay <= 2147483647 ? setTimeout(() => { this.#expiry = 0; this.triggerRepaint(); }, delay) : 0;
+    const now = performance.now(), delay = this.#engine.nextExpiry(now) - now;
+    this.#expiry = delay > 0 && delay <= 2147483647 ? setTimeout(() => { this.#expiry = 0; this.#setExpiry(); this.triggerRepaint(); }, delay) : 0;
   }
   /** Gives the map a tile, or a picture that lies on it. */
   #addRaster(number, image, expires) {
@@ -481,8 +482,8 @@ export class Map extends ImageCalls {
     for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) { for (const all of [this._pictures, this.#placed]) all.drop(number); this.#canvas.dropRaster(number); }
+    if (gone.length || gone_pictures.length) this.#setExpiry();
     this.#canvas.draw(calls, this._pictures);
-    this.#setExpiry();
     this.#complete = complete;
     for (const job of jobs) this.#work(job);
     for (const order of downloads) {

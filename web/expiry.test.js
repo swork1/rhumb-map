@@ -150,3 +150,31 @@ test("the map has one expiry timer, ignores delays above 2^31 ms, and clears it 
   assert.equal(got.removedActive, 0);
   assert.ok((counts.get("/clear/0/0/0.png") ?? 0) >= 1);
 });
+
+test("expiry is checked when tiles come or go and when its timer fires, not every frame", async () => {
+  const got = await browser.run(async ({ Map }, { base }) => {
+    const realSet = window.setTimeout.bind(window), realClear = window.clearTimeout.bind(window);
+    let clears = 0, sets = 0;
+    window.setTimeout = (fn, delay, ...rest) => { if (delay > 0 && delay <= 2147483647) sets++; return realSet(fn, delay, ...rest); };
+    window.clearTimeout = (id) => { clears++; return realClear(id); };
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const style = { version: 8, sources: { r: { type: "raster", tiles: [`${base}/clear/quiet/{z}/{x}/{y}.png`], maxzoom: 0 } },
+      layers: [{ id: "sat", type: "raster", source: "r", paint: { "raster-fade-duration": 0 } }] };
+    const map = new Map({ container, style, center: [0, 0], zoom: 0, pixelRatio: 1, fadeDuration: 0, interactive: false, attributionControl: false });
+    await map.once("load");
+    await new Promise((r) => setTimeout(r, 100));
+    const before = { clears, sets };
+    for (let i = 0; i < 5; i++) { map.triggerRepaint(); await new Promise((r) => map.once("render", r)); }
+    const after = { clears, sets };
+    const until = performance.now() + 2500;
+    while (performance.now() < until && sets === after.sets) await new Promise((r) => setTimeout(r, 50));
+    const fired = { clears, sets };
+    map.remove();
+    window.setTimeout = realSet;
+    window.clearTimeout = realClear;
+    return { before, after, fired };
+  }, { base });
+  assert.deepEqual(got.after, got.before);
+  assert.ok(got.fired.sets > got.after.sets, `${JSON.stringify(got)}`);
+});
