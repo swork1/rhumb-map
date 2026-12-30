@@ -231,7 +231,8 @@ pub fn Setting.flag_at(s: Setting, zoom: f64) -> bool { s.value(zoom, .None) == 
 
 /// Takes what a style says, where `null` is the same as nothing. `missing` says what it needs that is not there yet.
 pub fn Setting.read(mut s: Setting, value: std.json.Cursor, place: str, key: str, mut missing: Vec<str>) fails { BadStyle, std.json.Bad } {
-    let given = expression.Value.from_json(std.json.Value.parse_bytes(value.raw()?)?)
+    let raw = value.raw()?
+    let given = expression.Value.from_json(std.json.Value.parse_bytes(raw)?)
     if given is .Null { return }
     let at = "$place.$key"
     if s.form == .Places && given is .List { items } && items.len() > 0 && is_side(items[0].to_text()) && !is_places(given) {

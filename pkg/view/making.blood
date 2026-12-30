@@ -157,6 +157,7 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
     let choice = source.Choice {
         filter: if w.of.filter is .Some(n) { .Some(s.filters[n].expression) } else { .None },
         sort: if w.of.sort is .Some(n) { .Some(s.sorts[n].expression) } else { .None }, zoom: whole_zoom, looks: w.needed(), measured: w.measured, offset: w.offset,
+        round: round_of(s, w.of, whole_zoom),
     }
     let groups = source.Groups.new()
     let squares = Squares.empty()

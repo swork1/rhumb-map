@@ -1,0 +1,15 @@
+/// How far corners are rounded, for a layer or a wanted shape.
+namespace view
+
+/// How far corners are rounded, in meters, at this zoom. `n` is one of the style's roundings.
+pub fn round_at(s: style.Style, n: Option<u64>, zoom: f64) -> f64 {
+    if n is .Some(i) { s.roundings[i].setting.number_at(zoom, .None) } else { 0.0 }
+}
+
+/// How far corners are rounded for this shape, in meters, at this zoom.
+pub fn round_of(s: style.Style, w: Wanted, zoom: f64) -> f64 { round_at(s, w.round, zoom) }
+
+/// Whether the rounding of this shape changes with the zoom.
+pub fn round_needs_zoom(s: style.Style, w: Wanted) -> bool {
+    if w.round is .Some(i) { s.roundings[i].setting.expression.needs.zoom } else { false }
+}

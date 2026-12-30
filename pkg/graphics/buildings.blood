@@ -1,11 +1,11 @@
 namespace graphics
 
 /// The corners of buildings. `pkg/fill/buildings.blood` says what the numbers of a point are, and `pkg/view/buildings.blood` those of a layer.
-/// With `PAT`, they have a pattern.
+/// With `PAT`, they have a pattern. With `AO`, their walls darken near the ground.
 pub const BUILDING_PLACE: str = r#"
 uniform mat4 matrix;
 #include height_at
-uniform vec4 looks[3]; // where the light is and how strong, its color and whether walls get darker, and how high the ground is drawn
+uniform highp vec4 looks[4]; // light and strength, light color and darker flag, ground scale and wall occlusion, and ambient light
 layout(location = 0) in vec2 point;
 layout(location = 1) in vec2 beside; // which way it looks, and the middle of the building
 #ifdef PAT
@@ -25,12 +25,20 @@ layout(location = 1) in vec2 beside; // which way it looks, and the middle of th
   vec4 look(int i) { return i == 0 ? color : i == 1 ? sizes : pat[i - 2]; }
 #endif
 out highp vec4 lit;
+#ifdef AO
+  out highp vec3 litDirect;
+  out highp float aoHeight;
+  flat out highp float aoIntensity;
+#endif
 #ifdef PAT
   out highp vec2 patAt;
   flat out highp vec4 outRect, outTint;
-  flat out highp vec4 outLook;
+  flat out highp vec2 outLook; // pattern scale, and how much is seen
   out highp float outDark;
-  flat out highp vec3 outLight;
+  flat out highp vec3 outLight, outFloor;
+  #ifdef AO
+    flat out highp vec3 outDirect;
+  #endif
 #endif
 void main() {
   vec4 shade = look(0), sizes = look(1);
@@ -39,12 +47,14 @@ void main() {
   float ground = height_at(middle) * looks[2].x;
   // On a slope, a building begins below the ground on its lower side.
   float below = split > 0.0 && top == 0.0 && sizes.x == 0.0 ? max(ground - height_at(point) * looks[2].x, 0.0) + 5.0 : 0.0;
-  gl_Position = matrix * vec4(point, ground + (top > 0.0 ? sizes.y : sizes.x) - below, 1);
+  float elevation = ground + (top > 0.0 ? sizes.y : sizes.x) - below;
+  gl_Position = matrix * vec4(point, elevation, 1);
   bool roof = beside.x > 1.0;
   float turn = beside.x * 6.283185307179586;
   float faces = clamp(dot(roof ? vec3(0, 0, 1) : vec3(cos(turn), sin(turn), 0), looks[0].xyz), 0.0, 1.0);
   // The stronger the light, the darker is what it does not reach. Dark colors get more than their own brightness.
-  float bright = mix(1.0 - strong, max(1.0 + strong - dot(shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0), faces);
+  float peak = max(1.0 + strong - dot(shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0);
+  float direct = faces * (peak - (1.0 - strong));
   float dark = 1.0;
   if (!roof && looks[1].w > 0.0) {
     float least = 0.98 - 0.28 * strong, most = sqrt(sizes.y / 150.0);
@@ -55,16 +65,31 @@ void main() {
   // Even black is a little bright, and so is what a colored light has nothing of.
   // One that is clear does not hide others.
   if (sizes.z <= 0.0) gl_Position = vec4(0, 0, -2, 1);
-  lit = vec4(clamp((shade.rgb + 0.03) * bright * dark * looks[1].rgb, 0.3 * (1.0 - looks[1].rgb), vec3(1)), 1) * sizes.z;
+  vec3 minColor = looks[3].w > 0.0 ? vec3(0.0) : 0.3 * (1.0 - looks[1].rgb);
+  vec3 directLight = direct * looks[1].rgb;
+  vec3 lighting = looks[3].rgb + directLight;
+  lit = vec4(clamp((shade.rgb + 0.03) * lighting * dark, minColor, vec3(1)), 1) * sizes.z;
+#ifdef AO
+  litDirect = clamp((shade.rgb + 0.03) * directLight * dark, minColor, vec3(1)) * sizes.z;
+  float radius = looks[2].z;
+  aoIntensity = looks[2].y;
+  float groundHere = height_at(point) * looks[2].x;
+  aoHeight = roof || radius <= 0.0 ? 1.0 : (elevation - groundHere) / radius;
+#endif
 #ifdef PAT
   vec4 rect = look(2), place = look(3), tint = look(4);
-  float ratio = abs(place.z), elevation = ground + (top > 0.0 ? sizes.y : sizes.x) - below;
+  float ratio = abs(place.z);
   patAt = (roof ? place.xy + point * sizes.w : vec2(place.x + around.y * sizes.w, place.y - elevation * place.w)) * ratio;
   outRect = rect;
   outTint = tint;
-  outLook = vec4(place.z, looks[0].w, faces, sizes.z);
+  outLook = vec2(place.z, sizes.z);
   outDark = dark;
-  outLight = looks[1].rgb;
+  float patDirect = faces * (max(0.5 + strong, 1.0) - (1.0 - strong));
+  outLight = looks[3].rgb + patDirect * looks[1].rgb;
+  outFloor = minColor;
+  #ifdef AO
+    outDirect = patDirect * looks[1].rgb;
+  #endif
 #endif
 }
 "#
@@ -76,15 +101,26 @@ pub const BUILDING_PAINT: str = r#"
 #else
   precision mediump float;
 #endif
-in highp vec4 lit;
+#ifdef AO
+  in highp float aoHeight;
+  flat in highp float aoIntensity;
+#endif
 out vec4 result;
 #ifdef PAT
   #include sample
   in highp vec2 patAt;
   flat in highp vec4 outRect, outTint;
-  flat in highp vec4 outLook;
+  flat in highp vec2 outLook;
   in highp float outDark;
-  flat in highp vec3 outLight;
+  flat in highp vec3 outLight, outFloor;
+  #ifdef AO
+    flat in highp vec3 outDirect;
+  #endif
+#else
+  in highp vec4 lit;
+  #ifdef AO
+    in highp vec3 litDirect;
+  #endif
 #endif
 void main() {
 #ifdef PAT
@@ -95,10 +131,20 @@ void main() {
   vec4 found = samplePat(outRect, patAt);
   float alpha = outLook.x < 0.0 ? smoothstep(-0.84 / max(-outLook.x, 1e-6), 0.84 / max(-outLook.x, 1e-6), (found.a - 0.75) * 8.0) * outTint.a : found.a;
   vec3 color = outLook.x < 0.0 ? outTint.rgb / max(outTint.a, 1e-6) : found.rgb / max(found.a, 1e-6);
-  float bright = mix(1.0 - outLook.y, max(0.5 + outLook.y, 1.0), outLook.z) * outDark;
-  result = vec4(color * clamp(bright * outLight, 0.3 * (1.0 - outLight), vec3(1)), 1.0) * alpha * outLook.w;
+  vec3 lighting = clamp(outLight * outDark, outFloor, vec3(1));
+  #ifdef AO
+    float oneMinusS = 1.0 - clamp(aoHeight, 0.0, 1.0);
+    float occlusion = aoIntensity * oneMinusS * sqrt(oneMinusS);
+    if (occlusion > 0.0) lighting = mix(lighting, clamp(outDirect * outDark, outFloor, vec3(1)), occlusion);
+  #endif
+  result = vec4(color * lighting, 1.0) * alpha * outLook.y;
 #else
   result = lit;
+  #ifdef AO
+    float oneMinusS = 1.0 - clamp(aoHeight, 0.0, 1.0);
+    float occlusion = aoIntensity * oneMinusS * sqrt(oneMinusS);
+    if (occlusion > 0.0) result.rgb = mix(lit.rgb, litDirect, occlusion);
+  #endif
 #endif
 }
 "#

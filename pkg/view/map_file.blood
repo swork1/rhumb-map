@@ -97,6 +97,8 @@ pub struct Wanted {
     /// It is what a tile had at another zoom, and stays only until it faded.
     pub old: bool,
     pub source_layer: str,
+    /// Which of the style's [[style.Style.roundings]] rounds its corners, if any.
+    pub round: Option<u64>,
 }
 
 pub fn Wanted.aged(w: Wanted, old: bool) -> Wanted { Wanted { old, ..w.clone() } }
@@ -215,6 +217,7 @@ pub fn Wanted.changes(w: Wanted, s: style.Style) -> bool {
     if w.filter is .Some(n) && s.filters[n].expression.needs.zoom { return true }
     if w.sort is .Some(n) && s.sorts[n].expression.needs.zoom { return true }
     if w.ends() is .Some(n) { return s.ends[n].needs.zoom }
+    if w.round is .Some(_) && round_needs_zoom(s, w) { return true }
     if w.kind is .Icons { layout } { return s.layouts[layout].needs.zoom || s.layouts[layout].has_lines() }
     w.words_layout() is .Some(layout) && s.layouts[layout].words is .Some(words) && (words.needs.zoom || s.layouts[layout].has_lines() || words.text.has_images() && words.size.needs().zoom)
 }
