@@ -576,7 +576,6 @@ icon-text-fit/height
 icon-text-fit/height-padding
 icon-text-fit/height-text-anchor
 icon-text-fit/height-text-anchor-padding
-icon-text-fit/image-in-text
 icon-text-fit/none
 icon-text-fit/sdf-dot-text-fit
 icon-text-fit/stretch-fifteen-part
