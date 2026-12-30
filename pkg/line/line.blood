@@ -357,13 +357,10 @@ priv fn Lines.reach_turn(mut lines: Lines, mut pen: Pen, outer: Corner, inner: C
     if outer.across > 0.0 { lines.reach(mut pen, outer, inner, shift) } else { lines.reach(mut pen, inner, outer, shift) }
 }
 
-/// The sideways way of a corner, kept in the steps of 1/63 that a map's corners use.
-priv fn quantized(v: f64) -> f64 { (v * 63.0).round() * 0.015873016 }
-
 /// Adds a corner beside the point that is drawn now, and returns its number.
 priv fn Lines.put(mut lines: Lines, pen: Pen, corner: Corner, shift: Way) -> u32 {
     let number = lines.corners.len() / lines.each()
-    for n in [pen.at.x / pen.extent, pen.at.y / pen.extent, quantized(corner.beside.x), quantized(corner.beside.y), corner.along, corner.across] { lines.corners.push(n.to_f32()) }
+    for n in [pen.at.x / pen.extent, pen.at.y / pen.extent, corner.beside.x, corner.beside.y, corner.along, corner.across] { lines.corners.push(n.to_f32()) }
     if lines.more != .Nothing { lines.corners.push(lines.group.to_f32()) }
     if lines.more == .GroupAndDistance || lines.more == .Offset { lines.corners.push((pen.far / pen.extent).to_f32()) }
     if lines.more == .Offset {
