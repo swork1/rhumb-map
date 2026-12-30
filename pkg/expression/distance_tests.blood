@@ -9,42 +9,49 @@ priv fn distance_at(text: str, feature: Feature) -> str {
     try { e.value(5.0, .Some(feature))?.to_json() } catch { NoValue { why } => why }
 }
 
-priv fn at_point(lon: f64, lat: f64) -> Feature {
-    let geometry = geometry_from_parts(.Point, [[(lon, lat)]], (20, 3, 3))
-    Feature { shape: .Point, id: .Null, names: [], values: [], state: .Null, inside: [], geometry: .Some(geometry) }
-}
-
-priv fn at_line(points: Vec<(f64, f64)>) -> Feature {
-    let geometry = geometry_from_parts(.Line, [points.clone()], (20, 3, 3))
-    Feature { shape: .Line, id: .Null, names: [], values: [], state: .Null, inside: [], geometry: .Some(geometry) }
+priv fn at(text: str, shape: Shape, parts: Vec<Vec<(f64, f64)>>) -> Feature fails { std.json.Bad } {
+    let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text))?)
+    let .Some(target) = parse_target(given) else { return Feature { shape, id: .Null, names: [], values: [], state: .Null, inside: [] } }
+    let distances = distances_from_degrees([target], shape, parts, (20, 3, 3))
+    Feature { shape, id: .Null, names: [], values: [], state: .Null, inside: [], distances }
 }
 
 test "distance is in meters from a feature to a shape" {
     let square = r#"{"type": "Polygon", "coordinates": [[[0, 0], [0, 5], [5, 5], [5, 0], [0, 0]]]}"#
-    assert distance_at("[\"distance\", $square]", at_point(3.0, 3.0)) == "0"
-    let outside = distance_at("[\"distance\", $square]", at_point(3.0, 6.0)) 
+    assert distance_at("[\"distance\", $square]", at(square, .Point, [[(3.0, 3.0)]])?) == "0"
+    let outside = distance_at("[\"distance\", $square]", at(square, .Point, [[(3.0, 6.0)]])?)
     assert outside != "0"
     let line = r#"{"type": "LineString", "coordinates": [[2, 3.5], [4, 3.5]]}"#
-    assert distance_at("[\"distance\", $line]", at_point(3.0, 3.0)) != "0"
-    assert distance_at("[\"distance\", $line]", at_line([(3.0, 3.0), (3.0, 4.0)])) == "0"
+    assert distance_at("[\"distance\", $line]", at(line, .Point, [[(3.0, 3.0)]])?) != "0"
+    assert distance_at("[\"distance\", $line]", at(line, .Line, [[(3.0, 3.0), (3.0, 4.0)]])?) == "0"
 }
 
 test "distance needs a feature with geometry" {
     let shape = r#"{"type": "Point", "coordinates": [0, 0]}"#
-    assert distance_at("[\"distance\", $shape]", at_point(3.0, 3.0)) != "needs a feature with geometry"
+    assert distance_at("[\"distance\", $shape]", at(shape, .Point, [[(3.0, 3.0)]])?) != "needs a feature with geometry"
     let bare = Feature { shape: .Point, id: .Null, names: [], values: [], state: .Null, inside: [] }
     assert distance_at("[\"distance\", $shape]", bare) == "needs a feature with geometry"
-    assert distance_at(r#"["distance"]"#, at_point(3.0, 3.0)) == " 'distance' expression requires exactly one argument, but found 0 instead."
-    assert distance_at(r#"["distance", null]"#, at_point(3.0, 3.0)) == " 'distance' expression requires valid geojson object that contains polygon geometry type."
-    assert distance_at(r#"["distance", {"type": "Nope!"}]"#, at_point(3.0, 3.0)) == " 'distance' expression requires valid geojson object that contains polygon geometry type."
+    assert distance_at(r#"["distance"]"#, bare) == " 'distance' expression requires exactly one argument, but found 0 instead."
+    assert distance_at(r#"["distance", null]"#, bare) == " 'distance' expression requires valid geojson object that contains polygon geometry type."
+    assert distance_at(r#"["distance", {"type": "Nope!"}]"#, bare) == " 'distance' expression requires valid geojson object that contains polygon geometry type."
 }
 
-test "distance asks for geometry and not zoom" {
+test "distance asks for its shapes and not zoom" {
     let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(r#"["distance", {"type": "Point", "coordinates": [0, 0]}]"#))?)
     let e = Expression.read(given, .Number)?
-    assert e.needs.feature && e.needs.geometry && !e.needs.zoom
-    let geometry = geometry_from_parts(.Point, [[(3.0, 3.0)]], (20, 3, 3))
-    let feature = Feature { shape: .Point, id: .Null, names: [], values: [], state: .Null, inside: [], geometry: .Some(geometry) }
+    assert e.needs.feature && e.needs.targets.len() == 1 && !e.needs.zoom
+    let feature = at(r#"{"type": "Point", "coordinates": [0, 0]}"#, .Point, [[(3.0, 3.0)]])?
     let back = Feature.from_json(feature.to_json())?
-    assert back.geometry == feature.geometry && feature.key() == back.key()
+    assert back.distances == feature.distances && feature.key() == back.key()
+    assert Feature { distances: [], ..feature.clone() }.key() != feature.key()
+}
+
+test "deep GeometryCollection nesting is an error" {
+    let value = Value.Object { names: ["type", "coordinates"], values: [.Text { text: "Point" }, .List { items: [.Number { n: 0.0 }, .Number { n: 0.0 }] }] }
+    for _ in 0..200 { value = Value.Object { names: ["type", "geometries"], values: [.Text { text: "GeometryCollection" }, .List { items: [value] }] } }
+    let failed = try { Expression.read(.List { items: [.Text { text: "distance" }, value] }, .Number)?; false } catch {
+        Wrong { .. } => true,
+        NotYet { .. } => false,
+    }
+    assert failed
 }

@@ -46,15 +46,15 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
             "Polygon" => expression.Shape.Area,
             _ => expression.Shape.Unknown,
         }
-        let geometry: Option<expression.TileGeometry> = .None
-        if e.needs.geometry {
+        let distances: Vec<(u64, f64)> = []
+        if e.needs.targets.len() > 0 {
             let tile_value = part(moment, "tile")
             let parts_value = part(given, "parts")
             if tile_of(tile_value) is .Some(tile) && parts_of(parts_value) is .Some(parts) {
-                geometry = .Some(expression.geometry_from_parts(shape, parts, tile))
+                distances = expression.distances_from_degrees(e.needs.targets, shape, parts, tile)
             }
         }
-        let feature = expression.Feature { shape, id: part(given, "id"), names, values, state: part(given, "state"), inside: inside_of(e.needs.areas, given, shape, part(moment, "tile")), geometry }
+        let feature = expression.Feature { shape, id: part(given, "id"), names, values, state: part(given, "state"), inside: inside_of(e.needs.areas, given, shape, part(moment, "tile")), distances }
         let zoom = if part(moment, "zoom") is .Number { n } { n } else { 0.0 }
         // One number, or the list for a filter.
         let own = if part(moment, "own") is .Null { expression.Value.Number { n: 0.0 } } else { part(moment, "own") }

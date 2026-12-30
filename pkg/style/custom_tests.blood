@@ -14,7 +14,7 @@ test "a custom layer is read with its rendering mode" {
     assert s.layers[0].source() is .None && s.layers[0].filter() is .None && s.layers[0].sort() is .None
     assert !s.layers[0].stands() && s.layers[0].source_layer() == ""
     for needs in [s.layers[0].needs(), s.layers[0].query_needs()] {
-        assert !needs.zoom && needs.own.len() == 0 && !needs.feature && !needs.id && !needs.state && !needs.geometry && needs.names.len() == 0 && !needs.all
+        assert !needs.zoom && needs.own.len() == 0 && !needs.feature && !needs.id && !needs.state && needs.targets.len() == 0 && needs.names.len() == 0 && !needs.all
     }
     assert !s.layers[0].differs()
     let three = Style.from_json(custom_with_layers(r#"{"id": "mine", "type": "custom", "renderingMode": "3d"}"#))?

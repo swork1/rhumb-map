@@ -49,9 +49,11 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             let .Collator { locale, .. } = value else { fail unfit(.Collator, value) }
             .Text { text: collator_locale(locale) }
         }
-        .Distance { shapes } => {
-            let feature = if at.feature is .Some(f) { Option<Feature>.Some(f.to_owned()) } else { Option<Feature>.None }
-            .Number { n: distance_of(shapes, feature)? }
+        .Distance { target } => {
+            if at.feature is .Some(f) {
+                for (number, distance) in f.distances { if number == target.number { return .Number { n: distance } } }
+            }
+            fail NoValue { why: "needs a feature with geometry" }
         }
         .Given { value } => value.clone(),
         .Own { .. } => at.own.to_owned(),

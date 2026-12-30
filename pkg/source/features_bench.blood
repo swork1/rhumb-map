@@ -1,0 +1,89 @@
+/// How long it takes to make a tile of features with a `distance` expression, and one with a long line.
+namespace source
+
+priv const BENCH_PLACE: rhumb_tile.Place = rhumb_tile.Place { z: 0, x: 0, y: 0 }
+
+priv fn bench_text(points: bool, count: u64) -> str {
+    let out = "{\"type\":\"FeatureCollection\",\"features\":["
+    for i in 0..count {
+        if i > 0 { out = "$out," }
+        let x = 0.5 + (i % 100).to_f64() * 0.09
+        let y = 0.5 + (i / 100).to_f64() * 0.09
+        if points {
+            out = "$out{\"type\":\"Feature\",\"properties\":{\"n\":$i},\"geometry\":{\"type\":\"Point\",\"coordinates\":[$x,$y]}}"
+        } else {
+            if i == 0 {
+                out = "$out{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"LineString\",\"coordinates\":["
+            }
+            out = "$out[$x,$y]"
+        }
+    }
+    if points { "$out]}" } else { "$out]}}]}" }
+}
+
+priv fn bench_line_target(count: u64) -> str {
+    let out = "{\"type\":\"LineString\",\"coordinates\":["
+    for i in 0..count {
+        if i > 0 { out = "$out," }
+        let x = 0.5 + (i % 100).to_f64() * 0.09
+        let y = 0.5 + (i / 100).to_f64() * 0.09
+        out = "$out[$x,$y]"
+    }
+    "$out]}"
+}
+
+priv fn bench_fixture(points: bool, count: u64, with_distance: bool) -> Option<(Source, expression.Expression)> {
+    let s = Source.from_geojson(geojson.Options { tolerance: 0.0, ..geojson.Options.usual() })
+    s.give(WHOLE, true, std.slice.to_vec(std.bytes.of_str(bench_text(points, count)))) catch { rhumb_tile.Bad { .. } => return .None }
+    let found = s.find(BENCH_PLACE, []) catch { rhumb_tile.Bad { .. } => return .None }
+    match found { .Tile { .. } => {}, _ => { return .None } }
+    let filter = if with_distance {
+        let text = "[\">\",[\"distance\",${bench_line_target(1000)}],-1]"
+        let given = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => return .None })
+        expression.Expression.read(given, .Flag) catch { expression.Wrong { .. } => return .None, expression.NotYet { .. } => return .None }
+    } else {
+        let given = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str("[\"==\",1,1]")) catch { std.json.Bad { .. } => return .None })
+        expression.Expression.read(given, .Flag) catch { expression.Wrong { .. } => return .None, expression.NotYet { .. } => return .None }
+    }
+    .Some((s, filter))
+}
+
+/// 5,000 point features, each measured to a 1,000-point line.
+pub fn bench_points_5000(mut b: std.perf.Bencher) -> u64 {
+    let .Some((s, filter)) = bench_fixture(true, 5000, true) else { return 0 }
+    let acc = 0
+    while b.step() {
+        let groups = Groups.new()
+        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }
+        let circles = s.circles(0, BENCH_PLACE, "", choice, mut groups)
+        acc = acc.wrapping_add(circles.corners.len() + groups.features.len())
+    }
+    acc
+}
+
+/// The same 5,000 point features, without the `distance` expression.
+pub fn bench_points_5000_nodist(mut b: std.perf.Bencher) -> u64 {
+    let .Some((s, filter)) = bench_fixture(true, 5000, false) else { return 0 }
+    let acc = 0
+    while b.step() {
+        let groups = Groups.new()
+        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }
+        let circles = s.circles(0, BENCH_PLACE, "", choice, mut groups)
+        acc = acc.wrapping_add(circles.corners.len() + groups.features.len())
+    }
+    acc
+}
+
+/// One line of 1,000 points.
+pub fn bench_line_1000(mut b: std.perf.Bencher) -> u64 {
+    let .Some((s, filter)) = bench_fixture(false, 1000, false) else { return 0 }
+    let kind = line.Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05, graded: false }
+    let acc = 0
+    while b.step() {
+        let groups = Groups.new()
+        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }
+        let lines = s.lines(0, BENCH_PLACE, "", kind, .None, choice, mut groups)
+        acc = acc.wrapping_add(lines.corners.len() + groups.features.len())
+    }
+    acc
+}
