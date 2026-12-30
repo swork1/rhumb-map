@@ -402,35 +402,39 @@ test "Morton streams decode shifted coordinates and reject bad headers" {
 test "float columns keep finite values and turn non-finite ones into nulls" {
     let col = raw_stream(0x10, 0x00, 3, le32s([0x3fc00000, 0x7fc00000, 0x7f800000]))
     let at: u64 = 0
-    let cells = read_float_column(col, mut at, col.len(), false, false)?
+    let budget = Budget.new()
+    let cells = read_float_column(col, mut at, col.len(), false, false, .None, mut budget)?
     assert cells.len() == 3
     assert cells[0] == .Number { value: 1.5 }
     assert cells[1] == .Nothing && cells[2] == .Nothing
     let encoded = raw_stream(0x10, 0x02, 1, [0]);
     let at2: u64 = 0
-    let refused = try read_float_column(encoded, mut at2, encoded.len(), false, false)
+    let budget2 = Budget.new()
+    let refused = try read_float_column(encoded, mut at2, encoded.len(), false, false, .None, mut budget2)
     assert refused is .Err(_)
     let short = raw_stream(0x10, 0x00, 2, le32s([0x3fc00000]));
     let at3: u64 = 0
-    let refused2 = try read_float_column(short, mut at3, short.len(), false, false)
+    let budget3 = Budget.new()
+    let refused2 = try read_float_column(short, mut at3, short.len(), false, false, .None, mut budget3)
     assert refused2 is .Err(_)
 }
 
 test "string columns reject bad layouts, UTF-8, dictionaries and FSST codes" {
     let words = rhumb_tile.Words.new()
+    let budget = Budget.new()
     let bad_utf8 = join([vint(2), varint_stream(0x30, [1]), raw_stream(0x10, 0x00, 1, [0xff])]);
     let at: u64 = 0
-    let r = try read_string_column(bad_utf8, mut at, bad_utf8.len(), false, mut words)
+    let r = try read_string_column(bad_utf8, mut at, bad_utf8.len(), false, .None, mut words, mut budget)
     assert r is .Err(_)
 
     let bad_count = join([vint(2), varint_stream(0x30, [1, 2]), raw_stream(0x10, 0x00, 1, std.bytes.of_str("ab"))]);
     let at2: u64 = 0
-    let r2 = try read_string_column(bad_count, mut at2, bad_count.len(), false, mut words)
+    let r2 = try read_string_column(bad_count, mut at2, bad_count.len(), false, .None, mut words, mut budget)
     assert r2 is .Err(_)
 
     let bad_layout = vint(4);
     let at3: u64 = 0
-    let r3 = try read_string_column(bad_layout, mut at3, bad_layout.len(), false, mut words)
+    let r3 = try read_string_column(bad_layout, mut at3, bad_layout.len(), false, .None, mut words, mut budget)
     assert r3 is .Err(_)
 
     // Dictionary code out of range.
@@ -440,7 +444,7 @@ test "string columns reject bad layouts, UTF-8, dictionaries and FSST codes" {
         raw_stream(0x11, 0x00, 1, std.bytes.of_str("a")),
     ]);
     let at4: u64 = 0
-    let r4 = try read_string_column(bad_code, mut at4, bad_code.len(), true, mut words)
+    let r4 = try read_string_column(bad_code, mut at4, bad_code.len(), true, .None, mut words, mut budget)
     assert r4 is .Err(_)
 
     // FSST symbol length zero, symbol code outside table, and escape at end.
@@ -449,21 +453,21 @@ test "string columns reject bad layouts, UTF-8, dictionaries and FSST codes" {
         varint_stream(0x36, [1]), raw_stream(0x11, 0x00, 1, [0]), varint_stream(0x22, [0]),
     ]);
     let at5: u64 = 0
-    let r5 = try read_string_column(zero_sym, mut at5, zero_sym.len(), false, mut words)
+    let r5 = try read_string_column(zero_sym, mut at5, zero_sym.len(), false, .None, mut words, mut budget)
     assert r5 is .Err(_)
     let bad_code2 = join([
         vint(5), varint_stream(0x35, [1]), raw_stream(0x15, 0x00, 1, [97]),
         varint_stream(0x36, [1]), raw_stream(0x11, 0x00, 1, [5]), varint_stream(0x22, [0]),
     ]);
     let at6: u64 = 0
-    let r6 = try read_string_column(bad_code2, mut at6, bad_code2.len(), false, mut words)
+    let r6 = try read_string_column(bad_code2, mut at6, bad_code2.len(), false, .None, mut words, mut budget)
     assert r6 is .Err(_)
     let cut_escape = join([
         vint(5), varint_stream(0x35, [1]), raw_stream(0x15, 0x00, 1, [97]),
         varint_stream(0x36, [1]), raw_stream(0x11, 0x00, 1, [255]), varint_stream(0x22, [0]),
     ]);
     let at7: u64 = 0
-    let r7 = try read_string_column(cut_escape, mut at7, cut_escape.len(), false, mut words)
+    let r7 = try read_string_column(cut_escape, mut at7, cut_escape.len(), false, .None, mut words, mut budget)
     assert r7 is .Err(_)
 
     // Shared dictionary with a code out of range and with an unknown layout.
@@ -472,11 +476,11 @@ test "string columns reject bad layouts, UTF-8, dictionaries and FSST codes" {
         vint(1), varint_stream(0x22, [3]),
     ]);
     let at8: u64 = 0
-    let r8 = try read_shared_dict(shared_bad, mut at8, shared_bad.len(), [0], mut words)
+    let r8 = try read_shared_dict(shared_bad, mut at8, shared_bad.len(), [0], .None, mut words, mut budget)
     assert r8 is .Err(_)
     let shared_unknown = join([vint(1), varint_stream(0x10, [0])]);
     let at9: u64 = 0
-    let r9 = try read_shared_dict(shared_unknown, mut at9, shared_unknown.len(), [0], mut words)
+    let r9 = try read_shared_dict(shared_unknown, mut at9, shared_unknown.len(), [0], .None, mut words, mut budget)
     assert r9 is .Err(_)
 }
 

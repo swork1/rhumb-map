@@ -4,6 +4,23 @@ namespace mlt
 /// The most values one stream may decode to. Keeps damaged tiles from taking all memory.
 pub const WORDS_MOST: u64 = 4_000_000
 
+/// The most bytes one layer's decoded streams and cells may take.
+pub const LAYER_BYTES_MOST: u64 = 32 * 1024 * 1024
+
+/// A memory budget shared by everything one layer decodes.
+pub struct Budget {
+    left: u64,
+}
+
+pub fn Budget.new() -> Budget { Budget { left: LAYER_BYTES_MOST } }
+
+pub fn Budget.limit(limit: u64) -> Budget { Budget { left: limit } }
+
+pub fn Budget.take(mut b: Budget, bytes: u64) fails { rhumb_tile.Bad } {
+    if bytes > b.left { fail rhumb_tile.Bad { why: "bad layer" } }
+    b.left -= bytes
+}
+
 /// One stream's header and where its payload is in the tile.
 @derive(Copy)
 pub struct Stream {
@@ -43,6 +60,19 @@ priv fn is_rle(encoding: u8) -> bool {
     let l1 = (encoding >> 5) & 7
     let l2 = (encoding >> 2) & 7
     l1 == 3 || l1 == 1 && l2 == 3
+}
+
+/// The number of logical values a stream decodes to, from its header alone.
+priv fn stream_len(s: Stream) -> u64 {
+    if s.runs > 0 && is_rle(s.encoding) { s.rle_values } else { s.count }
+}
+
+/// Reads a stream header and charges its decoded words to `budget` before any payload is unpacked.
+priv fn take_stream(bytes: [u8], mut at: u64, end: u64, boolean: bool, mut budget: Budget) -> Stream fails { rhumb_tile.Bad } {
+    let s = read_stream(bytes, mut at, end, boolean)?
+    let words = if s.runs > 0 && is_rle(s.encoding) { s.count + s.runs * 2 + s.rle_values } else { s.count }
+    budget.take(words * 8)?
+    s
 }
 
 /// Reads one stream header and payload bounds, moving `at` past the payload. Boolean streams have no run fields.
@@ -177,50 +207,28 @@ priv fn expand_rle(raw: Vec<u64>, runs: u64, count: u64) -> Vec<u64> fails { rhu
     out
 }
 
-/// Decodes an unsigned integer stream.
-pub fn decode_unsigned(bytes: [u8], s: Stream, wide: bool) -> Vec<u64> fails { rhumb_tile.Bad } {
+priv fn decode_words(bytes: [u8], s: Stream, wide: bool) -> Vec<u64> fails { rhumb_tile.Bad } {
     let l1 = (s.encoding >> 5) & 7
     let l2 = (s.encoding >> 2) & 7
-    if l1 == 0 && l2 == 0 { return physical_words(bytes, s, wide, s.count)? }
-    if l1 == 1 && l2 == 0 {
-        let raw = physical_words(bytes, s, wide, s.count)?
-        return delta_words(raw, wide)
-    }
-    if l1 == 3 && l2 == 0 {
-        let raw = physical_words(bytes, s, wide, s.runs * 2)?
-        return expand_rle(raw, s.runs, s.rle_values)?
-    }
-    if l1 == 1 && l2 == 3 {
-        let raw = physical_words(bytes, s, wide, s.runs * 2)?
-        let expanded = expand_rle(raw, s.runs, s.rle_values)?
-        return delta_words(expanded, wide)
-    }
-    fail rhumb_tile.Bad { why: "bad stream" }
+    let rle = l1 == 3 && l2 == 0 || l1 == 1 && l2 == 3
+    let delta = l1 == 1 && (l2 == 0 || l2 == 3)
+    if !(l1 == 0 && l2 == 0 || delta || rle) { fail rhumb_tile.Bad { why: "bad stream" } }
+    let raw = physical_words(bytes, s, wide, if rle { s.runs * 2 } else { s.count })?
+    let words = if rle { expand_rle(raw, s.runs, s.rle_values)? } else { raw }
+    if delta { delta_words(words, wide) } else { words }
+}
+
+/// Decodes an unsigned integer stream.
+pub fn decode_unsigned(bytes: [u8], s: Stream, wide: bool) -> Vec<u64> fails { rhumb_tile.Bad } {
+    let words = decode_words(bytes, s, wide)?
+    words
 }
 
 /// Decodes a signed integer stream.
 pub fn decode_signed(bytes: [u8], s: Stream, wide: bool) -> Vec<i64> fails { rhumb_tile.Bad } {
+    let words = decode_words(bytes, s, wide)?
     let l1 = (s.encoding >> 5) & 7
-    let l2 = (s.encoding >> 2) & 7
-    if l1 == 0 && l2 == 0 {
-        let raw = physical_words(bytes, s, wide, s.count)?
-        return unzigzag_all(raw, wide)
-    }
-    if l1 == 1 && l2 == 0 {
-        let raw = physical_words(bytes, s, wide, s.count)?
-        return sign_all(delta_words(raw, wide), wide)
-    }
-    if l1 == 3 && l2 == 0 {
-        let raw = physical_words(bytes, s, wide, s.runs * 2)?
-        let expanded = expand_rle(raw, s.runs, s.rle_values)?
-        return unzigzag_all(expanded, wide)
-    }
-    if l1 == 1 && l2 == 3 {
-        let raw = physical_words(bytes, s, wide, s.runs * 2)?
-        let expanded = expand_rle(raw, s.runs, s.rle_values)?
-        return sign_all(delta_words(expanded, wide), wide)
-    }
-    fail rhumb_tile.Bad { why: "bad stream" }
+    if l1 == 1 { sign_all(words, wide) } else { unzigzag_all(words, wide) }
 }
 
 priv fn unzigzag_all(raw: Vec<u64>, wide: bool) -> Vec<i64> {

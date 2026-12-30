@@ -118,7 +118,7 @@ priv fn MvtTile.open(move bytes: Vec<u8>, is_mlt: bool) -> MvtTile fails { rhumb
     let stored: Vec<mvt.StoredLayer> = []
     let frames: Vec<mlt.Frame> = []
     if is_mlt {
-        frames = mlt.read_frames(raw) catch { rhumb_tile.Bad { why } => fail rhumb_tile.Bad { why: why.clone() } }
+        frames = mlt.read_frames(raw)?
     } else {
         raw.truncate(end_of(raw))
         stored = mvt.read_layers(raw) catch { mvt.Damaged {} => fail rhumb_tile.Bad { why: "tile is damaged" } }
@@ -170,9 +170,7 @@ priv fn ensure_layers(mut tile: MvtTile, names: [str]) fails { rhumb_tile.Bad } 
                 if tile.frames[i].name != name { continue }
                 let from = tile.frames[i].from
                 let to = tile.frames[i].to
-                let layer = mlt.read_layer(tile.bytes, from, to, mut tile.words) catch {
-                    rhumb_tile.Bad { why } => fail rhumb_tile.Bad { why: why.clone() }
-                }
+                let layer = mlt.read_layer(tile.bytes, from, to, mut tile.words)?
                 tile.size += layer_size(layer)
                 tile.layers.push(layer)
             }

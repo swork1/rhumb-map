@@ -88,11 +88,12 @@ priv fn read_tilejson(bytes: [u8], base_url: str) -> Spec fails { BadTileJson, s
             "bounds" => { spec.bounds = .Some(read_bounds(value)?) }
             "scheme" => { spec.scheme = .Some(read_scheme(value)?) }
             "encoding" => {
-                if kind_of(value)? != .Str { fail BadTileJson { why: "TileJSON encoding must be \"mvt\" or \"mlt\"" } }
-                match str_of(value)? {
-                    "mvt" => spec.mlt = .Some(false),
-                    "mlt" => spec.mlt = .Some(true),
-                    _ => fail BadTileJson { why: "TileJSON encoding must be \"mvt\" or \"mlt\"" },
+                if kind_of(value)? == .Str {
+                    match str_of(value)? {
+                        "mvt" => spec.mlt = .Some(false),
+                        "mlt" => spec.mlt = .Some(true),
+                        _ => {}
+                    }
                 }
             }
             "tileSize" => { spec.tile_size = .Some(read_tile_size(value, "tileSize")?) }

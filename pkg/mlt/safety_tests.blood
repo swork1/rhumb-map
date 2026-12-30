@@ -67,6 +67,48 @@ priv fn reads_whole_tile(bytes: [u8]) -> bool {
     r is .Ok(_)
 }
 
+priv fn hostile_rle_tile(before_geometry: bool) -> Vec<u8> {
+    let rle = rle_stream(0x10, 0x60, 2, 1, WORDS_MOST, le32s([WORDS_MOST.to_u32(), 7]))
+    let geom = point_column([(1, 1)], 0x30)
+    if before_geometry {
+        layer_tile("hostile", 64, 2, join([meta_col(18, "n"), meta_geom(4)]), join([rle, geom]))
+    } else {
+        layer_tile("hostile", 64, 2, join([meta_geom(4), meta_col(18, "n")]), join([geom, rle]))
+    }
+}
+
+priv fn plain_text_column(len: u64) -> Vec<u8> {
+    let data = std.bytes.Bytes.new()
+    for _ in 0..len { data.push_byte(97) }
+    join([vint(2), varint_stream(0x30, [len]), raw_stream(0x10, 0x00, 1, data.view_of())])
+}
+
+@timeout(ms: 2000)
+test "run-length columns asking for very many values fail fast" {
+    for before in [false, true] {
+        let tile = hostile_rle_tile(before)
+        let words = rhumb_tile.Words.new()
+        let why = try { let _ = read_one(tile, mut words)?; "" } catch { rhumb_tile.Bad { why } => why.clone() }
+        assert why == "bad layer"
+    }
+}
+
+test "string columns share one layer memory budget" {
+    let geom = point_column([(1, 1)], 0x30)
+    let text = plain_text_column(100)
+    let one = layer_tile("texts", 64, 2, join([meta_geom(4), meta_col(28, "a")]), join([geom.clone(), text.clone()]))
+    let two = layer_tile("texts", 64, 3, join([meta_geom(4), meta_col(28, "a"), meta_col(28, "b")]), join([geom, text.clone(), text]))
+    let words = rhumb_tile.Words.new()
+    let f1 = read_frames(one)?
+    let budget1 = Budget.limit(250)
+    let ok = try { let _ = read_layer_with(one, f1[0].from, f1[0].to, mut words, mut budget1)?; true } catch { rhumb_tile.Bad { .. } => false }
+    assert ok
+    let f2 = read_frames(two)?
+    let budget2 = Budget.limit(250)
+    let failed = try { let _ = read_layer_with(two, f2[0].from, f2[0].to, mut words, mut budget2)?; false } catch { rhumb_tile.Bad { why } => why == "bad layer" }
+    assert failed
+}
+
 test "every truncation and single-byte mutation of a rich tile is handled without crashing" {
     let tile = safety_tile()
     assert tile.len() > 100

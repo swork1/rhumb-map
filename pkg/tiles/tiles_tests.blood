@@ -95,7 +95,7 @@ test "TileJSON parses valid files and rejects bad ones" {
     }
 }
 
-test "TileJSON encoding mlt or mvt merges into the source, and other values are refused" {
+test "TileJSON encoding mlt or mvt merges into the source, and other values are ignored" {
     let mlt = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["a"], "encoding": "mlt"}"#), "/t.json")?
     assert mlt.mlt == .Some(true)
     let mvt = parse_tilejson(std.bytes.of_str(r#"{"tiles": ["a"], "encoding": "mvt"}"#), "/t.json")?
@@ -112,13 +112,15 @@ test "TileJSON encoding mlt or mvt merges into the source, and other values are 
     assert merge(absent, mlt)?.mlt
     assert !merge(absent, mvt)?.mlt
 
-    for bad in [
+    // Raster and height TileJSON can say other things, or not text.
+    for ignored in [
+        r#"{"tiles": ["a"], "encoding": "terrarium"}"#,
         r#"{"tiles": ["a"], "encoding": "pbf"}"#,
         r#"{"tiles": ["a"], "encoding": 1}"#,
         r#"{"tiles": ["a"], "encoding": true}"#,
     ] {
-        let why = try { let _ = parse_tilejson(std.bytes.of_str(bad), "/t.json")?; "" } catch { BadTileJson { why } => why }
-        assert why.contains("encoding")
+        let spec = parse_tilejson(std.bytes.of_str(ignored), "/t.json")?
+        assert spec.mlt is .None
     }
 }
 

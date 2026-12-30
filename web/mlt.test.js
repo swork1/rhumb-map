@@ -84,7 +84,7 @@ const files = {
   "/mlt/tiles.json": JSON.stringify({ tiles: ["{z}-{x}-{y}.mlt"], minzoom: 0, maxzoom: 0, encoding: "mlt", attribution: "MLT Test" }),
   "/mlt/0-0-0.mlt": tile,
   "/mlt/damaged/0-0-0.mlt": Buffer.from([2, 2, 1]),
-  "/bad.json": JSON.stringify({ tiles: ["{z}-{x}-{y}.mlt"], encoding: "pbf" }),
+  "/bad.json": JSON.stringify({ tiles: [] }),
 };
 const browser = await openBrowser({ files });
 after(() => browser.close());
@@ -165,7 +165,7 @@ test("draws MLT tiles through TileJSON and inline sources, queries them, and use
   assert.deepEqual(seen.dots, [["Spot", 3, 5]]);
 });
 
-test("bad TileJSON encoding is reported and a damaged MLT tile gives one tile error", async () => {
+test("bad TileJSON is reported and a damaged MLT tile gives one tile error", async () => {
   const errors = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));
     container.style.cssText = "width: 128px; height: 128px";
@@ -185,6 +185,6 @@ test("bad TileJSON encoding is reported and a damaged MLT tile gives one tile er
     return found;
   });
   assert.equal(errors.length, 2);
-  assert.match(errors[0], /\/bad\.json: TileJSON encoding must be "mvt" or "mlt"/);
+  assert.match(errors[0], /\/bad\.json: TileJSON has no tiles/);
   assert.match(errors[1], /^tile 0\/0\/0:/);
 });

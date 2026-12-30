@@ -31,6 +31,7 @@ pkg/*   one job each: all the real work
 | Drags, throws, zooms, turns and taps | `pkg/gesture/` |
 | Tile addresses, TileJSON, and which tiles a view needs | `pkg/tiles/` |
 | Getting features out of map files, vector tiles and GeoJSON. The readers of the formats are in Rhumb Tile and Rhumb Tiler | `pkg/source/` |
+| Reading MapLibre Tile (MLT) v1 vector tiles | `pkg/mlt/` |
 | Cutting GeoJSON into tiles | `pkg/geojson/` |
 | Ground heights | `pkg/heights/` |
 | Triangles for areas and buildings | `pkg/fill/` |

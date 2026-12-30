@@ -91,24 +91,46 @@ priv struct Presence {
     present_count: u64,
 }
 
-priv fn read_presence(bytes: [u8], mut at: u64, end: u64, nullable: bool) -> Presence fails { rhumb_tile.Bad } {
-    if !nullable { return Presence { bits: .None, feature_count: 0, present_count: 0 } }
-    let ps = read_stream(bytes, mut at, end, true)?
-    if ps.kind != 0x00 { fail rhumb_tile.Bad { why: "bad layer" } }
+priv struct Fitted {
+    feature_count: u64,
+    present_count: u64,
+}
+
+priv fn no_presence() -> Presence { Presence { bits: .None, feature_count: 0, present_count: 0 } }
+
+priv fn read_presence(
+    bytes: [u8], mut at: u64, end: u64, nullable: bool, expected: Option<u64>,
+    why: str, mut budget: Budget,
+) -> Presence fails { rhumb_tile.Bad } {
+    if !nullable { return no_presence() }
+    let ps = take_stream(bytes, mut at, end, true, mut budget)?
+    if ps.kind != 0x00 { fail rhumb_tile.Bad { why: why.clone() } }
+    if expected is .Some(want) && ps.count != want { fail rhumb_tile.Bad { why: why.clone() } }
     let bits = decode_bools(bytes, ps)?
     let total: u64 = 0
     for b in bits { total += b.to_u64() }
     Presence { bits: .Some(bits), feature_count: ps.count, present_count: total }
 }
 
-priv fn expand_cells(present: Option<Vec<u8>>, move values: Vec<rhumb_tile.Cell>) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
+priv fn fit_column(p: Presence, count: u64, expected: Option<u64>, mut budget: Budget) -> Fitted fails { rhumb_tile.Bad } {
+    let feature_count = if p.bits is .Some(_) { p.feature_count } else { count }
+    if expected is .Some(want) && want != feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    let present_count = if p.bits is .Some(_) { p.present_count } else { feature_count }
+    if count != present_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    budget.take(feature_count * 16)?
+    Fitted { feature_count, present_count }
+}
+
+priv fn expand_cells<T: std.Copy>(
+    present: Option<Vec<u8>>, move values: Vec<T>, empty: T,
+) -> Vec<T> fails { rhumb_tile.Bad } {
     if present is .Some(bits) {
-        let out: Vec<rhumb_tile.Cell> = Vec.with_capacity(bits.len())
+        let out: Vec<T> = Vec.with_capacity(bits.len())
         let next: u64 = 0
         for i in 0..bits.len() {
-            if bits[i] == 0 { out.push(.Nothing); continue }
+            if bits[i] == 0 { out.push(empty.clone()); continue }
             if next >= values.len() { fail rhumb_tile.Bad { why: "bad layer" } }
-            out.push(values[next])
+            out.push(values[next].clone())
             next += 1
         }
         if next != values.len() { fail rhumb_tile.Bad { why: "bad layer" } }
@@ -117,98 +139,86 @@ priv fn expand_cells(present: Option<Vec<u8>>, move values: Vec<rhumb_tile.Cell>
     values
 }
 
-priv fn expand_ids(present: Option<Vec<u8>>, values: Vec<u64>) -> Vec<Option<u64>> fails { rhumb_tile.Bad } {
-    if present is .Some(bits) {
-        let out: Vec<Option<u64>> = Vec.with_capacity(bits.len())
-        let next: u64 = 0
-        for i in 0..bits.len() {
-            if bits[i] == 0 { out.push(.None); continue }
-            if next >= values.len() { fail rhumb_tile.Bad { why: "bad layer" } }
-            out.push(.Some(values[next]))
-            next += 1
-        }
-        if next != values.len() { fail rhumb_tile.Bad { why: "bad layer" } }
-        return out
-    }
-    let out: Vec<Option<u64>> = Vec.with_capacity(values.len())
-    for value in values { out.push(.Some(value)) }
-    out
+priv fn read_ids_column(
+    bytes: [u8], mut at: u64, end: u64, nullable: bool, wide: bool, expected: Option<u64>, mut budget: Budget,
+) -> Vec<Option<u64>> fails { rhumb_tile.Bad } {
+    let p = read_presence(bytes, mut at, end, nullable, expected, "bad layer", mut budget)?
+    let s = take_stream(bytes, mut at, end, false, mut budget)?
+    if s.kind != 0x10 { fail rhumb_tile.Bad { why: "bad layer" } }
+    let fitted = fit_column(p, stream_len(s), expected, mut budget)?
+    let unsigned = decode_unsigned(bytes, s, wide)?
+    if unsigned.len() != fitted.present_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    let values: Vec<Option<u64>> = Vec.with_capacity(unsigned.len())
+    for v in unsigned { values.push(.Some(v)) }
+    expand_cells(p.bits, move values, .None)?
 }
 
-priv fn read_ids_column(bytes: [u8], mut at: u64, end: u64, nullable: bool, wide: bool) -> Vec<Option<u64>> fails { rhumb_tile.Bad } {
-    let p = read_presence(bytes, mut at, end, nullable)?
-    let s = read_stream(bytes, mut at, end, false)?
+priv fn read_bool_column(
+    bytes: [u8], mut at: u64, end: u64, nullable: bool, expected: Option<u64>, mut budget: Budget,
+) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
+    let p = read_presence(bytes, mut at, end, nullable, expected, "bad layer", mut budget)?
+    let s = take_stream(bytes, mut at, end, true, mut budget)?
     if s.kind != 0x10 { fail rhumb_tile.Bad { why: "bad layer" } }
-    let values = decode_unsigned(bytes, s, wide)?
-    let feature_count = if nullable { p.feature_count } else { values.len() }
-    let present_count = if nullable { p.present_count } else { values.len() }
-    if values.len() != present_count { fail rhumb_tile.Bad { why: "bad layer" } }
-    let _ = feature_count
-    expand_ids(p.bits, values)?
-}
-
-priv fn read_bool_column(bytes: [u8], mut at: u64, end: u64, nullable: bool) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
-    let p = read_presence(bytes, mut at, end, nullable)?
-    let s = read_stream(bytes, mut at, end, true)?
-    if s.kind != 0x10 { fail rhumb_tile.Bad { why: "bad layer" } }
+    let fitted = fit_column(p, stream_len(s), expected, mut budget)?
     let bits = decode_bools(bytes, s)?
-    let present_count = if nullable { p.present_count } else { bits.len() }
-    if bits.len() != present_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    if bits.len() != fitted.present_count { fail rhumb_tile.Bad { why: "bad layer" } }
     let values: Vec<rhumb_tile.Cell> = Vec.with_capacity(bits.len())
     for b in bits { values.push(.Flag { value: b != 0 }) }
-    expand_cells(p.bits, move values)?
+    expand_cells(p.bits, move values, .Nothing)?
 }
 
 priv fn read_int_column(
-    bytes: [u8], mut at: u64, end: u64, nullable: bool, code: u8,
+    bytes: [u8], mut at: u64, end: u64, nullable: bool, code: u8, expected: Option<u64>, mut budget: Budget,
 ) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
-    let p = read_presence(bytes, mut at, end, nullable)?
-    let s = read_stream(bytes, mut at, end, false)?
+    let p = read_presence(bytes, mut at, end, nullable, expected, "bad layer", mut budget)?
+    let s = take_stream(bytes, mut at, end, false, mut budget)?
     if s.kind != 0x10 { fail rhumb_tile.Bad { why: "bad layer" } }
+    let fitted = fit_column(p, stream_len(s), expected, mut budget)?
     let wide = code == 20 || code == 22
-    let values: Vec<rhumb_tile.Cell> = []
+    let values: Vec<rhumb_tile.Cell> = Vec.with_capacity(fitted.present_count)
     if code == 16 || code == 20 {
         let signed = decode_signed(bytes, s, wide)?
-        if signed.len() != (if nullable { p.present_count } else { signed.len() }) {
-            fail rhumb_tile.Bad { why: "bad layer" }
-        }
+        if signed.len() != fitted.present_count { fail rhumb_tile.Bad { why: "bad layer" } }
         for v in signed { values.push(.Number { value: v.to_f64() }) }
     } else {
         let unsigned = decode_unsigned(bytes, s, wide)?
-        if unsigned.len() != (if nullable { p.present_count } else { unsigned.len() }) {
-            fail rhumb_tile.Bad { why: "bad layer" }
-        }
+        if unsigned.len() != fitted.present_count { fail rhumb_tile.Bad { why: "bad layer" } }
         for v in unsigned { values.push(.Number { value: v.to_f64() }) }
     }
-    expand_cells(p.bits, move values)?
+    expand_cells(p.bits, move values, .Nothing)?
 }
 
 priv fn read_float_column(
-    bytes: [u8], mut at: u64, end: u64, nullable: bool, wide: bool,
+    bytes: [u8], mut at: u64, end: u64, nullable: bool, wide: bool, expected: Option<u64>, mut budget: Budget,
 ) -> Vec<rhumb_tile.Cell> fails { rhumb_tile.Bad } {
-    let p = read_presence(bytes, mut at, end, nullable)?
-    let s = read_stream(bytes, mut at, end, false)?
+    let p = read_presence(bytes, mut at, end, nullable, expected, "bad layer", mut budget)?
+    let s = take_stream(bytes, mut at, end, false, mut budget)?
     if s.kind != 0x10 { fail rhumb_tile.Bad { why: "bad layer" } }
+    let fitted = fit_column(p, stream_len(s), expected, mut budget)?
     let numbers = decode_floats(bytes, s, wide)?
-    let present_count = if nullable { p.present_count } else { numbers.len() }
-    if numbers.len() != present_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    if numbers.len() != fitted.present_count { fail rhumb_tile.Bad { why: "bad layer" } }
     let values: Vec<rhumb_tile.Cell> = Vec.with_capacity(numbers.len())
     for n in numbers {
         if n.is_finite() { values.push(.Number { value: n }) } else { values.push(.Nothing) }
     }
-    expand_cells(p.bits, move values)?
+    expand_cells(p.bits, move values, .Nothing)?
 }
 
-/// Reads one layer body into a `rhumb_tile.Layer`.
-pub fn read_layer(bytes: [u8], from: u64, to: u64, mut words: rhumb_tile.Words) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
-    if from > to || to > bytes.len() { fail rhumb_tile.Bad { why: "bad layer" } }
-    let end = to
-    let at = from
-    let name = read_text(bytes, mut at, end, true)?
-    let extent = read_varint(bytes, mut at, end)?
-    if extent == 0 || extent > EXTENT_MOST { fail rhumb_tile.Bad { why: "bad layer" } }
-    let column_count = read_varint(bytes, mut at, end)?
-    if column_count == 0 || column_count > COLUMNS_MOST { fail rhumb_tile.Bad { why: "bad layer" } }
+priv struct Built {
+    shapes: rhumb_tile.Shapes,
+    feature_count: u64,
+    have_geometry: bool,
+    ids: Vec<Option<u64>>,
+    have_ids: bool,
+    cols: Vec<rhumb_tile.Column>,
+}
+
+priv fn Built.add_column(mut b: Built, name: u64, move cells: Vec<rhumb_tile.Cell>) fails { rhumb_tile.Bad } {
+    if b.have_geometry && cells.len() != b.feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    b.cols.push(rhumb_tile.Column { name, cells })
+}
+
+priv fn read_column_metas(bytes: [u8], mut at: u64, end: u64, column_count: u64) -> Vec<ColMeta> fails { rhumb_tile.Bad } {
     let metas: Vec<ColMeta> = []
     let names = std.Set.new()
     let geometry_columns: u64 = 0
@@ -245,52 +255,84 @@ pub fn read_layer(bytes: [u8], from: u64, to: u64, mut words: rhumb_tile.Words) 
     }
     if geometry_columns != 1 { fail rhumb_tile.Bad { why: "bad layer" } }
     if id_columns > 1 { fail rhumb_tile.Bad { why: "bad layer" } }
-    let shapes = rhumb_tile.Shapes.new()
-    let have_geometry = false
-    let feature_count: u64 = 0
-    let ids: Vec<Option<u64>> = []
-    let have_ids = false
-    let cols: Vec<rhumb_tile.Column> = []
-    for meta in metas {
-        if meta.code == 4 {
-            shapes = read_geometry_column(bytes, mut at, end)?
-            feature_count = shapes.features.len()
-            have_geometry = true
-        } else if meta.code == 0 || meta.code == 2 {
-            ids = read_ids_column(bytes, mut at, end, meta.nullable, meta.code == 2)?
-            have_ids = true
-        } else if meta.code == 10 {
-            let cells = read_bool_column(bytes, mut at, end, meta.nullable)?
-            cols.push(rhumb_tile.Column { name: words.number(meta.name.clone()), cells })
-        } else if meta.code == 16 || meta.code == 18 || meta.code == 20 || meta.code == 22 {
-            let cells = read_int_column(bytes, mut at, end, meta.nullable, meta.code)?
-            cols.push(rhumb_tile.Column { name: words.number(meta.name.clone()), cells })
-        } else if meta.code == 24 || meta.code == 26 {
-            let cells = read_float_column(bytes, mut at, end, meta.nullable, meta.code == 26)?
-            cols.push(rhumb_tile.Column { name: words.number(meta.name.clone()), cells })
-        } else if meta.code == 28 {
-            let cells = read_string_column(bytes, mut at, end, meta.nullable, mut words)?
-            cols.push(rhumb_tile.Column { name: words.number(meta.name.clone()), cells })
-        } else {
-            let nullable: Vec<u8> = []
-            let child_names: Vec<str> = []
-            for child in meta.children {
-                nullable.push(if child.nullable { 1u8 } else { 0u8 })
-                child_names.push(child.name.clone())
-            }
-            let groups = read_shared_dict(bytes, mut at, end, nullable, mut words)?
-            if groups.len() != child_names.len() { fail rhumb_tile.Bad { why: "bad layer" } }
-            for i in 0..child_names.len() {
-                cols.push(rhumb_tile.Column { name: words.number(child_names[i].clone()), cells: groups[i].clone() })
-            }
+    metas
+}
+
+priv fn read_one_column(
+    bytes: [u8], mut at: u64, end: u64, meta: ColMeta, expected: Option<u64>,
+    mut words: rhumb_tile.Words, mut budget: Budget, mut built: Built,
+) fails { rhumb_tile.Bad } {
+    if meta.code == 4 {
+        built.shapes = read_geometry_column(bytes, mut at, end, mut budget)?
+        built.feature_count = built.shapes.features.len()
+        built.have_geometry = true
+        for col in built.cols.view_of() {
+            if col.cells.len() != built.feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
+        }
+        if built.have_ids && built.ids.len() != built.feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    } else if meta.code == 0 || meta.code == 2 {
+        built.ids = read_ids_column(bytes, mut at, end, meta.nullable, meta.code == 2, expected, mut budget)?
+        built.have_ids = true
+        if built.have_geometry && built.ids.len() != built.feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    } else if meta.code == 10 {
+        let cells = read_bool_column(bytes, mut at, end, meta.nullable, expected, mut budget)?
+        built.add_column(words.number(meta.name.clone()), move cells)?
+    } else if meta.code == 16 || meta.code == 18 || meta.code == 20 || meta.code == 22 {
+        let cells = read_int_column(bytes, mut at, end, meta.nullable, meta.code, expected, mut budget)?
+        built.add_column(words.number(meta.name.clone()), move cells)?
+    } else if meta.code == 24 || meta.code == 26 {
+        let cells = read_float_column(bytes, mut at, end, meta.nullable, meta.code == 26, expected, mut budget)?
+        built.add_column(words.number(meta.name.clone()), move cells)?
+    } else if meta.code == 28 {
+        let cells = read_string_column(bytes, mut at, end, meta.nullable, expected, mut words, mut budget)?
+        built.add_column(words.number(meta.name.clone()), move cells)?
+    } else {
+        let nullable: Vec<u8> = []
+        let child_names: Vec<str> = []
+        for child in meta.children {
+            nullable.push(if child.nullable { 1u8 } else { 0u8 })
+            child_names.push(child.name.clone())
+        }
+        let groups = read_shared_dict(bytes, mut at, end, nullable, expected, mut words, mut budget)?
+        if groups.len() != child_names.len() { fail rhumb_tile.Bad { why: "bad layer" } }
+        let i: u64 = 0
+        for cells in move groups {
+            built.add_column(words.number(child_names[i].clone()), move cells)?
+            i += 1
         }
     }
+}
+
+/// Reads one layer body into a `rhumb_tile.Layer`.
+pub fn read_layer(bytes: [u8], from: u64, to: u64, mut words: rhumb_tile.Words) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
+    let budget = Budget.new()
+    let layer = read_layer_with(bytes, from, to, mut words, mut budget)?
+    layer
+}
+
+priv fn read_layer_with(
+    bytes: [u8], from: u64, to: u64, mut words: rhumb_tile.Words, mut budget: Budget,
+) -> rhumb_tile.Layer fails { rhumb_tile.Bad } {
+    if from > to || to > bytes.len() { fail rhumb_tile.Bad { why: "bad layer" } }
+    let end = to
+    let at = from
+    let name = read_text(bytes, mut at, end, true)?
+    let extent = read_varint(bytes, mut at, end)?
+    if extent == 0 || extent > EXTENT_MOST { fail rhumb_tile.Bad { why: "bad layer" } }
+    let column_count = read_varint(bytes, mut at, end)?
+    if column_count == 0 || column_count > COLUMNS_MOST { fail rhumb_tile.Bad { why: "bad layer" } }
+    let metas = read_column_metas(bytes, mut at, end, column_count)?
+    let built = Built { shapes: rhumb_tile.Shapes.new(), feature_count: 0, have_geometry: false, ids: [], have_ids: false, cols: [] }
+    for meta in metas {
+        let expected = if built.have_geometry { Option<u64>.Some(built.feature_count) } else { Option<u64>.None }
+        read_one_column(bytes, mut at, end, meta, expected, mut words, mut budget, mut built)?
+    }
     if at != end { fail rhumb_tile.Bad { why: "bad layer" } }
-    if !have_geometry { fail rhumb_tile.Bad { why: "bad layer" } }
-    if have_ids && ids.len() != feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
-    if !have_ids { ids = Vec.filled(feature_count, .None) }
-    for col in cols.view_of() {
-        if col.cells.len() != feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    if !built.have_geometry { fail rhumb_tile.Bad { why: "bad layer" } }
+    if built.have_ids && built.ids.len() != built.feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
+    if !built.have_ids { built.ids = Vec.filled(built.feature_count, .None) }
+    for col in built.cols.view_of() {
+        if col.cells.len() != built.feature_count { fail rhumb_tile.Bad { why: "bad layer" } }
     }
     let name_id = words.number(name)
     let layer = rhumb_tile.Layer {
@@ -298,10 +340,10 @@ pub fn read_layer(bytes: [u8], from: u64, to: u64, mut words: rhumb_tile.Words) 
         extent: extent.to_i64(),
         version: 2,
         grows: false,
-        shapes,
-        ids,
+        shapes: built.shapes,
+        ids: built.ids,
         columns: [],
     }
-    if cols.len() > 0 { layer.columns.push(rhumb_tile.Columns { source: .Drawing, list: cols }) }
+    if built.cols.len() > 0 { layer.columns.push(rhumb_tile.Columns { source: .Drawing, list: built.cols }) }
     layer
 }
