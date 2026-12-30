@@ -1,0 +1,161 @@
+/// Writes found features as GeoJSON into one text, with the JSON of the layer that draws each.
+namespace view
+
+/// The feature as GeoJSON, with the JSON of the layer that draws it, its source and its state.
+@inline(never)
+pub fn push_feature(
+    mut b: std.bytes.Bytes, feature: expression.Feature, shapes: rhumb_tile.Shapes, shape_at: u64, extent: i64,
+    layer: style.PreparedLayer, zoom: f64, available: Vec<str>, source_id: str, source_layer: str, spot: camera.Spot,
+) {
+    push_head(mut b, feature, shapes, shape_at, extent, spot)
+    b.push_str(",\"layer\":")
+    layer.push_answer(mut b, zoom, feature, available)
+    push_tail(mut b, feature, source_id, source_layer)
+}
+
+/// The same without the layer that draws it, for a question about a source.
+pub fn push_plain_feature(
+    mut b: std.bytes.Bytes, feature: expression.Feature, shapes: rhumb_tile.Shapes, shape_at: u64, extent: i64,
+    source_id: str, source_layer: str, spot: camera.Spot,
+) {
+    push_head(mut b, feature, shapes, shape_at, extent, spot)
+    push_tail(mut b, feature, source_id, source_layer)
+}
+
+priv fn push_head(mut b: std.bytes.Bytes, feature: expression.Feature, shapes: rhumb_tile.Shapes, shape_at: u64, extent: i64, spot: camera.Spot) {
+    if feature.id != .Null {
+        b.push_str("{\"type\":\"Feature\",\"id\":")
+        feature.id.push_json(mut b)
+        b.push_str(",\"properties\":")
+    } else {
+        b.push_str("{\"type\":\"Feature\",\"properties\":")
+    }
+    expression.push_object_json(mut b, feature.names, feature.values)
+    b.push_str(",\"geometry\":")
+    push_geometry(mut b, shapes, shape_at, extent, spot)
+}
+
+priv fn push_tail(mut b: std.bytes.Bytes, feature: expression.Feature, source_id: str, source_layer: str) {
+    b.push_str(",\"source\":")
+    expression.push_json_text(mut b, source_id)
+    if source_layer != "" {
+        b.push_str(",\"sourceLayer\":")
+        expression.push_json_text(mut b, source_layer)
+    }
+    b.push_str(",\"state\":")
+    if feature.state is .Null { b.push_str("{}}") } else { feature.state.push_json(mut b); b.push_byte('}') }
+}
+
+priv fn push_geometry(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, shape_at: u64, extent: i64, spot: camera.Spot) {
+    let whole = shapes.features[shape_at]
+    let kind = whole.kind
+    let span = extent.to_f64()
+    let count = whole.parts.end - whole.parts.start
+    let area = kind == rhumb_tile.AREA
+    let polygons = if area {
+        let count_of = 0u64
+        for i in 0..count {
+            let part = shapes.parts[whole.parts.start + i]
+            if part.role != .Hole || count_of == 0 { count_of += 1 }
+        }
+        count_of
+    } else { 0 }
+    let is_point = kind == rhumb_tile.POINT
+    let name = if is_point {
+        if count == 1 { "Point" } else { "MultiPoint" }
+    } else if kind == 2 {
+        if count == 1 { "LineString" } else { "MultiLineString" }
+    } else if polygons == 1 { "Polygon" } else { "MultiPolygon" }
+    b.push_str("{\"type\":\"")
+    b.push_str(name)
+    b.push_str("\",\"coordinates\":")
+    if is_point {
+        if count > 1 { b.push_byte('[') }
+        for i in 0..count {
+            if i > 0 { b.push_byte(',') }
+            push_point(mut b, shapes, whole.parts.start + i, spot, span)
+        }
+        if count > 1 { b.push_byte(']') }
+    } else if kind == 2 {
+        if count == 1 {
+            b.push_byte('[')
+            push_ring(mut b, shapes, shape_at, whole.parts.start, spot, span, false)
+            b.push_byte(']')
+        } else {
+            b.push_byte('[')
+            for i in 0..count {
+                if i > 0 { b.push_byte(',') }
+                b.push_byte('[')
+                push_ring(mut b, shapes, shape_at, whole.parts.start + i, spot, span, false)
+                b.push_byte(']')
+            }
+            b.push_byte(']')
+        }
+    } else {
+        b.push_byte('[')
+        let opened = false
+        for i in 0..count {
+            let part = shapes.parts[whole.parts.start + i]
+            if part.role != .Hole || !opened {
+                if opened {
+                    if polygons > 1 { b.push_byte(']') }
+                    b.push_byte(',')
+                }
+                if polygons > 1 { b.push_byte('[') }
+                opened = true
+            } else {
+                b.push_byte(',')
+            }
+            b.push_byte('[')
+            push_ring(mut b, shapes, shape_at, whole.parts.start + i, spot, span, area)
+            b.push_byte(']')
+        }
+        if opened && polygons > 1 { b.push_byte(']') }
+        b.push_byte(']')
+    }
+    b.push_byte('}')
+}
+
+priv fn push_point(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, part_at: u64, spot: camera.Spot, extent: f64) {
+    let p = shapes.points_of(shapes.parts[part_at])[0]
+    let place = spot.place_at(p.x.to_f64() / extent, p.y.to_f64() / extent)
+    b.push_byte('[')
+    push_coordinate(mut b, place.lon)
+    b.push_byte(',')
+    push_coordinate(mut b, place.lat)
+    b.push_byte(']')
+}
+
+/// Writes a coordinate as JSON into `b`, rounded to nine places after the point.
+priv fn push_coordinate(mut b: std.bytes.Bytes, n: f64) {
+    let rounded = if n.is_finite() && n.abs() < 9000000000.0 {
+        let scaled = (n.abs() * 1000000000.0 + 0.5).floor()
+        if n < 0.0 { -scaled / 1000000000.0 } else { scaled / 1000000000.0 }
+    } else { n }
+    expression.push_number(mut b, rounded)
+}
+
+priv fn push_ring(mut b: std.bytes.Bytes, shapes: rhumb_tile.Shapes, shape_at: u64, part_at: u64, spot: camera.Spot, extent: f64, area: bool) {
+    let part = shapes.parts[part_at]
+    let points = shapes.points_of(part)
+    let count = points.len()
+    let turn = false
+    if area {
+        let twice: f64 = 0.0
+        for i in 0..count {
+            let (a, c) = (points[i], points[(i + 1) % count])
+            twice += a.x.to_f64() * c.y.to_f64() - c.x.to_f64() * a.y.to_f64()
+        }
+        turn = (twice > 0.0) == (part.role == .Hole)
+    }
+    for i in 0..count + (if area { 1 } else { 0 }) {
+        if i > 0 { b.push_byte(',') }
+        let p = points[(if turn { count * 2 - i } else { i }) % count]
+        let place = spot.place_at(p.x.to_f64() / extent, p.y.to_f64() / extent)
+        b.push_byte('[')
+        push_coordinate(mut b, place.lon)
+        b.push_byte(',')
+        push_coordinate(mut b, place.lat)
+        b.push_byte(']')
+    }
+}

@@ -82,73 +82,162 @@ pub fn Value.to_text(value: Value) -> str {
 }
 
 pub fn Value.to_json(value: Value) -> str {
+    let b = std.bytes.Bytes.with_capacity(24)
+    value.push_json(mut b)
+    b.into_str() catch { std.Malformed { .. } => "null" }
+}
+
+/// Writes the value as JSON into `b`.
+@inline(never)
+pub fn Value.push_json(value: Value, mut b: std.bytes.Bytes) {
     match value {
-        .Null => "null",
-        .Number { n } => number_text(n),
-        .Flag { on } => if on { "true" } else { "false" },
-        .Text { text } => std.json.encode(text),
-        .Color { .. } | .Image { .. } | .Formatted { .. } => std.json.encode(value.to_text()),
-        .List { items } => "[${std.text.join([item.to_json() for item in items], ",")}]",
-        .Object { names, values } => {
-            let parts = ["${std.json.encode(names[i])}:${values[i].to_json()}" for i in 0..names.len()]
-            "{${std.text.join(parts, ",")}}"
+        .Null => b.push_str("null"),
+        .Number { n } => push_number(mut b, n),
+        .Flag { on } => b.push_str(if on { "true" } else { "false" }),
+        .Text { text } => push_json_text(mut b, text),
+        .Color { .. } | .Image { .. } | .Formatted { .. } => push_json_text(mut b, value.to_text()),
+        .List { items } => {
+            b.push_byte('[')
+            for i in 0..items.len() {
+                if i > 0 { b.push_byte(',') }
+                items[i].push_json(mut b)
+            }
+            b.push_byte(']')
         }
+        .Object { names, values } => push_object_json(mut b, names, values),
     }
+}
+
+/// Writes an object with these names and values as JSON into `b`.
+pub fn push_object_json(mut b: std.bytes.Bytes, names: Vec<str>, values: Vec<Value>) {
+    b.push_byte('{')
+    for i in 0..names.len() {
+        if i > 0 { b.push_byte(',') }
+        push_json_text(mut b, names[i])
+        b.push_byte(':')
+        values[i].push_json(mut b)
+    }
+    b.push_byte('}')
 }
 
 /// The value as MapLibre puts it in a queried feature's layer: colors, images and formatted texts are objects there.
 pub fn Value.to_style_json(value: Value, available: Vec<str>) -> str {
+    let b = std.bytes.Bytes.with_capacity(24)
+    value.push_style_json(mut b, available)
+    b.into_str() catch { std.Malformed { .. } => "null" }
+}
+
+/// The same as [[Value.to_style_json]], written into `b`.
+@inline(never)
+pub fn Value.push_style_json(value: Value, mut b: std.bytes.Bytes, available: Vec<str>) {
     match value {
-        .Color { color: c } => color_json(c),
-        .Image { names } => image_json(names, available),
-        .Formatted { sections } => formatted_json(sections, available),
-        .List { items } => "[${std.text.join([item.to_style_json(available) for item in items], ",")}]",
-        .Object { names, values } => {
-            let parts = ["${std.json.encode(names[i])}:${values[i].to_style_json(available)}" for i in 0..names.len()]
-            "{${std.text.join(parts, ",")}}"
+        .Color { color: c } => push_color_style(mut b, c),
+        .Image { names } => push_image_style(mut b, names, available),
+        .Formatted { sections } => push_formatted_style(mut b, sections, available),
+        .List { items } => {
+            b.push_byte('[')
+            for i in 0..items.len() {
+                if i > 0 { b.push_byte(',') }
+                items[i].push_style_json(mut b, available)
+            }
+            b.push_byte(']')
         }
-        _ => value.to_json(),
+        .Object { names, values } => {
+            b.push_byte('{')
+            for i in 0..names.len() {
+                if i > 0 { b.push_byte(',') }
+                push_json_text(mut b, names[i])
+                b.push_byte(':')
+                values[i].push_style_json(mut b, available)
+            }
+            b.push_byte('}')
+        }
+        _ => value.push_json(mut b),
     }
 }
 
-priv fn color_json(c: color.Color) -> str {
+priv fn push_color_style(mut b: std.bytes.Bytes, c: color.Color) {
     let shown = c.shown()
     let a = shown.a.to_f64()
-    "{\"r\":${number_text(shown.r.to_f64() * a)},\"g\":${number_text(shown.g.to_f64() * a)},\"b\":${number_text(shown.b.to_f64() * a)},\"a\":${number_text(a)}}"
+    b.push_str("{\"r\":")
+    push_number(mut b, shown.r.to_f64() * a)
+    b.push_str(",\"g\":")
+    push_number(mut b, shown.g.to_f64() * a)
+    b.push_str(",\"b\":")
+    push_number(mut b, shown.b.to_f64() * a)
+    b.push_str(",\"a\":")
+    push_number(mut b, a)
+    b.push_byte('}')
 }
 
 /// The first name that is there, or else the first name; and whether it is there.
-priv fn image_json(names: Vec<str>, available: Vec<str>) -> str {
+priv fn push_image_style(mut b: std.bytes.Bytes, names: Vec<str>, available: Vec<str>) {
     let name = ""
     let there = false
     for candidate in names {
         if !there && available.contains(candidate) { name = candidate.clone(); there = true }
     }
     if !there && names.len() > 0 { name = names[0].clone() }
-    if name == "" { return "null" }
-    "{\"name\":${std.json.encode(name)},\"available\":$there}"
+    if name == "" { b.push_str("null"); return }
+    b.push_str("{\"name\":")
+    push_json_text(mut b, name)
+    b.push_str(",\"available\":")
+    b.push_str(if there { "true" } else { "false" })
+    b.push_byte('}')
 }
 
-priv fn formatted_json(sections: Vec<Section>, available: Vec<str>) -> str {
-    let parts: Vec<str> = []
-    for s in sections {
+priv fn push_formatted_style(mut b: std.bytes.Bytes, sections: Vec<Section>, available: Vec<str>) {
+    b.push_str("{\"sections\":[")
+    for i in 0..sections.len() {
+        if i > 0 { b.push_byte(',') }
+        let s = sections[i]
         let is_image = s.images.len() > 0
-        let text = if is_image { "" } else { s.text.clone() }
-        let image = if is_image { image_json(s.images, available) } else { "null" }
-        let scale = if s.scale is .Some(n) { number_text(n) } else { "null" }
-        let fontStack = if s.fonts is .Some(f) { std.json.encode(f) } else { "null" }
-        let textColor = if s.color is .Some(c) { color_json(c) } else { "null" }
-        let verticalAlign = if s.align is .Some(a) { std.json.encode(a) } else { "null" }
-        parts.push("{\"text\":${std.json.encode(text)},\"image\":$image,\"scale\":$scale,\"fontStack\":$fontStack,\"textColor\":$textColor,\"verticalAlign\":$verticalAlign}")
+        b.push_str("{\"text\":")
+        push_json_text(mut b, if is_image { "" } else { s.text })
+        b.push_str(",\"image\":")
+        if is_image { push_image_style(mut b, s.images, available) } else { b.push_str("null") }
+        b.push_str(",\"scale\":")
+        if s.scale is .Some(n) { push_number(mut b, n) } else { b.push_str("null") }
+        b.push_str(",\"fontStack\":")
+        if s.fonts is .Some(f) { push_json_text(mut b, f) } else { b.push_str("null") }
+        b.push_str(",\"textColor\":")
+        if s.color is .Some(c) { push_color_style(mut b, c) } else { b.push_str("null") }
+        b.push_str(",\"verticalAlign\":")
+        if s.align is .Some(a) { push_json_text(mut b, a) } else { b.push_str("null") }
+        b.push_byte('}')
     }
-    "{\"sections\":[${std.text.join(parts, ",")}]}"
+    b.push_str("]}")
+}
+
+/// Writes text as a JSON string into `b`.
+@inline(never)
+pub fn push_json_text(mut b: std.bytes.Bytes, text: str) {
+    for c in std.bytes.of_str(text) {
+        if c < 32 || c == '"' || c == '\\' {
+            b.push_str(std.json.encode(text))
+            return
+        }
+    }
+    b.push_byte('"')
+    b.push_str(text)
+    b.push_byte('"')
+}
+
+/// Writes a number as JSON into `b`, in the shortest text that reads back as the same number.
+@inline(never)
+pub fn push_number(mut b: std.bytes.Bytes, n: f64) {
+    if n == 0.0 { b.push_byte('0'); return }
+    if n.is_finite() && n.abs() <= 9007199254740992.0 && n == n.trunc() { b.push_i64(n.to_i64()); return }
+    let text: str = ""
+    std.text.push_f64_shortest_compact(mut text, n)
+    b.push_str(text)
 }
 
 /// Whole numbers have no point.
 priv fn number_text(n: f64) -> str {
-    if n == 0.0 { return "0" }
-    if n.is_finite() && n.abs() <= 9007199254740992.0 && n == n.trunc() { return "${n.to_i64()}" }
-    "$n"
+    let b = std.bytes.Bytes.with_capacity(24)
+    push_number(mut b, n)
+    b.into_str() catch { std.Malformed { .. } => "0" }
 }
 
 /// About how much room it takes: its letters, and the values in it.

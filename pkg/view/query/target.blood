@@ -115,9 +115,9 @@ pub fn Target.of(box: hit.Box, by: (f64, f64), shown: Shown, eye: camera.Camera,
 
 /// The part of the tile that what is in the box has to stand in. No building is higher than `tall`, in meters. `.None` where that is not easy to say: on
 /// hills, and next to the sky.
-pub fn Target.near(t: Target, layer: style.Layer, tall: f64, eye: camera.Camera) -> Option<source.Part> {
+pub fn Target.near(t: Target, layer: style.Layer, tall: f64, eye: camera.Camera, most: f64) -> Option<source.Part> {
     if t.hills is .Some(_) || layer.look is .Symbol { .. } { return .None }
-    let more = farthest(layer, eye.zoom()) * t.scale
+    let more = most * t.scale
     if layer.look is .Line { line: l } {
         if l.offset.needs().feature { return .None }
         // Where it turns sharply, a moved line goes up to twice as far.
@@ -147,23 +147,36 @@ pub fn Target.near(t: Target, layer: style.Layer, tall: f64, eye: camera.Camera)
 priv fn is_in_tile(part: source.Part) -> bool { part.left <= 1.0 && part.top <= 1.0 && part.right >= 0.0 && part.bottom >= 0.0 }
 
 /// How far a feature is from the box, in pixels of the page. `.None` when it is not drawn by the layer, or too far away.
-pub fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, tile: rhumb_tile.Layer, feature: rhumb_tile.Feature, zoom: f64) -> Option<f64> {
-    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
+pub fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, tile: rhumb_tile.Layer, feature: rhumb_tile.Feature, zoom: f64, limit: f64) -> Option<f64> {
     let extent = tile.extent.to_f64()
     let closed = feature.kind == rhumb_tile.AREA
+    let far = hit.FAR
+    if layer.look is .Circle { .. } || layer.look is .Heatmap { .. } {
+        let flat = t.hills is .None && ground is .None
+        for i in feature.parts.start..feature.parts.end {
+            let part = tile.shapes.parts[i]
+            for p in tile.shapes.points_of(part) {
+                // Those outside of the tile are in the next one too.
+                if p.x < 0 || p.y < 0 || p.x.to_f64() >= extent || p.y.to_f64() >= extent { continue }
+                if flat {
+                    far = std.num.min(far, t.box.to_point(t.frame.at(p.x.to_f64() / extent, p.y.to_f64() / extent)))
+                } else {
+                    if t.is_hidden(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) { continue }
+                    far = std.num.min(far, t.box.to_point(t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent)))
+                }
+            }
+        }
+        return if far <= limit { .Some(far) } else { .None }
+    }
+    if layer.look is .Background { .. } || layer.look is .Raster { .. } || layer.look is .Building { .. } || layer.look is .Hillshade { .. } || layer.look is .Relief { .. } || layer.look is .Symbol { .. } { return .None }
+    let parts: Vec<(Vec<(f64, f64)>, bool)> = []
     for i in feature.parts.start..feature.parts.end {
         let part = tile.shapes.parts[i]
         if part.role == .LeftOut && layer.look is .Fill { .. } { continue }
-        // Those outside of the tile are in the next one too.
-        let point_layer = layer.look is .Circle { .. } || layer.look is .Heatmap { .. }
-        let points = [p for p in tile.shapes.points_of(part) if !point_layer || p.x >= 0 && p.y >= 0 && p.x.to_f64() < extent && p.y.to_f64() < extent]
-        parts.push(([t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in points if !(point_layer && t.is_hidden(ground, p.x.to_f64() / extent, p.y.to_f64() / extent))], part.role == .Hole))
+        let points = [p for p in tile.shapes.points_of(part)]
+        parts.push(([t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in points], part.role == .Hole))
     }
-    let far = hit.FAR
     match layer.look {
-        .Background { .. } | .Raster { .. } | .Building { .. } | .Hillshade { .. } | .Relief { .. } => { return .None }
-        // Their room on the screen counts, as `labels_in` says.
-        .Symbol { .. } => { return .None }
         .Fill { .. } => {
             // Lines are filled when they have triangles, as in GeoJSON.
             if closed || feature.triangles.len() > 0 { far = t.box.to_area([p.0.clone() for p in parts]) }
@@ -179,18 +192,20 @@ pub fn Target.measure(t: Target, ground: Option<Ground>, layer: style.Layer, til
                 }
             }
         }
-        .Circle { .. } | .Heatmap { .. } => { for (part, _) in parts { for p in part { far = std.num.min(far, t.box.to_point(p)) } } }
+        _ => {}
     }
-    if far <= farthest(layer, zoom) * t.scale { .Some(far) } else { .None }
+    if far <= limit { .Some(far) } else { .None }
 }
 
 /// Distance to a line after moving it sideways by `offset` pixels of the page.
-pub fn Target.offset_distance(t: Target, ground: Option<Ground>, h: source.Hit, offset: f64) -> f64 {
-    let extent = h.extent.to_f64()
-    let closed = h.shapes.features[0].kind == rhumb_tile.AREA
+pub fn Target.offset_distance(t: Target, ground: Option<Ground>, shapes: rhumb_tile.Shapes, shape_at: u64, extent: i64, offset: f64) -> f64 {
+    let span = extent.to_f64()
+    let whole = shapes.features[shape_at]
+    let closed = whole.kind == rhumb_tile.AREA
     let far = hit.FAR
-    for part in h.shapes.parts {
-        let points = [t.at(ground, p.x.to_f64() / extent, p.y.to_f64() / extent) for p in h.shapes.points_of(part)]
+    for n in whole.parts.start..whole.parts.end {
+        let part = shapes.parts[n]
+        let points = [t.at(ground, p.x.to_f64() / span, p.y.to_f64() / span) for p in shapes.points_of(part)]
         let kind = if closed { Option<bool>.Some(part.role == .Hole) } else { Option<bool>.None }
         let moved = if offset != 0.0 { line.offset_points(points, closed, kind, offset) } else { points }
         far = std.num.min(far, t.box.to_line(moved, closed))
@@ -219,13 +234,12 @@ priv fn reach_of(layer: style.Layer, zoom: f64, feature: Option<view expression.
     }
 }
 
-/// The same for any feature. Those that differ can reach very far.
-priv fn farthest(layer: style.Layer, zoom: f64) -> f64 {
-    let differs = match layer.look {
-        .Line { line: l } => l.width.needs().feature || l.gap.needs().feature || l.blur.needs().feature,
-        .Circle { circle: c } => c.radius.needs().feature || c.edge_width.needs().feature,
-        .Heatmap { heatmap: h } => h.radius.needs().feature,
-        _ => false,
+/// Whether every feature of the layer reaches the same distance.
+pub fn reach_is_fixed(layer: style.Layer, zoom: f64) -> bool {
+    match layer.look {
+        .Line { line: l } => !(l.width.needs().feature || l.gap.needs().feature || l.blur.needs().feature),
+        .Circle { circle: c } => !(c.radius.needs().feature || c.edge_width.needs().feature),
+        .Heatmap { heatmap: h } => !h.radius.needs().feature,
+        _ => true,
     }
-    if differs { REACH_MOST } else { reach_of(layer, zoom, .None) }
 }
