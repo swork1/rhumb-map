@@ -52,3 +52,23 @@ folders "$dir/query-tests-$MAPLIBRE_VERSION" maplibre-gl-js "$MAPLIBRE_COMMIT" '
 /LICENSE.txt'
 folders "$dir/spec-tests-$MAPLIBRE_SPEC_VERSION" maplibre-style-spec "$MAPLIBRE_SPEC_COMMIT" '/test/integration/expression/tests/
 /LICENSE.txt'
+
+# The picture tests with font-faces name the files of these @fontsource packages. The test page asks for them under assets/fonts.
+fonts=$dir/tests-$MAPLIBRE_VERSION/test/integration/assets/fonts
+for entry in "${FONTSOURCE[@]}"; do
+  read -r name version hash <<<"$entry"
+  home=$dir/fontsource-$name-$version
+  if [ ! -d "$home" ]; then
+    echo "Downloading @fontsource/$name $version"
+    curl -fsSL --retry 6 -o "$tmp/$name.tgz" "https://registry.npmjs.org/@fontsource/$name/-/$name-$version.tgz"
+    echo "$hash  $tmp/$name.tgz" | sha256sum -c --quiet || { echo "setup-maplibre: @fontsource/$name does not match the pinned SHA-256." >&2; exit 1; }
+    mkdir "$tmp/$name"
+    tar xzf "$tmp/$name.tgz" -C "$tmp/$name"
+    mv "$tmp/$name/package" "$home"
+  fi
+  if [ ! -d "$fonts/$name/files" ]; then
+    mkdir -p "$fonts/$name"
+    cp -R "$home/files" "$fonts/$name/files"
+    cp "$home/LICENSE" "$fonts/$name/LICENSE"
+  fi
+done

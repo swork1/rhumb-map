@@ -86,13 +86,15 @@ priv fn Teller.draw_pattern(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
 priv fn Teller.draw_squares(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let by = steps[at] == SQUARES_BY
     let next = at + if by { 12 } else { 23u64 }
-    t.draw(WITH_SQUARE + if by { BY } else { 0.0 }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
+    let lifted = steps[at + 10] >= 4.0
+    t.draw(WITH_SQUARE + if by { BY } else { 0.0 } + if lifted { LIFT } else { 0.0 }, steps[at + 4], points_of(steps, at), CORNERS, steps[next..next + 16])
     if by { t.show(LOOKS_TABLE, steps[at + 1], steps[at + 11], NEAREST) } else { t.give(LOOKS, steps[at + 11..next]) }
     t.show(FROM_ATLAS, if steps[at + 5] == 0.0 { ICON_ATLAS } else { LETTER_ATLAS }, 0.0, SMOOTH)
     t.give(PARTS, [steps[at + 6]])
     t.show(SHOWN, steps[at + 1], steps[at + 7], NEAREST)
     t.give(TURN, steps[at + 8..at + 11])
     t.give(NOW, t.time)
+    if lifted { t.give(LIFTED, t.lift) }
     t.give_ground()
     next + 16
 }

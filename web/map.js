@@ -46,6 +46,7 @@ export class Map extends ImageCalls {
   #room; // the size of the map, in pixels of the page
   #turn; // the last call of setStyle
   #downloads;
+  #fonts = new Set(); // The loaded FontFace of this map, in document.fonts
   #placed;
   #uploads;
   #frame = 0; // the next drawing that the browser will do
@@ -235,6 +236,7 @@ export class Map extends ImageCalls {
   setStyle(style, { globalState = this.#globalState } = {}) {
     if (this.#removed) return this;
     this.#downloads.stop();
+    this.#forgetFonts();
     this.#styled = false;
     this.#engine.image("leave");
     this.#data.styleLoads();
@@ -354,6 +356,7 @@ export class Map extends ImageCalls {
     this.#removed = true;
     this.#placed.startOver();
     this.#downloads.stop();
+    this.#forgetFonts();
     this._loads.stop();
     this.#turn = undefined;
     this.#pointing.abort();
@@ -372,12 +375,17 @@ export class Map extends ImageCalls {
     const tile = order.tile ? tileOf(order) : undefined;
     if (order.source) this.#data.orders(order.source, tile);
     const came = await deliver(order, {
-      engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this._pictures,
+      engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this._pictures, fonts: this.#fonts,
       addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed,
     });
     if (!came) return;
     this.triggerRepaint();
     if (order.source) this.#data.came(order.source, tile);
+  }
+
+  #forgetFonts() {
+    for (const face of this.#fonts) document.fonts.delete(face);
+    this.#fonts.clear();
   }
 
   /** Gives the map a tile, or a picture that lies on it. */
@@ -442,7 +450,7 @@ export class Map extends ImageCalls {
     this.#complete = complete;
     for (const job of jobs) this.#work(job);
     for (const order of downloads) {
-      if (!order.letter) this.#bring(order);
+      if (order.kind === "FontFace" || !order.letter) this.#bring(order);
       else {
         this.#engine.giveLetter(order.number, drawLetter(order.letter, order.font));
         this.triggerRepaint();

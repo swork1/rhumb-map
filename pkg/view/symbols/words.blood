@@ -30,7 +30,8 @@ pub fn MapFile.words_of(
         let colors: Vec<color.Color> = []
         let name = ""
         for section in words.text.sections_at(zoom, feature) { name = "$name${section.text}" }
-        let one = Drawn { name, sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), choices: [], forms: [], turned: [], bent: [] }
+        let height = if layout.has_height() { layout.height.number_at(zoom, feature) } else { 0.0 }
+        let one = Drawn { name, sort: sort_of(layout, zoom, feature), turn: words.turn.number_at(zoom, feature), height, choices: [], forms: [], turned: [], bent: [] }
         if write(words, lying, zoom, feature, mut stock, mut used, mut counter, mut colors) is .Some(written) {
             let padding = words.padding.number_at(zoom, .None)
             let scale = largest(words.size, zoom, feature) / letters.SIZE
@@ -154,7 +155,8 @@ priv fn write(
     // An image is as large as it is, whatever the size of the text.
     let size = words.size.number_at(zoom, feature)
     let by = if size > 0.0 { letters.SIZE / size } else { 1.0 }
-    for section in words.text.sections_at(zoom, feature) {
+    for section in merge_sections(move words.text.sections_at(zoom, feature)) {
+        if section.text == "" && section.images.len() == 0 { continue }
         let written = match form { "uppercase" => section.text.upper(), "lowercase" => section.text.lower(), _ => section.text.clone() }
         let fonts = section.fonts.clone() ?? usual.clone()
         let down = match section.align.clone() ?? "bottom" { "top" => 0.0f64, "center" => 0.5f64, _ => 1.0f64 }
@@ -186,7 +188,17 @@ priv fn write(
         if l.code == symbol.IMAGE { wide.push(l); below.push(symbol.Letter { advance: l.high, high: l.advance, down: 0.5, ..l }); below_keys.push(keys[i]); continue }
         let fonts = parts[part_of[i]].fonts.clone()
         let standing_key = if keys[i] != l.code { keys[i] } else { standing[i].code }
-        if keys[i] == l.code && stock.letters.find(fonts, standing[i].code, mut counter) == .NotYet { here = false }
+        if keys[i] == l.code {
+            let may_stand = standing[i].stands || symbol.takes_vertical_form(l.code)
+            let found = if may_stand { stock.letters.find_vertical(fonts, l.code, l.code, mut counter) } else { letters.Found.Nowhere }
+            if found == .Here {
+                standing_key = letters.vertical_key(l.code)
+                standing[i].stands = true
+            } else {
+                if found == .NotYet { here = false }
+                if stock.letters.find(fonts, standing[i].code, mut counter) == .NotYet { here = false }
+            }
+        }
         let advance = if stock.letters.get(fonts, standing_key) is .Some(letter) { letter.advance } else { 0.0 }
         wide.push(symbol.Letter { code: standing[i].code, advance, ..l })
         below.push(symbol.Letter { code: standing[i].code, advance: if standing[i].stands { symbol.LETTER } else { advance }, down: 0.5, ..l })
@@ -246,6 +258,38 @@ priv fn write(
         }
     }
     .Some(all)
+}
+
+/// Moves marks that begin a part of a text onto the letter before them, so that the cluster keeps the look of its first letter.
+priv fn merge_sections(move sections: Vec<expression.Section>) -> Vec<expression.Section> {
+    if sections.len() <= 1 { return sections }
+    let moves = false
+    for i in 1..sections.len() {
+        let section = sections[i]
+        if section.images.len() == 0 && sections[i - 1].images.len() == 0 && section.text.len() > 0 {
+            let c = std.text.decode_char(section.text, 0)
+            if letters.is_mark(c.c.to_u64()) { moves = true }
+        }
+    }
+    if !moves { return sections }
+    let all: Vec<expression.Section> = []
+    for section in sections {
+        if section.images.len() > 0 { all.push(section.clone()); continue }
+        let at: u64 = 0
+        while at < section.text.len() {
+            let c = std.text.decode_char(section.text, at)
+            if !letters.is_mark(c.c.to_u64()) { break }
+            at += c.len
+        }
+        let copy = section.clone()
+        if at > 0 && all.len() > 0 && all[all.len() - 1].images.len() == 0 {
+            let last = all.len() - 1
+            all[last].text = "${all[last].text}${section.text[0..at]}"
+            copy.text = section.text[at..section.text.len()].clone()
+        }
+        all.push(copy)
+    }
+    all
 }
 
 /// Cuts one part of a text into letters, keeping a letter with its marks together. The last value says whether all are here.
@@ -376,7 +420,7 @@ pub fn View.draw_words(mut view: View, mut steps: Vec<f32>, shown: Vec<Shown>, s
         }
     }
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, .None) / letters.SIZE, zoom, .None)
-    let paint = Paint { of: layer.number, atlas: 1.0, halos_first: shade.has_halo(), with_map: layout.words_turn(zoom), lies: layout.words_lie(zoom), perspective: !layout.offset.is_given(), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 1.0, halos_first: shade.has_halo(), with_map: layout.words_turn(zoom), lies: layout.words_lie(zoom), perspective: !layout.offset.is_given(), lift: layout.has_height(), absolute: layout.height_absolute(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, shade, paint, view.ground, eye)
 }
 
@@ -398,7 +442,7 @@ pub fn View.draw_word_images(
         view.stock.images = all
     }
     let looks = looks_of_images(shade, words, view.stock.images, straight, ratio, zoom, .None)
-    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.words_turn(zoom), lies: layout.words_lie(zoom), perspective: !layout.offset.is_given(), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
+    let paint = Paint { of: layer.number, atlas: 0.0, halos_first: false, with_map: layout.words_turn(zoom), lies: layout.words_lie(zoom), perspective: !layout.offset.is_given(), lift: layout.has_height(), absolute: layout.height_absolute(zoom), layer: if shade.by_feature is .Some(_) { .Some(layer.number) } else { .None }, looks }
     add_squares(mut steps, view.files[s.source], shown, s, wanted, shade, paint, view.ground, eye)
 }
 

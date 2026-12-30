@@ -135,6 +135,7 @@ priv struct Made {
     spots: Vec<Spot>,
     choices: Vec<Vec<Choice>>,
     names: Vec<str>,
+    heights: Vec<f64>,
     bent: Vec<Vec<symbol.Bent>>,
     lines: Vec<symbol.Line>,
     numbers: u64,

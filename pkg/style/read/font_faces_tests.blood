@@ -1,0 +1,28 @@
+namespace style
+
+test "a font face is read from a string or an object, with its unicode ranges" {
+    let s = Style.from_json_at(r#"{"version": 8, "sources": {}, "layers": [], "font-faces": {
+        "Sans": "https://example.com/sans.woff2",
+        "Serif": {"url": "fonts/serif.woff2", "unicode-range": ["U+0-FF", "U+4??", "u+A5", "bad", "U+110000"]},
+        "List": [{"url": "https://example.com/a.woff2", "unicode-range": ["U+0590-05FF"]}, "https://example.com/b.woff2"],
+        "Empty": {"url": "https://example.com/e.woff2", "unicode-range": []},
+        "Bad": {"url": "https://example.com/f.woff2", "unicode-range": ["nope"]},
+        "None": {}
+    }}"#, "https://example.com/styles/map/style.json", "{}")?
+    assert s.unsupported.len() == 0
+    assert s.font_faces.len() == 4
+    assert s.font_faces[0] == FontFace { name: "Sans", url: "https://example.com/sans.woff2", ranges: [(0, 0x10FFFF)] }
+    assert s.font_faces[1] == FontFace { name: "Serif", url: "https://example.com/styles/map/fonts/serif.woff2", ranges: [(0, 0xFF), (0x400, 0x4FF), (0xA5, 0xA5)] }
+    assert s.font_faces[2] == FontFace { name: "List", url: "https://example.com/a.woff2", ranges: [(0x590, 0x5FF)] }
+    assert s.font_faces[3] == FontFace { name: "List", url: "https://example.com/b.woff2", ranges: [(0, 0x10FFFF)] }
+}
+
+test "unicode ranges can be written as a point, a range or with wildcards" {
+    assert parse_unicode_range("U+A5") == .Some((0xA5, 0xA5))
+    assert parse_unicode_range("u+0-7f") == .Some((0, 0x7F))
+    assert parse_unicode_range("U+4??") == .Some((0x400, 0x4FF))
+    assert parse_unicode_range("U+10????") == .Some((0x100000, 0x10FFFF))
+    for word in ["", "A+12", "U+", "U+GG", "U+1-2-3", "U+5-1", "U+1234567", "U+110000"] {
+        assert parse_unicode_range(word) is .None
+    }
+}

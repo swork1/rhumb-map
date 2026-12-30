@@ -96,7 +96,7 @@ pub fn Named.manners(n: Named, kind: str) -> symbol.Manners {
     symbol.Manners { touch, ignored: n.get("$kind-ignore-placement").flag_at(0.0), optional: n.get("$kind-optional").flag_at(0.0) }
 }
 
-priv const LAYOUT: [(str, Usual, bool); 43] = [
+priv const LAYOUT: [(str, Usual, bool); 45] = [
     ("icon-image", .Image, EACH),
     ("icon-size", .Number { n: 1.0, low: 0.0, high: SYMBOL_MOST }, EACH),
     ("icon-rotate", .Number { n: 0.0, low: -std.f64.INFINITY, high: std.f64.INFINITY }, EACH),
@@ -116,6 +116,8 @@ priv const LAYOUT: [(str, Usual, bool); 43] = [
     ("symbol-sort-key", .Number { n: 0.0, low: -std.f64.INFINITY, high: std.f64.INFINITY }, EACH),
     ("symbol-placement", .Word { words: "point line line-center" }, ALL),
     ("symbol-spacing", .Number { n: 250.0, low: 1.0, high: std.f64.INFINITY }, ALL),
+    ("symbol-height-offset", .Number { n: 0.0, low: -std.f64.INFINITY, high: std.f64.INFINITY }, EACH),
+    ("symbol-height-anchor", .Word { words: "ground absolute" }, ALL),
     ("text-field", .Text, EACH),
     ("text-font", .Fonts, EACH),
     ("text-size", .Number { n: 16.0, low: 0.0, high: SYMBOL_MOST }, EACH),
@@ -175,14 +177,15 @@ pub fn Style.read_layout(mut style: Style, given: Option<std.json.Cursor>, at: s
         text: text.clone(), image: own.get("icon-image"), size: own.get("icon-size"), turn: own.get("icon-rotate"), offset: own.get("icon-offset"),
         align: own.get("icon-anchor"), fit: own.get("icon-text-fit"), fit_room: own.get("icon-text-fit-padding"), placement: own.get("symbol-placement"),
         spacing: own.get("symbol-spacing"), aligned: own.get("icon-rotation-alignment"), upright: own.get("icon-keep-upright"),
-        lies: own.get("icon-pitch-alignment"), sort, by_height, place_by_height, manners, padding: own.get("icon-padding"), needs: Setting.black().needs(), words: .None,
+        lies: own.get("icon-pitch-alignment"), sort, by_height, place_by_height, manners, padding: own.get("icon-padding"), height: own.get("symbol-height-offset"),
+        height_anchor: own.get("symbol-height-anchor"), needs: Setting.black().needs(), words: .None,
     }
-    layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align, layout.size, layout.padding, layout.placement, layout.spacing, layout.aligned, layout.upright, layout.lies])
+    layout.needs = all_needs([layout.image, layout.turn, layout.offset, layout.align, layout.size, layout.padding, layout.placement, layout.spacing, layout.aligned, layout.upright, layout.lies, layout.height, layout.height_anchor])
     if layout.sort is .Some(s) { layout.needs.join(s.needs()) }
     // A text that cannot be read yet looks empty.
     if !words.text.is_empty() || missing_words.any({ what => what.ends_with("for text-field") }) {
         for what in missing_words { missing.push(what.clone()) }
-        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.sides, words.places, words.letters, words.size, words.padding, words.aligned, words.upright, words.lies, words.bend, words.directions])
+        words.needs = all_needs([words.text, words.fonts, words.most, words.height, words.spacing, words.justify, words.align, words.turn, words.offset, words.away, words.sides, words.places, words.letters, words.size, words.padding, words.aligned, words.upright, words.lies, words.bend, words.directions, layout.height, layout.height_anchor])
         if layout.sort is .Some(s) { words.needs.join(s.needs()) }
         if layout.has_lines() {
             // Both have the same places, which depend on how long both are.

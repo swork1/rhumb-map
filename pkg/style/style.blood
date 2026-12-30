@@ -37,6 +37,8 @@ pub struct Style {
     pub sprites: Vec<Sprite>,
     /// The address of the files with letters, with `{fontstack}` and `{range}` in it.
     pub glyphs: Option<str>,
+    /// The font files that the style declares for its font names.
+    pub font_faces: Vec<FontFace>,
     /// Nothing when the ground is flat.
     pub terrain: Option<Terrain>,
     /// Its heights come from another source since someone looked.

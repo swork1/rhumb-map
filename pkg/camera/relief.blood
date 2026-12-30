@@ -54,6 +54,13 @@ pub fn Frame.on(f: Frame, meters: f64, climb: (f64, f64)) -> Frame {
     Frame { higher: (meters - f.eye.relief.base) * f.rise, climb: (right, down), ..f }
 }
 
+/// The same frame with what is drawn in it so many meters higher: above the ground, or above zero.
+pub fn Frame.lifted(f: Frame, meters: f64, absolute: bool) -> Frame {
+    let above = meters * f.eye.pixels_of_meter()
+    if absolute { return Frame { higher: above - f.eye.relief.base * f.rise, climb: (0.0, 0.0), ..f } }
+    Frame { higher: f.higher + above, ..f }
+}
+
 /// Ground that is nearer to something than this part of the way to the eye does not hide it. So what is right behind the edge of a hill does not
 /// come and go. The shader for circles has the same number.
 priv const CLOSE: f64 = 0.03

@@ -3,17 +3,30 @@ namespace view
 
 /// So many meters are high enough for most, as long as nothing is known of those that are here.
 priv const TALL: f64 = 100.0
+/// The same for icons and words that are raised by what a feature says.
+priv const RAISED_TALL: f64 = 1000.0
 priv const RADIANS: f64 = 0.017453292519943295
 
 priv fn wanted_buildings(b: style.Building) -> Wanted { Wanted { source_layer: b.source_layer.clone(), kind: .Buildings, filter: b.filter, sort: .None, old: false, round: b.round } }
 
-/// How high the buildings of a source are at least expected to be, in meters.
+/// How high the buildings and raised icons and words of a source are at least expected to be, in meters.
 priv fn height_of_buildings(s: style.Style, source: u64, zoom: f64) -> f64 {
     let tall: f64 = 0.0
     for layer in s.layers {
-        let .Building { building: b } = layer.look else { continue }
-        if b.source != source || !layer.shows(zoom) { continue }
-        tall = std.num.max(tall, if b.height.needs().feature { TALL } else { b.height.number_at(zoom, .None) })
+        if !layer.shows(zoom) { continue }
+        match layer.look {
+            .Building { building: b } => {
+                if b.source != source { continue }
+                tall = std.num.max(tall, if b.height.needs().feature { TALL } else { b.height.number_at(zoom, .None) })
+            }
+            .Symbol { symbol } => {
+                if symbol.source != source { continue }
+                let layout = s.layouts[symbol.layout]
+                if !layout.has_height() { continue }
+                tall = std.num.max(tall, if layout.height.needs().feature { RAISED_TALL } else { layout.height.number_at(zoom, .None) })
+            }
+            _ => {}
+        }
     }
     tall
 }
