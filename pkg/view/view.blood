@@ -228,6 +228,20 @@ pub fn View.show_overdraw(mut view: View, on: bool) { view.overdraw = on }
 /// Whether the map shows how often each pixel is drawn.
 pub fn View.counting(view: View) -> bool { view.overdraw }
 
+/// When the next tile expires, after `now`, in milliseconds since the page started. 0 when none does.
+pub fn View.next_expiry(view: View, now: f64) -> f64 {
+    let most = 0.0
+    for i in 0..view.files.len() {
+        let one = if view.files[i].vector is .Some(v) { v.next_expiry(now) } else if view.files[i].raster is .Some(r) { r.next_expiry(now) } else { 0.0 }
+        if one > 0.0 && (most == 0.0 || one < most) { most = one }
+    }
+    if view.ground is .Some(g) {
+        let one = g.source.next_expiry(now)
+        if one > 0.0 && (most == 0.0 || one < most) { most = one }
+    }
+    most
+}
+
 /// The pitch above which photos are filtered sharply, in degrees.
 pub fn View.set_anisotropic(mut view: View, pitch: f64) { view.anisotropic = pitch }
 

@@ -40,7 +40,7 @@ pub struct Net {
 /// The tile of heights, and which of those around it were here: a bit for each.
 @derive(Copy, Eq)
 pub enum From {
-    Tile { key: u64, around: u64 }
+    Tile { key: u64, around: u64, version: u64 }
     Parts
     /// The server has no heights here.
     Sea
@@ -94,7 +94,7 @@ pub fn Ground.under(g: Ground, spot: camera.Spot) -> From {
                 let (column, row) = ((x + across + i % 3 - 1) % across, y + i / 3)
                 if row > 0 && row <= across && g.grids.contains(tiles.tile_key(z, column, row - 1)) { around = around | (1u64 << i) }
             }
-            return .Tile { key, around }
+            return .Tile { key, around, version: g.version }
         }
         if z == 0 { break }
         z -= 1
@@ -306,6 +306,7 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
     let number = if g.pictures.get_view(key) is .Some(old) {
         if old.steps == list {
             if g.pictures.remove(key) is .Some(same) { same.zoom = zoom; same.looks = g.looks; g.pictures.insert(key, same) }
+            g.let_go_of_textures(key, mut view.news)
             return .Same
         }
         if waits { return .Waits }
@@ -315,7 +316,24 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
     for n in list[2..] { steps.push(n) }
     steps.push(graphics.PICTURE_DONE)
     g.pictures.insert(key, GroundPicture { number, steps: list, zoom, looks: g.looks })
+    g.let_go_of_textures(key, mut view.news)
     .Painted
+}
+
+/// Lets go of old textures of a tile whose picture no longer draws them.
+priv fn Ground.let_go_of_textures(mut g: Ground, key: u64, mut news: News) {
+    let old = std.mem.take(mut g.held_textures)
+    let keep: Vec<(u64, u64)> = []
+    let freed: Vec<u64> = []
+    for i in 0..old.len() {
+        let (at, texture) = old[i]
+        if at != key { keep.push((at, texture)); continue }
+        let still = false
+        for j in 0..old.len() { if old[j].0 != key && old[j].1 == texture { still = true } }
+        if !still && !freed.contains(texture) { freed.push(texture) }
+    }
+    for texture in freed { news.gone_pictures.push(texture) }
+    g.held_textures = keep
 }
 
 /// Makes the net of a tile, unless it has one of the same heights.
@@ -378,6 +396,7 @@ pub fn Ground.drop_tile(mut g: Ground, key: u64, mut news: News) {
     let _ = g.used.remove(key)
     if g.pictures.remove(key) is .Some(p) { if g.spare.len() < SPARE_MOST { g.spare.push(p.number) } else { news.gone_pictures.push(p.number) } }
     if g.nets.remove(key) is .Some(n) { news.gone.push(n.number) }
+    g.let_go_of_textures(key, mut news)
 }
 
 /// Whether the ground pictures are opaque everywhere, so that nothing of the sky or the page shows through them.
@@ -396,6 +415,8 @@ priv fn ground_is_solid(s: style.Style, zoom: f64) -> bool {
 /// Lets go of everything that the graphics card has.
 pub fn Ground.drop_all(mut g: Ground, mut news: News) {
     for key in g.used.keys() { g.drop_tile(key, mut news) }
+    for (_, texture) in g.held_textures { news.gone_pictures.push(texture) }
+    g.held_textures = []
     news.gone_pictures.append_cloned(g.spare)
     g.spare = []
     for key in g.slopes.keys() { if g.slopes.remove(key) is .Some(old) { news.gone_pictures.push(old.number) } }
@@ -411,4 +432,5 @@ pub fn Ground.renew(mut g: Ground) {
     g.spare = []
     g.slopes = std.Map.new()
     g.orders = [0, 0, 0]
+    g.held_textures = []
 }

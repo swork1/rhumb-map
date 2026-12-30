@@ -72,6 +72,46 @@ test "hillshade tables are made once and again when a neighbor comes" {
     assert more >= table
 }
 
+test "renewing heights keeps the old hillshade table until the new one is made" {
+    let style = r#"{"version": 8, "center": [-113.291015625, 35.96022296929668], "zoom": 14, "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["local://tiles/{z}-{x}-{y}.terrain.png"], "maxzoom": 12, "tileSize": 256}
+    }, "layers": [
+        {"id": "background", "type": "background", "paint": {"background-color": "white"}},
+        {"id": "hillshade", "type": "hillshade", "source": "dem"}
+    ]}"#
+    let v = View.new()
+    assert v.set_style(style)?.len() == 0
+    let _ = v.draw(256.0, 256.0)
+    let orders = v.take_news().orders
+    let tile758 = 0u64
+    for o in orders { if o.url.ends_with("/12-758-1608.terrain.png") { tile758 = o.number } }
+    assert tile758 != 0
+    let pixels: Vec<u8> = []
+    for _ in 0..65536u64 { for n in [1u8, 134, 160, 255] { pixels.push(n) } }
+    v.give_heights_until(tile758, 256, 256, 5000.0, pixels.clone())
+    let first = v.draw(256.0, 256.0)
+    assert first.steps.any({ s => s == graphics.SLOPES })
+    let _ = v.take_news()
+    let key = tiles.tile_key(12, 758, 1608)
+    let old = if v.files[0].raster is .Some(r) && r.tables.get_view(key) is .Some(t) { t.numbers() } else { [] }
+    assert old.len() > 0
+    v.go_on(6000.0, 256.0, 256.0)
+    let _ = v.draw(256.0, 256.0)
+    let again = v.take_news().orders
+    assert again.len() > 0 && again.any({ o => o.number != tile758 && o.url.ends_with("/12-758-1608.terrain.png") })
+    let renewal = if again.any({ o => o.url.ends_with("/12-758-1608.terrain.png") }) { [o.number for o in again if o.url.ends_with("/12-758-1608.terrain.png")][0] } else { 0 }
+    assert renewal != 0
+    v.give_heights_until(renewal, 256, 256, 9000.0, pixels.clone())
+    let news = v.take_news()
+    assert !news.gone_pictures.any({ n => old.contains(n) })
+    let kept = if v.files[0].raster is .Some(r) && r.tables.get_view(key) is .Some(t) { t.numbers() } else { [] }
+    assert kept == old
+    let second = v.draw(256.0, 256.0)
+    assert second.steps.any({ s => s == graphics.SLOPES })
+    let gone = v.take_news().gone_pictures
+    assert old.any({ n => gone.contains(n) })
+}
+
 test "hillshade scales slopes by zoom and latitude" {
     let spot = camera.Spot { z: 12, x: 759, y: 1608, world: 0 }
     let scale = tile_slope_scale(spot, 256)

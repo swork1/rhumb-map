@@ -40,6 +40,15 @@ pub fn VectorTiles.new(spec: tiles.Spec) -> VectorTiles {
 
 pub fn VectorTiles.take_renewed(mut v: VectorTiles) -> Option<u64> { std.mem.take(mut v.renewed) }
 
+/// When the next tile of this source expires, after `now`, in milliseconds since the page started. 0 when none does.
+pub fn VectorTiles.next_expiry(v: VectorTiles, now: f64) -> f64 {
+    let most = 0.0
+    for key in v.expires.keys() {
+        if v.expires.get_cloned(key) is .Some(at) && at > now && (most == 0.0 || at < most) { most = at }
+    }
+    most
+}
+
 pub fn VectorTiles.zooms(v: VectorTiles) -> Option<(u64, u64)> {
     if v.info is .Some(info) { .Some((info.min_zoom, info.max_zoom)) } else { .None }
 }

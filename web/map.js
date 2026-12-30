@@ -57,6 +57,7 @@ export class Map extends ImageCalls {
   #moving = false; #zooming = false; #rotating = false;
   #words;
   #fades;
+  #expiry = 0;
   #repaints = false;
   #overdraw = false;
   #anisotropic = 20;
@@ -262,6 +263,8 @@ export class Map extends ImageCalls {
   /** Takes a style, or the address of one, and the values for `["global-state", name]`. Without those, it gets the ones of the option. */
   setStyle(style, { globalState = this.#globalState } = {}) {
     if (this.#removed) return this;
+    clearTimeout(this.#expiry);
+    this.#expiry = 0;
     this.#downloads.stop();
     this.#forgetFonts();
     this.#styled = false;
@@ -395,6 +398,8 @@ export class Map extends ImageCalls {
     this.#layerListeners.stop();
     this.#controls.stop();
     this.#input?.stop();
+    clearTimeout(this.#expiry);
+    this.#expiry = 0;
     cancelAnimationFrame(this.#frame);
     this.#canvas.custom.clear();
     this.#canvas.remove();
@@ -419,6 +424,16 @@ export class Map extends ImageCalls {
   #forgetFonts() {
     for (const face of this.#fonts) document.fonts.delete(face);
     this.#fonts.clear();
+  }
+
+  /** One timer for the next tile of the map that expires. */
+  #setExpiry() {
+    clearTimeout(this.#expiry);
+    this.#expiry = 0;
+    const at = this.#engine.nextExpiry(performance.now());
+    const delay = at - performance.now();
+    if (!(delay > 0) || delay > 2147483647) return;
+    this.#expiry = setTimeout(() => { this.#expiry = 0; this.triggerRepaint(); }, delay);
   }
 
   /** Gives the map a tile, or a picture that lies on it. */
@@ -480,6 +495,7 @@ export class Map extends ImageCalls {
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) { for (const all of [this._pictures, this.#placed]) all.drop(number); this.#canvas.dropRaster(number); }
     this.#canvas.draw(calls, this._pictures);
+    this.#setExpiry();
     this.#complete = complete;
     for (const job of jobs) this.#work(job);
     for (const order of downloads) {

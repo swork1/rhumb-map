@@ -211,6 +211,9 @@ export class Engine {
   /** The pitch above which photos are filtered sharply, in degrees. */
   setAnisotropic(pitch) { wasm.map_set_anisotropic(this.#map, pitch); }
 
+  /** When the next tile expires, after `now`, or 0 when none does. */
+  nextExpiry(now) { return wasm.map_next_expiry(this.#map, now); }
+
   /** The matrices and numbers for a custom layer, in f64, as `Camera.put_custom` says. */
   customCamera({ width, height }) {
     const all = memory.doubles(51, (at, size) => wasm.map_custom_camera(this.#map, width, height, at, size));

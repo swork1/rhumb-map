@@ -37,13 +37,13 @@ pub fn MapFile.load(mut file: MapFile, place: rhumb_tile.Place, all: Vec<Making>
     let key = place.key()
     let whole_zoom = file.zoom_in(place, zoom)
     if file.tiles.get_view(key) is .Some(old) {
-        if old.wishes == file.wishes && old.zoom == whole_zoom && old.images_version == by.stock.images.version && !old.has_old_words(by.stock) { return !old.waits }
+        if !old.renew && old.wishes == file.wishes && old.zoom == whole_zoom && old.images_version == by.stock.images.version && !old.has_old_words(by.stock) { return !old.waits }
     }
     if file.source.is_mvt() && !file.source.has_mvt(key) || file.is_away(place, whole_zoom) { return false }
     let half = if file.take_half(key, whole_zoom, by.stock, mut by.news) is .Some(same) { same } else {
         let wanted = [w.clone() for w in all if w.shows_in(whole_zoom)]
-        let kept = if file.tiles.get_view(key) is .Some(old) { old.kept(wanted, whole_zoom, s, by.stock) } else { Vec<Wanted>.new() }
-        if file.tiles.contains(key) && kept.len() == wanted.len() {
+        let kept = if file.tiles.get_view(key) is .Some(old) && !old.renew { old.kept(wanted, whole_zoom, s, by.stock) } else { Vec<Wanted>.new() }
+        if file.tiles.get_view(key) is .Some(old) && !old.renew && kept.len() == wanted.len() {
             let .Some(checked) = file.tiles.remove(key) else { return false }
             checked.wishes = file.wishes
             checked.zoom = whole_zoom
@@ -127,7 +127,7 @@ priv fn Tile.kept(tile: Tile, wanted: Vec<Making>, whole_zoom: f64, s: style.Sty
 }
 
 priv fn Tile.empty(wishes: u64, zoom: f64, stock: Stock) -> Tile {
-    Tile { done: [], wishes, made: [], size: 0, zoom, images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) }
+    Tile { done: [], wishes, made: [], size: 0, zoom, images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version), renew: false }
 }
 
 /// Gets what the file says about these.
@@ -213,12 +213,16 @@ priv fn MapFile.finish(mut file: MapFile, key: u64, move tile: Tile, wanted: Vec
         let lost_places = old.has_old_places(by.stock)
         let aged = [m.of.clone() for m in old.made if m.of.old]
         let made = std.mem.take(mut old.made)
-        made.reverse()
-        while made.try_pop() is .Some(m) {
-            if kept.contains(m.of) { tile.add(move m); continue }
-            // At another zoom the old icons and words go slowly, unless what they draw is elsewhere now.
-            let fades = by.fading && (m.of.kind is .Icons { .. } || m.of.words_layout() is .Some(_)) && !lost_places
-            if fades && (m.of.old || !aged.contains(m.of.aged(true))) { m.of.old = true; tile.add(move m) } else { by.news.gone.push(m.held.number) }
+        if old.renew {
+            for m in made { by.news.gone.push(m.held.number) }
+        } else {
+            made.reverse()
+            while made.try_pop() is .Some(m) {
+                if kept.contains(m.of) { tile.add(move m); continue }
+                // At another zoom the old icons and words go slowly, unless what they draw is elsewhere now.
+                let fades = by.fading && (m.of.kind is .Icons { .. } || m.of.words_layout() is .Some(_)) && !lost_places
+                if fades && (m.of.old || !aged.contains(m.of.aged(true))) { m.of.old = true; tile.add(move m) } else { by.news.gone.push(m.held.number) }
+            }
         }
     }
     for (name, id) in tile.images { if id == 0 && !by.stock.missing.contains(name) { by.stock.missing.push(name.clone()) } }

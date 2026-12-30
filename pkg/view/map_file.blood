@@ -61,6 +61,8 @@ pub struct Tile {
     waits: bool,
     /// The start and the version of the letters that its words were made with.
     letters_seen: (u64, u64),
+    /// Its bytes came again, so it stays drawn until the new shapes are ready.
+    renew: bool,
 }
 
 /// What the page has as shape `number`: so many points of triangles, then so many of edges.
@@ -262,7 +264,7 @@ pub fn MapFile.order(mut file: MapFile, mut news: News, mut counter: u64) {
 pub fn MapFile.mark_blank(mut file: MapFile, place: rhumb_tile.Place, stock: Stock) {
     let key = place.key()
     if file.tiles.contains(key) { return }
-    file.tiles.insert(key, Tile { done: [], wishes: file.wishes, made: [], size: 0, zoom: place.z.to_f64(), images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) })
+    file.tiles.insert(key, Tile { done: [], wishes: file.wishes, made: [], size: 0, zoom: place.z.to_f64(), images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version), renew: false })
 }
 
 /// Lets go of what was read, when that is much, but never while tiles are on their way. What a page can ask about has to
@@ -366,11 +368,14 @@ pub fn View.give_until(mut view: View, number: u64, whole: bool, expires: f64, m
     }
 }
 
-/// Lets go of the shapes of a tile whose bytes came again, so that they are made from the new ones.
+/// Says that a tile whose bytes came again must be made from the new ones. Its shapes stay until the new ones are ready.
 pub fn MapFile.renew_tile(mut file: MapFile, key: u64, mut news: News) {
-    if file.tiles.remove(key) is .Some(tile) { for m in tile.made { news.gone.push(m.held.number) } }
-    let _ = file.used.remove(key)
     if file.half is .Some(half) && half.key == key { file.forget_half(mut news) }
+    if file.tiles.remove(key) is .Some(old) {
+        let tile = old
+        tile.renew = true
+        file.tiles.insert(key, tile)
+    }
 }
 
 /// Says that an order cannot be downloaded.

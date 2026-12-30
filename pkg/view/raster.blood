@@ -37,6 +37,11 @@ pub struct RasterSource {
     tables: std.Map<u64, HeightTable>,
     /// How many tiles to keep that are not needed now.
     keep: u64,
+    /// Counts the changes of the heights of its tiles, and when each changed last.
+    grid_version: u64,
+    grid_versions: std.Map<u64, u64>,
+    /// Whether old pictures of the ground may still draw the old pictures of its tiles.
+    keep_old: bool,
 }
 
 @derive(Copy)
@@ -68,6 +73,9 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         grids: std.Map.new(),
         tables: std.Map.new(),
         keep: RASTER_KEEP,
+        grid_version: 0,
+        grid_versions: std.Map.new(),
+        keep_old: false,
     }
 }
 
@@ -203,6 +211,7 @@ pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cance
         if r.tables.remove(key) is .Some(table) { for n in table.numbers() { gone.push(n) } }
     }
     r.grids = std.Map.new()
+    r.grid_versions = std.Map.new()
     r.used = std.Map.new()
     r.missing = std.Set.new()
     r.blank = std.Set.new()
@@ -285,11 +294,24 @@ pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f6
         if r.loading.get_cloned(key) != .Some(number) { continue }
         let _ = r.loading.remove(key)
         let spot = tiles.key_spot(key)
-        if r.tiles.get_cloned(key) is .Some(old) { news.gone_pictures.push(old.texture) }
-        r.tiles.insert(key, RasterTile { spot, texture: number, loaded_at, expires })
+        let at = loaded_at
+        if r.tiles.get_cloned(key) is .Some(old) {
+            at = old.loaded_at
+            if !r.keep_old { news.gone_pictures.push(old.texture) }
+        }
+        r.tiles.insert(key, RasterTile { spot, texture: number, loaded_at: at, expires })
         return true
     }
     false
+}
+
+/// When the next tile of this source expires, after `now`, in milliseconds since the page started. 0 when none does.
+pub fn RasterSource.next_expiry(r: RasterSource, now: f64) -> f64 {
+    let most = 0.0
+    for key in r.tiles.keys() {
+        if r.tiles.get_cloned(key) is .Some(tile) && tile.expires > now && (most == 0.0 || tile.expires < most) { most = tile.expires }
+    }
+    most
 }
 
 
@@ -330,6 +352,7 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
         if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }
         if r.tables.remove(key) is .Some(table) { for n in table.numbers() { news.gone_pictures.push(n) } }
         let _ = r.grids.remove(key)
+        let _ = r.grid_versions.remove(key)
         let _ = r.used.remove(key)
     }
 }

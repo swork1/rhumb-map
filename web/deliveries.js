@@ -12,7 +12,6 @@ export async function deliver({ number, url, start, end, picture, raster, height
     }
     const part = await downloads.part(url, start, end, number, tile, kind);
     if (!part) return false;
-    if (part.expires) setTimeout(() => { if (!isRemoved()) again(); }, Math.max(0, part.expires - performance.now()));
     if (kind === "FontFace") {
       const epoch = downloads.epoch;
       const face = new FontFace(letter, part.bytes, font ? { featureSettings: `"${font}" 1` } : undefined);

@@ -51,6 +51,10 @@ pub struct Ground {
     made: u64,
     /// Which way was up on the screen in the last drawing.
     bearing: Option<f64>,
+    /// Counts the changes of the heights, so that nets and tables are made again.
+    version: u64,
+    /// Old textures of tiles that old pictures still draw, until those pictures are painted again.
+    held_textures: Vec<(u64, u64)>,
 }
 
 pub fn Ground.new(from: style.Terrain) -> Ground {
@@ -58,7 +62,8 @@ pub fn Ground.new(from: style.Terrain) -> Ground {
     source.id = from.source.clone()
     source.for_heights = true
     source.keep = HEIGHTS_KEEP
-    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, deepest: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0, bearing: .None }
+    source.keep_old = true
+    Ground { id: from.source.clone(), waits: true, source, encoding: from.encoding, grids: std.Map.new(), zooms: (0, 0), base: 0.0, held: .None, low: 0.0, high: 0.0, zoom: 0.0, deepest: 0.0, behind: false, restyled: false, looks: 0, pictures: std.Map.new(), nets: std.Map.new(), spare: [], slopes: std.Map.new(), used: std.Map.new(), stand_ins: std.Set.new(), orders: [0, 0, 0], moving: false, made: 0, bearing: .None, version: 0, held_textures: [] }
 }
 
 /// Asks for the heights of what can be seen. Returns whether they are all here.
@@ -66,7 +71,12 @@ pub fn Ground.load(mut g: Ground, eye: camera.Camera, times: f64, ratio: f64, dr
     let settled = g.source.load(eye, ratio, now, mut news, mut counter)
     for s in g.source.spots(eye) { g.source.used.insert(tiles.tile_key(s.z, s.x, s.y), drawings) }
     g.source.evict(drawings, mut news)
-    for key in g.grids.keys() { if !g.source.tiles.contains(key) { let _ = g.grids.remove(key) } }
+    for key in g.grids.keys() {
+        if !g.source.tiles.contains(key) {
+            let _ = g.grids.remove(key)
+            g.version += 1
+        }
+    }
     g.note_zooms()
     let (x, y) = eye.spot_at_middle()
     if g.meters_at(x, y) is .Some(meters) { g.base = meters }
@@ -110,10 +120,29 @@ priv fn Ground.measure(mut g: Ground, eye: camera.Camera, times: f64) {
 pub fn Ground.give(mut g: Ground, number: u64, width: u64, height: u64, pixels: [u8], now: f64, expires: f64, mut news: News) -> bool {
     let .Some(key) = g.source.place_of_order(number) else { return false }
     let .Some(grid) = heights.Grid.read(width, height, pixels, g.encoding) else { return g.source.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
-    if g.grids.contains(key) { g.drop_tile(key, mut news) }
+    let old_texture = if g.source.tiles.get_view(key) is .Some(old) { old.texture } else { 0 }
     g.grids.insert(key, grid)
+    g.version += 1
     g.note_zooms()
-    g.source.give_picture(number, now, expires, mut news)
+    let hit = g.source.give_picture(number, now, expires, mut news)
+    if old_texture != 0 {
+        let held = false
+        for at in g.pictures.keys() {
+            if g.pictures.get_view(at) is .Some(picture) && picture_uses(picture.steps.clone(), old_texture) {
+                g.held_textures.push((at, old_texture))
+                held = true
+            }
+        }
+        if !held { news.gone_pictures.push(old_texture) }
+    }
+    hit
+}
+
+priv fn picture_uses(steps: Vec<f32>, texture: u64) -> bool {
+    for i in 0..steps.len() {
+        if steps[i] == graphics.RASTER && i + 1 < steps.len() && steps[i + 1].to_u64() == texture { return true }
+    }
+    false
 }
 
 priv fn Ground.note_zooms(mut g: Ground) {
