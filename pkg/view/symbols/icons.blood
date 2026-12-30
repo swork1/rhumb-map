@@ -126,7 +126,10 @@ priv fn looks_of_icons(s: style.Shade, layout: style.Layout, all: images.Images,
     if image.traits.sdf { looks[11] = 1.0; return looks }
     let opacity = s.opacity.number_at(zoom, feature).to_f32()
     for i in 0..4 { looks[i] = opacity }
-    if straight && !layout.follows(whole_zoom) && s.size.is_always(1.0) && image.traits.ratio == ratio && layout.turn.number_at(whole_zoom, feature) == 0.0 { looks[11] = 2.0 }
+    if straight && !layout.follows(whole_zoom) && s.size.is_always(1.0) && image.traits.ratio == ratio && layout.turn.number_at(whole_zoom, feature) == 0.0 {
+        // MapLibre picks the texel below an exact tie for fitted icons, and above it for plain icons.
+        looks[11] = if layout.has_fit() && layout.words is .Some(_) { 3.0 } else { 2.0 }
+    }
     looks
 }
 
