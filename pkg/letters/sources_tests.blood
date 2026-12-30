@@ -2,7 +2,7 @@ namespace letters
 
 priv const URL: str = "https://example.com/{fontstack}/{range}.pbf"
 
-priv fn with_files() -> Letters { Letters.new(From { url: .Some(URL), everything: .None, ideographs: .None }) }
+priv fn with_files() -> Letters { Letters.new(From { url: .Some(URL), everything: .None, ideographs: .None, faces: [] }) }
 
 /// A file with the letter A, which has no pixels.
 priv const FILE: [u8; 8] = [10, 6, 26, 4, 8, 65, 56, 9]
@@ -47,13 +47,13 @@ test "the page draws the letters of a file that cannot be had or read" {
 
 test "a page can choose fonts of the device for all letters, or only for those with large files" {
     let count: u64 = 0
-    let some = Letters.new(From { url: .Some(URL), everything: .None, ideographs: .Some("serif") })
+    let some = Letters.new(From { url: .Some(URL), everything: .None, ideographs: .Some("serif"), faces: [] })
     let _ = some.find("Noto Sans Light", 0x4E00, mut count)
     let _ = some.find("Noto Sans Light", 65, mut count)
     let orders = some.take_orders()
     assert orders[0].text == "一" && orders[0].font == "300 48px \"Noto Sans\", serif, sans-serif"
     assert orders[1].text == "" && orders[1].url.ends_with("/0-255.pbf")
-    let every = Letters.new(From { url: .Some(URL), everything: .Some("Arial"), ideographs: .None })
+    let every = Letters.new(From { url: .Some(URL), everything: .Some("Arial"), ideographs: .None, faces: [] })
     let _ = every.find("Noto Sans", 65, mut count)
     assert every.take_orders()[0].font == "400 48px Arial, sans-serif"
     let none = Letters.new(From.nothing())
@@ -70,7 +70,7 @@ test "signs that combine with a letter are known" {
 
 test "a letter with its marks is drawn as one, in the font of its first letter" {
     let count: u64 = 0
-    let all = Letters.new(From { url: .Some(URL), everything: .None, ideographs: .Some("serif") })
+    let all = Letters.new(From { url: .Some(URL), everything: .None, ideographs: .Some("serif"), faces: [] })
     let (kana, first) = all.find_cluster("Noto Sans", "か\u{3099}", 0x304B, mut count)
     assert first == .NotYet && kana >= 0x110001
     let (latin, second) = all.find_cluster("Noto Sans", "a\u{301}", 97, mut count)

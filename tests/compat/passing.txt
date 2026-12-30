@@ -405,6 +405,8 @@ filter/mixed-legacy-expression
 filter/modulo
 filter/none
 filter/pitch
+font-faces/vertical-alternates
+font-faces/vertical-forms
 geojson/clustered
 geojson/clustered-filter
 geojson/clustered-properties
@@ -1314,6 +1316,8 @@ symbol-geometry/multipoint
 symbol-geometry/multipolygon
 symbol-geometry/point
 symbol-geometry/polygon
+symbol-height-offset/collision-with-grounded-symbol
+symbol-height-offset/elevated-symbol-above-horizon
 symbol-placement/line
 symbol-placement/line-center
 symbol-placement/line-center-buffer
@@ -1371,6 +1375,7 @@ text-color/property-function
 text-color/translucent
 text-color/transparent
 text-field/formatted
+text-field/formatted-grapheme-sections
 text-field/formatted-images-constant-size
 text-field/formatted-images-line
 text-field/formatted-images-mixed
@@ -1539,6 +1544,7 @@ text-translate/literal
 text-variable-anchor-offset/all-anchors
 text-variable-anchor-offset/all-anchors-icon-text-fit
 text-variable-anchor-offset/databind-coalesce
+text-variable-anchor-offset/databind-interpolate
 text-variable-anchor-offset/icon-image
 text-variable-anchor-offset/icon-image-all-anchors
 text-variable-anchor-offset/icon-image-offset

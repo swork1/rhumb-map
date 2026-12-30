@@ -1,0 +1,94 @@
+namespace letters
+
+priv const FACE_MEASURE: Measure = Measure { width: 0, height: 0, left: 0.0, top: 0.0, advance: 14.0 }
+
+priv fn with_faces() -> Letters {
+    Letters.new(From { url: .None, everything: .Some("Arial"), ideographs: .None, faces: [
+        Face { name: "Text", url: "https://example.com/a.woff2", ranges: [(0, 0xFF)] },
+        Face { name: "Text", url: "https://example.com/b.woff2", ranges: [(0, 0xFF)] },
+        Face { name: "Text", url: "https://example.com/c.woff2", ranges: [(0x100, 0x1FF)] },
+        Face { name: "Other", url: "https://example.com/d.woff2", ranges: [(0, 0x2FF)] },
+    ] })
+}
+
+test "a face family is named from its address, and vertical letters have their own key" {
+    let a = face_family("https://example.com/a.woff2", false)
+    assert a == face_family("https://example.com/a.woff2", false)
+    assert a != face_family("https://example.com/a.woff2", true)
+    assert a.starts_with("rhumb") && face_family("https://example.com/a.woff2", true).starts_with("rhumbv")
+    assert is_vertical_key(vertical_key(65)) && !is_vertical_key(65)
+}
+
+test "a declared font face draws the letters in its ranges, in the order of the stack" {
+    let all = with_faces()
+    let count: u64 = 0
+    let family = face_family("https://example.com/a.woff2", false)
+    assert all.find("Text", 65, mut count) == .NotYet
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].url == "https://example.com/a.woff2" && orders[0].text == family && orders[0].font == ""
+    all.give(orders[0].number, [])?
+    assert all.find("Text", 65, mut count) == .NotYet
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].url == "" && orders[0].text == "A" && orders[0].font == face_font(family)
+    all.give_drawing(orders[0].number, FACE_MEASURE, [])
+    assert all.find("Text", 65, mut count) == .Here
+    assert all.find("Text", 0x100, mut count) == .NotYet
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].url == "https://example.com/c.woff2"
+    assert all.find("Text", 0x300, mut count) == .NotYet
+    assert all.take_orders()[0].font == "400 48px Arial, sans-serif"
+    let other = with_faces()
+    let _ = other.find("Other,Text", 65, mut count)
+    assert other.take_orders()[0].url == "https://example.com/d.woff2"
+}
+
+test "a face that cannot be had is passed over for the next one" {
+    let all = with_faces()
+    let count: u64 = 0
+    let _ = all.find("Text", 65, mut count)
+    assert all.take_orders()[0].number == 1
+    all.refuse(1)
+    let _ = all.find("Text", 65, mut count)
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].url == "https://example.com/b.woff2" && orders[0].number == 2
+    all.refuse(2)
+    let _ = all.find("Text", 65, mut count)
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].url == "" && orders[0].font == "400 48px Arial, sans-serif"
+}
+
+test "a vertical letter is drawn from the same file with the vertical feature, and only if it differs" {
+    let all = Letters.new(From { url: .None, everything: .Some("Arial"), ideographs: .None, faces: [
+        Face { name: "Text", url: "https://example.com/a.woff2", ranges: [(0, 0xFF)] },
+    ] })
+    let count: u64 = 0
+    let _ = all.find("Text", 65, mut count)
+    all.give(all.take_orders()[0].number, [])?
+    let _ = all.find("Text", 65, mut count)
+    all.give_drawing(all.take_orders()[0].number, FACE_MEASURE, [])
+    assert all.find_vertical("Text", 65, 65, mut count) == .NotYet
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].url == "https://example.com/a.woff2" && orders[0].font == "vert"
+    assert orders[0].text == face_family("https://example.com/a.woff2", true)
+    all.give(orders[0].number, [])?
+    assert all.find_vertical("Text", 65, 65, mut count) == .NotYet
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].url == "" && orders[0].text == "A"
+    assert orders[0].font == face_font(face_family("https://example.com/a.woff2", true))
+    all.give_drawing(orders[0].number, FACE_MEASURE, [])
+    assert all.find_vertical("Text", 65, 65, mut count) == .Nowhere
+    let shaped = Letters.new(From { url: .None, everything: .Some("Arial"), ideographs: .None, faces: [
+        Face { name: "Text", url: "https://example.com/a.woff2", ranges: [(0, 0xFF)] },
+    ] })
+    let _ = shaped.find("Text", 65, mut count)
+    shaped.give(shaped.take_orders()[0].number, [])?
+    let _ = shaped.find("Text", 65, mut count)
+    shaped.give_drawing(shaped.take_orders()[0].number, FACE_MEASURE, [])
+    let _ = shaped.find_vertical("Text", 65, 65, mut count)
+    shaped.give(shaped.take_orders()[0].number, [])?
+    let _ = shaped.find_vertical("Text", 65, 65, mut count)
+    let orders = shaped.take_orders()
+    shaped.give_drawing(orders[0].number, Measure { width: 1, height: 1, left: 0.0, top: 0.0, advance: 21.0 }, [255])
+    assert shaped.find_vertical("Text", 65, 65, mut count) == .Here
+    assert shaped.get("Text", vertical_key(65)) is .Some(_)
+}

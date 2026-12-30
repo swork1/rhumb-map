@@ -442,7 +442,7 @@ export class Map extends ImageCalls {
     this.#complete = complete;
     for (const job of jobs) this.#work(job);
     for (const order of downloads) {
-      if (!order.letter) this.#bring(order);
+      if (order.kind === "FontFace" || !order.letter) this.#bring(order);
       else {
         this.#engine.giveLetter(order.number, drawLetter(order.letter, order.font));
         this.triggerRepaint();

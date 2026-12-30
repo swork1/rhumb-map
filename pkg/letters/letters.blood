@@ -15,6 +15,8 @@ pub struct Letters {
     /// Someone asked for letters that need more than their own shape, and whether that was told.
     joined: bool,
     told: bool,
+    /// Whether each font file that the style declares is here, and whether its vertical alternate is.
+    faces: Vec<FaceState>,
 }
 
 /// What the style and the page say about it.
@@ -26,6 +28,15 @@ pub struct From {
     pub everything: Option<str>,
     /// The fonts for Chinese, Japanese and Korean, which have so many letters that their files take long.
     pub ideographs: Option<str>,
+    /// The font files that the style declares.
+    pub faces: Vec<Face>,
+}
+
+/// Whether a font file is here, on its way, or could not be had.
+@derive(Copy, Eq)
+priv struct FaceState {
+    normal: Option<Coming>,
+    vertical: Option<Coming>,
 }
 
 /// A letter to draw, or a file to download when it has a `url`. The answer has the same number.
@@ -46,6 +57,8 @@ priv struct Stack {
     /// The number of the order of each letter that is being drawn.
     drawings: std.Map<u64, u64>,
     letters: std.Map<u64, Letter>,
+    /// Letters whose font has no vertical alternate, or whose alternate is the same as the letter.
+    no_vertical: std.Set<u64>,
 }
 
 @derive(Copy, Eq)
@@ -67,9 +80,13 @@ priv const EACH_FILE: u64 = 256
 /// Numbers for groups of letters start here, after all of Unicode.
 priv const CLUSTERS: u64 = 0x110001
 
-pub fn From.nothing() -> From { From { url: .None, everything: .None, ideographs: .None } }
+pub fn From.nothing() -> From { From { url: .None, everything: .None, ideographs: .None, faces: [] } }
 
-pub fn Letters.new(from: From) -> Letters { Letters { from: from.clone(), stacks: [], orders: [], clusters: std.Map.new(), next_cluster: 0, version: 0, atlas: Atlas.new(), joined: false, told: false } }
+pub fn Letters.new(from: From) -> Letters {
+    let faces: Vec<FaceState> = Vec.with_capacity(from.faces.len())
+    for _ in 0..from.faces.len() { faces.push(FaceState { normal: .None, vertical: .None }) }
+    Letters { from: from.clone(), stacks: [], orders: [], clusters: std.Map.new(), next_cluster: 0, version: 0, atlas: Atlas.new(), joined: false, told: false, faces }
+}
 
 /// Lets go of all letters when they come from another address now.
 pub fn Letters.take_from(mut all: Letters, url: Option<str>) {
@@ -79,6 +96,7 @@ pub fn Letters.take_from(mut all: Letters, url: Option<str>) {
     all.orders = []
     all.clusters = std.Map.new()
     all.next_cluster = 0
+    for i in 0..all.faces.len() { all.faces[i] = FaceState { normal: .None, vertical: .None } }
     all.version += 1
     all.start_over()
 }
@@ -97,15 +115,32 @@ pub fn Letters.find_cluster(mut all: Letters, stack: str, text: str, base: u64, 
 
 /// Whether the letter or group under `key` is here, and if not, asks for it. `group` is its text for a group, or `.None` for one letter.
 priv fn Letters.ask_for(mut all: Letters, stack: str, key: u64, base: u64, group: Option<str>, mut counter: u64) -> Found {
-    if all.number_of(stack) is .None { all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new() }) }
+    if all.number_of(stack) is .None {
+        all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new(), no_vertical: std.Set.new() })
+    }
     if base < 32 { return .Nowhere }
     if is_joined(base) { all.joined = true }
-    let from = all.from.clone()
     let .Some(n) = all.number_of(stack) else { return .Nowhere }
     if all.stacks[n].letters.contains(key) { return .Here }
     if all.stacks[n].drawings.contains(key) { return .NotYet }
-    let fonts = if from.everything is .Some(f) { Option<str>.Some(f.clone()) } else if from.ideographs is .Some(f) && is_ideograph(base) { Option<str>.Some(f.clone()) } else { Option<str>.None }
-    if group is .None && fonts is .None && from.url is .Some(url) {
+    let text = if group is .Some(given) { given.clone() } else {
+        let .Some(letter) = text_of(base) else { return .Nowhere }
+        letter
+    }
+    match all.pick_face(stack, base, false, mut counter) {
+        .Here { family } => {
+            counter += 1
+            all.stacks[n].drawings.insert(key, counter)
+            all.orders.push(Order { number: counter, url: "", text, font: face_font(family) })
+            return .NotYet
+        }
+        .Wait => return .NotYet,
+        .None => {}
+    }
+    let everything = all.from.everything.clone()
+    let ideographs = all.from.ideographs.clone()
+    let fonts = if everything is .Some(f) { Option<str>.Some(f.clone()) } else if ideographs is .Some(f) && is_ideograph(base) { Option<str>.Some(f.clone()) } else { Option<str>.None }
+    if group is .None && fonts is .None && all.from.url is .Some(url) {
         let file = base / EACH_FILE
         match all.stacks[n].files.get_cloned(file) {
             .Some(.Here) => { return .Nowhere }
@@ -120,13 +155,9 @@ priv fn Letters.ask_for(mut all: Letters, stack: str, key: u64, base: u64, group
             }
         }
     }
-    let text = if group is .Some(given) { given.clone() } else {
-        let .Some(letter) = text_of(base) else { return .Nowhere }
-        letter
-    }
     counter += 1
     all.stacks[n].drawings.insert(key, counter)
-    all.orders.push(Order { number: counter, url: "", text, font: font_of(stack, fonts, from.everything is .None) })
+    all.orders.push(Order { number: counter, url: "", text, font: font_of(stack, fonts, everything is .None) })
     .NotYet
 }
 
@@ -155,36 +186,82 @@ pub fn Letters.take_orders(mut all: Letters) -> Vec<Order> { std.mem.take(mut al
 /// Whether something was ordered under this number and has not come yet.
 pub fn Letters.waits_for(all: Letters, number: u64) -> bool { all.place_of(number) is .Some(_) }
 
+/// What an order was for.
+@derive(Copy)
+priv enum Place {
+    File { stack: u64, file: u64 }
+    Drawing { stack: u64, key: u64 }
+    Face { face: u64, vertical: bool }
+}
+
 /// Takes a file. After a failure, its letters are drawn.
 pub fn Letters.give(mut all: Letters, number: u64, bytes: [u8]) fails { BadLetters } {
-    let .Some((n, file, drawn)) = all.place_of(number) else { return }
-    if drawn { return }
-    all.version += 1
-    all.stacks[n].files.insert(file, .Refused)
-    for (code, letter) in read_file(bytes)? { if code / EACH_FILE == file { all.stacks[n].letters.insert(code, letter.clone()) } }
-    all.stacks[n].files.insert(file, .Here)
+    match all.place_of(number) {
+        .None => return,
+        .Some(.Drawing { .. }) => return,
+        .Some(.Face { face, vertical }) => {
+            all.version += 1
+            if vertical { all.faces[face].vertical = .Some(.Here) } else { all.faces[face].normal = .Some(.Here) }
+            return
+        }
+        .Some(.File { stack, file }) => {
+            all.version += 1
+            all.stacks[stack].files.insert(file, .Refused)
+            for (code, letter) in read_file(bytes)? { if code / EACH_FILE == file { all.stacks[stack].letters.insert(code, letter.clone()) } }
+            all.stacks[stack].files.insert(file, .Here)
+        }
+    }
+}
+
+/// Whether two letters have the same shape and place.
+priv fn same_letter(a: view Letter, b: view Letter) -> bool {
+    a.width == b.width && a.height == b.height && a.left == b.left && a.top == b.top && a.advance == b.advance && a.ratio == b.ratio && a.pixels == b.pixels
 }
 
 /// Takes a letter that the page drew.
 pub fn Letters.give_drawing(mut all: Letters, number: u64, m: Measure, filled: [u8]) {
-    let .Some((n, code, drawn)) = all.place_of(number) else { return }
-    if !drawn { return }
+    let .Some(.Drawing { stack, key }) = all.place_of(number) else { return }
     all.version += 1
-    if from_drawing(m, filled) is .Some(letter) { all.stacks[n].letters.insert(code, letter) }
+    let .Some(letter) = from_drawing(m, filled) else {
+        if is_vertical_key(key) { all.stacks[stack].no_vertical.insert(key) }
+        return
+    }
+    if is_vertical_key(key) {
+        if letter.width == 0 || letter.height == 0 { all.stacks[stack].no_vertical.insert(key); return }
+        let base = key - VERTICAL
+        if all.stacks[stack].letters.get_view(base) is .Some(original) && same_letter(original, letter) {
+            all.stacks[stack].no_vertical.insert(key)
+            return
+        }
+    }
+    all.stacks[stack].letters.insert(key, letter)
 }
 
 /// Says that a file cannot be had.
 pub fn Letters.refuse(mut all: Letters, number: u64) {
-    let .Some((n, file, drawn)) = all.place_of(number) else { return }
-    all.version += 1
-    if !drawn { all.stacks[n].files.insert(file, .Refused) }
+    match all.place_of(number) {
+        .None => return,
+        .Some(.Face { face, vertical }) => {
+            all.version += 1
+            if vertical { all.faces[face].vertical = .Some(.Refused) } else { all.faces[face].normal = .Some(.Refused) }
+        }
+        .Some(.File { stack, file }) => {
+            all.version += 1
+            all.stacks[stack].files.insert(file, .Refused)
+        }
+        .Some(.Drawing { .. }) => { all.version += 1 }
+    }
 }
 
-/// What an order was for: the stack, the file or the letter, and whether it is a letter to draw.
-priv fn Letters.place_of(all: Letters, number: u64) -> Option<(u64, u64, bool)> {
+/// What an order was for.
+priv fn Letters.place_of(all: Letters, number: u64) -> Option<Place> {
+    for i in 0..all.faces.len() {
+        if all.faces[i].normal is .Some(.Ordered { number: at }) && at == number { return .Some(.Face { face: i, vertical: false }) }
+        if all.faces[i].vertical is .Some(.Ordered { number: at }) && at == number { return .Some(.Face { face: i, vertical: true }) }
+    }
     for n in 0..all.stacks.len() {
-        for file in all.stacks[n].files.keys() { let order = Coming.Ordered { number }; if all.stacks[n].files.get_cloned(file) == .Some(order) { return .Some((n, file, false)) } }
-        for code in all.stacks[n].drawings.keys() { if all.stacks[n].drawings.get_cloned(code) == .Some(number) && !all.stacks[n].letters.contains(code) { return .Some((n, code, true)) } }
+        for file in all.stacks[n].files.keys() { let order = Coming.Ordered { number }; if all.stacks[n].files.get_cloned(file) == .Some(order) { return .Some(.File { stack: n, file }) } }
+        for code in all.stacks[n].drawings.keys() { if all.stacks[n].drawings.get_cloned(code) == .Some(number) && !all.stacks[n].letters.contains(code) { return .Some(.Drawing { stack: n, key: code }) } }
     }
     .None
 }
