@@ -1,0 +1,8 @@
+/// Reads MapLibre Tile (MLT) v1 vector tiles into `rhumb_tile.Layer` values, with limits against damaged or oversized input.
+Package {
+    name: "mlt"
+    caps: []
+    deps: [
+        Dep { name: "rhumb_tile", source: .Git { url: "https://github.com/swork1/rhumb-tile", tag: "v0.1.0", path: "reader" }, caps: [] }
+    ]
+}

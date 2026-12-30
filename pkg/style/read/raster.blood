@@ -54,7 +54,17 @@ priv fn read_tile_spec(source: std.json.Cursor, at: str, for_vector: bool, base:
             // ArcGIS says who made the tiles here. Its styles have the same in `attribution`.
             "copyrightText" => { if spec.credit is .None { spec.credit = .Some(words(value, "$at.copyrightText")?) } }
             // Then the tiles may be of another format.
-            "encoding" => { missing = "encoding of a source" }
+            "encoding" => {
+                if !for_vector { missing = "encoding of a source" }
+                else {
+                    let word = words(value, "$at.encoding")?
+                    match word {
+                        "mvt" => spec.mlt = .Some(false),
+                        "mlt" => spec.mlt = .Some(true),
+                        _ => fail BadStyle { at: "$at.encoding", why: "must be \"mvt\" or \"mlt\"" },
+                    }
+                }
+            }
             _ => { ignored.push(key) }
         }
     }

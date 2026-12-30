@@ -10,6 +10,8 @@ pub struct Job {
     pub y: u64,
     /// The whole zoom that the shapes are for.
     pub zoom: f64,
+    /// Whether the tile is MapLibre Tile (MLT) v1.
+    pub mlt: bool,
     pub shapes: Vec<Wish>,
 }
 
@@ -110,6 +112,7 @@ pub fn do_job(bytes: [u8]) -> Done {
     }
     let place = rhumb_tile.Place { z: job.z, x: job.x, y: job.y }
     let from = source.Source.from_mvt(job.z, job.z)
+    from.set_mlt(job.mlt)
     from.give_mvt(place.key(), std.slice.to_vec(bytes[start..bytes.len()])) catch { rhumb_tile.Bad { why } => { done.problem = why; return done } }
     for w in job.shapes {
         from.id_from = if w.id_from == "" { [] } else { [(w.source_layer.clone(), w.id_from.clone())] }
