@@ -117,10 +117,11 @@ pub fn VectorTiles.load(mut v: VectorTiles, eye: camera.Camera, source: source.S
     for s in spots {
         let key = tiles.tile_key(s.z, s.x, s.y)
         if v.loading.contains(key) || v.missing.contains(key) || v.blank.contains(key) || v.absent.contains(key) { continue }
-        if source.has_mvt(place_of(s).key()) {
-            let due = if v.expires.get_cloned(key) is .Some(at) { at > 0.0 && at <= now } else { false }
+        let place = place_of(s).key()
+        if source.has_mvt(place) {
+            let due = if v.expires.get_cloned(place) is .Some(at) { at > 0.0 && at <= now } else { false }
             if !due { continue }
-            let _ = v.expires.remove(key)
+            let _ = v.expires.remove(place)
         }
         let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, 1.0)
         counter += 1
@@ -182,8 +183,9 @@ pub fn VectorTiles.give(mut v: VectorTiles, number: u64, move bytes: Vec<u8>, ex
             }
         }
         if ok {
-            v.renewed = .Some(place_of(spot).key())
-            if expires > 0.0 { v.expires.insert(key, expires) } else { let _ = v.expires.remove(key) }
+            let place = place_of(spot).key()
+            v.renewed = .Some(place)
+            if expires > 0.0 { v.expires.insert(place, expires) } else { let _ = v.expires.remove(place) }
         }
         return true
     }

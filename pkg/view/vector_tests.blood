@@ -104,6 +104,22 @@ test "an expired vector tile is asked for again and its shapes are made from the
     assert done.gone.len() > 0 && done.orders.len() == 0
 }
 
+test "a vector tile that leaves removes its expiry" {
+    let v = View.new()
+    let _ = v.set_style(VEC_STYLE)?
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    for o in orders { v.give_until(o.number, true, 5000.0, simple_square_mvt()) }
+    assert v.draw(512.0, 512.0).complete
+    let _ = v.take_news()
+    assert v.next_expiry(1000.0) == 5000.0
+    let news = News.new()
+    v.files[0].let_go([], 100, 0, mut news)
+    assert v.files[0].tiles.len() == 0
+    if v.files[0].vector is .Some(vv) { assert vv.expires.len() == 0 } else { assert false }
+    assert v.next_expiry(1000.0) == 0.0
+}
+
 test "a failed vector renewal keeps the old tile drawn and an expired answer does not loop" {
     let v = View.new()
     let _ = v.set_style(VEC_STYLE)?

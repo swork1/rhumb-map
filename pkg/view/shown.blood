@@ -84,6 +84,10 @@ pub fn MapFile.let_go(mut file: MapFile, shown: Vec<Shown>, now: u64, keep: u64,
         let .Some(tile) = file.tiles.remove(key) else { continue }
         let _ = file.used.remove(key)
         file.source.drop_mvt(key)
+        if std.mem.take(mut file.vector) is .Some(v) {
+            let _ = v.expires.remove(key)
+            file.vector = .Some(v)
+        }
         for m in tile.made { news.gone.push(m.held.number) }
         size -= bytes
     }

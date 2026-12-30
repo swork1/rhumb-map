@@ -275,7 +275,11 @@ pub fn MapFile.make_room(mut file: MapFile, spots: Vec<camera.Spot>, asked: bool
         let active = std.Set<u64>.new()
         for spot in spots { let _ = active.insert(place_of(spot).key()) }
         for key in file.tiles.keys() { let _ = active.insert(key) }
-        file.source.tidy_mvt(KEEP, active)
+        let dropped = file.source.tidy_mvt(KEEP, active)
+        if std.mem.take(mut file.vector) is .Some(v) {
+            for key in dropped { let _ = v.expires.remove(key) }
+            file.vector = .Some(v)
+        }
         return
     }
     if !file.settled || asked && !spots.any({ spot => !file.full.contains(place_of(spot).key()) }) { return }

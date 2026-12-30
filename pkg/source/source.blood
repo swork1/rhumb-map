@@ -410,9 +410,11 @@ pub fn Source.drop_mvt(mut s: Source, key: u64) {
     }
 }
 
-pub fn Source.tidy_mvt(mut s: Source, keep_bytes: u64, active: std.Set<u64>) {
+pub fn Source.tidy_mvt(mut s: Source, keep_bytes: u64, active: std.Set<u64>) -> Vec<u64> {
     if std.mem.take(mut s.mvt) is .Some(m) {
-        m.tidy(keep_bytes, active)
+        let dropped = m.tidy(keep_bytes, active)
         s.mvt = .Some(m)
+        return dropped
     }
+    []
 }
