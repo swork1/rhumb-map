@@ -5,6 +5,47 @@ import { openBrowser } from "../tests/browser/open_browser.js";
 const browser = await openBrowser({});
 after(() => browser.close());
 
+test("areas with a pattern have soft edges unless antialias is off", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const solid = (rgba, size = 4) => {
+      const data = new Uint8ClampedArray(4 * size * size);
+      for (let i = 0; i < data.length; i += 4) data.set(rgba, i);
+      return new ImageData(data, size, size);
+    };
+    const pixelsOf = async (antialias) => {
+      const container = document.body.appendChild(document.createElement("div"));
+      container.style.cssText = "width: 100px; height: 100px";
+      const style = {
+        version: 8,
+        sources: { box: { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon",
+          coordinates: [[[-15, -15], [15, -15], [15, 15], [-5, 15], [-15, 5], [-15, -15]]] } } } },
+        layers: [
+          { id: "back", type: "background", paint: { "background-color": "white" } },
+          { id: "area", type: "fill", source: "box", paint: { "fill-pattern": "ink", "fill-antialias": antialias } },
+        ],
+      };
+      const map = new Map({ container, pixelRatio: 1, preserveDrawingBuffer: true, zoom: 1, center: [0, 0], style });
+      await map.once("idle");
+      map.addImage("ink", solid([0, 0, 0, 255]));
+      await map.once("idle");
+      const gl = map.getCanvas().getContext("webgl2");
+      const pixels = new Uint8Array(4 * 100 * 100);
+      gl.readPixels(0, 0, 100, 100, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let soft = 0, dark = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] > 0 && pixels[i] < 255) soft++;
+        if (pixels[i] === 0) dark++;
+      }
+      map.remove();
+      return { soft, dark };
+    };
+    return { antialiased: await pixelsOf(true), hard: await pixelsOf(false) };
+  });
+  assert.ok(seen.antialiased.dark > 100 && seen.hard.dark > 100);
+  assert.ok(seen.antialiased.soft > 10, `${seen.antialiased.soft} soft pixels`);
+  assert.equal(seen.hard.soft, 0);
+});
+
 test("background, fill and line patterns react to missing, added, updated and removed images and setPaintProperty", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));
