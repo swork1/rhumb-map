@@ -24,6 +24,21 @@ test "a part of a picture has the lowest and highest of the pixels around it" {
     assert g.range_inside(0.8, 0.8, 1.0, 1.0) == (-50.0, 0.0)
 }
 
+test "a part that ends just before a pixel still has the height of that pixel" {
+    let pixels: Vec<u8> = []
+    for y in 0..64u64 {
+        for x in 0..64u64 {
+            let green = if x == 32 || y == 32 { 100u8 } else { 0u8 }
+            for v in [128u8, green, 0u8, 255u8] { pixels.push(v) }
+        }
+    }
+    let .Some(g) = Grid.read(64, 64, pixels, TERRARIUM) else { fail std.Malformed { at: 0 } }
+    // At 31.75 the ground is between the middles of pixel 31 and pixel 32.
+    assert g.range_inside(0.0, 0.0, 31.75 / 64.0, 0.25) == (0.0, 100.0)
+    assert g.range_inside(0.0, 0.0, 0.25, 31.75 / 64.0) == (0.0, 100.0)
+    assert g.range_inside(0.0, 0.0, 0.25, 0.25) == (0.0, 0.0)
+}
+
 test "a picture that is not as large as it says is refused" {
     assert Grid.read(2, 2, [0, 0, 0, 0], MAPBOX) is .None
     assert Grid.read(0, 0, [], MAPBOX) is .None
