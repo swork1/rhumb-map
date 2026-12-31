@@ -71,6 +71,9 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
     let eye = view.asked_camera(width, height)
     if view.ground is .Some(g) && eye.rise() > 0.0 {
         if g.held is .Some(_) { return eye }
+        // Not before it is known how high the middle is, which the map follows.
+        let (x, y) = eye.spot_at_middle()
+        if view.clamped && g.meters_at(x, y) is .None { return eye }
         let (at, _) = eye.place_of_eye()
         let .Some(meters) = g.meters_at(at.0, at.1) else { return eye }
         return eye.risen(-eye.eye_above(meters + CLEAR_OF_GROUND * eye.meters_to_middle()))

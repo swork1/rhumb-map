@@ -230,7 +230,8 @@ pub fn View.asked_camera(view: View, width: f64, height: f64) -> camera.Camera {
     let .Some(t) = s.terrain else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
     let times = t.exaggeration.number_at(eye.zoom(), .None)
     let relief = g.relief(eye, times)
-    let drawn = if !view.clamped { view.elevation } else if g.held is .Some(held) { held * times } else { view.elevation }
+    // The heights in the middle can have come after the last picture.
+    let drawn = if view.clamped && (g.held is .Some(_) || view.motion.going is .None) { relief.base * times } else { view.elevation }
     eye.with_relief(relief).with_elevation(drawn)
 }
 

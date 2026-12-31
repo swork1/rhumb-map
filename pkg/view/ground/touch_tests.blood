@@ -120,3 +120,16 @@ test "a map without hills is not seen from below" {
     v.jump_to(.None, .Some(5.0), .None, .Some(100.0), .None, .Some(5000000.0))
     assert v.camera(400.0, 300.0).pitch() == 100.0
 }
+
+test "heights that come do not lift an eye that is above them" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "zoom": 10, "pitch": 60, "sources": {"t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}},
+        "terrain": {"source": "t", "exaggeration": 20}, "layers": []}"#)?
+    let _ = v.draw(400.0, 300.0)
+    // All of the ground is 5000 meters high.
+    let pixels: Vec<u8> = []
+    for _ in 0..64u64 * 64 { for n in [147u8, 136, 0, 255] { pixels.push(n) } }
+    for o in v.take_news().orders { if o.heights { v.give_heights(o.number, 64, 64, pixels) } }
+    let eye = v.camera(400.0, 300.0)
+    assert eye.pitch() == 60.0 && eye.zoom() == 10.0 && eye.elevation() == 100000.0
+}
