@@ -382,7 +382,7 @@ pub fn map_point(map: u64, lon: f64, lat: f64, width: f64, height: f64, mut out:
     if out.len() >= 2 { out[0] = at.0; out[1] = at.1 }
 }
 
-/// 1 when higher ground is between the eye and something `higher` pixels above the ground at a place.
+/// 1 when higher ground is between the eye and something that is drawn `higher` pixels above a place.
 @export("map_covered")
 pub fn map_covered(map: u64, lon: f64, lat: f64, higher: f64, width: f64, height: f64) -> u32 {
     let covered = std.hot.with_box<Held, bool>(map) { held => held.view.is_covered(camera.Center { lon, lat }, higher, width, height) }

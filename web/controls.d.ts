@@ -69,7 +69,7 @@ export class Marker extends Evented<MarkerEvents> {
   getElement(): HTMLElement;
   getLngLat(): LngLat;
   setLngLat(place: LngLatLike): this;
-  /** Both may be a number or a string. Without arguments both go back to their defaults. */
+  /** What is not given stays as it is. Without arguments both go back to their defaults. */
   setOpacity(opacity?: number | string, opacityWhenCovered?: number | string): this;
   /** A click on the marker opens and closes this popup. Without one, it has none any more. */
   setPopup(popup?: Popup | null): this;

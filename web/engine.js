@@ -146,7 +146,7 @@ export class Engine {
   /** `[x, y]` of a place on the earth. */
   point({ lng, lat }, { width, height }) { return this.#doubles("map_point", 2, lng, lat, width, height); }
 
-  /** Whether higher ground hides a place that is so many pixels above the ground. */
+  /** Whether higher ground hides what is drawn so many pixels above a place. */
   covered({ lng, lat }, higher, { width, height }) { return wasm.map_covered(this.#map, lng, lat, higher, width, height) === 1; }
 
   /** Makes shapes for at most about so many milliseconds. Returns whether there may be more to make. */

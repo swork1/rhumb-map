@@ -197,7 +197,7 @@ export class Moves extends Evented {
   unproject(point) { return new LngLat(...this.#engine.place(...pointOf(point), this.#size())); }
   /** Whether a point of the screen shows ground and not sky. */
   isPointOnSurface(point) { return !this.#isRemoved() && this.#engine.onSurface(...pointOf(point), this.#size()); }
-  /** Whether higher ground hides a place that is so many pixels above the ground. */
+  /** Whether higher ground hides what is drawn so many pixels above a place. */
   _covered(place, higher) { return !this.#isRemoved() && this.#engine.covered(LngLat.convert(place), higher, this.#size()); }
 
   #limitPlace(size) { this.#engine.limitPlace(this.#area?.toArray().flat(), this.#copies, size); }
