@@ -328,10 +328,15 @@ pub fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, 
     let near = perspective_at(frame, spot) >= PERSPECTIVE_LEAST
     let turn = if turns { -eye.bearing() + if !lying && !eye.is_even() { leaning(spot, frame, eye) } else { 0.0 } } else { 0.0 }
     let size = if lying && varies { 1.0 } else { size_on(frame, spot, lying) }
-    let areas = [symbol.Area.of(if lying { if turns { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { on_screen_view(c.box.shrunk(1.0 / size), spot.turn, spot, frame, eye) } } else {
-        let box = c.box.turned(spot.turn + turn)
-        let cut = symbol.Box { left: cut_to_tile(box.left), top: cut_to_tile(box.top), right: cut_to_tile(box.right), bottom: cut_to_tile(box.bottom) }
-        cut.shrunk(1.0 / size).moved(at)
+    let areas = [symbol.Area.of({
+        if lying {
+            let cut = symbol.Box { left: cut_to_tile(c.box.left), top: cut_to_tile(c.box.top), right: cut_to_tile(c.box.right), bottom: cut_to_tile(c.box.bottom) }
+            if turns { on_screen(cut.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { on_screen_view(cut.shrunk(1.0 / size), spot.turn, spot, frame, eye) }
+        } else {
+            let box = c.box.turned(spot.turn + turn)
+            let cut = symbol.Box { left: cut_to_tile(box.left), top: cut_to_tile(box.top), right: cut_to_tile(box.right), bottom: cut_to_tile(box.bottom) }
+            cut.shrunk(1.0 / size).moved(at)
+        }
     }) for c in made.choices[spot.group]]
     (areas, near)
 }
