@@ -46,7 +46,7 @@ void main() {
   vec4 found = samplePat(rect, at);
   vec4 shade = imgRatio < 0.0 ? tint * smoothstep(-0.84 / max(abs(imgRatio), 1e-6), 0.84 / max(abs(imgRatio), 1e-6), (found.a - 0.75) * 8.0) : found * tint.a;
 #ifdef PAT
-  shade *= soft_edge(exact);
+  shade *= imgRatio < 0.0 ? 0.0 : soft_edge(exact);
 #endif
   result = shade;
 }
