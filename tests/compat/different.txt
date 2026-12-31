@@ -88,3 +88,6 @@ query/line-width-features-in/tilt-inside The same.
 query/symbol-features-in/tilted-inside The same.
 query/symbol/filtered The same.
 query/symbol/rotated-inside The same.
+line-dasharray/diagonal-dash MapLibre starts the dashes of a very long line again partway, because it stores how far along they are in few bits. Ours go on evenly.
+fill-extrusion-ambient-occlusion-wall/terrain On hills, MapLibre lets a building begin 10 meters below the ground at its middle. Ours reaches the ground at each corner, so there is no gap below it on a steep slope.
+fill-layer-opacity/pitched On a tilted map, the soft edge of an area gets wider or narrower in MapLibre. Ours is as wide everywhere.
