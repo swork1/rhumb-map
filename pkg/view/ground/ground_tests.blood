@@ -48,6 +48,28 @@ test "the middle follows the heights while clamped, and keeps the height it is g
     assert !v.has_terrain() && v.camera(512.0, 512.0).elevation() == 0.0
 }
 
+test "a peak between the places where the ground is looked at is not missed" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "zoom": 1, "pitch": 60, "sources": {
+        "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}
+    }, "terrain": {"source": "t", "exaggeration": 1}, "layers": []}"#)?
+    let _ = v.draw(400.0, 300.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 1 && orders[0].heights
+    // All of the ground is 1000 meters high, with one pixel of 4000.
+    let pixels: Vec<u8> = []
+    for y in 0..128u64 {
+        for x in 0..128u64 {
+            let (red, green) = if x == 71 && y == 63 { (143u8, 160u8) } else { (131u8, 232u8) }
+            for n in [red, green, 0u8, 255u8] { pixels.push(n) }
+        }
+    }
+    for o in orders { v.give_heights(o.number, 128, 128, pixels) }
+    let _ = v.draw(400.0, 300.0)
+    let .Some(g) = v.ground else { assert false; return }
+    assert g.high >= 4000.0
+}
+
 test "a picture of heights that cannot be read is told, and the map goes on" {
     let v = View.new()
     let _ = v.set_style(GROUND)?

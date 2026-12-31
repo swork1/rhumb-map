@@ -61,6 +61,9 @@ export async function openBrowser({ files = {}, folders = {}, edit = (text) => t
   let ask; // the page, when it waits for a function
   let answer; // the test, when it waits for a result
   const give = () => { if (ask && waiting.length) { ask.end(waiting.shift()); ask = undefined; } };
+  // The files in these folders do not change while a browser runs. Reading each once keeps many identical tile requests from
+  // waiting on the file pool, which other threads of this process need too.
+  const cache = new Map();
 
   const server = createServer(async (request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -76,7 +79,13 @@ export async function openBrowser({ files = {}, folders = {}, edit = (text) => t
     const [start, folder] = roots.find(([start]) => pathname.startsWith(start)) ?? [];
     const path = folder && resolve(folder, pathname.slice(start.length));
     if (path?.startsWith(resolve(folder) + sep)) {
-      let bytes = await readFile(path).catch(() => undefined);
+      let pending = cache.get(path);
+      if (pending === undefined) {
+        pending = readFile(path).catch(() => undefined);
+        cache.set(path, pending);
+      }
+      let bytes = await pending;
+      if (bytes === undefined) cache.delete(path);
       if (bytes && path.endsWith(".json")) bytes = edit(bytes.toString(), `http://${request.headers.host}`);
       if (bytes) return send(request, response.setHeader("content-type", TYPES[extname(path)] ?? "application/octet-stream"), bytes);
     }

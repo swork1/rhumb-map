@@ -3,8 +3,6 @@ namespace view
 
 /// How many tiles of heights to keep that are not needed now.
 priv const HEIGHTS_KEEP: u64 = 16
-/// At how many places in a row to look for the lowest and the highest ground.
-priv const LOOKS: u64 = 20
 
 pub struct Ground {
     /// The id of its source, and whether heights of it are on their way.
@@ -92,20 +90,34 @@ pub fn Ground.relief(g: Ground, eye: camera.Camera, times: f64) -> camera.Relief
     camera.Relief { base, low: std.num.min(g.low, base), high: std.num.max(g.high, base), deepest: g.deepest, times }
 }
 
-/// Looks for the lowest and the highest ground around what can be seen. What is between the places where it looks may be a little
-/// lower or higher. Lower ground is seen further away, and higher ground from nearer, so it looks again with what it found.
+/// Looks for the lowest and the highest ground around what can be seen, in the tiles of heights that overlap it. Lower ground
+/// is seen further away, and higher ground from nearer, so it looks again with what it found.
 priv fn Ground.measure(mut g: Ground, eye: camera.Camera, times: f64) {
     g.low = g.base
     g.high = g.base
     for _ in 0..3 {
         let box = eye.with_relief(g.relief(eye, times)).area()
         let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
-        for j in 0..=LOOKS {
-            for i in 0..=LOOKS {
-                let (across, along) = (i.to_f64() / LOOKS.to_f64(), j.to_f64() / LOOKS.to_f64())
-                let .Some(meters) = g.meters_at(box[0] + (box[2] - box[0]) * across, box[1] + (box[3] - box[1]) * along) else { continue }
-                low = std.num.min(low, meters)
-                high = std.num.max(high, meters)
+        for key in g.grids.keys() {
+            let .Some(grid) = g.grids.get_view(key) else { continue }
+            let spot = tiles.key_spot(key)
+            let side = 1.0 / (1u64 << spot.z).to_f64()
+            let (x0, y0) = (spot.x.to_f64() * side, spot.y.to_f64() * side)
+            let (b0, b1) = (std.num.max(box[1], y0), std.num.min(box[3], y0 + side))
+            if b1 <= b0 { continue }
+            // A view wider than the world sees every copy of a tile.
+            if box[2] - box[0] >= 1.0 {
+                let (one, two) = grid.range_inside(0.0, (b0 - y0) / side, 1.0, (b1 - y0) / side)
+                if one <= two { low = std.num.min(low, one); high = std.num.max(high, two) }
+                continue
+            }
+            let (first, last) = ((box[0] - x0 - side).floor().to_i64() + 1, (box[2] - x0).ceil().to_i64() - 1)
+            for shift in first..=last {
+                let left = x0 + shift.to_f64()
+                let (a0, a1) = (std.num.max(box[0], left), std.num.min(box[2], left + side))
+                if a1 <= a0 { continue }
+                let (one, two) = grid.range_inside((a0 - left) / side, (b0 - y0) / side, (a1 - left) / side, (b1 - y0) / side)
+                if one <= two { low = std.num.min(low, one); high = std.num.max(high, two) }
             }
         }
         if low > high { return }

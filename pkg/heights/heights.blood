@@ -3,6 +3,8 @@ namespace heights
 
 /// How many pixels a picture can have on a side.
 priv const SIDE_MOST: u64 = 4096
+/// How many pixels on a side share the lowest and the highest.
+priv const BLOCK: u64 = 32
 
 /// How a color says a height: red, green and blue, each from 0 to 255, times these, less `base`. That is in meters.
 @derive(Copy, Eq, Show)
@@ -23,6 +25,11 @@ pub struct Grid {
     meters: Vec<f32>,
     /// The lowest and the highest.
     pub range: (f64, f64),
+    /// The lowest and the highest of each square of [[BLOCK]] pixels, to read a part of the picture quickly.
+    blocks_w: u64,
+    blocks_h: u64,
+    low_blocks: Vec<f64>,
+    high_blocks: Vec<f64>,
 }
 
 /// Reads the pixels of a picture: red, green, blue and alpha of each. Nothing when their number is not right.
@@ -30,12 +37,46 @@ pub fn Grid.read(width: u64, height: u64, pixels: [u8], by: Encoding) -> Option<
     if width == 0 || height == 0 || width > SIDE_MOST || height > SIDE_MOST || pixels.len() != 4 * width * height { return .None }
     let meters: Vec<f32> = Vec.with_capacity(width * height)
     let range = (std.f64.INFINITY, -std.f64.INFINITY)
-    for i in 0..width * height {
-        let m = pixels[4 * i].to_f64() * by.red + pixels[4 * i + 1].to_f64() * by.green + pixels[4 * i + 2].to_f64() * by.blue - by.base
-        range = (std.num.min(range.0, m), std.num.max(range.1, m))
-        meters.push(m.to_f32())
+    let (blocks_w, blocks_h) = ((width + BLOCK - 1) / BLOCK, (height + BLOCK - 1) / BLOCK)
+    let low_blocks: Vec<f64> = Vec.with_capacity(blocks_w * blocks_h)
+    let high_blocks: Vec<f64> = Vec.with_capacity(blocks_w * blocks_h)
+    for _ in 0..blocks_w * blocks_h { low_blocks.push(std.f64.INFINITY); high_blocks.push(-std.f64.INFINITY) }
+    for y in 0..height {
+        for x in 0..width {
+            let i = y * width + x
+            let m = pixels[4 * i].to_f64() * by.red + pixels[4 * i + 1].to_f64() * by.green + pixels[4 * i + 2].to_f64() * by.blue - by.base
+            range = (std.num.min(range.0, m), std.num.max(range.1, m))
+            meters.push(m.to_f32())
+            let b = (y / BLOCK) * blocks_w + x / BLOCK
+            low_blocks[b] = std.num.min(low_blocks[b], m)
+            high_blocks[b] = std.num.max(high_blocks[b], m)
+        }
     }
-    .Some(Grid { width, height, meters, range })
+    .Some(Grid { width, height, meters, range, blocks_w, blocks_h, low_blocks, high_blocks })
+}
+
+/// The lowest and the highest of the pixels in and next to a part of the picture, from 0 to 1. Next to it, because a height on
+/// its edge is between its pixels and those of the tile beside it.
+pub fn Grid.range_inside(g: Grid, left: f64, top: f64, right: f64, bottom: f64) -> (f64, f64) {
+    if left <= 0.0 && top <= 0.0 && right >= 1.0 && bottom >= 1.0 { return g.range }
+    if !(right > left && bottom > top) { return (std.f64.INFINITY, -std.f64.INFINITY) }
+    let w = g.width.to_f64()
+    let h = g.height.to_f64()
+    let x0 = std.num.max(left * w - 1.0, 0.0).to_u64()
+    let x1 = std.num.min(right * w + 1.5, w).floor().to_u64()
+    let y0 = std.num.max(top * h - 1.0, 0.0).to_u64()
+    let y1 = std.num.min(bottom * h + 1.5, h).floor().to_u64()
+    let (low, high) = (std.f64.INFINITY, -std.f64.INFINITY)
+    let bx1 = std.num.min((x1 + BLOCK - 1) / BLOCK, g.blocks_w)
+    let by1 = std.num.min((y1 + BLOCK - 1) / BLOCK, g.blocks_h)
+    for by in y0 / BLOCK..by1 {
+        for bx in x0 / BLOCK..bx1 {
+            let b = by * g.blocks_w + bx
+            low = std.num.min(low, g.low_blocks[b])
+            high = std.num.max(high, g.high_blocks[b])
+        }
+    }
+    (low, high)
 }
 
 /// The height of a pixel. Beside the picture it is that of the nearest one.
