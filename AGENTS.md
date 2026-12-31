@@ -36,7 +36,7 @@ Read only what the task needs.
 | --- | --- | --- |
 | Source file | 500 lines | 800 lines |
 | Test file | 1,000 lines | 1,500 lines |
-| All JavaScript together, without tests and `tests/` | 3,000 lines | 4,000 lines |
+| All JavaScript together, without tests and `tests/` | 4,000 lines | 5,000 lines |
 | Non-test `.blood` files in one folder | 15 | 25 |
 | `AGENTS.md` | | 8 KiB |
 | Any file | | 256 KiB |
