@@ -1,0 +1,47 @@
+namespace view
+
+priv const RIDGE: str = r#"{"version": 8, "zoom": 2, "center": [0, 17], "pitch": 60, "sources": {
+    "t": {"type": "raster-dem", "tiles": ["/h/{z}/{x}/{y}.png"], "tileSize": 256, "maxzoom": 0, "encoding": "terrarium"}
+}, "terrain": {"source": "t", "exaggeration": 250}, "layers": []}"#
+
+/// A map whose heights are flat except for a wall of 3107 meters from west to east.
+priv fn ridge() -> View fails { style.BadStyle } {
+    let v = View.new()
+    let _ = v.set_style(RIDGE)?
+    let _ = v.draw(64.0, 64.0)
+    let pixels: Vec<u8> = []
+    for y in 0..64u64 {
+        for _ in 0..64u64 {
+            for n in [if y == 30 || y == 31 { 140u8 } else { 128u8 }, if y == 30 || y == 31 { 35u8 } else { 0u8 }, 0u8, 255u8] { pixels.push(n) }
+        }
+    }
+    for o in v.take_news().orders { if o.heights { v.give_heights(o.number, 64, 64, pixels) } }
+    let _ = v.draw(64.0, 64.0)
+    v
+}
+
+test "a place behind a ridge is covered, unless it is high enough or seen from above" {
+    let v = ridge()?
+    let behind = camera.Center { lon: 0.0, lat: 20.0 }
+    let before = camera.Center { lon: 0.0, lat: 0.0 }
+    let top = camera.Center { lon: 0.0, lat: 8.0 }
+    assert v.height_at(behind, false) == .Some(0.0) && v.height_at(top, false) == .Some(3107.0)
+    assert v.is_covered(behind, 0.0, 64.0, 64.0)
+    assert !v.is_covered(before, 0.0, 64.0, 64.0) && !v.is_covered(top, 0.0, 64.0, 64.0)
+    assert !v.is_covered(behind, 100.0, 64.0, 64.0)
+    v.limit_pitch(0.0, 85.0)
+    v.jump(.None, .None, .None, .Some(0.0), .None)
+    let _ = v.draw(64.0, 64.0)
+    assert !v.is_covered(behind, 0.0, 64.0, 64.0)
+}
+
+test "without ground nothing is covered" {
+    let flat = View.new()
+    assert !flat.is_covered(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, 64.0, 64.0)
+    let v = ridge()?
+    // Off the screen.
+    assert !v.is_covered(camera.Center { lon: 120.0, lat: 20.0 }, 0.0, 64.0, 64.0)
+    let _ = v.change(r#"["setTerrain", null]"#)?
+    let _ = v.draw(64.0, 64.0)
+    assert !v.is_covered(camera.Center { lon: 0.0, lat: 20.0 }, 0.0, 64.0, 64.0)
+}

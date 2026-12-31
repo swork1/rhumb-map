@@ -1,0 +1,16 @@
+/// Whether a place on the map is hidden behind higher ground, for markers.
+namespace view
+
+/// Whether higher ground is between the eye and something that is `higher` pixels above the ground at a place. False without
+/// ground, without a known height there, or when the place is off the screen.
+pub fn View.is_covered(view: View, place: camera.Center, higher: f64, width: f64, height: f64) -> bool {
+    let eye = view.camera(width, height)
+    let .Some(g) = view.ground else { return false }
+    let b = camera.box_of([place.lon, place.lat, place.lon, place.lat])
+    let .Some(meters) = g.meters_at(b[0], b[1]) else { return false }
+    let (x, y) = eye.point_at(place, meters)
+    if x < 0.0 || y < 0.0 || x > width || y > height { return false }
+    let above = (meters - eye.base()) * eye.rise() + higher
+    let at = eye.under_at(x, y, above)
+    eye.is_hidden(at, above, { east, south => g.meters_at(east, south) })
+}
