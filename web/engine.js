@@ -221,8 +221,8 @@ export class Engine {
     return withTexts(control ?? "", expires ?? "", (...both) => wasm.cache_expiry(...both, Date.now(), performance.now(), tile ? 1 : 0, refresh ? 1 : 0));
   }
 
-  /** When the next tile expires, after `now`, or 0 when none does. */
-  nextExpiry(now) { return wasm.map_next_expiry(this.#map, now); }
+  /** When the next tile expires that had not at the time of the last frame, or 0 when none does. */
+  nextExpiry() { return wasm.map_next_expiry(this.#map); }
 
   /** What a custom layer gets to draw with: the main matrix, and as its fields the rest that `Camera.put_custom` says. */
   customCamera({ width, height }) {

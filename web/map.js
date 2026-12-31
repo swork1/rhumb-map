@@ -57,6 +57,7 @@ export class Map extends ImageCalls {
   #words;
   #fades;
   #expiry;
+  #expired = false;
   #repaints = false;
   #anisotropic;
   #helps = { showPadding: false, showCollisionBoxes: false, showTileBoundaries: false, showOverdrawInspector: false };
@@ -423,13 +424,14 @@ export class Map extends ImageCalls {
     this.#fonts.clear();
   }
 
-  /** One timer for the next tile of the map that expires, set when tiles come or go and when it fires. */
+  /** One timer for the next tile of the map that expires, set when tiles come or go and after the frame that it asks for. */
   #setExpiry() {
     clearTimeout(this.#expiry);
-    const now = performance.now();
-    const delay = this.#engine.nextExpiry(now) - now;
+    this.#expired = false;
+    const at = this.#engine.nextExpiry();
+    const delay = Math.max(0, at - performance.now());
     // A browser runs a longer timer at once.
-    if (delay > 0 && delay < 2 ** 31) this.#expiry = setTimeout(() => { this.#setExpiry(); this.triggerRepaint(); }, delay);
+    if (at > 0 && delay < 2 ** 31) this.#expiry = setTimeout(() => { this.#expired = true; this.triggerRepaint(); }, delay);
   }
 
   /** Gives the map a tile, or a picture that lies on it. */
@@ -490,7 +492,8 @@ export class Map extends ImageCalls {
     for (const shape of shapes) this.#canvas.addShape(shape);
     for (const number of gone) this.#canvas.dropShape(number);
     for (const number of gone_pictures) { for (const all of [this._pictures, this.#placed]) all.drop(number); this.#canvas.dropRaster(number); }
-    if (gone.length || gone_pictures.length) this.#setExpiry();
+    // The time of a frame can be a little behind the timer. A tile that is not due yet gets another one.
+    if (gone.length || gone_pictures.length || this.#expired) this.#setExpiry();
     this.#canvas.draw(calls, this._pictures);
     this.#complete = complete;
     for (const job of jobs) this.#work(job);

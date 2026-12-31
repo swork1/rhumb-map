@@ -627,7 +627,7 @@ pub fn map_show_helps(map: u64, padding: u32, boxes: u32, tiles: u32, overdraw: 
 
 /// When the next tile expires, after `now`, in milliseconds since the page started. 0 when none does.
 @export("map_next_expiry")
-pub fn map_next_expiry(map: u64, now: f64) -> f64 { std.hot.with_box<Held, f64>(map) { held => held.view.next_expiry(now) } }
+pub fn map_next_expiry(map: u64) -> f64 { std.hot.with_box<Held, f64>(map) { held => held.view.next_expiry(held.view.time) } }
 
 /// 1 when icons or words were coming or going in the last drawing, so another has to follow.
 @export("map_fading")

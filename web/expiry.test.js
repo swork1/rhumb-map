@@ -91,7 +91,9 @@ test("pixels never go to the background while a vector tile renews", async () =>
       frames.push([...p]);
     });
     await map.once("load");
-    await new Promise((r) => setTimeout(r, 2000));
+    const until = performance.now() + 8000;
+    while (performance.now() < until && performance.getEntriesByType("resource").filter((one) => one.name.includes("/vector/0/")).length < 2) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 300));
     map.remove();
     return frames;
   }, { base });
@@ -99,6 +101,26 @@ test("pixels never go to the background while a vector tile renews", async () =>
   assert.ok(first >= 0, `${JSON.stringify(got)}`);
   for (const f of got.slice(first)) assert.deepEqual(f, [0, 255, 0, 255], `a background frame: ${JSON.stringify(f)}`);
   assert.ok((counts.get("/vector/0/0/0.mvt") ?? 0) >= 2);
+});
+
+test("a tile is renewed even when the time of a frame is behind the timer", async () => {
+  const asked = await browser.run(async ({ Map }, { base }) => {
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (draw) => real((time) => draw(time - 40));
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 64px; height: 64px";
+    const style = { version: 8, sources: { r: { type: "raster", tiles: [`${base}/clear/behind/{z}/{x}/{y}.png`], maxzoom: 0 } },
+      layers: [{ id: "sat", type: "raster", source: "r", paint: { "raster-fade-duration": 0 } }] };
+    const map = new Map({ container, style, center: [0, 0], zoom: 0, pixelRatio: 1, fadeDuration: 0, interactive: false, attributionControl: false });
+    await map.once("load");
+    const count = () => performance.getEntriesByType("resource").filter((one) => one.name.includes("/clear/behind/")).length;
+    const until = performance.now() + 8000;
+    while (performance.now() < until && count() < 3) await new Promise((r) => setTimeout(r, 50));
+    map.remove();
+    window.requestAnimationFrame = real;
+    return count();
+  }, { base });
+  assert.ok(asked >= 3, `asked ${asked} times`);
 });
 
 test("the map has one expiry timer, ignores delays above 2^31 ms, and clears it on setStyle and remove", async () => {
@@ -168,7 +190,7 @@ test("expiry is checked when tiles come or go and when its timer fires, not ever
     for (let i = 0; i < 5; i++) { map.triggerRepaint(); await new Promise((r) => map.once("render", r)); }
     const after = { clears, sets };
     const until = performance.now() + 8000;
-    while (performance.now() < until && sets === after.sets) await new Promise((r) => setTimeout(r, 50));
+    while (performance.now() < until && sets === after.sets) await new Promise((r) => realSet(r, 50));
     const fired = { clears, sets };
     map.remove();
     window.setTimeout = realSet;
