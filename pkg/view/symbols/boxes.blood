@@ -10,20 +10,32 @@ priv struct Rooms {
     icons: Vec<f32>,
 }
 
+priv fn add_edge(mut steps: Vec<f32>, left: f64, top: f64, wide: f64, high: f64, shade: [f32; 4]) {
+    steps.push(graphics.FRAME)
+    for n in shade { steps.push(n) }
+    for n in [left, top, wide, high, 1.0] { steps.push(n.to_f32()) }
+}
+
 /// Adds what an area takes. `taken` says that it got its room.
 priv fn add_room(mut steps: Vec<f32>, area: symbol.Area, taken: bool, faint: bool, ratio: f64) {
     let shade: [f32; 4] = if taken { [0.0, 0.0, 0.5, 0.25] } else { [0.5, 0.0, 0.0, 0.5] }
+    let shade = if faint { [shade[0] * 0.1, shade[1] * 0.1, shade[2] * 0.1, shade[3] * 0.1] } else { shade }
     for box in area.boxes {
-        steps.push(graphics.FRAME)
-        for n in shade { steps.push(if faint { n * 0.1 } else { n }) }
         if area.round {
+            steps.push(graphics.FRAME)
+            for n in shade { steps.push(n) }
             let more = (box.right - box.left) / 2.0 * (graphics.RING_ROOM.to_f64() - 1.0)
             for n in [box.left - more, box.top - more, box.right - box.left + 2.0 * more, box.bottom - box.top + 2.0 * more] { steps.push((n * ratio).to_f32()) }
             steps.push(0.0)
             continue
         }
         let (left, top) = (pixel_of(box.left, ratio), pixel_of(box.top, ratio))
-        for n in [left, top, pixel_of(box.right, ratio) - left + 1.0, pixel_of(box.bottom, ratio) - top + 1.0, 1.0] { steps.push(n.to_f32()) }
+        let (right, bottom) = (pixel_of(box.right, ratio), pixel_of(box.bottom, ratio))
+        // MapLibre draws the four sides of a box as four separate lines, so corners overlap or go missing.
+        add_edge(mut steps, left, top, right - left, 1.0, shade)
+        add_edge(mut steps, left, bottom, right - left, 1.0, shade)
+        add_edge(mut steps, left, top + 1.0, 1.0, bottom - top, shade)
+        add_edge(mut steps, right, top + 1.0, 1.0, bottom - top, shade)
     }
 }
 
