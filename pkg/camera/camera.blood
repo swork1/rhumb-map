@@ -235,9 +235,6 @@ pub fn Camera.up_most(c: Camera) -> f64 {
 
 pub fn Camera.tall(c: Camera) -> f64 { c.height }
 
-/// How much of the screen is above the middle, in pixels.
-pub fn Camera.above(c: Camera) -> f64 { c.middle().1 }
-
 /// The camera with another direction on top, and the same place at point `x`, `y` of the screen.
 pub fn Camera.turned(c: Camera, bearing: f64, x: f64, y: f64) -> Camera { c.facing(bearing).holding(c.spot_at(x, y), x, y) }
 

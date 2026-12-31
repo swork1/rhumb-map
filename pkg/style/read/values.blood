@@ -25,16 +25,3 @@ priv fn read_center(value: std.json.Cursor, at: str) -> (f64, f64) fails { BadSt
     if parts.len() != 2 { fail BadStyle { at: at.clone(), why: "must have a longitude and a latitude" } }
     (parts[0], parts[1])
 }
-
-/// Whether the setting is a plain value. `null` is the same as leaving it out. Anything that is worked out for each zoom or
-/// feature is not there yet, and goes in `missing`.
-priv fn is_plain(value: std.json.Cursor, key: str, mut missing: Vec<str>) -> bool fails { std.json.Bad } {
-    match tiles.kind_of(value)? {
-        .Null => false,
-        .Array | .Object => {
-            missing.push("an expression or function for $key")
-            false
-        }
-        _ => true,
-    }
-}

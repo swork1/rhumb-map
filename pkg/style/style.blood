@@ -315,8 +315,6 @@ pub struct Shift {
     pub anchor: Setting,
 }
 
-pub fn Shift.none() -> Shift { Shift { by: Setting.pair().for_all(), anchor: Setting.word("map viewport").for_all() } }
-
 /// Areas with walls and a roof. Heights are in meters.
 pub struct Building {
     pub source: u64,
@@ -483,32 +481,6 @@ pub fn Layer.source_layer(layer: Layer) -> str {
         .Symbol { symbol: s } => s.source_layer.clone(),
         .Building { building: b } => b.source_layer.clone(),
         .Heatmap { heatmap: h } => h.source_layer.clone(),
-    }
-}
-
-/// What the looks of its features depend on. For icons and words that is nothing here.
-pub fn Layer.needs(layer: Layer) -> expression.Needs {
-    let of = match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } | .Custom { .. } => Option<expression.Needs>.None,
-        .Fill { fill: f } => f.by_feature.clone(),
-        .Line { line: l } => l.by_feature.clone(),
-        .Circle { circle: c } => c.by_feature.clone(),
-        .Building { building: b } => b.by_feature.clone(),
-        .Heatmap { heatmap: h } => h.by_feature.clone(),
-    }
-    of ?? expression.Needs.nothing()
-}
-
-/// Whether any of its looks differ by feature.
-pub fn Layer.differs(layer: Layer) -> bool {
-    match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Custom { .. } => false,
-        .Fill { fill: f } => f.by_feature is .Some(_),
-        .Line { line: l } => l.by_feature is .Some(_),
-        .Circle { circle: c } => c.by_feature is .Some(_),
-        .Building { building: b } => b.by_feature is .Some(_),
-        .Heatmap { heatmap: h } => h.by_feature is .Some(_),
-        .Symbol { symbol: s } => s.icons.by_feature is .Some(_) || s.words is .Some(w) && w.by_feature is .Some(_),
     }
 }
 

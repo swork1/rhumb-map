@@ -251,13 +251,6 @@ priv fn seg_dist_xy(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64
     (px - (ax + t * dx)).hypot(py - (ay + t * dy))
 }
 
-priv fn seg_dist(p: Spot, a: Spot, b: Spot, fx: f64, fy: f64) -> f64 {
-    let (px, py) = scaled(p, fx, fy)
-    let (ax, ay) = scaled(a, fx, fy)
-    let (bx, by) = scaled(b, fx, fy)
-    seg_dist_xy(px, py, ax, ay, bx, by)
-}
-
 priv fn cross(o: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 { (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0) }
 
 priv fn on_seg_xy(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> bool {
