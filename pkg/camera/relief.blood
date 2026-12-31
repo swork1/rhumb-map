@@ -305,10 +305,12 @@ priv fn Camera.raising(c: Camera, matrix: [f32; 16], rise: f64, base: f64) -> [f
     new[12] -= (base * hx).to_f32()
     new[13] -= (base * hy).to_f32()
     new[15] -= (base * nearer).to_f32()
+    // The same near and far as `Camera.put_custom`, so that buildings, ground and custom layers know what is in front.
     let far = c.depths().far
-    let slope = ((far + NEAR_END) / (far - NEAR_END)).to_f32()
+    let near = 1.0 / (50.0 * c.away)
+    let slope = ((far + near) / (far - near)).to_f32()
     for i in 0..4u64 { new[4 * i + 2] = slope * new[4 * i + 3] }
-    new[14] -= (2.0 * far * NEAR_END / (far - NEAR_END)).to_f32()
+    new[14] -= (2.0 * far * near / (far - near)).to_f32()
     new
 }
 

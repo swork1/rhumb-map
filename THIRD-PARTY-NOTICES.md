@@ -133,6 +133,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/geojson/update.blood` | The order of changes (`geojson_source_diff.ts`) |
 | `pkg/camera/eye.blood`, `pkg/gesture/glide.blood`, `web/moves.js` | A camera from two places, and how a drag glides on (`mercator_camera_solver.ts`, `map.ts`, `drag_pan.ts`, `handler_inertia.ts`) |
 | `pkg/camera/`, `pkg/view/symbols/projected.blood`, `pkg/graphics/sky.blood` | Rolling the camera, and looking above the horizon (`mercator_camera_math.ts`, `symbol/projection.ts`, `sky.fragment.glsl`) |
+| `pkg/graphics/calls/custom.blood`, `pkg/view/raster.blood` | Custom layers, and sharp photos (`draw_custom.ts`, `terrain.fragment.glsl`) |
 
 From others:
 

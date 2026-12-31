@@ -281,6 +281,14 @@ pub fn map_go_on(map: u64, time: f64, width: f64, height: f64) -> u32 {
     }
 }
 
+/// Writes the matrices and numbers that a custom layer draws itself with, as `Camera.put_custom` in `pkg/camera/custom.blood` says.
+@export("map_custom_camera")
+pub fn map_custom_camera(map: u64, width: f64, height: f64, mut out: [f64]) -> u32 {
+    let eye = std.hot.with_box<Held, camera.Camera>(map) { held => held.view.camera(width, height) }
+    eye.put_custom(mut out)
+    if out.len() >= camera.CUSTOM_NUMBERS { 1 } else { 0 }
+}
+
 /// Writes where the map looks: degrees east, degrees north, the zoom, its two limits, the zoom that it is on its way to,
 /// which way is up, how far it is tilted, the two limits of that, and how far the screen is rolled, with the height of
 /// the middle of the screen and whether it follows the ground.
@@ -381,7 +389,7 @@ pub fn map_point(map: u64, lon: f64, lat: f64, width: f64, height: f64, mut out:
 pub fn map_text(map: u64, what: u32, id: [u8]) -> u32 {
     let name = std.text.from_utf8_slice(id) catch { std.Malformed { .. } => { return 0 } }
     std.hot.with_box_mut<Held, u32>(map) { mut held =>
-        held.answer = held.view.text_of(match what { 1 => "layer", 2 => "source", 3 => "credits", 4 => "state", 5 => "feature", 6 => "waiting", 7 => "sources", _ => "style" }, name)
+        held.answer = held.view.text_of(match what { 1 => "layer", 2 => "source", 3 => "credits", 4 => "state", 5 => "feature", 6 => "waiting", 7 => "sources", 8 => "order", _ => "style" }, name)
         held.answer.len().to_u32()
     }
 }
@@ -423,7 +431,7 @@ pub fn map_draw(map: u64, width: f64, height: f64, ratio: f64) -> i32 {
     std.hot.with_box_mut<Held, i32>(map) { mut held =>
         held.view.ratio = ratio
         let drawing = held.view.draw_after(0, width, height)
-        held.calls = graphics.calls_of(drawing.steps, (width * ratio).floor(), (height * ratio).floor(), ratio)
+        held.calls = graphics.calls_of(drawing.steps, (width * ratio).floor(), (height * ratio).floor(), ratio, held.view.sharp_from(), held.view.counting())
         let count = held.calls.len().to_i32()
         if drawing.complete { count } else { -count }
     }
@@ -549,21 +557,21 @@ priv fn copy(mut out: [f32], from: [f32]) { for i in 0..std.num.min(out.len(), f
 
 /// Brings a download. `whole` is 1 when the server sent the whole file instead of the part.
 @export("map_give")
-pub fn map_give(map: u64, download: u64, whole: u32, bytes: [u8]) {
+pub fn map_give(map: u64, download: u64, whole: u32, expires: f64, bytes: [u8]) {
     let own = std.slice.to_vec(bytes)
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give(download, whole != 0, move own) }
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_until(download, whole != 0, expires, move own) }
 }
 
-/// Brings the size of a picture that was downloaded.
+/// Brings the size of a picture that was downloaded, and when a tile expires, in milliseconds since the page started.
 @export("map_give_picture")
-pub fn map_give_picture(map: u64, download: u64, width: u32, height: u32) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_picture(download, width.to_u64(), height.to_u64()) }
+pub fn map_give_picture(map: u64, download: u64, width: u32, height: u32, expires: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_picture_until(download, width.to_u64(), height.to_u64(), expires) }
 }
 
 /// Brings the pixels of a picture of heights: red, green, blue and alpha of each.
 @export("map_give_heights")
-pub fn map_give_heights(map: u64, download: u64, width: u32, height: u32, pixels: [u8]) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_heights(download, width.to_u64(), height.to_u64(), pixels) }
+pub fn map_give_heights(map: u64, download: u64, width: u32, height: u32, expires: f64, pixels: [u8]) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_heights_until(download, width.to_u64(), height.to_u64(), expires, pixels) }
 }
 
 /// How high a place is, in meters. `exaggerated` is 1 for how it is drawn. It is not a number when that is not known.
@@ -599,11 +607,27 @@ pub fn map_keep_apart(map: u64, sources: u32) { std.hot.with_box_mut<Held, ()>(m
 @export("map_fade")
 pub fn map_fade(map: u64, lasts: f64) { std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.fade(lasts) } }
 
-/// Whether to show the padding, the room of icons and words, and the tiles: 1, or 0.
-@export("map_show_helps")
-pub fn map_show_helps(map: u64, padding: u32, boxes: u32, tiles: u32) {
-    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.show_helps(view.Helps { padding: padding != 0, boxes: boxes != 0, tiles: tiles != 0 }) }
+/// The pitch above which photos are filtered sharply, in degrees. Returns 1 when above 180, 2 when below 0, and 0 when kept.
+@export("map_set_anisotropic")
+pub fn map_set_anisotropic(map: u64, pitch: f64) -> u32 { std.hot.with_box_mut<Held, u32>(map) { mut held => held.view.set_anisotropic(pitch) } }
+
+/// When a tile expires, from its `cache-control` and `expires` headers and the clocks of the page, in milliseconds since the page started. 0 for never.
+@export("cache_expiry")
+pub fn cache_expiry(control: [u8], expires: [u8], wall: f64, page: f64, tile: u32, refresh: u32) -> f64 {
+    let a = std.text.from_utf8_slice(control) catch { std.Malformed { .. } => { return 0.0 } }
+    let b = std.text.from_utf8_slice(expires) catch { std.Malformed { .. } => { return 0.0 } }
+    source.cache_expiry(a, b, wall, page, tile != 0, refresh != 0)
 }
+
+/// Whether to show the padding, the room of icons and words, the tiles, and how often each pixel is drawn: 1, or 0.
+@export("map_show_helps")
+pub fn map_show_helps(map: u64, padding: u32, boxes: u32, tiles: u32, overdraw: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.show_helps(view.Helps { padding: padding != 0, boxes: boxes != 0, tiles: tiles != 0, overdraw: overdraw != 0 }) }
+}
+
+/// When the next tile expires, after `now`, in milliseconds since the page started. 0 when none does.
+@export("map_next_expiry")
+pub fn map_next_expiry(map: u64) -> f64 { std.hot.with_box<Held, f64>(map) { held => held.view.next_expiry(held.view.time) } }
 
 /// 1 when icons or words were coming or going in the last drawing, so another has to follow.
 @export("map_fading")
@@ -614,6 +638,43 @@ pub fn map_fading(map: u64) -> u32 { std.hot.with_box<Held, u32>(map) { held => 
 pub fn map_refuse(map: u64, download: u64, why: [u8]) {
     let words = std.text.from_utf8_slice(why) catch { std.Malformed { .. } => "the download failed" }
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.refuse(download, words) }
+}
+
+/// Writes the width, unit name and number of a scale bar, with a 0 between them, and returns how long all are.
+@export("scale_bar")
+pub fn scale_bar(meters: f64, width: f64, unit: [u8], mut out: [u8]) -> u32 {
+    let name = std.text.from_utf8_slice(unit) catch { std.Malformed { .. } => "metric" }
+    let all = camera.scale_bar(meters, width, name)
+    if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
+    all.len().to_u32()
+}
+
+/// Writes the place in a page address as JSON, and returns how long it is, or 0 when there is none.
+@export("hash_read")
+pub fn hash_read(hash: [u8], start: [u8], mut out: [u8]) -> u32 {
+    let h = std.text.from_utf8_slice(hash) catch { std.Malformed { .. } => { return 0 } }
+    let s = std.text.from_utf8_slice(start) catch { std.Malformed { .. } => { return 0 } }
+    let all = camera.hash_read(h, s)
+    if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
+    all.len().to_u32()
+}
+
+/// Writes a page address with the place written, or with its own part removed when `zoom` is NaN, and returns how long it is.
+@export("hash_write")
+pub fn hash_write(hash: [u8], start: [u8], zoom: f64, lng: f64, lat: f64, bearing: f64, pitch: f64, mut out: [u8]) -> u32 {
+    let h = std.text.from_utf8_slice(hash) catch { std.Malformed { .. } => { return 0 } }
+    let s = std.text.from_utf8_slice(start) catch { std.Malformed { .. } => { return 0 } }
+    let all = camera.hash_write(h, s, zoom, lng, lat, bearing, pitch)
+    if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
+    all.len().to_u32()
+}
+
+/// Writes what a map says to people as JSON, and returns how long it is.
+@export("ui_words")
+pub fn ui_words(mut out: [u8]) -> u32 {
+    let all = view.words_json()
+    if out.len() >= all.len() { let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(all)) }
+    all.len().to_u32()
 }
 
 /// Writes the two texts of a program of the graphics card and what programs take, with a 0 between them, and returns how long all are.

@@ -53,6 +53,8 @@ priv fn read_any(json: Value, want: Type, mut scope: Scope, at: str) -> Node fai
         "interpolate-oklab" => between(c, .Some(.Oklab), mut scope)?,
         "interpolate-oklch" => between(c, .Some(.Oklch), mut scope)?,
         "==" | "!=" | "<" | "<=" | ">" | ">=" => compare(c, mut scope)?,
+        "collator" => collator_node(c, mut scope)?,
+        "distance" => distance_node(c)?,
         "format" => format(c, mut scope)?,
         "number-format" => number_format(c, mut scope)?,
         "in" | "index-of" | "length" | "slice" | "at" => look_inside(c, mut scope)?,
@@ -117,7 +119,7 @@ priv fn fit(move node: Node, want: Type, how: Fit, at: str) -> Node fails { Wron
 /// Works out what is always the same, so that mistakes in it show at once.
 priv fn fold(move node: Node, at: str) -> Node fails { Wrong } {
     match node.op {
-        .Constant { .. } | .Var { .. } | .Let | .Zoom | .Given { .. } | .Own { .. } | .Seen { .. } | .Id | .Properties | .State | .Within { .. } | .Shape | .Error => { return node }
+        .Constant { .. } | .Var { .. } | .Let | .Zoom | .Given { .. } | .Own { .. } | .Seen { .. } | .Id | .Properties | .State | .Within { .. } | .Shape | .Distance { .. } | .Error => { return node }
         .Get | .Has if node.args.len() == 1 => { return node }
         _ => {}
     }

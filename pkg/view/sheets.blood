@@ -56,7 +56,11 @@ pub fn View.give_sheet(mut view: View, number: u64, bytes: Vec<u8>) -> bool {
 }
 
 /// Says that a picture that was ordered is here, and how many pixels it has. The page keeps it under the number of the order.
-pub fn View.give_picture(mut view: View, number: u64, width: u64, height: u64) {
+pub fn View.give_picture(mut view: View, number: u64, width: u64, height: u64) { view.give_picture_until(number, width, height, 0.0) }
+
+/// The same, for a tile picture that expires at `expires`, in milliseconds since the page started. 0 for never.
+pub fn View.give_picture_until(mut view: View, number: u64, width: u64, height: u64, expires: f64) {
+    let expires = if expires > view.time { expires } else { 0.0 }
     for i in 0..view.sheets.len() {
         let order = Coming.Ordered { number }
         if view.sheets[i].picture != order { continue }
@@ -67,7 +71,7 @@ pub fn View.give_picture(mut view: View, number: u64, width: u64, height: u64) {
     }
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let hit = r.give_picture(number, view.clock.now)
+            let hit = r.give_picture(number, view.clock.now, expires, mut view.news)
             view.files[i].raster = .Some(r)
             if hit { return }
         }

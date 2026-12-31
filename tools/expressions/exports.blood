@@ -46,7 +46,15 @@ priv fn ask(question: expression.Value) -> str fails { expression.Wrong, express
             "Polygon" => expression.Shape.Area,
             _ => expression.Shape.Unknown,
         }
-        let feature = expression.Feature { shape, id: part(given, "id"), names, values, state: part(given, "state"), inside: inside_of(e.needs.areas, given, shape, part(moment, "tile")) }
+        let distances: Vec<(u64, f64)> = []
+        if e.needs.targets.len() > 0 {
+            let tile_value = part(moment, "tile")
+            let parts_value = part(given, "parts")
+            if tile_of(tile_value) is .Some(tile) && parts_of(parts_value) is .Some(parts) {
+                distances = expression.distances_from_degrees(e.needs.targets, shape, parts, tile)
+            }
+        }
+        let feature = expression.Feature { shape, id: part(given, "id"), names, values, state: part(given, "state"), inside: inside_of(e.needs.areas, given, shape, part(moment, "tile")), distances }
         let zoom = if part(moment, "zoom") is .Number { n } { n } else { 0.0 }
         // One number, or the list for a filter.
         let own = if part(moment, "own") is .Null { expression.Value.Number { n: 0.0 } } else { part(moment, "own") }
@@ -82,6 +90,29 @@ priv fn inside_of(areas: Vec<expression.Area>, feature: expression.Value, shape:
         parts.push(points)
     }
     [a.number for a in areas if a.on(numbers[0].to_u64(), numbers[1].to_u64(), numbers[2].to_u64()).holds(parts, shape == .Line, side)]
+}
+
+priv fn tile_of(value: expression.Value) -> Option<(u64, u64, u64)> {
+    if value is .List { items } && items.len() == 3 {
+        if items[0] is .Number { n: z } && items[1] is .Number { n: x } && items[2] is .Number { n: y } { return .Some((z.to_u64(), x.to_u64(), y.to_u64())) }
+    }
+    .None
+}
+
+priv fn parts_of(value: expression.Value) -> Option<Vec<Vec<(f64, f64)>>> {
+    let .List { items } = value else { return .None }
+    let parts: Vec<Vec<(f64, f64)>> = []
+    for part in items {
+        let .List { items: spots } = part else { return .None }
+        let one: Vec<(f64, f64)> = []
+        for spot in spots {
+            let .List { items: xy } = spot else { return .None }
+            if xy.len() < 2 { return .None }
+            if xy[0] is .Number { n: x } && xy[1] is .Number { n: y } { one.push((x, y)) } else { return .None }
+        }
+        parts.push(one)
+    }
+    .Some(parts)
 }
 
 priv fn part(value: expression.Value, name: str) -> expression.Value {

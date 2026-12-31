@@ -110,6 +110,8 @@ async function follow(map, test, ours, answer, operations, clock, isIdle) {
       await paint(canvas, given[2]);
       await render(map);
     } else if (name === "addImage") await addImage(map, ...given);
+    else if (name === "addCustomLayer") { map.addLayer(customLayer(given[0]), given[1]); await render(map); }
+    else if (!ours && (name === "pauseTiles" || name === "resumeTiles")) map.style.tileManagers[given[0]][name === "pauseTiles" ? "pause" : "resume"]();
     else if (typeof map[name] === "function") map[name](...given);
     else throw new Missing(`${name}()`);
   }
@@ -150,6 +152,94 @@ async function paint(canvas, address) {
   const image = await loadImage(address);
   Object.assign(canvas, { width: image.width, height: image.height });
   canvas.getContext("2d").drawImage(image, 0, 0);
+}
+
+const RED = `#version 300 es
+precision mediump float;
+out vec4 color;
+void main() { color = vec4(1.0, 0.0, 0.0, 1.0); }`;
+
+function program(gl, place, paint) {
+  const made = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, place], [gl.FRAGMENT_SHADER, paint]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    gl.attachShader(made, shader);
+  }
+  gl.linkProgram(made);
+  return made;
+}
+
+class NullIsland {
+  id = "null-island";
+  type = "custom";
+  renderingMode = "2d";
+  onAdd(map, gl) {
+    this.screen = program(gl, `#version 300 es
+uniform mat4 matrix;
+void main() { gl_Position = matrix * vec4(0.5, 0.5, 0.0, 1.0); gl_PointSize = 20.0; }`, RED);
+    this.tile = program(gl, `#version 300 es
+uniform float size;
+void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = size; }`, RED);
+  }
+  render(gl, options) {
+    gl.useProgram(this.screen);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.screen, "matrix"), false, options.defaultProjectionData.mainMatrix);
+    gl.drawArrays(gl.POINTS, 0, 1);
+  }
+  renderToTerrainTile(gl, options) {
+    gl.useProgram(this.tile);
+    gl.uniform1f(gl.getUniformLocation(this.tile, "size"), options.width * 5 / 256);
+    gl.drawArrays(gl.POINTS, 0, 1);
+  }
+}
+
+class UnbindUniformBuffers {
+  id = "unbind-uniform-buffers";
+  type = "custom";
+  renderingMode = "2d";
+  render(gl) {
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, null);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+  }
+}
+
+class Tent3d {
+  id = "tent-3d";
+  type = "custom";
+  renderingMode = "3d";
+  onAdd(map, gl) {
+    this.program = program(gl, `#version 300 es
+uniform mat4 matrix;
+layout(location = 0) in vec3 point;
+void main() { gl_Position = matrix * vec4(point, 1.0); }`, RED);
+    const [x0, x1, south, north, middle, height] = [0.485, 0.495, 0.51, 0.49, 0.50, 400000 / 40030228.884];
+    const a = [x0, south, 0], b = [x1, south, 0], c = [x1, north, 0], d = [x0, north, 0];
+    const r0 = [x0, middle, height], r1 = [x1, middle, height];
+    const faces = [[a, b, r1], [a, r1, r0], [d, c, r1], [d, r1, r0]];
+    this.vertices = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(faces.flat(2)), gl.STATIC_DRAW);
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+  }
+  render(gl, options) {
+    gl.useProgram(this.program);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.program, "matrix"), false, options.defaultProjectionData.mainMatrix);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 12);
+  }
+}
+
+function customLayer(name) {
+  if (name === "null-island") return new NullIsland();
+  if (name === "unbind-uniform-buffers") return new UnbindUniformBuffers();
+  if (name === "tent-3d") return new Tent3d();
+  throw new Missing(`custom layer "${name}"`);
 }
 
 /** Close enough to one of the pictures is enough: some have several, for different computers. */

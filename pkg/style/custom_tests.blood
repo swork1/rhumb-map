@@ -1,0 +1,73 @@
+namespace style
+
+priv fn custom_with_layers(layers: str) -> str { "{\"version\": 8, \"sources\": {}, \"layers\": [$layers]}" }
+
+priv fn custom_error(text: str) -> str {
+    try { let _ = Style.from_json(text)?; "" } catch { BadStyle { at, why } => "$at $why" }
+}
+
+test "a custom layer is read with its rendering mode" {
+    let s = Style.from_json(custom_with_layers(r#"{"id": "mine", "type": "custom"}"#))?
+    assert s.unsupported.len() == 0 && s.layers.len() == 1
+    let .Custom { custom: c } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert !c.is3d
+    assert s.layers[0].source() is .None && s.layers[0].filter() is .None && s.layers[0].sort() is .None
+    assert !s.layers[0].stands() && s.layers[0].source_layer() == ""
+    for needs in [s.layers[0].needs(), s.layers[0].query_needs()] {
+        assert !needs.zoom && needs.own.len() == 0 && !needs.feature && !needs.id && !needs.state && needs.targets.len() == 0 && needs.names.len() == 0 && !needs.all
+    }
+    assert !s.layers[0].differs()
+    let three = Style.from_json(custom_with_layers(r#"{"id": "mine", "type": "custom", "renderingMode": "3d"}"#))?
+    let .Custom { custom: c } = three.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert c.is3d
+    let two = Style.from_json(custom_with_layers(r#"{"id": "mine", "type": "custom", "renderingMode": "2d"}"#))?
+    let .Custom { custom: c } = two.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert !c.is3d
+}
+
+test "a custom layer ignores what it does not use" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {}, "layers": [
+        {"id": "mine", "type": "custom", "renderingMode": "3d", "source": "nope", "source-layer": "x", "filter": ["has", "x"],
+         "paint": {"custom-color": "red"}, "layout": {"visibility": "visible", "custom-thing": 1}, "metadata": {"a": 1}, "other": 2}]}"#)?
+    assert s.unsupported.len() == 0 && s.layers.len() == 1
+    let .Custom { custom: c } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert c.is3d
+}
+
+test "a hidden custom layer is not drawn" {
+    let s = Style.from_json(custom_with_layers(r#"{"id": "mine", "type": "custom", "layout": {"visibility": "none"}}"#))?
+    assert s.layers.len() == 0 && s.unsupported.len() == 0
+}
+
+test "a custom layer rendering mode must be 2d or 3d" {
+    assert error(custom_with_layers(r#"{"id": "mine", "type": "custom", "renderingMode": "flat"}"#)) == "layers[0].renderingMode must be \"2d\" or \"3d\""
+    assert error(custom_with_layers(r#"{"id": "mine", "type": "custom", "renderingMode": 3}"#)) != ""
+}
+
+test "other layers still name what they do not use" {
+    let with_mode = Style.from_json(custom_with_layers(r#"{"id": "b", "type": "background", "renderingMode": "2d"}"#))?
+    assert with_mode.layers.len() == 0 && with_mode.unsupported == ["layer \"b\": renderingMode"]
+    let unknown = Style.from_json(custom_with_layers(r#"{"id": "b", "type": "background", "nonsense": 1}"#))?
+    assert unknown.layers.len() == 0 && unknown.unsupported == ["layer \"b\": nonsense"]
+}
+
+test "a style leaves custom layers out, and a custom layer still has its text" {
+    let s = Style.from_json(custom_with_layers(r#"{"id": "a", "type": "background"}, {"id": "mine", "type": "custom", "renderingMode": "3d"}"#))?
+    let json = s.to_json()
+    assert json.contains("\"a\"") && !json.contains("\"mine\"")
+    assert s.layer_text("mine") == .Some(r#"{"id": "mine", "type": "custom", "renderingMode": "3d"}"#)
+}
+
+test "a custom layer can be added, moved and removed" {
+    let s = Style.from_json(custom_with_layers(r#"{"id": "a", "type": "background"}"#))?
+    let _ = s.change(r#"["addLayer", {"id": "mine", "type": "custom", "renderingMode": "3d"}, "a"]"#)?
+    assert s.layers.len() == 2 && s.layers[0].id == "mine" && !s.to_json().contains("\"mine\"")
+    let .Custom { custom: c } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert c.is3d
+    let _ = s.change(r#"["moveLayer", "mine"]"#)?
+    assert s.layers[1].id == "mine"
+    let _ = s.change(r#"["removeLayer", "mine"]"#)?
+    assert s.layers.len() == 1 && s.layers[0].id == "a"
+    let refused = try { let _ = s.change(r#"["addLayer", {"id": "bad", "type": "custom", "renderingMode": "flat"}]"#)?; false } catch { BadStyle { .. } => true }
+    assert refused && s.layers.len() == 1
+}

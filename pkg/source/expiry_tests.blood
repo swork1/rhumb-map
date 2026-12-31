@@ -1,0 +1,15 @@
+namespace source
+
+test "cache headers give when a tile expires" {
+    assert cache_expiry("max-age=5", "", 0.0, 100.0, true, true) == 5100.0
+    assert cache_expiry("public, Max-Age=2", "", 0.0, 100.0, true, true) == 2100.0
+    assert cache_expiry("max-age=0", "", 0.0, 100.0, true, true) == 0.0
+    assert cache_expiry("no-cache", "Sun, 06 Nov 1994 08:49:37 GMT", 0.0, 100.0, true, true) == 0.0
+    assert cache_expiry("", "Sun, 06 Nov 1994 08:49:37 GMT", 784111000000.0, 100.0, true, true) == 777100.0
+    assert cache_expiry("", "Sunday, 06-Nov-94 08:49:37 GMT", 784111000000.0, 100.0, true, true) == 777100.0
+    assert cache_expiry("", "Sun Nov  6 08:49:37 1994", 784111000000.0, 100.0, true, true) == 777100.0
+    assert cache_expiry("", "not a date", 0.0, 100.0, true, true) == 0.0
+    assert cache_expiry("max-age=5", "", 0.0, 100.0, false, true) == 0.0
+    assert cache_expiry("max-age=5", "", 0.0, 100.0, true, false) == 0.0
+    assert cache_expiry("max-age=99999999999999999999", "", 0.0, 100.0, true, true) > 1.0e15
+}

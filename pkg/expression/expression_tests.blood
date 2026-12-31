@@ -32,7 +32,7 @@ test "a mistake says where it is" {
     assert at_ten(r#"["+", 1, ["*", 2, "x"]]"#, .Number)? == "[2][2] must be number, not string"
     assert at_ten(r#"["step", ["zoom"], 1, 5, 2, 4, 3]"#, .Number)? == "[5] must be more than the stop before"
     assert at_ten(r#"["gett", "x"]"#, .Any)? == "[0] is \"gett\", which is not the name of an expression"
-    assert at_ten(r#"["distance", {}]"#, .Flag)? == "not yet: the expression \"distance\""
+    assert at_ten(r#"["distance", {}]"#, .Flag)? == " 'distance' expression requires valid geojson object that contains polygon geometry type."
 }
 
 test "a property of the wrong type gives nothing" {

@@ -47,6 +47,24 @@ test "a background over areas covers them" {
     assert steps(mut v) == [graphics.CLEAR, 1.0, 1.0, 1.0, 1.0, graphics.COVER, 0.0, 0.0, 0.5, 0.5]
 }
 
+test "the pitch for sharp photos starts at 20 degrees and can be changed" {
+    let v = View.new()
+    assert v.anisotropic == 20.0
+    assert v.set_anisotropic(45.0) == 0
+    assert v.set_anisotropic(190.0) == 1 && v.anisotropic == 45.0
+    assert v.set_anisotropic(-1.0) == 2 && v.anisotropic == 45.0
+    assert v.anisotropic == 45.0 && v.sharp_from() == (45.0 * std.f64.PI / 180.0).cos().to_f32()
+}
+
+test "an overdraw inspector clears black and draws each background as a cover" {
+    let v = View.new()
+    let _ = v.set_style(TWO)?
+    v.show_helps(Helps { padding: false, boxes: false, tiles: false, overdraw: true })
+    assert steps(mut v) == [graphics.CLEAR, 0.0, 0.0, 0.0, 1.0, graphics.COVER, 1.0, 0.0, 0.0, 1.0, graphics.COVER, 0.0, 0.0, 0.5, 0.5]
+    v.show_helps(Helps { padding: false, boxes: false, tiles: false, overdraw: false })
+    assert steps(mut v) == [graphics.CLEAR, 0.5, 0.0, 0.5, 1.0]
+}
+
 test "a map file is asked for once, and a file that cannot be had ends the waiting" {
     let v = View.new()
     let _ = v.set_style(LAND)?

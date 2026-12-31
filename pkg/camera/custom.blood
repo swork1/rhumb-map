@@ -1,0 +1,110 @@
+/// The matrices that a custom layer draws itself with: in mercator units, in world pixels, and from the eye.
+namespace camera
+
+/// What [[Camera.put_custom]] writes: three matrices, then near, far and field of view in radians.
+pub const CUSTOM_NUMBERS: u64 = 51
+
+pub fn Camera.put_custom(c: Camera, mut out: [f64]) {
+    if out.len() < CUSTOM_NUMBERS { return }
+    let fov = c.angle() * PI / 180.0
+    let near = c.height / 50.0
+    let far = c.depths().far * c.height * c.away
+    let projection = perspective(c.width / c.height, fov, near, far)
+    let (roll_cos, roll_sin) = (c.roll_cos, c.roll_sin)
+    let (tall, wide) = (c.height / c.width, c.width / c.height)
+    for col in 0..4u64 {
+        let (x, y) = (projection[col * 4], projection[col * 4 + 1])
+        projection[col * 4] = roll_cos * x - tall * roll_sin * y
+        projection[col * 4 + 1] = wide * roll_sin * x + roll_cos * y
+    }
+    let (ax, ay) = c.aside()
+    projection[8] = -ax
+    projection[9] = -ay
+    let world = c.world()
+    let ppm = c.pixels_of_meter()
+    let d = c.height * c.away
+    let m = mul(projection, scale3(1.0, -1.0, 1.0))
+    m = mul(m, translate3(0.0, 0.0, -d))
+    m = mul(m, rotate_x(c.pitch * PI / 180.0))
+    m = mul(m, rotate_z(-c.bearing * PI / 180.0))
+    m = mul(m, translate3(-c.x * world, -c.y * world, 0.0))
+    m = mul(m, scale3(1.0, 1.0, ppm))
+    let model = mul(m, translate3(0.0, 0.0, -c.elevation))
+    let main = mul(model, scale3(world, world, world / ppm))
+    for i in 0..16u64 {
+        out[i] = projection[i]
+        out[16 + i] = model[i]
+        out[32 + i] = main[i]
+    }
+    out[48] = near
+    out[49] = far
+    out[50] = fov
+}
+
+priv fn perspective(aspect: f64, fov: f64, near: f64, far: f64) -> [f64; 16] {
+    let out = [0.0f64; 16]
+    let f = 1.0 / (fov / 2.0).tan()
+    out[0] = f / aspect
+    out[5] = f
+    out[10] = (far + near) / (near - far)
+    out[11] = -1.0
+    out[14] = 2.0 * far * near / (near - far)
+    out
+}
+
+priv fn scale3(x: f64, y: f64, z: f64) -> [f64; 16] {
+    let out = [0.0f64; 16]
+    out[0] = x
+    out[5] = y
+    out[10] = z
+    out[15] = 1.0
+    out
+}
+
+priv fn translate3(x: f64, y: f64, z: f64) -> [f64; 16] {
+    let out = [0.0f64; 16]
+    out[0] = 1.0
+    out[5] = 1.0
+    out[10] = 1.0
+    out[12] = x
+    out[13] = y
+    out[14] = z
+    out[15] = 1.0
+    out
+}
+
+priv fn rotate_x(angle: f64) -> [f64; 16] {
+    let out = [0.0f64; 16]
+    let (c, s) = (angle.cos(), angle.sin())
+    out[0] = 1.0
+    out[5] = c
+    out[6] = s
+    out[9] = -s
+    out[10] = c
+    out[15] = 1.0
+    out
+}
+
+priv fn rotate_z(angle: f64) -> [f64; 16] {
+    let out = [0.0f64; 16]
+    let (c, s) = (angle.cos(), angle.sin())
+    out[0] = c
+    out[1] = s
+    out[4] = -s
+    out[5] = c
+    out[10] = 1.0
+    out[15] = 1.0
+    out
+}
+
+priv fn mul(a: [f64; 16], b: [f64; 16]) -> [f64; 16] {
+    let out = [0.0f64; 16]
+    for col in 0..4u64 {
+        for row in 0..4u64 {
+            let sum = 0.0f64
+            for k in 0..4u64 { sum += a[k * 4 + row] * b[col * 4 + k] }
+            out[col * 4 + row] = sum
+        }
+    }
+    out
+}

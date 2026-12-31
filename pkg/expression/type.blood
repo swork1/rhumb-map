@@ -13,6 +13,8 @@ pub enum Type {
     Image
     /// A text of which the parts look different.
     Formatted
+    /// How texts are compared, from `collator`.
+    Collator
     /// It shows only when it is worked out, as for a property of a feature.
     Any
     /// Nothing ever comes out.
@@ -45,6 +47,7 @@ pub fn Type.name(type: Type) -> str {
         .Object => "object",
         .Image => "resolvedImage",
         .Formatted => "formatted",
+        .Collator => "collator",
         .Any => "value",
         .Never => "error",
         .List { of, length } => {

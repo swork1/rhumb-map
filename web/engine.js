@@ -18,9 +18,13 @@ const events = (bits) => EVENTS.filter((_, i) => bits & (1 << i));
 
 /** The two texts of a program of the graphics card, for the corners and for the pixels, and the names of what programs take. */
 export function programText(number) {
-  const read = (to, room) => wasm.program_text(number, to, room);
-  return memory.text(read(0, 0), read).split("\0");
+  return written((...out) => wasm.program_text(number, ...out)).split("\0");
 }
+
+/** A text of which `read` tells the length, and which it writes when there is room. */
+const written = (read) => memory.text(read(0, 0), read);
+
+const withTexts = (a, b, use) => memory.withText(a, (...first) => memory.withText(b, (...second) => use(...first, ...second)));
 
 function callDoubles(input, count, use) {
   return memory.lend(8 * (input.length + count), (at) => {
@@ -115,7 +119,7 @@ export class Engine {
   /** The "style", a "layer" or "source" of it with this id, the "credits" of its sources, the "state" that the page gave it, or that of a "feature". `undefined` when it is not there. */
   written(what, id = "") {
     if (this.#map === undefined) return undefined; // The map is gone, but pages may still ask while they clean up.
-    const length = this.#withText("map_text", id, ["style", "layer", "source", "credits", "state", "feature", "waiting", "sources"].indexOf(what)) >>> 0;
+    const length = this.#withText("map_text", id, ["style", "layer", "source", "credits", "state", "feature", "waiting", "sources", "order"].indexOf(what)) >>> 0;
     return length > 0 ? this.#answer(length) : undefined;
   }
 
@@ -155,8 +159,8 @@ export class Engine {
     return { complete: count > 0, calls: memory.numbers(Math.abs(count), (at, size) => wasm.map_calls(this.#map, at, size)) };
   }
 
-  /** Whether to show the padding, the room of icons and words, and the tiles. */
-  showHelps(padding, boxes, tiles) { wasm.map_show_helps(this.#map, padding, boxes, tiles); }
+  /** Whether to show the padding, the room of icons and words, the tiles, and how often each pixel is drawn. */
+  showHelps(...which) { wasm.map_show_helps(this.#map, ...which); }
 
   /** How long icons and words take to come or go, in milliseconds. */
   fade(duration) { wasm.map_fade(this.#map, duration); }
@@ -197,14 +201,60 @@ export class Engine {
   /** Makes all shapes again, for a graphics card that lost them. */
   renewShapes() { wasm.map_renew_shapes(this.#map); }
 
-  /** Brings the bytes of a download, and whether they are the whole file. */
-  give(download, whole, bytes) { this.#withBytes("map_give", bytes, BigInt(download), whole ? 1 : 0); }
+  /** Brings the bytes of a download, whether they are the whole file, and when a tile expires. */
+  give(download, whole, bytes, expires = 0) { this.#withBytes("map_give", bytes, BigInt(download), whole ? 1 : 0, expires); }
 
-  /** Says that a picture was downloaded, and its size. */
-  givePicture(download, { width, height }) { wasm.map_give_picture(this.#map, BigInt(download), width, height); }
+  /** Says that a picture was downloaded, its size, and when a tile expires. */
+  givePicture(download, { width, height }, expires = 0) { wasm.map_give_picture(this.#map, BigInt(download), width, height, expires); }
 
-  /** Brings the pixels of a picture of heights. */
-  giveHeights(download, { width, height, data }) { this.#withBytes("map_give_heights", data, BigInt(download), width, height); }
+  /** Brings the pixels of a picture of heights, and when its tile expires. */
+  giveHeights(download, { width, height, data }, expires = 0) { this.#withBytes("map_give_heights", data, BigInt(download), width, height, expires); }
+
+  /** The pitch above which photos are filtered sharply, in degrees. */
+  setAnisotropic(pitch) {
+    const error = wasm.map_set_anisotropic(this.#map, pitch);
+    if (error) throw new Error(`anisotropicFilterPitch must be ${error === 1 ? "less than or equal to 180" : "greater than or equal to 0"}`);
+  }
+
+  /** When a tile expires, from two headers of its answer, in milliseconds since the page started. 0 for never. */
+  expiry(control, expires, tile, refresh) {
+    return withTexts(control ?? "", expires ?? "", (...both) => wasm.cache_expiry(...both, Date.now(), performance.now(), tile ? 1 : 0, refresh ? 1 : 0));
+  }
+
+  /** When the next tile expires that had not at the time of the last frame, or 0 when none does. */
+  nextExpiry() { return wasm.map_next_expiry(this.#map); }
+
+  /** What a custom layer gets to draw with: the main matrix, and as its fields the rest that `Camera.put_custom` says. */
+  customCamera({ width, height }) {
+    const all = memory.doubles(51, (at, size) => wasm.map_custom_camera(this.#map, width, height, at, size));
+    const mainMatrix = all.slice(32, 48);
+    return Object.assign(mainMatrix, {
+      defaultProjectionData: { mainMatrix, fallbackMatrix: mainMatrix },
+      modelViewProjectionMatrix: all.slice(16, 32), projectionMatrix: all.slice(0, 16),
+      nearZ: all[48], farZ: all[49], fov: all[50],
+    });
+  }
+
+  /** The width, unit name and number of a scale bar that is at most `width` pixels wide. */
+  scaleBar(meters, width, unit) {
+    return memory.withText(unit, (...name) => written((...out) => wasm.scale_bar(meters, width, ...name, ...out))).split("\0");
+  }
+
+  /** What a map says to people, by name. */
+  words() { return JSON.parse(written(wasm.ui_words)); }
+
+  /** The place in the address of a page, for `jumpTo`, or `undefined`. */
+  hashRead(hash, start) {
+    const text = withTexts(hash, start, (...both) => written((...out) => wasm.hash_read(...both, ...out)));
+    if (!text) return undefined;
+    const [zoom, lat, lng, bearing, pitch] = JSON.parse(text);
+    return { center: [lng, lat], zoom, bearing, pitch };
+  }
+
+  /** The address of a page with a place in it, or without its own part when there is no place. */
+  hashWrite(hash, start, zoom = NaN, lng = 0, lat = 0, bearing = 0, pitch = 0) {
+    return withTexts(hash, start, (...both) => written((...out) => wasm.hash_write(...both, zoom, lng, lat, bearing, pitch, ...out)));
+  }
 
   /** How high a place is in meters, as it is drawn or as it is. NaN when that is not known. */
   height({ lng, lat }, exaggerated) { return wasm.map_height(this.#map, lng, lat, exaggerated ? 1 : 0); }

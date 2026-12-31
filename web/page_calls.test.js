@@ -102,10 +102,10 @@ test("no-op Map options do not warn, unknown ones still do, and failIfMajorPerfo
     try {
       const container = document.body.appendChild(document.createElement("div"));
       container.style.cssText = "width: 100px; height: 100px";
-      const map = new Map({ container, style, logoPosition: "top-left", collectResourceTiming: true, performanceMetricsCollection: false, testMode: true, refreshExpiredTiles: false, failIfMajorPerformanceCaveat: true });
+      const map = new Map({ container, style, logoPosition: "top-left", collectResourceTiming: true, performanceMetricsCollection: false, testMode: true, refreshExpiredTiles: false, anisotropicFilterPitch: 30, failIfMajorPerformanceCaveat: true });
       const caveat = contextAttrs?.failIfMajorPerformanceCaveat;
       const noneForKnown = [...warnings];
-      const map2 = new Map({ container, style, refreshExpiredTiles: true });
+      const map2 = new Map({ container, style, refreshExpiredTiles: true, unknownOption: 1 });
       const forMissing = warnings.slice(noneForKnown.length);
       map.remove();
       map2.remove();
@@ -117,7 +117,7 @@ test("no-op Map options do not warn, unknown ones still do, and failIfMajorPerfo
   }, style);
 
   assert.deepEqual(got.noneForKnown, []);
-  assert.ok(got.forMissing.some((w) => w.includes("refreshExpiredTiles")));
+  assert.ok(got.forMissing.some((w) => w.includes("unknownOption")));
   assert.equal(got.caveat, true);
 });
 

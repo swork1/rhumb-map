@@ -44,6 +44,11 @@ pub const PROGRAMS: u64 = 320
 
 /// The two texts of a program. Nothing when there is none with this number.
 pub fn program(number: u64) -> Option<(str, str)> {
+    if number >= 1024 {
+        let base = number - 1024
+        let .Some((place, paint)) = program(base) else { return .None }
+        return .Some((place, overdraw_paint(base, paint)))
+    }
     let (place, paint) = match number / 16 {
         0 => (PLACE, PLAIN),
         1 => (PLACE, SOFT),
@@ -77,6 +82,17 @@ pub fn program(number: u64) -> Option<(str, str)> {
     for (bit, word) in [(2u64, "DASH"), (4, side), (8, if own { "OWN" } else { "PAT" })] { if number / bit % 2 == 1 { start = "$start#define $word\n" } }
     if number / 16 == 14 { start = "$start#define GRADIENT\n" }
     .Some(("$start${with_parts(place)}", "$start${with_parts(paint)}"))
+}
+
+/// The pixel text of a program when the map shows how often each pixel is drawn. Most programs count as one, whatever color they have.
+pub fn overdraw_paint(number: u64, paint: str) -> str {
+    let family = number / 16
+    if family == 8 || family == 9 || family == 17 || family == 18 || family == 19 { return paint.clone() }
+    let body = std.text.join(paint.split("void main()"), "void painted()")
+    let end = if family == 15 { "void main() { result = texelFetch(picture, ivec2(gl_FragCoord.xy), 0); }" }
+        else if family == 13 { "void main() { painted(); result = vec4(0.0); }" }
+        else { "void main() { painted(); result = vec4(1.0); }" }
+    "$body\n$end"
 }
 
 priv fn with_parts(text: str) -> str {

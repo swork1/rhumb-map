@@ -197,6 +197,7 @@ pub fn View.wheel(mut view: View, x: f64, y: f64, turn: f64, fine: bool) {
 
 /// The next step of a map that moves on by itself.
 pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
+    view.time = std.num.max(view.time, time)
     view.tick(time)
     view.go_further(time)
     if view.motion.gesture.is_going_on() { view.follow(view.motion.gesture.step(time), width, height) }

@@ -1,0 +1,54 @@
+namespace expression
+
+priv fn collator_at(text: str, want: Type) -> str {
+    let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => std.json.Value.Null })
+    let e = try { Expression.read(given, want)? } catch {
+        Wrong { at, why } => { return "$at $why" }
+        NotYet { what } => { return "not yet: $what" }
+    }
+    try { e.value(5.0, .None)?.to_json() } catch { NoValue { why } => why }
+}
+
+test "a collator compares letters, marks and case for its locale" {
+    assert collator_compare("a", "B", "en", false, false) < 0
+    assert collator_compare("a", "A", "en", false, false) == 0
+    assert collator_compare("a", "A", "en", true, false) < 0
+    assert collator_compare("a", "á", "en", false, false) == 0
+    assert collator_compare("a", "á", "en", false, true) < 0
+    assert collator_compare("ä", "ae", "de", false, false) == 0
+    assert collator_compare("ä", "ae", "de", false, true) != 0
+    assert collator_compare("z", "å", "sv", false, false) < 0
+    assert collator_compare("å", "ä", "sv", false, false) < 0
+    assert collator_compare("ä", "ö", "sv", false, false) < 0
+    assert collator_compare("α", "Α", "en", false, false) == 0
+    assert collator_compare("α", "Α", "en", true, false) < 0
+    assert collator_compare("ά", "α", "en", false, false) == 0
+    assert collator_compare("ά", "α", "en", false, true) > 0
+    assert collator_compare("д", "Д", "en", false, false) == 0
+    assert collator_compare("д", "Д", "en", true, false) < 0
+    assert collator_compare("ё", "е", "en", false, false) == 0
+    assert collator_compare("ё", "е", "en", false, true) > 0
+}
+
+test "a collator resolves its locale" {
+    assert collator_locale("") == "en"
+    assert collator_locale("dk") == "en-US"
+    assert collator_locale("fr") == "en-US"
+    assert collator_locale("en-us") == "en-US"
+    assert collator_locale("de-DE") == "de-DE"
+}
+
+test "comparisons with a collator work out from expressions" {
+    assert collator_at(r#"["==", "a", "A", ["collator", {}]]"#, .Flag) == "true"
+    assert collator_at(r#"["<", "a", "B", ["collator", {"case-sensitive": true}]]"#, .Flag) == "true"
+    assert collator_at(r#"["resolved-locale", ["collator", {"locale": "dk"}]]"#, .Text) == "\"en-US\""
+    assert collator_at(r#"["resolved-locale", ["collator", {}]]"#, .Text) == "\"en\""
+    assert collator_at(r#"["resolved-locale", ["collator", 3]]"#, .Text) == "[1] Collator options argument must be an object."
+    assert collator_at(r#"["==", 1, 2, ["collator", {}]]"#, .Flag) == " Cannot use collator to compare non-string types."
+}
+
+test "a comparison with a collator needs no feature" {
+    let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(r#"["resolved-locale", ["collator", {}]]"#))?)
+    let e = Expression.read(given, .Text)?
+    assert e.always() is .Some(_) && !e.needs.feature && !e.needs.zoom
+}

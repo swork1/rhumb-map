@@ -175,11 +175,11 @@ pub fn Style.add_layer(mut style: Style, given: str, before: Option<str>, mut kn
         style.add_source(id, source, mut known)?
         text = with_field(text, "source", .Some(std.json.encode(id.clone())))?
     }
-    let (_, layer) = try { read_layer(text, "layer \"$id\"", known, mut style)? } catch {
+    let (_, layer, custom) = try { read_layer(text, "layer \"$id\"", known, mut style)? } catch {
         BadStyle { at, why } => { known.truncate(sources); fail BadStyle { at, why } }
         e => { known.truncate(sources); fail BadStyle { at: "layer \"$id\"", why: "is not JSON: ${e.format()}" } }
     }
-    style.put_layer(Written { id, text }, layer, before)?
+    style.put_layer(Written { id, text, custom }, layer, before)?
 }
 
 /// Where a layer is in the list.
@@ -227,14 +227,14 @@ pub fn Style.edit(mut style: Style, id: str, part: str, value: Option<str>, know
 
 pub fn Style.read_again(mut style: Style, id: str, text: str, known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
     let at = style.place_of(id)?
-    let (_, now) = read_layer(text, "layer \"$id\"", known, mut style)?
+    let (_, now, custom) = read_layer(text, "layer \"$id\"", known, mut style)?
     let drawn = now.clone()
     // It is still the same layer, so what was made for it can be used again.
     if now is .Some(l) && style.drawn(id) is .Some(old) { drawn = .Some(Layer { number: old.number, ..l.clone() }) }
     let before: Option<str> = if at + 1 < style.written.len() { .Some(style.written[at + 1].id.clone()) } else { .None }
     let _ = style.written.try_remove(at)
     style.layers.retain({ l => l.id != id })
-    style.put_layer(Written { id: id.clone(), text: text.clone() }, drawn, before)?
+    style.put_layer(Written { id: id.clone(), text: text.clone(), custom }, drawn, before)?
 }
 
 /// Makes room for other filters, orders, layouts and ends of lines. What was made with one that is not used any more has to go before the next change.
@@ -285,6 +285,8 @@ pub fn Style.source_text(style: Style, id: str) -> Option<str> {
 
 pub fn Style.source_ids(style: Style) -> Vec<str> { [k.source.id.clone() for k in style.known] }
 
+pub fn Style.layer_order(style: Style) -> Vec<str> { [l.id.clone() for l in style.written] }
+
 pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => k.source.id == id && k.source.geojson is .Some(_) }) }
 
 /// The data of a source that no layer uses yet.
@@ -316,7 +318,7 @@ pub fn Style.put_rest(mut style: Style, name: str, value: Option<str>) {
 pub fn Style.to_json(style: Style) -> str {
     let parts = ["${std.json.encode(name.clone())}:$value" for (name, value) in style.rest]
     let sources = ["${std.json.encode(k.source.id.clone())}:${k.text}" for k in style.known]
-    let layers = [l.text.clone() for l in style.written]
+    let layers = [l.text.clone() for l in style.written if !l.custom]
     parts.push("\"sources\":{${std.text.join(sources, ",")}}")
     parts.push("\"layers\":[${std.text.join(layers, ",")}]")
     "{${std.text.join(parts, ",")}}"

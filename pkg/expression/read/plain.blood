@@ -81,6 +81,7 @@ priv fn signature(name: str, count: u64) -> Option<Signature> {
         "rgb" => takes(.Rgba, [.Number, .Number, .Number], .Color),
         "rgba" => takes(.Rgba, [.Number, .Number, .Number, .Number], .Color),
         "image" => takes(.ToImage, [.Text], .Image),
+        "resolved-locale" => takes(.ResolvedLocale, [.Collator], .Text),
         "error" => takes(.Error, [.Text], .Never),
         _ => .None,
     }
@@ -104,7 +105,7 @@ priv fn plain(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
 /// The expressions of the spec that are not here yet.
 priv fn is_known(name: str) -> bool {
     match name {
-        "collator" | "distance" | "elevation" | "resolved-locale" => true,
+        "elevation" => true,
         _ => false,
     }
 }

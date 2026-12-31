@@ -11,17 +11,21 @@ pub struct HeightTable {
     slopes: u64,
     heights: u64,
     pub around: u64,
+    /// The version of the heights of this tile that it was made of.
+    version: u64,
 }
 
 pub fn HeightTable.numbers(t: HeightTable) -> Vec<u64> { [n for n in [t.slopes, t.heights] if n != 0] }
 
 /// Takes the pixels of a picture of heights for a source that draws hillshade. Returns false when nobody waits for it.
-pub fn RasterSource.give_heights(mut r: RasterSource, number: u64, width: u64, height: u64, pixels: [u8], now: f64, mut news: News) -> bool {
+pub fn RasterSource.give_heights(mut r: RasterSource, number: u64, width: u64, height: u64, pixels: [u8], now: f64, expires: f64, mut news: News) -> bool {
     let .Some(key) = r.place_of_order(number) else { return false }
     let .Some(enc) = r.encoding else { return r.refuse(number, "a picture of heights for a source that has none", mut news) }
     let .Some(grid) = heights.Grid.read(width, height, pixels, enc) else { return r.refuse(number, "a picture of $width by $height pixels cannot be used", mut news) }
+    r.grid_version += 1
+    r.grid_versions.insert(key, r.grid_version)
     r.grids.insert(key, grid)
-    r.give_picture(number, now)
+    r.give_picture(number, now, expires, mut news)
 }
 
 /// The height of a pixel of a tile, which can be one beside the tile. If the next tile is not here, that is as high as the last one in this.
@@ -62,11 +66,14 @@ priv fn RasterSource.around_of(r: RasterSource, key: u64) -> u64 {
     around
 }
 
+/// The version of the heights of this tile, or 0 before they arrived.
+priv fn RasterSource.grid_of(r: RasterSource, key: u64) -> u64 { r.grid_versions.get_cloned(key) ?? 0 }
+
 /// Gives the heights of a tile to the graphics card, which finds the slopes. The numbers are new ones, so that pictures of the ground with the old one are painted again.
 priv fn RasterSource.make_table(mut r: RasterSource, key: u64, around: u64, needs: (bool, bool), mut steps: Vec<f32>, mut view: View) {
     let .Some(grid) = r.grids.get_view(key) else { return }
     if r.tables.get_view(key) is .Some(old) { for n in old.numbers() { view.news.gone_pictures.push(n) } }
-    let table = HeightTable { slopes: 0, heights: 0, around }
+    let table = HeightTable { slopes: 0, heights: 0, around, version: r.grid_of(key) }
     if needs.0 { view.counter += 1; table.slopes = view.counter }
     if needs.1 { view.counter += 1; table.heights = view.counter }
     let spot = tiles.key_spot(key)
@@ -102,8 +109,9 @@ pub fn View.make_height_tables(mut view: View, mut steps: Vec<f32>, s: style.Sty
         for is_new in [true, false] {
             for key in keys {
                 let around = r.around_of(key)
+                let version = r.grid_of(key)
                 let old = r.tables.get_view(key)
-                let lacks = if old is .Some(t) { needs.0 && t.slopes == 0 || needs.1 && t.heights == 0 } else { true }
+                let lacks = if old is .Some(t) { needs.0 && t.slopes == 0 || needs.1 && t.heights == 0 || t.version != version } else { true }
                 if is_new != lacks || !lacks && old is .Some(t) && t.around == around { continue }
                 if view.tables_made < TABLES_MOST { r.make_table(key, around, needs, mut steps, mut view) } else { view.tables_wait = true; view.fading = true }
             }

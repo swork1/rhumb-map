@@ -23,14 +23,14 @@ export async function deliver({ number, url, start, end, picture, raster, height
       return !isRemoved();
     }
     if (part.missing) engine.refuse(number, "");
-    else if (!picture || (raster && part.bytes.length === 0)) engine.give(number, part.whole, part.bytes);
+    else if (!picture || (raster && part.bytes.length === 0)) engine.give(number, part.whole, part.bytes, part.expires);
     else if (heights) {
       const pixels = await readPicture(part.bytes, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-      if (!isRemoved()) engine.giveHeights(number, pixels);
+      if (!isRemoved()) engine.giveHeights(number, pixels, part.expires);
     } else if (raster) {
       const bitmap = await createImageBitmap(new Blob([part.bytes]));
       try {
-        if (!isRemoved()) addRaster(number, bitmap);
+        if (!isRemoved()) addRaster(number, bitmap, part.expires);
       } finally {
         bitmap.close();
       }
@@ -38,7 +38,7 @@ export async function deliver({ number, url, start, end, picture, raster, height
       const pixels = await readPicture(part.bytes);
       if (isRemoved()) return false;
       pictures.add(number, pixels);
-      engine.givePicture(number, pixels);
+      engine.givePicture(number, pixels, part.expires);
     }
   } catch (error) {
     if (!isRemoved()) engine.refuse(number, error.message);

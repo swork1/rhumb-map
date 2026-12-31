@@ -59,6 +59,8 @@ pub struct Tile {
     waits: bool,
     /// The start and the version of the letters that its words were made with.
     letters_seen: (u64, u64),
+    /// Its bytes came again, so it stays drawn until the new shapes are ready.
+    renew: bool,
 }
 
 /// What the page has as shape `number`: so many points of triangles, then so many of edges.
@@ -252,7 +254,7 @@ pub fn MapFile.order(mut file: MapFile, mut news: News, mut counter: u64) {
 pub fn MapFile.mark_blank(mut file: MapFile, place: rhumb_tile.Place, stock: Stock) {
     let key = place.key()
     if file.tiles.contains(key) { return }
-    file.tiles.insert(key, Tile { done: [], wishes: file.wishes, made: [], size: 0, zoom: place.z.to_f64(), images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version) })
+    file.tiles.insert(key, Tile { done: [], wishes: file.wishes, made: [], size: 0, zoom: place.z.to_f64(), images: [], images_version: stock.images.version, waits: false, letters_seen: (stock.letters.atlas.start, stock.letters.version), renew: false })
 }
 
 /// Lets go of what was read, when that is much, but never while tiles are on their way. What a page can ask about has to
@@ -262,7 +264,11 @@ pub fn MapFile.make_room(mut file: MapFile, spots: Vec<camera.Spot>, asked: bool
         let active = std.Set<u64>.new()
         for spot in spots { let _ = active.insert(place_of(spot).key()) }
         for key in file.tiles.keys() { let _ = active.insert(key) }
-        file.source.tidy_mvt(KEEP, active)
+        let dropped = file.source.tidy_mvt(KEEP, active)
+        if std.mem.take(mut file.vector) is .Some(v) {
+            for key in dropped { let _ = v.expires.remove(key) }
+            file.vector = .Some(v)
+        }
         return
     }
     if !file.settled || asked && !spots.any({ spot => !file.full.contains(place_of(spot).key()) }) { return }
@@ -319,7 +325,11 @@ pub fn MapFile.held(file: MapFile, place: rhumb_tile.Place, wanted: Wanted) -> O
 
 /// Takes the bytes of an order. An order from an earlier style is not known any more, and its bytes are left alone.
 /// `whole` says that the server sent the whole file instead of a part.
-pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) {
+pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) { view.give_until(number, whole, 0.0, move bytes) }
+
+/// The same, for a tile that expires at `expires`, in milliseconds since the page started. 0 for never.
+pub fn View.give_until(mut view: View, number: u64, whole: bool, expires: f64, move bytes: Vec<u8>) {
+    let expires = if expires > view.time { expires } else { 0.0 }
     if view.give_sheet(number, bytes) || view.give_letters(number, bytes) { return }
     if std.mem.take(mut view.ground) is .Some(g) {
         let hit = g.source.give_meta(number, bytes, mut view.news) || g.source.give_nothing(number)
@@ -333,9 +343,13 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
             if hit { return }
         }
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
-            let hit = v.give(number, move bytes.clone(), mut view.files[i].source, mut view.news)
+            let hit = v.give(number, move bytes.clone(), expires, mut view.files[i].source, mut view.news)
+            let renewed = v.take_renewed()
             view.files[i].vector = .Some(v)
-            if hit { return }
+            if hit {
+                if renewed is .Some(key) { view.files[i].renew_tile(key, mut view.news) }
+                return
+            }
         }
         let .Some(at) = view.files[i].settle(number) else { continue }
         let had_data = view.files[i].source.zooms() is .Some(_)
@@ -345,6 +359,16 @@ pub fn View.give(mut view: View, number: u64, whole: bool, move bytes: Vec<u8>) 
         // Other GeoJSON came for what was there.
         if at == source.WHOLE && had_data { view.files[i].drop_tiles(mut view.news) }
         return
+    }
+}
+
+/// Says that a tile whose bytes came again must be made from the new ones. Its shapes stay until the new ones are ready.
+pub fn MapFile.renew_tile(mut file: MapFile, key: u64, mut news: News) {
+    if file.half is .Some(half) && half.key == key { file.forget_half(mut news) }
+    if file.tiles.remove(key) is .Some(old) {
+        let tile = old
+        tile.renew = true
+        file.tiles.insert(key, tile)
     }
 }
 

@@ -15,7 +15,7 @@ export class StyleCalls extends Moves {
 
   getStyle() { return this.#engine.written("style"); }
   getLayer(id) { return this.#engine.written("layer", id); }
-  getLayersOrder() { return this.getStyle()?.layers.map((l) => l.id) ?? []; }
+  getLayersOrder() { return this.#engine.written("order") ?? []; }
   getFilter(id) { return this.getLayer(id)?.filter; }
   getPaintProperty(id, name) { return this.getLayer(id)?.paint?.[name]; }
   getLayoutProperty(id, name) { return this.getLayer(id)?.layout?.[name]; }

@@ -46,7 +46,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         let kind = if o.url != "" && o.text != "" { "FontFace" } else { "Glyphs" }
         view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), kind, ..Order.download(o.number, o.url, 0, 0, false) })
     }
-    let d = Drawing { steps: [graphics.CLEAR, 0.0, 0.0, 0.0, 0.0], complete }
+    let d = Drawing { steps: [graphics.CLEAR, 0.0, 0.0, 0.0, if view.helps.overdraw { 1.0 } else { 0.0 }], complete }
     view.drawings += 1
     if eye.pitch() != 0.0 || eye.roll() != 0.0 { let ((up, lean), (right, higher)) = (eye.tilt(), eye.aside()); for n in [graphics.TILT, up.to_f32(), lean.to_f32(), right.to_f32(), higher.to_f32(), eye.roll_cos.to_f32(), eye.roll_sin.to_f32()] { d.steps.push(n) } }
     let shown: Vec<Vec<Shown>> = []
@@ -88,7 +88,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
-        if s.terrain is .Some(_) && !s.layers[i].stands() { continue }
+        if s.terrain is .Some(_) && !s.layers[i].stands() && !(s.layers[i].look is .Custom { .. }) { continue }
         if s.layers[i].source() is .Some(from) && !view.files[from].has_pictures() && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
             .Background { background: b } => {
@@ -99,7 +99,8 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                 let c = b.color_at(eye.zoom())
                 let premultiplied = times_alpha(c)
                 // Backgrounds under everything else go in the first step.
-                if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
+                if view.helps.overdraw { d.steps.push(graphics.COVER); for part in premultiplied { d.steps.push(part) } }
+                else if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
                 else if c.a > 0.0 { d.steps.push(graphics.COVER); for part in premultiplied { d.steps.push(part) } }
             }
             .Circle { circle: c } => {
@@ -141,6 +142,10 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                     if layout.has_images_in_words() { view.draw_word_images(mut d.steps, from, symbol, layout, s.layers[i], old, eye) }
                 }
                 for (layer, frames) in view.rooms { if layer == number { for n in frames { d.steps.push(n) } } }
+            }
+            .Custom { custom: c } => {
+                clear = false
+                add_custom(mut d.steps, s.layers[i], c, s.terrain is .Some(_))
             }
             .Fill { .. } | .Line { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => {
                 clear = false
@@ -185,13 +190,14 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
     let complete = true
     let eye = from
     let before = view.news.orders.len()
+    let now = view.time
     let .Some(s) = view.style else { return true }
     let by = Maker {
         stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0, sends: view.sends, away: view.away,
     }
     if std.mem.take(mut view.ground) is .Some(g) {
         let times = if s.terrain is .Some(t) { t.exaggeration.number_at(eye.zoom(), .None) } else { 1.0 }
-        g.waits = !g.load(eye, times, view.ratio, view.drawings, mut by.news, mut by.counter)
+        g.waits = !g.load(eye, times, view.ratio, view.drawings, now, mut by.news, mut by.counter)
         if g.waits { complete = false }
         name_orders(mut by.news, mut before, g.id)
         // New heights can bring other tiles into view.
@@ -217,7 +223,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         }
         view.files[i].tall = std.num.max(view.files[i].tall, height_of_buildings(s, i, eye.zoom()))
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            let settled = r.load(eye, view.ratio, mut by.news, mut by.counter)
+            let settled = r.load(eye, view.ratio, now, mut by.news, mut by.counter)
             view.files[i].raster = .Some(r)
             view.files[i].settled = settled
             if !settled { complete = false }
@@ -231,7 +237,7 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         }
         let wanted = std.mem.take(mut view.files[i].wanted)
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
-            let (v_settled, spots) = v.load(view.files[i].eye(eye), view.files[i].source, mut by.news, mut by.counter)
+            let (v_settled, spots) = v.load(view.files[i].eye(eye), view.files[i].source, now, mut by.news, mut by.counter)
             view.files[i].vector = .Some(v)
             view.files[i].make_room(spots, view.asked)
             let here = true
@@ -253,8 +259,9 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
         let spots = view.files[i].spots(eye)
         view.files[i].make_room(spots, view.asked)
         let here = true
+        let tile_zoom = eye.zoom()
         for spot in spots {
-            if !view.files[i].load(place_of(spot), wanted, s, eye.zoom(), mut by) { here = false }
+            if !view.files[i].load(place_of(spot), wanted, s, tile_zoom, mut by) { here = false }
         }
         // What is drawn comes first.
         if view.asked && here { for spot in spots { if !view.files[i].load_all(place_of(spot), wanted) { here = false } } }
@@ -299,7 +306,7 @@ pub fn View.wanted(view: View, source: u64) -> Vec<Making> {
     if view.style is .Some(s) {
         for layer in s.layers {
             let (from, wanted, looks, measured, offset) = match layer.look {
-                .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => { continue }
+                .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Custom { .. } => { continue }
                 .Fill { fill: f } => (f.source, wanted_areas(f), f.by_feature.clone(), false, false),
                 .Line { line: l } => (l.source, wanted_lines(l), l.by_feature.clone(), l.dashes is .Some(_) || l.pattern is .Some(_), l.has_offset()),
                 .Circle { circle: c } => (c.source, wanted_circles(c), c.by_feature.clone(), false, false),

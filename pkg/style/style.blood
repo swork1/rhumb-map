@@ -60,6 +60,7 @@ pub struct Style {
 pub struct Written {
     id: str,
     text: str,
+    custom: bool,
 }
 
 pub struct Source {
@@ -183,6 +184,13 @@ pub enum Look {
     Hillshade { hillshade: Hillshade }
     Relief { relief: Relief }
     Heatmap { heatmap: Heatmap }
+    Custom { custom: Custom }
+}
+
+/// A layer that the page draws itself, with WebGL.
+pub struct Custom {
+    /// Whether it shares the depth buffer with buildings.
+    pub is3d: bool
 }
 
 /// Picture tiles such as satellite imagery.
@@ -436,6 +444,7 @@ pub fn Layer.source(layer: Layer) -> Option<u64> {
         .Hillshade { hillshade: h } => .Some(h.source),
         .Relief { relief: r } => .Some(r.source),
         .Heatmap { heatmap: h } => .Some(h.source),
+        .Custom { .. } => .None,
     }
 }
 
@@ -448,7 +457,7 @@ pub fn Layer.rounding(layer: Layer) -> Option<u64> { match layer.look { .Fill { 
 
 pub fn Layer.filter(layer: Layer) -> Option<u64> {
     match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => .None,
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Custom { .. } => .None,
         .Fill { fill: f } => f.filter,
         .Line { line: l } => l.filter,
         .Circle { circle: c } => c.filter,
@@ -464,7 +473,7 @@ pub fn Layer.stands(layer: Layer) -> bool { layer.look is .Symbol { .. } || laye
 /// In which layer of the source's tiles its features are.
 pub fn Layer.source_layer(layer: Layer) -> str {
     match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => "",
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Custom { .. } => "",
         .Fill { fill: f } => f.source_layer.clone(),
         .Line { line: l } => l.source_layer.clone(),
         .Circle { circle: c } => c.source_layer.clone(),
@@ -477,7 +486,7 @@ pub fn Layer.source_layer(layer: Layer) -> str {
 /// What the looks of its features depend on. For icons and words that is nothing here.
 pub fn Layer.needs(layer: Layer) -> expression.Needs {
     let of = match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } => Option<expression.Needs>.None,
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Symbol { .. } | .Custom { .. } => Option<expression.Needs>.None,
         .Fill { fill: f } => f.by_feature.clone(),
         .Line { line: l } => l.by_feature.clone(),
         .Circle { circle: c } => c.by_feature.clone(),
@@ -490,7 +499,7 @@ pub fn Layer.needs(layer: Layer) -> expression.Needs {
 /// Whether any of its looks differ by feature.
 pub fn Layer.differs(layer: Layer) -> bool {
     match layer.look {
-        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } => false,
+        .Background { .. } | .Raster { .. } | .Hillshade { .. } | .Relief { .. } | .Custom { .. } => false,
         .Fill { fill: f } => f.by_feature is .Some(_),
         .Line { line: l } => l.by_feature is .Some(_),
         .Circle { circle: c } => c.by_feature is .Some(_),

@@ -35,21 +35,38 @@ test "a background is black unless the style says so" {
 test "what cannot be drawn yet is left out, and named" {
     let s = Style.from_json(r#"{"version": 8, "name": "x", "metadata": {"a": [1]}, "sources": {"s": {"type": "vector", "url": "/a.json"}, "t": {"type": "raster-dem", "url": "/t.json"}}, "zoom": 3,
         "projection": {"type": "globe"}, "terrain": {"source": "t"}, "fog": {"star-intensity": 0.5}, "layers": [
-        {"id": "b", "type": "background", "paint": {"background-opacity": ["distance", {}], "background-pattern": "p"}},
+        {"id": "b", "type": "background", "paint": {"background-opacity": ["number-format", 1, {"locale": "zz"}], "background-pattern": "p"}},
         {"id": "c", "type": "model", "source": "s"},
         {"id": "d", "type": "line", "source": "s", "source-layer": "x", "layout": {"visibility": "none"}},
         {"id": "e", "ref": "c"},
-        {"id": "f", "type": "background", "layout": {"visibility": ["resolved-locale"]}}]}"#)?
+        {"id": "f", "type": "background", "layout": {"visibility": ["number-format", 1, {"locale": "zz"}]}}]}"#)?
     assert s.layers.len() == 0
     assert s.zoom == .Some(3.0)
     let said = std.text.join(s.unsupported, "\n")
     std.test.assert_eq("said", said, std.text.join([
         "projection", "star-intensity of fog",
-        "layer \"b\": the expression \"distance\" for background-opacity",
+        "layer \"b\": the locale \"zz\" for \"number-format\" for background-opacity",
         "layer \"c\": type \"model\"",
-        "layer \"e\", which has no type",
-        "layer \"f\": the expression \"resolved-locale\" for visibility",
+        "layer \"e\": type \"model\"",
+        "layer \"f\": the locale \"zz\" for \"number-format\" for visibility",
     ], "\n"))
+}
+
+test "a layer with ref takes the type, source, filter and layout of the layer it names" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"s": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [
+        {"id": "a", "type": "fill", "source": "s", "filter": ["==", "x", 1], "layout": {"fill-sort-key": ["get", "k"]}, "paint": {"fill-color": "red"}},
+        {"id": "b", "ref": "a", "paint": {"fill-color": "blue", "fill-opacity": 0.5}}]}"#)?
+    assert s.unsupported.len() == 0 && s.layers.len() == 2
+    let b = s.layers[1].clone()
+    assert b.id == "b" && b.filter() is .Some(_) && b.sort() is .Some(_)
+    let .Fill { fill: f } = b.look else { fail std.Malformed { at: 0 } }
+    assert f.source == 0 && f.color_at(3.0, .None) == color.Color { r: 0.0, g: 0.0, b: 1.0, a: 0.5 }
+    assert f.opacity.number_at(3.0, .None) == 0.5
+}
+
+test "a layer with no type and no ref is refused" {
+    assert error(with_layers(r#"{"id": "a"}"#)) == "layers[0] has no type or ref"
+    assert error(with_layers(r#"{"id": "b", "ref": "a"}"#)) == "layers[0].ref is \"a\", which is not a layer"
 }
 
 test "a heatmap has its radius, weight, intensity, colors and opacity" {

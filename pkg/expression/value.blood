@@ -15,6 +15,8 @@ pub enum Value {
     Image { names: Vec<str> }
     /// A text of which the parts look different.
     Formatted { sections: Vec<Section> }
+    /// How texts are compared, from `collator`.
+    Collator { locale: str, case_sensitive: bool, diacritic_sensitive: bool }
 }
 
 /// A value of this type, as an expression that says nothing about it has.
@@ -28,6 +30,7 @@ pub fn Value.type_of(value: Value) -> Type {
         .Object { .. } => .Object,
         .Image { .. } => .Image,
         .Formatted { .. } => .Formatted,
+        .Collator { .. } => .Collator,
         .List { items } => {
             let of = Type.Any
             for i in 0..items.len() {
@@ -71,6 +74,7 @@ pub fn Value.to_text(value: Value) -> str {
         .Null => "",
         .Text { text } => text.clone(),
         .Image { names } => names[0].clone(),
+        .Collator { locale, .. } => locale.clone(),
         .Formatted { sections } => std.text.join([part.text.clone() for part in sections], ""),
         .Color { color: exact } => {
             let c = exact.shown()
@@ -95,7 +99,7 @@ pub fn Value.push_json(value: Value, mut b: std.bytes.Bytes) {
         .Number { n } => push_number(mut b, n),
         .Flag { on } => b.push_str(if on { "true" } else { "false" }),
         .Text { text } => push_json_text(mut b, text),
-        .Color { .. } | .Image { .. } | .Formatted { .. } => push_json_text(mut b, value.to_text()),
+        .Color { .. } | .Image { .. } | .Formatted { .. } | .Collator { .. } => push_json_text(mut b, value.to_text()),
         .List { items } => {
             b.push_byte('[')
             for i in 0..items.len() {

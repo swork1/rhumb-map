@@ -3,7 +3,6 @@ namespace expression
 
 priv fn compare(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
     need_count(c, 2, 3)?
-    if count(c) == 3 { fail NotYet { what: "the expression \"collator\"" } }
     let op = match c.name {
         "==" => Op.Equal,
         "!=" => Op.Unequal,
@@ -28,6 +27,13 @@ priv fn compare(c: Call, mut scope: Scope) -> Node fails { Wrong, NotYet } {
         let b = args.pop() catch { _ => fail wrong(c, "has nothing to compare") }
         let a = args.pop() catch { _ => fail wrong(c, "has nothing to compare") }
         args = [fit(a, right, .Check, "${c.at}[1]")?, fit(b, left, .Check, "${c.at}[2]")?]
+    }
+    if count(c) == 3 {
+        let collator = arg(c, 3, .Collator, .Check, mut scope)?
+        let left = args[0].type.clone()
+        let right = args[1].type.clone()
+        if (left != .Text && left != .Any) || (right != .Text && right != .Any) { fail wrong(c, "Cannot use collator to compare non-string types.") }
+        args.push(collator)
     }
     Node { type: .Flag, op, args }
 }

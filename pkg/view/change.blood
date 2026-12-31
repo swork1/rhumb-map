@@ -79,7 +79,7 @@ pub fn MapFile.keep_only(mut file: MapFile, wanted: Vec<Making>, mut news: News)
     file.remember(wanted)
     for key in file.tiles.keys() {
         let .Some(old) = file.tiles.remove(key) else { continue }
-        let tile = Tile { done: [], wishes: 0, made: [], size: 0, zoom: old.zoom, images: old.images.clone(), images_version: old.images_version, waits: old.waits, letters_seen: old.letters_seen }
+        let tile = Tile { done: [], wishes: 0, made: [], size: 0, zoom: old.zoom, images: old.images.clone(), images_version: old.images_version, waits: old.waits, letters_seen: old.letters_seen, renew: false }
         for d in old.done { if wanted.any({ w => w.of == d.of }) { tile.done.push(d.clone()) } }
         let made = std.mem.take(mut old.made)
         made.reverse()

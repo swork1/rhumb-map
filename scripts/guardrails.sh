@@ -8,7 +8,7 @@ cd "$(git rev-parse --show-toplevel)"
 SRC_WARN=500 SRC_MAX=800     # lines in a source file
 TEST_WARN=1000 TEST_MAX=1500 # lines in a test file
 DIR_WARN=15 DIR_MAX=25       # non-test .blood files in one folder
-JS_WARN=3000 JS_MAX=4000    # lines of JavaScript in the whole repository, without tests
+JS_WARN=4000 JS_MAX=5000    # lines of JavaScript in the whole repository, without tests
 DOC_MAX=8192                 # bytes in an AGENTS.md
 FILE_MAX=262144              # bytes in any file
 

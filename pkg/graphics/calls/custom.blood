@@ -1,0 +1,46 @@
+/// Custom layers: the page draws them itself, so their steps become calls for the page.
+namespace graphics
+
+/// Whether this custom layer is already in the list to prerender.
+priv fn Teller.prerenders(t: Teller, steps: Vec<f32>, at: u64, count: u64) -> bool {
+    let i = 0u64
+    while i < t.prerender.len() {
+        let len = t.prerender[i + 3].to_u64()
+        if len == count {
+            let same = true
+            for j in 0..count { if t.prerender[i + 4 + j] != steps[at + 4 + j] { same = false } }
+            if same { return true }
+        }
+        i += 4 + len
+    }
+    false
+}
+
+/// Turns a [[CUSTOM_LAYER]] step into a call. A terrain tile adds the size of its picture. A layer on the screen prerenders before
+/// the calls of the frame.
+pub fn Teller.custom(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
+    if steps[at] != CUSTOM_LAYER { return at }
+    let mode = steps[at + 1]
+    let count = steps[at + 3].to_u64()
+    let after = at + 4 + count
+    let how = if t.overdraw { steps[at + 2] + COUNTED } else { steps[at + 2] }
+    t.calls.push(CUSTOM_CALL)
+    t.calls.push(mode)
+    t.calls.push(how)
+    for i in 3..after - at { t.calls.push(steps[at + i]) }
+    if mode == 2.0 {
+        for i in 0..4 { t.calls.push(steps[after + i]) }
+        t.calls.push(t.paper.width)
+        t.calls.push(t.paper.height)
+        after + 4
+    } else {
+        if !t.prerenders(steps, at, count) {
+            t.prerender.push(CUSTOM_CALL)
+            t.prerender.push(3.0)
+            t.prerender.push(0.0)
+            t.prerender.push(count.to_f32())
+            for i in 0..count { t.prerender.push(steps[at + 4 + i]) }
+        }
+        after
+    }
+}

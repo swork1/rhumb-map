@@ -1,0 +1,9 @@
+namespace camera
+
+test "a scale bar picks a round length and its unit" {
+    assert scale_bar(488800.0, 100.0, "metric") == "61\u{0}Kilometers\u{0}300"
+    assert scale_bar(1000.0, 100.0, "metric") == "100\u{0}Kilometers\u{0}1"
+    assert scale_bar(4.0, 100.0, "metric") == "75\u{0}Meters\u{0}3"
+    assert scale_bar(0.001 * 1852.0, 100.0, "nautical") == "100\u{0}NauticalMiles\u{0}0.001"
+    assert scale_bar(5000.0 * 0.3048, 100.0, "imperial") == "100\u{0}Feet\u{0}5000"
+}

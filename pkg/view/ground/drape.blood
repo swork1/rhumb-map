@@ -40,7 +40,7 @@ pub struct Net {
 /// The tile of heights, and which of those around it were here: a bit for each.
 @derive(Copy, Eq)
 pub enum From {
-    Tile { key: u64, around: u64 }
+    Tile { key: u64, around: u64, version: u64 }
     Parts
     /// The server has no heights here.
     Sea
@@ -94,7 +94,8 @@ pub fn Ground.under(g: Ground, spot: camera.Spot) -> From {
                 let (column, row) = ((x + across + i % 3 - 1) % across, y + i / 3)
                 if row > 0 && row <= across && g.grids.contains(tiles.tile_key(z, column, row - 1)) { around = around | (1u64 << i) }
             }
-            return .Tile { key, around }
+            let version = g.versions.get_cloned(key) ?? 0
+            return .Tile { key, around, version }
         }
         if z == 0 { break }
         z -= 1
@@ -295,6 +296,7 @@ pub fn View.draw_picture(mut view: View, mut steps: Vec<f32>, mut g: Ground, s: 
             if c.a > 0.0 { list.push(graphics.COVER); for part in times_alpha(c) { list.push(part) } }
             continue
         }
+        if layer.look is .Custom { .. } { add_custom_tile(mut list, layer, area); continue }
         let .Some(from) = layer.source() else { continue }
         if layer.look is .Heatmap { heatmap: h } {
             if h.opacity.number_at(zoom, .None) > 0.0 { add_heatmap(mut list, view.files[h.source], tiles_near(shown[h.source], area), h, layer.number, eye) }

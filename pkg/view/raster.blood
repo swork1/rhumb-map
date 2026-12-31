@@ -37,6 +37,9 @@ pub struct RasterSource {
     tables: std.Map<u64, HeightTable>,
     /// How many tiles to keep that are not needed now.
     keep: u64,
+    /// Counts the changes of the heights of its tiles, and when each changed last.
+    grid_version: u64,
+    grid_versions: std.Map<u64, u64>,
 }
 
 @derive(Copy)
@@ -44,6 +47,8 @@ pub struct RasterTile {
     spot: camera.Spot,
     texture: u64,
     loaded_at: f64,
+    /// When it expires, in milliseconds since the page started. 0 for never.
+    expires: f64,
 }
 
 pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
@@ -66,6 +71,8 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         grids: std.Map.new(),
         tables: std.Map.new(),
         keep: RASTER_KEEP,
+        grid_version: 0,
+        grid_versions: std.Map.new(),
     }
 }
 
@@ -83,7 +90,7 @@ pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spo
 }
 
 /// Asks for TileJSON or visible tile pictures, cancelling downloads no longer needed. Returns whether nothing is pending.
-pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mut news: News, mut counter: u64) -> bool {
+pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, now: f64, mut news: News, mut counter: u64) -> bool {
     if r.failed { return true }
     let .Some(info) = r.info else {
         if r.meta_order is .None {
@@ -111,7 +118,11 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, mu
     r.missing = r.missing.intersection(wanted.clone())
     for s in spots {
         let key = tiles.tile_key(s.z, s.x, s.y)
-        if r.tiles.contains(key) || r.loading.contains(key) || r.missing.contains(key) || r.blank.contains(key) { continue }
+        if r.loading.contains(key) || r.missing.contains(key) || r.blank.contains(key) { continue }
+        if r.tiles.get_cloned(key) is .Some(tile) {
+            if !(tile.expires > 0.0 && tile.expires <= now) { continue }
+            r.tiles.insert(key, RasterTile { expires: 0.0, ..tile })
+        }
         let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, ratio)
         counter += 1
         r.loading.insert(key, counter)
@@ -197,6 +208,7 @@ pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cance
         if r.tables.remove(key) is .Some(table) { for n in table.numbers() { gone.push(n) } }
     }
     r.grids = std.Map.new()
+    r.grid_versions = std.Map.new()
     r.used = std.Map.new()
     r.missing = std.Set.new()
     r.blank = std.Set.new()
@@ -274,15 +286,29 @@ pub fn RasterSource.has_none(r: RasterSource, spot: camera.Spot) -> bool {
 /// The closest zoom that it has tiles of.
 pub fn RasterSource.most_zoom(r: RasterSource) -> u64 { if r.info is .Some(info) { std.num.min(info.max_zoom, 30) } else { 0 } }
 
-pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f64) -> bool {
+pub fn RasterSource.give_picture(mut r: RasterSource, number: u64, loaded_at: f64, expires: f64, mut news: News) -> bool {
     for key in r.loading.keys() {
         if r.loading.get_cloned(key) != .Some(number) { continue }
         let _ = r.loading.remove(key)
         let spot = tiles.key_spot(key)
-        r.tiles.insert(key, RasterTile { spot, texture: number, loaded_at })
+        let at = loaded_at
+        if r.tiles.get_cloned(key) is .Some(old) {
+            at = old.loaded_at
+            news.gone_pictures.push(old.texture)
+        }
+        r.tiles.insert(key, RasterTile { spot, texture: number, loaded_at: at, expires })
         return true
     }
     false
+}
+
+/// When the next tile of this source expires, after `now`, in milliseconds since the page started. 0 when none does.
+pub fn RasterSource.next_expiry(r: RasterSource, now: f64) -> f64 {
+    let most = 0.0
+    for key in r.tiles.keys() {
+        if r.tiles.get_cloned(key) is .Some(tile) && tile.expires > now && (most == 0.0 || tile.expires < most) { most = tile.expires }
+    }
+    most
 }
 
 pub fn RasterSource.refuse(mut r: RasterSource, number: u64, why: str, mut news: News) -> bool {
@@ -321,6 +347,7 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
         if r.tiles.remove(key) is .Some(tile) { news.gone_pictures.push(tile.texture) }
         if r.tables.remove(key) is .Some(table) { for n in table.numbers() { news.gone_pictures.push(n) } }
         let _ = r.grids.remove(key)
+        let _ = r.grid_versions.remove(key)
         let _ = r.used.remove(key)
     }
 }

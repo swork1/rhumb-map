@@ -1,0 +1,22 @@
+/// The length that a scale bar shows, rounded to a number that is easy to read.
+namespace camera
+
+/// `meters` is how long `width` pixels are on the earth. Returns the width of the bar in pixels, the name of its unit in `words.js`, and its number,
+/// with `\0` between them.
+pub fn scale_bar(meters: f64, width: f64, unit: str) -> str {
+    let (long_name, long, short_name, short): (str, f64, str, f64) = if unit == "imperial" { ("Miles", 1609.344, "Feet", 0.3048) }
+        else if unit == "nautical" { ("NauticalMiles", 1852.0, "", 0.0) }
+        else { ("Kilometers", 1000.0, "Meters", 1.0) }
+    let use_long = meters >= long || short == 0.0
+    let name = if use_long { long_name } else { short_name }
+    let length = if use_long { long } else { short }
+    let most = meters / length
+    let exponent = most.log10().floor().to_i64()
+    let zeros = std.f64.pow(10.0, exponent.to_f64())
+    let part = most / zeros
+    let digit: u64 = if part >= 5.0 { 5 } else if part >= 3.0 { 3 } else if part >= 2.0 { 2 } else { 1 }
+    let zeros_text = std.text.repeat("0", if exponent >= 0 { exponent.to_u64() } else { (-exponent - 1).to_u64() })
+    let nice = if exponent >= 0 { "$digit$zeros_text" } else { "0.${zeros_text}$digit" }
+    let pixels = (width * digit.to_f64() * zeros / most).round().to_u64()
+    "$pixels\0$name\0$nice"
+}

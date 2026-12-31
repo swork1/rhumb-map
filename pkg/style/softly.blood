@@ -173,7 +173,7 @@ priv fn Style.show_softly(mut style: Style, id: str, known: Vec<KnownSource>) fa
     let .Some(text) = style.layer_text(id) else { return }
     let paint = field_in(text, "paint")? ?? "{}"
     for one in style.softly { if one.layer == id { paint = with_field(paint, one.key, .Some(one.now.clone()))? } }
-    let (_, read) = read_layer(with_field(text, "paint", .Some(paint))?, "layer \"$id\"", known, mut style)?
+    let (_, read, _) = read_layer(with_field(text, "paint", .Some(paint))?, "layer \"$id\"", known, mut style)?
     // One that is hidden has nothing to show.
     let .Some(layer) = read else { return }
     for i in 0..style.layers.len() { if style.layers[i].id == id { style.layers[i] = Layer { number: style.layers[i].number, ..layer.clone() } } }

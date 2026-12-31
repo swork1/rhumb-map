@@ -67,6 +67,10 @@ pub struct View {
     helps: Helps,
     /// The room of the icons and words of each layer in the last drawing, by its number, if the page wants to see that.
     rooms: Vec<(u64, Vec<f32>)>,
+    /// The pitch above which photos are filtered sharply, in degrees.
+    anisotropic: f64,
+    /// The time of the last frame, in milliseconds since the page started.
+    time: f64,
 }
 
 /// What the page has to do or know, gathered until it asks.
@@ -141,7 +145,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, elevation: 0.0, clamped: true, skirts: true, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false }, rooms: [] }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, elevation: 0.0, clamped: true, skirts: true, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false, overdraw: false }, rooms: [], anisotropic: 20.0, time: 0.0 }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], warnings: [], tile_errors: [] } }
@@ -204,7 +208,12 @@ pub fn View.set_style_from(mut view: View, text: str, base: str, state: str) -> 
 pub fn View.text_of(mut view: View, what: str, id: str) -> str {
     if what == "source" || what == "style" { view.write_data() }
     let .Some(s) = view.style else { return "" }
-    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), "state" => s.state_text(), "waiting" => view.waiting(), "sources" => std.json.encode(s.source_ids()), "feature" => view.state_of(id), _ => s.to_json() }
+    match what { "layer" => s.layer_text(id) ?? "", "source" => s.source_text(id) ?? "", "credits" => view.credits(), "state" => s.state_text(), "waiting" => view.waiting(), "sources" => std.json.encode(s.source_ids()), "order" => std.json.encode(s.layer_order()), "feature" => view.state_of(id), _ => s.to_json() }
+}
+
+/// What a map says to people, by name, as JSON. A page can give other words for these names with `locale`.
+pub fn words_json() -> str {
+    r#"{"AttributionControl.ToggleAttribution":"Show or hide the credits","FullscreenControl.Enter":"Full screen","FullscreenControl.Exit":"Leave full screen","GeolocateControl.FindMyLocation":"Find my location","GeolocateControl.LocationNotAvailable":"The location is not available","Map.Title":"Map","Marker.Title":"Map marker","NavigationControl.ResetBearing":"Put north on top","NavigationControl.ZoomIn":"Zoom in","NavigationControl.ZoomOut":"Zoom out","Popup.Close":"Close popup","ScaleControl.Feet":"ft","ScaleControl.Meters":"m","ScaleControl.Kilometers":"km","ScaleControl.Miles":"mi","ScaleControl.NauticalMiles":"nm","ScrollZoomBlocker.CtrlMessage":"Hold Ctrl and scroll to zoom the map","ScrollZoomBlocker.CmdMessage":"Hold ⌘ and scroll to zoom the map","TouchPanBlocker.Message":"Use two fingers to move the map"}"#
 }
 
 pub fn View.take_news(mut view: View) -> News {
@@ -243,6 +252,34 @@ pub fn View.has_terrain(view: View) -> bool {
 }
 
 pub fn View.with_sight(view: View, eye: camera.Camera) -> camera.Camera { if view.sight is .Some(angle) { eye.seeing(angle) } else { eye } }
+
+/// Whether the map shows how often each pixel is drawn.
+pub fn View.counting(view: View) -> bool { view.helps.overdraw }
+
+/// When the next tile expires, after `now`, in milliseconds since the page started. 0 when none does.
+pub fn View.next_expiry(view: View, now: f64) -> f64 {
+    let most = 0.0
+    for i in 0..view.files.len() {
+        let one = if view.files[i].vector is .Some(v) { v.next_expiry(now) } else if view.files[i].raster is .Some(r) { r.next_expiry(now) } else { 0.0 }
+        if one > 0.0 && (most == 0.0 || one < most) { most = one }
+    }
+    if view.ground is .Some(g) {
+        let one = g.source.next_expiry(now)
+        if one > 0.0 && (most == 0.0 || one < most) { most = one }
+    }
+    most
+}
+
+/// The pitch above which photos are filtered sharply, in degrees. Returns 1 when it is above 180, 2 when below 0, and 0 when it is kept.
+pub fn View.set_anisotropic(mut view: View, pitch: f64) -> u32 {
+    if pitch > 180.0 { return 1 }
+    if pitch < 0.0 { return 2 }
+    view.anisotropic = pitch
+    0
+}
+
+/// The cosine of [[View.anisotropic]], which the graphics card's calls compare with how far the map is tilted.
+pub fn View.sharp_from(view: View) -> f32 { (view.anisotropic * std.f64.PI / 180.0).cos().to_f32() }
 
 pub fn View.padding(view: View) -> camera.Padding { view.padding }
 

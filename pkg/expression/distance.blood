@@ -1,0 +1,421 @@
+/// The shortest distance from a feature to a GeoJSON shape, as `distance` works it out.
+namespace expression
+
+@derive(Copy, Eq, std.Json)
+pub struct Spot { x: f64, y: f64 }
+
+/// Shapes of a feature or of a GeoJSON object. Points, lines and areas are kept apart.
+@derive(Eq, std.Json)
+pub struct Shapes {
+    pub points: Vec<Spot>,
+    pub lines: Vec<Vec<Spot>>,
+    pub polygons: Vec<Vec<Vec<Spot>>>,
+}
+
+@derive(Copy, Eq, std.Json)
+priv struct DistBox { left: f64, top: f64, right: f64, bottom: f64 }
+
+/// A shape that a `distance` expression is measured to. Its number stands for its text.
+@derive(Eq, std.Json)
+pub struct Target {
+    pub number: u64,
+    shapes: Shapes,
+    /// A box around each few segments of each line, to skip those that are far away.
+    line_chunks: Vec<Vec<DistBox>>,
+}
+
+/// How many units wide a tile is for expressions, as MapLibre keeps features.
+const TILE_UNITS: f64 = 8192.0
+const EARTH_A: f64 = 6378137.0
+const EARTH_E2: f64 = 0.00669437999014
+const DIST_NUMBERS: u64 = 4503599627370449
+const DEPTH_MOST: u64 = 64
+const SEGMENTS_EACH: u64 = 16
+
+priv fn field_of(value: Value, name: str) -> Option<Value> {
+    if value is .Object { names, values } {
+        if find(names, values, name) is .Some(found) { return .Some(found.to_owned()) }
+    }
+    .None
+}
+
+priv fn pair_of(value: Value) -> Option<Spot> {
+    if value is .List { items } && items.len() >= 2 {
+        if items[0] is .Number { n: x } && items[1] is .Number { n: y } {
+            if x.is_finite() && y.is_finite() { return .Some(Spot { x, y }) }
+        }
+    }
+    .None
+}
+
+priv fn points_of(value: Value) -> Option<Vec<Spot>> {
+    let .List { items } = value else { return .None }
+    let out: Vec<Spot> = []
+    for item in items { out.push(pair_of(item)?) }
+    .Some(out)
+}
+
+priv fn lines_of(value: Value) -> Option<Vec<Vec<Spot>>> {
+    let .List { items } = value else { return .None }
+    let out: Vec<Vec<Spot>> = []
+    for item in items { out.push(points_of(item)?) }
+    .Some(out)
+}
+
+priv fn polygons_of(value: Value) -> Option<Vec<Vec<Vec<Spot>>>> {
+    let .List { items } = value else { return .None }
+    let out: Vec<Vec<Vec<Spot>>> = []
+    for item in items { out.push(lines_of(item)?) }
+    .Some(out)
+}
+
+priv fn join(mut shapes: Shapes, one: Shapes) {
+    for p in one.points { shapes.points.push(p) }
+    for line in one.lines { shapes.lines.push(line.clone()) }
+    for poly in one.polygons { shapes.polygons.push(poly.clone()) }
+}
+
+priv fn parse_geo(value: Value, depth: u64) -> Option<Shapes> {
+    if depth > DEPTH_MOST { return .None }
+    let kind = field_of(value, "type")?.to_text()
+    let shapes = Shapes { points: [], lines: [], polygons: [] }
+    match kind {
+        "Point" => shapes.points.push(pair_of(field_of(value, "coordinates")?)?),
+        "MultiPoint" => shapes.points = points_of(field_of(value, "coordinates")?)?,
+        "LineString" => shapes.lines.push(points_of(field_of(value, "coordinates")?)?),
+        "MultiLineString" => shapes.lines = lines_of(field_of(value, "coordinates")?)?,
+        "Polygon" => shapes.polygons.push(lines_of(field_of(value, "coordinates")?)?),
+        "MultiPolygon" => shapes.polygons = polygons_of(field_of(value, "coordinates")?)?,
+        "GeometryCollection" => {
+            let .Some(geometries) = field_of(value, "geometries") else { return .None }
+            let .List { items } = geometries else { return .None }
+            for item in items { join(mut shapes, parse_geo(item, depth + 1)?) }
+        }
+        "Feature" => {
+            let .Some(geometry) = field_of(value, "geometry") else { return .Some(shapes) }
+            if geometry is .Null { return .Some(shapes) }
+            return parse_geo(geometry, depth + 1)
+        }
+        "FeatureCollection" => {
+            let .Some(features) = field_of(value, "features") else { return .None }
+            let .List { items } = features else { return .None }
+            for item in items { join(mut shapes, parse_geo(item, depth + 1)?) }
+        }
+        _ => return .None,
+    }
+    .Some(shapes)
+}
+
+pub fn Shapes.is_empty(s: Shapes) -> bool { s.points.len() == 0 && s.lines.len() == 0 && s.polygons.len() == 0 }
+
+priv fn grow_box(b: DistBox, p: Spot) -> DistBox {
+    DistBox { left: std.num.min(b.left, p.x), top: std.num.min(b.top, p.y), right: std.num.max(b.right, p.x), bottom: std.num.max(b.bottom, p.y) }
+}
+
+priv fn line_chunks_of(s: Shapes) -> Vec<Vec<DistBox>> {
+    let all: Vec<Vec<DistBox>> = []
+    for line in s.lines {
+        let boxes: Vec<DistBox> = []
+        let n = line.len()
+        let start: u64 = 0
+        while n >= 2 && start < n - 1 {
+            let stop = std.num.min(start + SEGMENTS_EACH, n - 1)
+            let b = DistBox { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+            for i in start..(stop + 1) { b = grow_box(b, line[i]) }
+            boxes.push(b)
+            start += SEGMENTS_EACH
+        }
+        all.push(boxes)
+    }
+    all
+}
+
+/// Reads the GeoJSON that `distance` measures to.
+pub fn parse_target(value: Value) -> Option<Target> {
+    let shapes = parse_geo(value, 0)?
+    if shapes.is_empty() { return .None }
+    let number: u64 = 0
+    for b in std.bytes.of_str(value.to_json()) { number = (number * 257 + b.to_u64() + 1) % DIST_NUMBERS }
+    .Some(Target { number, shapes: shapes.clone(), line_chunks: line_chunks_of(shapes) })
+}
+
+/// The node of a `distance` expression.
+pub fn distance_node(c: Call) -> Node fails { Wrong } {
+    if count(c) != 1 { fail wrong(c, "'distance' expression requires exactly one argument, but found ${count(c)} instead.") }
+    let .Some(target) = parse_target(c.items[1]) else {
+        fail wrong(c, "'distance' expression requires valid geojson object that contains polygon geometry type.")
+    }
+    Node { type: .Number, op: .Distance { target }, args: [] }
+}
+
+/// Where degrees east and north lie in a tile, in its units, rounded to whole units.
+priv fn tile_units(tile: (u64, u64, u64), p: (f64, f64)) -> Spot {
+    let across = (1u64 << tile.0).to_f64()
+    let x = ((p.0 + 180.0) / 360.0 * across * TILE_UNITS).round() - tile.1.to_f64() * TILE_UNITS
+    let s = (p.1 * std.f64.PI / 180.0).sin()
+    let y = ((0.5 - std.f64.ln((1.0 + s) / (1.0 - s)) / (4.0 * std.f64.PI)) * across * TILE_UNITS).round() - tile.2.to_f64() * TILE_UNITS
+    Spot { x, y }
+}
+
+/// A tile point as degrees east and north.
+priv fn tile_point(tile: (u64, u64, u64), p: Spot) -> Spot {
+    let across = (1u64 << tile.0).to_f64()
+    let x = (tile.1.to_f64() + p.x / TILE_UNITS) / across
+    let y = (tile.2.to_f64() + p.y / TILE_UNITS) / across
+    let n = std.f64.PI * (1.0 - 2.0 * y)
+    let lat = std.f64.atan(0.5 * (std.f64.exp(n) - std.f64.exp(-n))) * 180.0 / std.f64.PI
+    Spot { x: x * 360.0 - 180.0, y: lat }
+}
+
+priv fn shapes_from(shape: Shape, parts: Vec<Vec<Spot>>, holes: Vec<bool>) -> Shapes {
+    let shapes = Shapes { points: [], lines: [], polygons: [] }
+    match shape {
+        .Point => { for part in parts { for p in part { shapes.points.push(p) } } }
+        .Line => { for part in parts { shapes.lines.push(part.clone()) } }
+        _ => {
+            for i in 0..parts.len() {
+                let hole = i < holes.len() && holes[i]
+                if !hole || shapes.polygons.len() == 0 { shapes.polygons.push([parts[i].clone()]) }
+                else { let last = shapes.polygons.len() - 1; shapes.polygons[last].push(parts[i].clone()) }
+            }
+        }
+    }
+    shapes
+}
+
+priv fn tile_shapes(tile: (u64, u64, u64), g: Shapes) -> Shapes {
+    let out = Shapes { points: [], lines: [], polygons: [] }
+    for p in g.points { out.points.push(tile_point(tile, p)) }
+    for line in g.lines { out.lines.push([tile_point(tile, p) for p in line]) }
+    for poly in g.polygons { out.polygons.push([[tile_point(tile, p) for p in ring] for ring in poly]) }
+    out
+}
+
+/// The distances from a feature whose parts are places in degrees, with its tile.
+pub fn distances_from_degrees(targets: Vec<Target>, shape: Shape, parts: Vec<Vec<(f64, f64)>>, tile: (u64, u64, u64)) -> Vec<(u64, f64)> {
+    let points: Vec<Vec<Spot>> = [[tile_units(tile, p) for p in part] for part in parts]
+    let holes = [false for _ in 0..points.len()]
+    if shape == .Area { for i in 1..holes.len() { holes[i] = true } }
+    distances_from_tile_shapes(targets, tile, shapes_from(shape, points, holes))
+}
+
+/// The distances from a feature whose parts are in the units of a layer's tile, which may be another width.
+pub fn distances_from_layer(targets: Vec<Target>, shape: Shape, parts: Vec<(Vec<(f64, f64)>, bool)>, tile: (u64, u64, u64), extent: f64) -> Vec<(u64, f64)> {
+    let scale = TILE_UNITS / extent
+    let points: Vec<Vec<Spot>> = [[Spot { x: p.0 * scale, y: p.1 * scale } for p in part.0] for part in parts]
+    let holes = [part.1 for part in parts]
+    distances_from_tile_shapes(targets, tile, shapes_from(shape, points, holes))
+}
+
+priv fn distances_from_tile_shapes(targets: Vec<Target>, tile: (u64, u64, u64), shapes: Shapes) -> Vec<(u64, f64)> {
+    let out: Vec<(u64, f64)> = []
+    if shapes.is_empty() { return out }
+    let geo = tile_shapes(tile, shapes)
+    let .Some(first) = first_point(geo) else { return out }
+    let (kx, ky) = radii(first.y)
+    let (fx, fy) = (kx * std.f64.PI / 180.0, ky * std.f64.PI / 180.0)
+    let only_points = geo.points.len() > 0 && geo.lines.len() == 0 && geo.polygons.len() == 0
+    for target in targets {
+        let d = if only_points {
+            let best = std.f64.INFINITY
+            for p in geo.points { best = std.num.min(best, point_shapes_dist(p, target.shapes, target.line_chunks, fx, fy)) }
+            best
+        } else {
+            shapes_dist(geo, target.shapes, fx, fy)
+        }
+        out.push((target.number, d))
+    }
+    out
+}
+
+priv fn first_point(s: Shapes) -> Option<Spot> {
+    if s.points.len() > 0 { return .Some(s.points[0]) }
+    for line in s.lines { if line.len() > 0 { return .Some(line[0]) } }
+    for poly in s.polygons { for ring in poly { if ring.len() > 0 { return .Some(ring[0]) } } }
+    .None
+}
+
+priv fn radii(lat: f64) -> (f64, f64) {
+    let la = lat * std.f64.PI / 180.0
+    let s = la.sin()
+    let w = 1.0 - EARTH_E2 * s * s
+    (EARTH_A / w.sqrt() * la.cos(), EARTH_A * (1.0 - EARTH_E2) / (w * w.sqrt()))
+}
+
+priv fn scaled(p: Spot, fx: f64, fy: f64) -> (f64, f64) { (p.x * fx, p.y * fy) }
+
+priv fn seg_dist_xy(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let (dx, dy) = (bx - ax, by - ay)
+    let l2 = dx * dx + dy * dy
+    let t = if l2 > 0.0 { std.num.clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0.0, 1.0) } else { 0.0 }
+    (px - (ax + t * dx)).hypot(py - (ay + t * dy))
+}
+
+priv fn seg_dist(p: Spot, a: Spot, b: Spot, fx: f64, fy: f64) -> f64 {
+    let (px, py) = scaled(p, fx, fy)
+    let (ax, ay) = scaled(a, fx, fy)
+    let (bx, by) = scaled(b, fx, fy)
+    seg_dist_xy(px, py, ax, ay, bx, by)
+}
+
+priv fn cross(o: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 { (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0) }
+
+priv fn on_seg_xy(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> bool {
+    let eps = 1e-9
+    p.0 >= std.num.min(a.0, b.0) - eps && p.0 <= std.num.max(a.0, b.0) + eps &&
+    p.1 >= std.num.min(a.1, b.1) - eps && p.1 <= std.num.max(a.1, b.1) + eps && cross(a, b, p).abs() < eps
+}
+
+priv fn segs_meet(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64), kx: f64, ky: f64) -> bool {
+    let (sa, sb, sc, sd) = (scaled(Spot { x: a.0, y: a.1 }, kx, ky), scaled(Spot { x: b.0, y: b.1 }, kx, ky), scaled(Spot { x: c.0, y: c.1 }, kx, ky), scaled(Spot { x: d.0, y: d.1 }, kx, ky))
+    let (d1, d2, d3, d4) = (cross(sc, sd, sa), cross(sc, sd, sb), cross(sa, sb, sc), cross(sa, sb, sd))
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) { return true }
+    (d1 == 0.0 && on_seg_xy(sc, sd, sa)) || (d2 == 0.0 && on_seg_xy(sc, sd, sb)) || (d3 == 0.0 && on_seg_xy(sa, sb, sc)) || (d4 == 0.0 && on_seg_xy(sa, sb, sd))
+}
+
+priv fn in_ring(p: Spot, ring: Vec<Spot>) -> bool {
+    let inside = false
+    let n = ring.len()
+    if n < 3 { return false }
+    for i in 0..n {
+        let a = ring[i]
+        let b = ring[if i == 0 { n - 1 } else { i - 1 }]
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside = !inside }
+    }
+    inside
+}
+
+priv fn in_polygon(p: Spot, poly: Vec<Vec<Spot>>) -> bool {
+    if poly.len() == 0 || !in_ring(p, poly[0]) { return false }
+    for i in 1..poly.len() { if in_ring(p, poly[i]) { return false } }
+    true
+}
+
+priv fn poly_box(poly: Vec<Vec<Spot>>) -> DistBox {
+    let b = DistBox { left: std.f64.INFINITY, top: std.f64.INFINITY, right: -std.f64.INFINITY, bottom: -std.f64.INFINITY }
+    for ring in poly { for p in ring { b = DistBox { left: std.num.min(b.left, p.x), top: std.num.min(b.top, p.y), right: std.num.max(b.right, p.x), bottom: std.num.max(b.bottom, p.y) } } }
+    b
+}
+
+priv fn in_box(p: Spot, b: DistBox) -> bool { p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom }
+
+priv fn seg_box_gap2_xy(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let dx = std.num.max(0.0, std.num.max(std.num.min(ax, bx) - px, px - std.num.max(ax, bx)))
+    let dy = std.num.max(0.0, std.num.max(std.num.min(ay, by) - py, py - std.num.max(ay, by)))
+    dx * dx + dy * dy
+}
+
+priv fn point_no_chunks_dist(p: Spot, s: Shapes, fx: f64, fy: f64) -> f64 {
+    point_shapes_dist(p, s, [], fx, fy)
+}
+
+priv fn point_shapes_dist(p: Spot, s: Shapes, chunks: Vec<Vec<DistBox>>, fx: f64, fy: f64) -> f64 {
+    let best = std.f64.INFINITY
+    let (px, py) = scaled(p, fx, fy)
+    for q in s.points {
+        let (qx, qy) = scaled(q, fx, fy)
+        best = std.num.min(best, (px - qx).hypot(py - qy))
+    }
+    for li in 0..s.lines.len() {
+        let line = s.lines[li]
+        let n = line.len()
+        if n < 2 { continue }
+        if li < chunks.len() {
+            let boxes = chunks[li]
+            for c in 0..boxes.len() {
+                let b = boxes[c]
+                let dx = std.num.max(0.0, std.num.max(b.left * fx - px, px - b.right * fx))
+                let dy = std.num.max(0.0, std.num.max(b.top * fy - py, py - b.bottom * fy))
+                if dx * dx + dy * dy >= best * best { continue }
+                let start = c * SEGMENTS_EACH
+                let stop = std.num.min(start + SEGMENTS_EACH, n - 1)
+                for i in start..stop {
+                    let (ax, ay) = scaled(line[i], fx, fy)
+                    let (bx, by) = scaled(line[i + 1], fx, fy)
+                    if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
+                    best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
+                }
+            }
+        } else {
+            for i in 0..n - 1 {
+                let (ax, ay) = scaled(line[i], fx, fy)
+                let (bx, by) = scaled(line[i + 1], fx, fy)
+                if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
+                best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
+            }
+        }
+    }
+    for poly in s.polygons {
+        if in_polygon(p, poly) { return 0.0 }
+        for ring in poly {
+            let n = ring.len()
+            if n < 2 { continue }
+            for i in 0..n {
+                let a = ring[i]
+                let b = ring[if i + 1 == n { 0 } else { i + 1 }]
+                let (ax, ay) = scaled(a, fx, fy)
+                let (bx, by) = scaled(b, fx, fy)
+                if seg_box_gap2_xy(px, py, ax, ay, bx, by) >= best * best { continue }
+                best = std.num.min(best, seg_dist_xy(px, py, ax, ay, bx, by))
+            }
+        }
+    }
+    best
+}
+
+priv fn add_ring_segs(mut all: Vec<(Spot, Spot)>, ring: Vec<Spot>) {
+    let n = ring.len()
+    if n < 2 { return }
+    for i in 0..n { all.push((ring[i], ring[if i + 1 == n { 0 } else { i + 1 }])) }
+}
+
+priv fn segments_of(s: Shapes) -> Vec<(Spot, Spot)> {
+    let all: Vec<(Spot, Spot)> = []
+    for line in s.lines {
+        let n = line.len()
+        if n >= 2 { for i in 0..n - 1 { all.push((line[i], line[i + 1])) } }
+    }
+    for poly in s.polygons { for ring in poly { add_ring_segs(mut all, ring) } }
+    all
+}
+
+priv fn sample_points(s: Shapes) -> Vec<Spot> {
+    let all: Vec<Spot> = []
+    for p in s.points { all.push(p) }
+    for line in s.lines { for p in line { all.push(p) } }
+    for poly in s.polygons { for ring in poly { for p in ring { all.push(p) } } }
+    all
+}
+
+priv fn shapes_dist(a: Shapes, b: Shapes, fx: f64, fy: f64) -> f64 {
+    let best = std.f64.INFINITY
+    for p in a.points { best = std.num.min(best, point_no_chunks_dist(p, b, fx, fy)) }
+    for p in b.points { best = std.num.min(best, point_no_chunks_dist(p, a, fx, fy)) }
+    let sa = segments_of(a)
+    let sb = segments_of(b)
+    for one in sa {
+        let (a0, a1) = (scaled(one.0, fx, fy), scaled(one.1, fx, fy))
+        for two in sb {
+            let (b0, b1) = (scaled(two.0, fx, fy), scaled(two.1, fx, fy))
+            let gap = std.num.max(0.0, std.num.max(std.num.min(a0.0, a1.0) - std.num.max(b0.0, b1.0), std.num.min(b0.0, b1.0) - std.num.max(a0.0, a1.0)))
+            let gap2 = std.num.max(0.0, std.num.max(std.num.min(a0.1, a1.1) - std.num.max(b0.1, b1.1), std.num.min(b0.1, b1.1) - std.num.max(a0.1, a1.1)))
+            if gap * gap + gap2 * gap2 >= best * best { continue }
+            if segs_meet((one.0.x, one.0.y), (one.1.x, one.1.y), (two.0.x, two.0.y), (two.1.x, two.1.y), fx, fy) { return 0.0 }
+            best = std.num.min(best, seg_dist_xy(a0.0, a0.1, b0.0, b0.1, b1.0, b1.1))
+            best = std.num.min(best, seg_dist_xy(a1.0, a1.1, b0.0, b0.1, b1.0, b1.1))
+            best = std.num.min(best, seg_dist_xy(b0.0, b0.1, a0.0, a0.1, a1.0, a1.1))
+            best = std.num.min(best, seg_dist_xy(b1.0, b1.1, a0.0, a0.1, a1.0, a1.1))
+        }
+    }
+    let pa = sample_points(a)
+    let pb = sample_points(b)
+    for poly in a.polygons {
+        let box = poly_box(poly)
+        for p in pb { if in_box(p, box) && in_polygon(p, poly) { return 0.0 } }
+    }
+    for poly in b.polygons {
+        let box = poly_box(poly)
+        for p in pa { if in_box(p, box) && in_polygon(p, poly) { return 0.0 } }
+    }
+    best
+}

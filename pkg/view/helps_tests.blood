@@ -12,7 +12,7 @@ test "the padding has lines where it ends, in pixels of the screen" {
     v.ratio = 2.0
     v.pad(camera.Padding { top: 10.0, right: 20.0, bottom: 30.0, left: 40.0 })
     assert found(v.draw(400.0, 300.0).steps, graphics.FRAME, 10).len() == 0
-    v.show_helps(Helps { padding: true, boxes: false, tiles: false })
+    v.show_helps(Helps { padding: true, boxes: false, tiles: false, overdraw: false })
     let steps = v.draw(400.0, 300.0).steps
     assert frames(steps, [1.0, 0.0, 0.0, 1.0]) == [[0.0, 11.0, 800.0, 6.0, 800.0]]
     assert frames(steps, [0.0, 0.0, 1.0, 1.0]) == [[77.0, 0.0, 6.0, 600.0, 600.0]]
@@ -24,7 +24,7 @@ test "the padding has lines where it ends, in pixels of the screen" {
 test "each tile has a border and its name" {
     let v = View.new()
     let _ = v.set_style(with_a_word(""))?
-    v.show_helps(Helps { padding: false, boxes: false, tiles: true })
+    v.show_helps(Helps { padding: false, boxes: false, tiles: true, overdraw: false })
     v.zoom = .Some(0.0)
     let steps = v.draw(512.0, 512.0).steps
     let names = found(steps, graphics.NAME, 7)
@@ -36,7 +36,7 @@ test "tile borders are drawn only for raster tiles that are here" {
     let v = View.new()
     let _ = v.set_style(r#"{"version": 8, "zoom": 1, "sources": {"r": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"], "minzoom": 0, "maxzoom": 1}},
         "layers": [{"id": "sat", "type": "raster", "source": "r", "paint": {"raster-fade-duration": 0}}]}"#)?
-    v.show_helps(Helps { padding: false, boxes: false, tiles: true })
+    v.show_helps(Helps { padding: false, boxes: false, tiles: true, overdraw: false })
     let _ = v.draw(512.0, 512.0)
     let orders = v.take_news().orders
     assert orders.len() == 4
@@ -51,7 +51,7 @@ test "tile borders are drawn only for raster tiles that are here" {
 test "words that find room have a blue frame, and others a red one" {
     let v = View.new()
     let _ = v.set_style(with_a_word("").replace("\"coordinates\": [20, 20]}", "\"coordinates\": [[20, 20], [21, 20]]}").replace("\"Point\"", "\"MultiPoint\""))?
-    v.show_helps(Helps { padding: false, boxes: true, tiles: false })
+    v.show_helps(Helps { padding: false, boxes: true, tiles: false, overdraw: false })
     let _ = v.draw(512.0, 512.0)
     let _ = draw_letters(mut v, v.take_news())
     let steps = v.draw(512.0, 512.0).steps

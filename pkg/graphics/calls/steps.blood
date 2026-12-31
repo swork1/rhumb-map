@@ -145,3 +145,6 @@ pub const DEPTH_BEGIN: f32 = 56.0
 /// Draws those nets into the picture of depths, and draws on the screen again. The shape with the order of all their points, then how
 /// many of those there are.
 pub const DEPTH_END: f32 = 57.0
+/// A layer that the page draws itself: 0 on the screen, 1 on the screen with terrain, or 2 into a terrain tile; how it is drawn;
+/// the length of its id, its id as UTF-8 bytes, then for a terrain tile its zoom, column, row and world.
+pub const CUSTOM_LAYER: f32 = 58.0

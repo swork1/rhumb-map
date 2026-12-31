@@ -38,7 +38,7 @@ function same(a, b) {
 
 /** The lists of places of points and lines. */
 function partsOf({ type, coordinates } = {}) {
-  return { Point: () => [[coordinates]], MultiPoint: () => [coordinates], LineString: () => [coordinates], MultiLineString: () => coordinates }[type]?.() ?? null;
+  return { Point: () => [[coordinates]], MultiPoint: () => [coordinates], LineString: () => [coordinates], MultiLineString: () => coordinates, Polygon: () => coordinates }[type]?.() ?? null;
 }
 
 /** Why our answer is not the expected one, or undefined. */
