@@ -4,7 +4,7 @@ export const TYPES = { ".css": "text/css", ".js": "text/javascript", ".mjs": "te
 
 /** Sends a file, or the part of it that was asked for. An address that ends in `?whole` always gets the whole file. */
 export function send(request, response, content) {
-  const bytes = Buffer.from(content);
+  const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
   const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range) ?? [];
   if (from === undefined || request.url.endsWith("?whole")) return response.end(bytes);
   if (Number(from) >= bytes.length) return response.writeHead(416).end();
