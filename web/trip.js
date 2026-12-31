@@ -44,5 +44,5 @@ export function readFit(area, options) {
 /** The same for a box on the screen that is turned with the map, with the places of two corners. */
 export const readBox = (a, b, options) => fitNumbers([a.lng, a.lat, b.lng, b.lat], options, 1);
 
-const fitNumbers = (edges, { padding = 0, offset = [0, 0], maxZoom = Infinity, bearing = 0 } = {}, turned) =>
-  [...edges, ...readPadding(padding), ...pointOf(offset), maxZoom, bearing, turned];
+const fitNumbers = (edges, { padding = 0, offset = [0, 0], maxZoom = Infinity, bearing = 0, pitch = NaN } = {}, turned) =>
+  [...edges, ...readPadding(padding), ...pointOf(offset), maxZoom, bearing, turned, pitch];

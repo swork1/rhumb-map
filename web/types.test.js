@@ -62,3 +62,8 @@ test("a page can write down only options that the map knows", () => {
   const options = JSON.parse(readFileSync(join(folder, "map.js"), "utf8").match(/^const OPTIONS = (\[[^\]]*\])/m)[1]);
   assert.deepEqual([...described("MapOptions")].sort(), options.sort());
 });
+
+test("cameraForBounds takes a pitch and can give one", () => {
+  assert.ok(described("CameraForBoundsOptions").has("pitch"));
+  assert.match(text, /cameraForBounds\([^)]*\): \{[^}]*pitch\?: number/);
+});

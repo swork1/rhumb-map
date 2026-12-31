@@ -14,7 +14,7 @@ test "the map goes out to zoom -2, and tiles stay at zoom 0 or more" {
     let spots = wide.spots(0, 5)
     assert spots.len() == 1 && spots[0] == Spot { z: 0, x: 0, y: 0, world: 0 }
     let area = Bounds { west: -180.0, south: -85.0, east: 180.0, north: 85.0 }
-    let .Some(fit) = Camera.fit(area, NO_PADDING, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 128.0, 128.0) else { assert false; return }
+    let .Some(fit) = Camera.fit(area, NO_PADDING, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 128.0, 128.0, 0.0, AWAY) else { assert false; return }
     assert fit.zoom() == ZOOM_LEAST
 }
 

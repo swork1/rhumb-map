@@ -131,7 +131,7 @@ export class Map extends ImageCalls {
     address?.follow(this, this.#pointing.signal);
     const there = address?.read();
     if (there) this.jumpTo(there);
-    else if (bounds) this.jumpTo(this.cameraForBounds(bounds, { bearing, ...fitBoundsOptions }) ?? {});
+    else if (bounds) this.jumpTo(this.cameraForBounds(bounds, { bearing, ...fitBoundsOptions, pitch: fitBoundsOptions?.pitch ?? pitch }) ?? {});
     if (trackResize) this.#canvas.follow(this.#container, () => this.resize());
     listenToPointing(this, this.#holder, { tolerance: clickTolerance, signal: this.#pointing.signal, prevented: (event) => {
       if (this.#removed) return;

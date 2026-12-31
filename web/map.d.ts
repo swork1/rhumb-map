@@ -37,9 +37,9 @@ export interface AnimationOptions {
 }
 export interface EaseToOptions extends CameraOptions, AnimationOptions { around?: LngLatLike }
 export interface FlyToOptions extends CameraOptions, AnimationOptions { curve?: number; speed?: number; screenSpeed?: number; minZoom?: number; maxDuration?: number }
-export interface CameraForBoundsOptions { padding?: number | PaddingOptions; offset?: PointLike; maxZoom?: number; bearing?: number }
+export interface CameraForBoundsOptions { padding?: number | PaddingOptions; offset?: PointLike; maxZoom?: number; bearing?: number; pitch?: number }
 /** `linear` goes straight there, instead of zooming out and in again. */
-export interface FitBoundsOptions extends CameraForBoundsOptions, AnimationOptions { linear?: boolean; pitch?: number; curve?: number; speed?: number; screenSpeed?: number; maxDuration?: number }
+export interface FitBoundsOptions extends CameraForBoundsOptions, AnimationOptions { linear?: boolean; curve?: number; speed?: number; screenSpeed?: number; maxDuration?: number }
 
 export interface RequestParameters extends RequestInit { url?: string }
 export type ResourceType = "Style" | "Source" | "Tile" | "Glyphs" | "SpriteJSON" | "SpriteImage" | "Image";
@@ -284,11 +284,11 @@ export class Map extends Evented<MapEvents> {
   resetNorthPitch(options?: EaseToOptions, data?: EventData): this;
   /** Puts north on top if that is close. */
   snapToNorth(options?: EaseToOptions, data?: EventData): this;
-  /** Goes to where all of an area can be seen. */
+  /** Goes to where all of an area can be seen. Hills and `roll` are not taken into account. */
   fitBounds(area: LngLatBoundsLike, options?: FitBoundsOptions, data?: EventData): this;
   fitScreenCoordinates(from: PointLike, to: PointLike, bearing: number, options?: FitBoundsOptions, data?: EventData): this;
   /** Where to go to see all of an area, or nothing when the padding leaves no room for it. */
-  cameraForBounds(area: LngLatBoundsLike, options?: CameraForBoundsOptions): { center: LngLat; zoom: number; bearing: number } | undefined;
+  cameraForBounds(area: LngLatBoundsLike, options?: CameraForBoundsOptions): { center: LngLat; zoom: number; bearing: number; pitch?: number } | undefined;
   /** The map stays where it is now. */
   stop(): this;
   /** Where a place on the earth is on the map, in pixels of the page. */
