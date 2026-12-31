@@ -450,7 +450,8 @@ priv fn looks_of_images(shade: style.Shade, words: style.Words, all: images.Imag
     let looks = looks_of_shade(shade, shade.size.number_at(zoom, feature) / letters.SIZE, zoom, feature)
     let opacity = shade.opacity.number_at(zoom, feature).to_f32()
     for i in 0..4 { looks[i] = opacity }
-    looks[11] = if straight && fits_pixels(words, all, ratio, zoom.floor(), feature) { 2.0 } else { 0.0 }
+    // MapLibre picks the texel below an exact tie for an image in a text.
+    looks[11] = if straight && fits_pixels(words, all, ratio, zoom.floor(), feature) { 3.0 } else { 0.0 }
     looks
 }
 

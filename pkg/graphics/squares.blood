@@ -98,8 +98,8 @@ flat in highp float fine;
 out vec4 result;
 void main() {
   bool exact = (sizes.w == 2.0 || sizes.w == 3.0) && tilt.y == 0.0;
-  vec2 where = exact ? (sizes.w == 3.0 ? ceil(place - 0.0001) - 0.5 : floor(place) + 0.5) : place;
-  vec4 found = texture(atlas, where / vec2(textureSize(atlas, 0)));
+  vec4 found = exact ? texelFetch(atlas, ivec2(sizes.w == 3.0 ? ceil(place - 0.0001) - 1.0 : floor(place)), 0)
+    : texture(atlas, place / vec2(textureSize(atlas, 0)));
   if (sizes.w != 1.0) {
     result = parts == 1 ? vec4(0) : found * color.a * strength;
     return;
