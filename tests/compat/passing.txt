@@ -237,6 +237,7 @@ debug/collision-lines-pitched-2
 debug/collision-lines-simple-words
 debug/collision-lines-simple-words-pitched
 debug/collision-overscaled
+debug/collision-pitch-with-map-distant
 debug/collision-pitched
 debug/collision-text-translate/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-map
 debug/collision-text-translate/rotation-alignment-map/pitch-alignment-map/text-translate-anchor-viewport
@@ -613,6 +614,7 @@ icon-text-fit/height-padding
 icon-text-fit/height-text-anchor
 icon-text-fit/height-text-anchor-padding
 icon-text-fit/none
+icon-text-fit/placement-line
 icon-text-fit/sdf-dot-text-fit
 icon-text-fit/stretch-fifteen-part
 icon-text-fit/stretch-nine-part
@@ -1375,14 +1377,18 @@ symbol-placement/line-center-buffer
 symbol-placement/line-center-upperright
 symbol-placement/line-overlap
 symbol-placement/line-overscaled
+symbol-placement/line-overscaled-debug
 symbol-placement/line-overscaled-many-glyphs
 symbol-placement/line-promote-id
+symbol-placement/point-polygon
 symbol-placement/point-polygon-high-zoom
 symbol-sort-key/icon-expression
 symbol-sort-key/placement-tile-boundary-left-then-right
 symbol-sort-key/placement-tile-boundary-right-then-left
 symbol-sort-key/text-expression
 symbol-sort-key/text-placement
+symbol-spacing/line-close
+symbol-spacing/line-far
 symbol-spacing/line-overscaled
 symbol-z-order/default
 symbol-z-order/disabled
@@ -1430,6 +1436,7 @@ text-color/translucent
 text-color/transparent
 text-field/formatted
 text-field/formatted-grapheme-sections
+text-field/formatted-images
 text-field/formatted-images-constant-size
 text-field/formatted-images-line
 text-field/formatted-images-mixed
@@ -1546,6 +1553,7 @@ text-pitch-alignment/auto-text-rotation-alignment-viewport
 text-pitch-alignment/auto-text-rotation-alignment-viewport-glyph
 text-pitch-alignment/map-text-rotation-alignment-map
 text-pitch-alignment/map-text-rotation-alignment-viewport
+text-pitch-alignment/map-text-rotation-alignment-viewport-debug
 text-pitch-alignment/viewport-overzoomed
 text-pitch-alignment/viewport-overzoomed-single-glyph
 text-pitch-alignment/viewport-text-rotation-alignment-map
@@ -1608,6 +1616,7 @@ text-translate/function
 text-translate/literal
 text-variable-anchor-offset/all-anchors
 text-variable-anchor-offset/all-anchors-icon-text-fit
+text-variable-anchor-offset/all-anchors-text-allow-overlap
 text-variable-anchor-offset/databind-coalesce
 text-variable-anchor-offset/databind-interpolate
 text-variable-anchor-offset/icon-image
@@ -1630,6 +1639,7 @@ text-variable-anchor/all-anchors-icon-text-fit
 text-variable-anchor/all-anchors-offset
 text-variable-anchor/all-anchors-offset-zero
 text-variable-anchor/all-anchors-radial-offset-zero
+text-variable-anchor/all-anchors-text-allow-overlap
 text-variable-anchor/all-anchors-two-dimentional-offset
 text-variable-anchor/all-anchors-two-dimentional-offset-negative
 text-variable-anchor/all-anchors-two-dimentional-offset-zero

@@ -27,7 +27,7 @@ pub struct Spot {
 }
 
 /// The icons or the words of a layer in a tile.
-priv struct Half {
+pub struct Half {
     /// The key of the tile, and which of its shapes this is. They are not copied, because there can be very many places.
     at: Option<(u64, u64)>,
     count: u64,
@@ -45,8 +45,8 @@ priv fn table_of(layer: u64, world: i64) -> f64 { -(layer * WORLDS + ((world % W
 /// The icons and words of a layer in a tile.
 priv struct Group {
     tile: Shown,
-    /// The parts of the tile that show, from 0 to 1: left, top, right and bottom. Without any, it only stays until all of it is gone.
-    parts: Vec<(f64, f64, f64, f64)>,
+    /// The parts of the tile that show. Without any, it only stays until all of it is gone.
+    parts: Vec<Piece>,
     icons: Half,
     words: Half,
     /// It is what the tile had at another zoom.
@@ -75,6 +75,13 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
     let moved = view.last_place != .Some(place)
     let crowds: Vec<symbol.Crowd> = []
     for _ in 0..(if view.apart { view.files.len() } else { 1 }) { crowds.push(symbol.Crowd.new(eye.width, eye.height)) }
+    // MapLibre cuts vector tiles shown larger into closer tiles, up to four zooms below its closest zoom. GeoJSON tiles stay whole.
+    let targets: Vec<Vec<camera.Spot>> = []
+    for i in 0..view.files.len() {
+        let .Some((low, high)) = view.files[i].source.zooms() else { targets.push([]); continue }
+        if !view.files[i].source.is_mvt() || eye.zoom().floor() <= high.to_f64() { targets.push([]); continue }
+        targets.push(eye.spots(low, std.num.max(high, (camera.ZOOM_MOST - 4.0).to_u64())))
+    }
     let decided: Vec<Decided> = []
     for i in 0..s.layers.len() {
         let layer = s.layers[s.layers.len() - 1 - i]
@@ -86,7 +93,7 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
         if layout.by_height {
             for tile in tiles[symbol.source] { for old in [false, true] { for w in [wanted_icons(symbol), wanted_words(symbol), wanted_word_images(symbol)] { view.files[symbol.source].sort_turned(mut steps, tile.from, w.aged(old), eye) } } }
         }
-        let groups = view.files[symbol.source].groups_of(shown[symbol.source], tiles[symbol.source], symbol, layer, view.last_layers.contains(layer.number))
+        let groups = view.files[symbol.source].groups_of(shown[symbol.source], tiles[symbol.source], targets[symbol.source], symbol, layer, view.last_layers.contains(layer.number))
         let icons = wanted_icons(symbol)
         let same: Option<u64> = .None
         for j in 0..decided.len() { if decided[j].source == symbol.source && decided[j].icons == icons { same = .Some(j) } }
@@ -146,20 +153,8 @@ priv fn MapFile.sort_turned(mut file: MapFile, mut steps: Vec<f32>, from: camera
     file.tiles.insert(key, tile)
 }
 
-/// Which place is drawn after so many others.
-priv fn drawn_at(made: Made, i: u64) -> u64 { if i < made.order.len() { made.order[i] } else { i } }
-
-/// Tiles in the order their labels take room: highest zoom first, then world, x, and y.
-pub fn in_placement_order(tiles: Vec<Shown>) -> Vec<Shown> {
-    let keys: Vec<f64> = []
-    for tile in tiles {
-        for n in [-tile.from.z.to_f64(), tile.from.world.to_f64(), tile.from.x.to_f64(), tile.from.y.to_f64()] { keys.push(n) }
-    }
-    [tiles[i] for i in sorting.order_of(keys, 4)]
-}
-
 /// The groups of all tiles. `drawn` says that the last drawing had this layer.
-priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, s: style.Symbol, of: style.Layer, drawn: bool) -> Vec<Group> {
+priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, target: Vec<camera.Spot>, s: style.Symbol, of: style.Layer, drawn: bool) -> Vec<Group> {
     let all: Vec<Group> = []
     let layer = of.number
     for tile in tiles {
@@ -170,8 +165,17 @@ priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, s
             if words.count == 0 { words = file.half_of(tile.from, wanted_word_images(s).aged(old), layer, known) }
             let icons = file.half_of(tile.from, wanted_icons(s).aged(old), layer, known)
             if icons.count == 0 && words.count == 0 { continue }
-            let parts: Vec<(f64, f64, f64, f64)> = []
-            if !old { for one in shown { if one.from == tile.from { parts.push(part_of(one)) } } }
+            let parts: Vec<Piece> = []
+            if !old {
+                if target.len() == 0 { for one in shown { if one.from == tile.from { parts.push(part_of(one)) } } }
+                else {
+                    for spot in target {
+                        if spot.z < tile.from.z || spot.world != tile.from.world { continue }
+                        let dz = spot.z - tile.from.z
+                        if (spot.x >> dz) == tile.from.x && (spot.y >> dz) == tile.from.y { parts.push(part_of(Shown { area: spot, from: tile.from })) }
+                    }
+                }
+            }
             all.push(Group { tile, parts, icons, words, old })
         }
     }
@@ -179,7 +183,7 @@ priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, s
 }
 
 /// With `known`, the last drawing had it.
-priv fn MapFile.half_of(file: MapFile, from: camera.Spot, wanted: Wanted, layer: u64, known: bool) -> Half {
+pub fn MapFile.half_of(file: MapFile, from: camera.Spot, wanted: Wanted, layer: u64, known: bool) -> Half {
     let half = Half { at: .None, count: 0, before: [], known: false }
     let key = place_of(from).key()
     let .Some(tile) = file.tiles.get_view(key) else { return half }
@@ -196,19 +200,10 @@ priv fn MapFile.half_of(file: MapFile, from: camera.Spot, wanted: Wanted, layer:
     half
 }
 
-priv fn made_of(file: MapFile, half: Half) -> Option<view Made> {
+pub fn made_of(file: MapFile, half: Half) -> Option<view Made> {
     let .Some((key, at)) = half.at else { return .None }
     let .Some(tile) = file.tiles.get_view(key) else { return .None }
     .Some(tile.made[at])
-}
-
-/// Which part of its tile shows. All of it, unless it stands in for a smaller one.
-priv fn part_of(s: Shown) -> (f64, f64, f64, f64) {
-    if s.area.z <= s.from.z { return (0.0, 0.0, 1.0, 1.0) }
-    let side = 1.0 / (1u64 << (s.area.z - s.from.z)).to_f64()
-    let left = s.area.x.to_f64() * side - s.from.x.to_f64()
-    let top = s.area.y.to_f64() * side - s.from.y.to_f64()
-    (left, top, left + side, top + side)
 }
 
 /// For each group, which icons show, and which words.
@@ -218,6 +213,12 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     let lost: Vec<Lost> = []
     for one in file.lost { if one.layer == layer { lost.push(one.clone()) } }
     let order: Vec<(f64, u64, u64)> = []
+    // A tile shown larger is cut into parts, and MapLibre places them part by part. Sorting all labels in each drawing would take long.
+    let sorted = layout.sort is .Some(_) && !layout.place_by_height
+    let cuts = !sorted && groups.any({ g => is_cut(g.parts, g.tile.from) })
+    let turns: Vec<Vec<u64>> = if cuts { turns_of_parts([g.parts.clone() for g in groups]) } else { [] }
+    let by_turn: Vec<Vec<(f64, u64, u64)>> = []
+    for all in turns { for _ in all { by_turn.push([]) } }
     let group_slopes = [slopes_of(ground, g.tile.from) for g in groups]
     let lifted = layout.has_height()
     for g in 0..groups.len() {
@@ -229,7 +230,10 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             // Of what is placed by height, the last one is on top; auto places in source order.
             let at = if layout.place_by_height { drawn_at(made, count - 1 - i) } else if i < made.place_order.len() { made.place_order[i] } else { i }
             let spot = made.spots[at]
-            if groups[g].parts.any({ p => spot.x >= p.0 && spot.y >= p.1 && spot.x < p.2 && spot.y < p.3 }) { order.push((spot.sort, g, at)); continue }
+            if part_with(groups[g].parts, spot.x, spot.y) is .Some(part) {
+                if cuts { by_turn[turns[g][part]].push((spot.sort, g, at)) } else { order.push((spot.sort, g, at)) }
+                continue
+            }
             for words_too in [false, true] {
                 let old = if words_too { before[g].1.view_of() } else { before[g].0.view_of() }
                 if at >= old.len() || clock.strength(old[at]) == 0.0 { continue }
@@ -239,9 +243,8 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             }
         }
     }
-    if layout.sort is .Some(_) && !layout.place_by_height {
-        order = [order[i] for i in sorting.order_of([sort for (sort, _, _) in order], 1)]
-    }
+    for labels in by_turn { order.append_cloned(labels) }
+    if sorted { order = [order[i] for i in sorting.order_of([sort for (sort, _, _) in order], 1)] }
     for words in [false, true] { go_on_as(mut before, mut lost, words, file, groups, order, clock, NEAR / eye.tile_at(camera.Spot { z: 0, x: 0, y: 0, world: 0 }).side) }
     let icon_by = shift_of(s.icons.translate, eye)
     let words_by = if s.words is .Some(shade) { shift_of(shade.translate, eye) } else { (0.0f64, 0.0f64) }
@@ -313,7 +316,7 @@ priv fn cut_to_tile(n: f64) -> f64 { (n * 16.0).trunc() / 16.0 }
 
 /// The boxes on the screen that an icon or words can have, turned around their place.
 /// The second value is false when the place is too far away to show.
-priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turns: bool, eye: camera.Camera, varies: bool) -> (Vec<symbol.Area>, bool) {
+pub fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame, lying: bool, turns: bool, eye: camera.Camera, varies: bool) -> (Vec<symbol.Area>, bool) {
     if i >= half.count { return ([], true) }
     let .Some(made) = made_of(file, half) else { return ([], true) }
     let spot = made.spots[i]
@@ -321,10 +324,15 @@ priv fn MapFile.boxes_at(file: MapFile, half: Half, i: u64, frame: camera.Frame,
     let near = perspective_at(frame, spot) >= PERSPECTIVE_LEAST
     let turn = if turns { -eye.bearing() + if !lying && !eye.is_even() { leaning(spot, frame, eye) } else { 0.0 } } else { 0.0 }
     let size = if lying && varies { 1.0 } else { size_on(frame, spot, lying) }
-    let areas = [symbol.Area.of(if lying { if turns { on_screen(c.box.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { on_screen_view(c.box.shrunk(1.0 / size), spot.turn, spot, frame, eye) } } else {
-        let box = c.box.turned(spot.turn + turn)
-        let cut = symbol.Box { left: cut_to_tile(box.left), top: cut_to_tile(box.top), right: cut_to_tile(box.right), bottom: cut_to_tile(box.bottom) }
-        cut.shrunk(1.0 / size).moved(at)
+    let areas = [symbol.Area.of({
+        if lying {
+            let cut = symbol.Box { left: cut_to_tile(c.box.left), top: cut_to_tile(c.box.top), right: cut_to_tile(c.box.right), bottom: cut_to_tile(c.box.bottom) }
+            if turns { on_screen(cut.shrunk(1.0 / size), spot.turn + turn, spot, frame) } else { on_screen_view(cut.shrunk(1.0 / size), spot.turn, spot, frame, eye) }
+        } else {
+            let box = c.box.turned(spot.turn + turn)
+            let cut = symbol.Box { left: cut_to_tile(box.left), top: cut_to_tile(box.top), right: cut_to_tile(box.right), bottom: cut_to_tile(box.bottom) }
+            cut.shrunk(1.0 / size).moved(at)
+        }
     }) for c in made.choices[spot.group]]
     (areas, near)
 }
@@ -417,7 +425,7 @@ priv fn MapFile.tell_what_shows(mut file: MapFile, mut steps: Vec<f32>, from: ca
 
 /// The room that words along a line need, and which way they go. `.None` for other words.
 /// The second value is false when the place is too far away to show.
-priv fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layout, eye: camera.Camera, frame: camera.Frame, slopes: Option<view Slopes>) -> (Option<(symbol.Area, u64)>, bool) {
+pub fn MapFile.bent_area(file: MapFile, half: Half, i: u64, layout: style.Layout, eye: camera.Camera, frame: camera.Frame, slopes: Option<view Slopes>) -> (Option<(symbol.Area, u64)>, bool) {
     if i >= half.count { return (.None, true) }
     let .Some(made) = made_of(file, half) else { return (.None, true) }
     let .Some(words) = layout.words else { return (.None, true) }
@@ -479,44 +487,4 @@ priv fn scale_of(made: Made, spot: Spot, layout: style.Layout, zoom: f64) -> f64
     let .Some(words) = layout.words else { return 0.0 }
     let feature = if spot.group < made.groups.len() { Option<view expression.Feature>.Some(made.groups[spot.group]) } else { Option<view expression.Feature>.None }
     words.size.number_at(zoom, feature) / letters.SIZE
-}
-
-/// The numbers of the features in a tile of which the icon or the words show in a box of the screen, each once and the top first. What
-/// counts is the room that they had in the last drawing.
-pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: style.Symbol, layout: style.Layout, layer: u64, ground: Option<Ground>, eye: camera.Camera) -> Vec<u64> {
-    let inside = symbol.Box { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
-    let all: Vec<(u64, u64)> = []
-    if !file.last.contains(from) { return [] }
-    for words in [false, true] {
-        let half = file.half_of(from, if words { wanted_words(s) } else { wanted_icons(s) }, layer, true)
-        if words && half.count == 0 { half = file.half_of(from, wanted_word_images(s), layer, true) }
-        let by = if !words { shift_of(s.icons.translate, eye) } else if s.words is .Some(shade) { shift_of(shade.translate, eye) } else { (0.0f64, 0.0f64) }
-        let flat = eye.tile_at(from).moved(by)
-        let slopes = slopes_of(ground, from)
-        let lifted = layout.has_height()
-        let .Some(made) = made_of(file, half) else { continue }
-        let raised = slopes is .Some(_) || lifted
-        let absolute = lifted && layout.height_absolute(eye.zoom())
-        let ranks: Vec<(u64, u64)> = []
-        for i in 0..half.count {
-            if !half.before[i].on { continue }
-            let frame = if raised {
-                let spot = made.spots[i]
-                let lift = if lifted && spot.group < made.heights.len() { made.heights[spot.group] } else { 0.0 }
-                let height = ground_meters(ground, lifted, slopes, from, spot.x, spot.y)
-                standing_at(flat, slopes, height, spot.x, spot.y).lifted(lift, absolute)
-            } else { flat }
-            let found = if words && file.bent_area(half, i, layout, eye, frame, slopes).0 is .Some((area, _)) { area.is_in(inside) } else {
-                let (areas, _) = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()), eye, layout.words is .Some(w) && w.has_sides())
-                half.before[i].choice < areas.len() && areas[half.before[i].choice].is_in(inside)
-            }
-            if found { ranks.push((i, made.spots[i].feature)) }
-        }
-        if made.order.len() == 0 { all.append_cloned(ranks); continue }
-        for rank in 0..made.order.len() { for (i, feature) in ranks { if made.order[rank] == i { all.push((rank, feature)) } } }
-    }
-    let known = std.Set<u64>.new()
-    let features: Vec<u64> = []
-    for i in sorting.order_of([-rank.to_f64() for (rank, _) in all], 1) { if known.insert(all[i].1) { features.push(all[i].1) } }
-    features
 }

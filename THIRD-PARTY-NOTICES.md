@@ -12,7 +12,7 @@ The WebAssembly has the code of [Rhumb Tile](https://github.com/swork1/rhumb-til
 >
 > THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-`pkg/symbol/middle.blood`, which finds the middle of an area, follows [Polylabel](https://github.com/mapbox/polylabel), and MapLibre's copy of it in `find_pole_of_inaccessibility.ts`, closely:
+`pkg/symbol/middle.blood`, which finds the middle of an area, follows [Polylabel](https://github.com/mapbox/polylabel), and MapLibre's copy of it in `find_pole_of_inaccessibility.ts`, closely. The distance to the edge of a polygon follows `intersection_tests.ts`, `symbol_layout.ts` and `geojson_source.ts`:
 
 > ISC License
 >
@@ -108,7 +108,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 
 | Ours | What it follows |
 | --- | --- |
-| `pkg/graphics/` | Soft edges, letters and icons that can have any color, placing them on a tilted map (`symbol_*.vertex.glsl`), dashes, blending whole layers |
+| `pkg/graphics/` | Soft edges, letters and icons that can have any color, placing them on a tilted map (`symbol_*.vertex.glsl`), dashes, blending whole layers (`image_atlas.ts`, `quads.ts`, `texture.ts`, `draw_symbol.ts`, `shaping.ts`) |
 | `pkg/graphics/circles.blood`, `pkg/graphics/ground.blood` | How visible a circle behind hills is, and the depth of the ground in a picture (`circle.vertex.glsl`, `circle.fragment.glsl`, `_prelude.vertex.glsl`, `draw_circle.ts`) |
 | `pkg/graphics/relief.blood` | The height of a pixel, and its color between two stops |
 | `pkg/camera/horizon.blood`, `pkg/view/sky.blood` | How far can be seen, and how thick the fog is (`mercator_camera_math.ts`, `sky_program.ts`, `fog.fragment.glsl`) |
@@ -121,10 +121,10 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/symbol/along.blood` | Cutting tiles that are shown larger (`vector_tile_overzoomed.ts`) |
 | `pkg/symbol/routes.blood` | Which line goes on at a fork (`merge_lines.ts`) |
 | `pkg/symbol/stretch.blood` | Rounding `icon-text-fit` (`shaping.ts`) |
-| `pkg/view/symbols/placing.blood`, `projected.blood` | Room and order of labels, and words along lines on tilted maps and hills (`collision_index.ts`, `placement.ts`, `pauseable_placement.ts`, `projection.ts`, `variable_text_anchor.ts`) |
+| `pkg/view/symbols/placing.blood`, `parts.blood`, `projected.blood` | Room and order of labels, cutting tiles shown larger into the tiles whose places they keep, and words along lines on tilted maps and hills (`collision_index.ts`, `collision_feature.ts`, `placement.ts`, `symbol_bucket.ts`, `pauseable_placement.ts`, `projection.ts`, `variable_text_anchor.ts`, `vector_tile_overzoomed.ts`, `tile_manager.ts`, `style.ts`) |
 | `pkg/style/read/symbol.blood`, `pkg/view/symbols/squares.blood`, `pkg/graphics/squares.blood` | Raising icons and words above the ground or above zero (`symbol_elevation.ts`, `symbol_layout.ts`) |
 | `pkg/style/read/font_faces.blood`, `pkg/letters/faces.blood`, `pkg/view/symbols/words.blood` | Font faces by unicode range, vertical alternates and forms (`font_face_manager.ts`, `glyph_manager.ts`, `shaping.ts`, `tagged_string.ts`, `graphemes.ts`, `unicode_properties.g.ts`, `script_detection.ts`, `verticalize_punctuation.ts`, `symbol_layout.ts`) |
-| `pkg/view/symbols/boxes.blood`, `pkg/view/helps.blood` | The lines that help to find mistakes |
+| `pkg/view/symbols/boxes.blood`, `pkg/view/helps.blood` | The lines that help to find mistakes (`collision_feature.ts`, `collision_index.ts`, `symbol_bucket.ts`, `collision_box.vertex.glsl`, `draw_collision_debug.ts`) |
 | `pkg/view/buildings.blood`, `pkg/view/query/building_hit.blood` | Buildings with a pattern, and finding buildings |
 | `pkg/geojson/round.blood`, `pkg/fill/buildings.blood` | Rounded corners of areas and buildings, wall normals at rounded corners, and the 8192 tile grid (`round_polygon_corners.ts`, `fill_bucket_builder.ts`, `fill_extrusion_bucket_builder.ts`, `extent.ts`) |
 | `pkg/graphics/buildings.blood`, `pkg/view/buildings.blood` | Ambient light and wall ambient occlusion of buildings (`fill_extrusion.vertex.glsl`, `fill_extrusion.fragment.glsl`, `fill_extrusion_pattern.vertex.glsl`, `fill_extrusion_pattern.fragment.glsl`, `fill_extrusion_program.ts`, `light.ts`) |

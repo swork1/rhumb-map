@@ -1,0 +1,42 @@
+/// Which labels are in a box of the screen.
+namespace view
+
+/// The numbers of the features in a tile of which the icon or the words show in a box of the screen, each once and the top first. What
+/// counts is the room that they had in the last drawing.
+pub fn MapFile.labels_in(file: MapFile, box: hit.Box, from: camera.Spot, s: style.Symbol, layout: style.Layout, layer: u64, ground: Option<Ground>, eye: camera.Camera) -> Vec<u64> {
+    let inside = symbol.Box { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
+    let all: Vec<(u64, u64)> = []
+    if !file.last.contains(from) { return [] }
+    for words in [false, true] {
+        let half = file.half_of(from, if words { wanted_words(s) } else { wanted_icons(s) }, layer, true)
+        if words && half.count == 0 { half = file.half_of(from, wanted_word_images(s), layer, true) }
+        let by = if !words { shift_of(s.icons.translate, eye) } else if s.words is .Some(shade) { shift_of(shade.translate, eye) } else { (0.0f64, 0.0f64) }
+        let flat = eye.tile_at(from).moved(by)
+        let slopes = slopes_of(ground, from)
+        let lifted = layout.has_height()
+        let .Some(made) = made_of(file, half) else { continue }
+        let raised = slopes is .Some(_) || lifted
+        let absolute = lifted && layout.height_absolute(eye.zoom())
+        let ranks: Vec<(u64, u64)> = []
+        for i in 0..half.count {
+            if !half.before[i].on { continue }
+            let frame = if raised {
+                let spot = made.spots[i]
+                let lift = if lifted && spot.group < made.heights.len() { made.heights[spot.group] } else { 0.0 }
+                let height = ground_meters(ground, lifted, slopes, from, spot.x, spot.y)
+                standing_at(flat, slopes, height, spot.x, spot.y).lifted(lift, absolute)
+            } else { flat }
+            let found = if words && file.bent_area(half, i, layout, eye, frame, slopes).0 is .Some((area, _)) { area.is_in(inside) } else {
+                let (areas, _) = file.boxes_at(half, i, frame, if words { layout.words_lie(eye.zoom()) } else { layout.icons_lie(eye.zoom()) }, words && layout.words_turn(eye.zoom()) || !words && layout.icons_turn(eye.zoom()), eye, layout.words is .Some(w) && w.has_sides())
+                half.before[i].choice < areas.len() && areas[half.before[i].choice].is_in(inside)
+            }
+            if found { ranks.push((i, made.spots[i].feature)) }
+        }
+        if made.order.len() == 0 { all.append_cloned(ranks); continue }
+        for rank in 0..made.order.len() { for (i, feature) in ranks { if made.order[rank] == i { all.push((rank, feature)) } } }
+    }
+    let known = std.Set<u64>.new()
+    let features: Vec<u64> = []
+    for i in sorting.order_of([-rank.to_f64() for (rank, _) in all], 1) { if known.insert(all[i].1) { features.push(all[i].1) } }
+    features
+}
