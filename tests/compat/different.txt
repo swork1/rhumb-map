@@ -72,6 +72,7 @@ terrain-shading/default Far hills use tiles of other zooms than in MapLibre, so 
 terrain/symbol-add-terrain The same.
 terrain/fill-extrusion-multipolygon The same.
 terrain/rtt-mipmap-minification/pitch-70 The same.
+high-pitch/terrain-pitch95 The same.
 debug/raster The names of tiles are written with another font.
 debug/tile The same.
 debug/tile-raster The same.

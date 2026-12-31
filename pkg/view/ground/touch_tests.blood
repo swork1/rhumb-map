@@ -91,3 +91,32 @@ test "a point is on the surface below the horizon and on 3D ground" {
     hills.jump(.None, .None, .None, .Some(85.0), .None)
     assert !hills.is_on_surface(200.0, 0.0, 400.0, 300.0)
 }
+
+test "a page cannot put the eye into the ground" {
+    let v = slope()?
+    v.limit_pitch(0.0, 180.0)
+    for (lon, pitch, bearing) in [(20.0f64, 85.0f64, -90.0f64), (60.0, 88.0, -90.0), (20.0, 95.0, 0.0), (20.0, 120.0, 45.0)] {
+        v.jump(.Some(camera.Center { lon, lat: 0.0 }), .Some(6.0), .Some(bearing), .Some(pitch), .None)
+        let (asked, eye) = (v.asked_camera(400.0, 300.0), v.camera(400.0, 300.0))
+        let (was, now) = (asked.place_of_eye(), eye.place_of_eye())
+        let .Some(g) = v.ground else { assert false; return }
+        assert now.1 > (g.meters_at(now.0.0, now.0.1) ?? 0.0)
+        // It goes straight up, and still looks at the same point.
+        assert near(was.0, now.0, 1.0e-9) && now.1 > was.1 && eye.pitch() < asked.pitch()
+        assert near(eye.point_at(camera.Center { lon, lat: 0.0 }, eye.base()), (200.0, 150.0), 0.01)
+    }
+    // Nothing changes for one that is above the ground.
+    v.jump(.None, .Some(6.0), .Some(0.0), .Some(50.0), .None)
+    let (asked, eye) = (v.asked_camera(400.0, 300.0), v.camera(400.0, 300.0))
+    assert eye.pitch() == 50.0 && eye.zoom() == asked.zoom()
+}
+
+test "a map without hills is not seen from below" {
+    let v = View.new()
+    v.limit_pitch(0.0, 180.0)
+    v.jump(.None, .Some(5.0), .None, .Some(100.0), .None)
+    assert (v.camera(400.0, 300.0).pitch() - 90.0).abs() < 0.0001
+    v.set_center_clamped(false)
+    v.jump_to(.None, .Some(5.0), .None, .Some(100.0), .None, .Some(5000000.0))
+    assert v.camera(400.0, 300.0).pitch() == 100.0
+}

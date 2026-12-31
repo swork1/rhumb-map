@@ -196,6 +196,20 @@ pub fn Camera.place_of_eye(c: Camera) -> ((f64, f64), f64) {
     ((c.x + east / c.world(), c.y + south / c.world()), c.relief.base + c.base_below() / c.rise() + c.up * c.meters_to_middle())
 }
 
+/// The same camera with its eye so many pixels higher above the same place. It still looks at the same point, so it is tilted less.
+pub fn Camera.risen(c: Camera, by: f64) -> Camera {
+    let far = c.height * c.away
+    let (aside, high) = (far * c.lean, far * c.up + by)
+    let new = aside.hypot(high)
+    if !(by > 0.0 && new > 0.0) { return c }
+    Camera { zoom: within(c.zoom + (far / new).log2(), ZOOM_LEAST, ZOOM_MOST), ..c.tilted(aside.atan2(high) * 180.0 / PI) }
+}
+
+/// How many pixels the eye is above so many meters, in the heights of the ground, or above zero on flat ground.
+pub fn Camera.eye_above(c: Camera, meters: f64) -> f64 {
+    c.height * c.away * c.up + c.elevation * c.pixels_of_meter() - meters * c.rise()
+}
+
 /// How far the eye is from the middle of the screen, in the same meters.
 pub fn Camera.meters_to_middle(c: Camera) -> f64 { c.height * c.away / c.rise() }
 

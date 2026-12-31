@@ -3,6 +3,8 @@ namespace view
 
 /// How near to the ground the eye may come, in parts of the way to the middle of the screen.
 priv const ABOVE_GROUND: f64 = 0.1
+/// The same when the page moves the map. What is nearer is not drawn, so one would look into the ground.
+priv const CLEAR_OF_GROUND: f64 = 0.02
 /// How far around a place the ground says how steep it is there, in pixels of the page.
 priv const AROUND_TOUCH: f64 = 12.0
 
@@ -62,6 +64,19 @@ pub fn View.zoomed(view: View, eye: camera.Camera, zoom: f64, x: f64, y: f64) ->
 /// The camera with another direction on top, and the same place at a point of the screen.
 pub fn View.turned(view: View, eye: camera.Camera, bearing: f64, x: f64, y: f64) -> camera.Camera {
     if view.touched(eye, x, y) is .Some(t) { eye.facing(bearing).holding_at(t.at, t.meters, x, y) } else { eye.turned(bearing, x, y) }
+}
+
+/// The camera that sees the map. When its eye would be in the ground, it is raised out of it.
+pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
+    let eye = view.asked_camera(width, height)
+    if view.ground is .Some(g) && eye.rise() > 0.0 {
+        if g.held is .Some(_) { return eye }
+        let (at, _) = eye.place_of_eye()
+        let .Some(meters) = g.meters_at(at.0, at.1) else { return eye }
+        return eye.risen(-eye.eye_above(meters + CLEAR_OF_GROUND * eye.meters_to_middle()))
+    }
+    // On flat ground, only a map that is tilted past the horizon or put below zero can do that.
+    eye.risen(-eye.eye_above(0.0))
 }
 
 /// While fingers move the map, the eye stays as high as it is, or the ground under them would go up and down with the hills in the middle
