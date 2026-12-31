@@ -87,29 +87,33 @@ priv const STEP_MORE: f64 = 1.05
 priv const STEPS_MOST: u64 = 96
 priv const OVER: f64 = 2.0
 
-/// Whether higher ground is between the eye and what stands at a point of the tile. `meters` says how high a place of the world is.
-pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f64>) -> bool {
-    let c = f.eye
-    let (rise, world) = (f.rise, c.world())
+/// Whether higher ground is between the eye and a point that is so many pixels right and down of the middle before the map is
+/// tilted, and so many pixels higher than the middle. `meters` says how high a place of the world is.
+pub fn Camera.is_hidden(c: Camera, at: (f64, f64), higher: f64, meters: |f64, f64| -> Option<f64>) -> bool {
+    let (rise, world) = (c.rise(), c.world())
     if rise == 0.0 { return false }
-    let (right, down) = f.turn(x * f.side, y * f.side)
-    let at = (f.left + right, f.top + down)
     // From there to the eye.
     let way = (-at.0, c.height * c.away * c.lean - at.1)
-    let up = c.height * c.away * c.up + c.base_below() - f.higher
+    let up = c.height * c.away * c.up + c.base_below() - higher
     let long = way.0.hypot(way.1)
-    let most = (c.relief.high - c.relief.base) * rise - f.higher
+    let most = (c.relief.high - c.relief.base) * rise - higher
     if most <= 0.0 || up <= 0.0 { return false }
     let end = std.num.min(most / up, 1.0) * long
     let (gone, step) = (std.num.max(CLOSE * long, STEP_FIRST), STEP_FIRST)
     for _ in 0..STEPS_MOST {
         if gone >= end { return false }
         let (east, south) = c.on_map(at.0 + way.0 * gone / long, at.1 + way.1 * gone / long)
-        if meters(c.x + east / world, c.y + south / world) is .Some(found) && (found - c.relief.base) * rise > f.higher + up * gone / long + OVER { return true }
+        if meters(c.x + east / world, c.y + south / world) is .Some(found) && (found - c.relief.base) * rise > higher + up * gone / long + OVER { return true }
         step *= STEP_MORE
         gone += step
     }
     false
+}
+
+/// Whether higher ground is between the eye and what stands at a point of the tile. `meters` says how high a place of the world is.
+pub fn Frame.is_hidden(f: Frame, x: f64, y: f64, meters: |f64, f64| -> Option<f64>) -> bool {
+    let (right, down) = f.turn(x * f.side, y * f.side)
+    f.eye.is_hidden((f.left + right, f.top + down), f.higher, meters)
 }
 
 /// The point of a map that is so many pixels higher, seen at a point of the screen. Both are from the middle.

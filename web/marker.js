@@ -7,7 +7,7 @@ import { ANCHORS, classes, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
 
 const OPTIONS = { element: undefined, anchor: undefined, offset: [0, 0], color: "#3b82c4", scale: 1, draggable: false, clickTolerance: 3, rotation: 0, rotationAlignment: "auto",
-  className: "" };
+  className: "", opacity: undefined, occludedOpacity: 0.2, opacityWhenCovered: undefined };
 const PIN = { width: 26, height: 36 };
 
 function pin(color, scale) {
@@ -30,6 +30,9 @@ export class Marker extends Evented {
   #wasOpen; // the popup, before a click
   #grip; // where it is held, while it is dragged
   #unlisten;
+  #covered = false;
+  #ownOpacity; // the inline opacity that the page gave to the element
+  #asked = -Infinity; // when it last asked the map whether higher ground hides it
 
   constructor(options = {}) {
     super();
@@ -38,10 +41,13 @@ export class Marker extends Evented {
     this.#options = { ...OPTIONS, ...options };
     for (const name of Object.keys(options)) if (!(name in OPTIONS)) console.warn(`Rhumb Map: not supported yet: the option "${name}" of a marker`);
     const { element: own, color, scale } = this.#options;
+    if (this.#options.opacityWhenCovered !== undefined) this.#options.occludedOpacity = this.#options.opacityWhenCovered;
     // The tip of the pin is at its place.
     this.#options.anchor ??= own ? "center" : "bottom";
     if (!Object.hasOwn(ANCHORS, this.#options.anchor)) throw new Error(`a marker has no anchor "${this.#options.anchor}"`);
     this.#box = own ?? pin(color, scale);
+    this.#ownOpacity = this.#box.style.opacity;
+    if (this.#options.opacity !== undefined) this.#box.style.opacity = this.#options.opacity;
     this.#box.classList.add("mapboxgl-marker", ...classes(this.#options.className));
     this.#box.addEventListener("pointerdown", (event) => this.#hold(event));
     this.#box.addEventListener("pointermove", (event) => this.#drag(event));
@@ -54,12 +60,12 @@ export class Marker extends Evented {
     this.#map = map;
     if (!this.#box.hasAttribute("aria-label")) this.#box.ariaLabel = map._getUIString("Marker.Title");
     this.#unlisten = listen(map, {
-      move: () => this.#put(), resize: () => this.#put(), remove: () => this.remove(), preclick: () => { this.#wasOpen = this.#popup?.isOpen(); },
+      move: () => this.#put(), resize: () => this.#put(), idle: () => this.#put(true), remove: () => this.remove(), preclick: () => { this.#wasOpen = this.#popup?.isOpen(); },
       // The popup may have closed because of this click already.
       click: ({ originalEvent }) => { if (this.#box.contains(originalEvent.target) && this.#wasOpen === this.#popup?.isOpen()) this.togglePopup(); },
     });
     map.getCanvasContainer().append(this.#box);
-    return this.#put();
+    return this.#put(true);
   }
 
   remove() {
@@ -77,7 +83,15 @@ export class Marker extends Evented {
 
   setLngLat(place) {
     this.#place = LngLat.convert(place);
-    return this.#put();
+    return this.#put(true);
+  }
+
+  /** Both may be a number or a string, and one that is not given stays. Without arguments both go back to their defaults. */
+  setOpacity(opacity, opacityWhenCovered) {
+    const { opacity: now, occludedOpacity } = opacity === undefined && opacityWhenCovered === undefined ? OPTIONS : this.#options;
+    Object.assign(this.#options, { opacity: opacity ?? now, occludedOpacity: opacityWhenCovered ?? occludedOpacity });
+    this.#fade();
+    return this;
   }
 
   /** A click on the marker opens and closes this popup. Without one, it has none any more. */
@@ -98,7 +112,7 @@ export class Marker extends Evented {
 
   togglePopup() {
     if (this.#popup?.isOpen()) this.#popup.remove();
-    else if (this.#map && this.#place) this.#popup?.setLngLat(this.#place).addTo(this.#map);
+    else if (this.#map && this.#place && !this.#covered) this.#popup?.setLngLat(this.#place).addTo(this.#map);
     return this;
   }
 
@@ -124,7 +138,7 @@ export class Marker extends Evented {
   }
 
   /** Puts it where its place is on the screen now, with its popup. */
-  #put() {
+  #put(force = false) {
     if (!this.#map || !this.#place) return this;
     const { place, point } = locate(this.#map, this.#place);
     this.#place = place;
@@ -133,8 +147,29 @@ export class Marker extends Evented {
     const [right, down] = pointOf(offset);
     moveTo(this.#box, "mapboxgl-marker", anchor, point.x + right, point.y + down, rotation ? ` rotate(${rotation}deg)` : "");
     if (this.#popup?.isOpen() && this.#popup.getLngLat() !== place) this.#popup.setLngLat(place);
+    const now = performance.now();
+    if (force || now - this.#asked >= 100) this.#look(now);
     return this;
   }
+
+  /** Asks the map whether higher ground hides it, and shows it faint if so. */
+  #look(now) {
+    this.#asked = now;
+    const { offset, anchor, scale } = this.#options;
+    const pin = !this.#options.element && anchor === "bottom" ? PIN.height * scale / 2 : 0;
+    this.#cover(this.#map._covered(this.#place, Math.max(0, -pointOf(offset)[1]) + pin));
+  }
+
+  #cover(on) {
+    if (on === this.#covered) return;
+    if (on && this.#options.opacity === undefined) this.#ownOpacity = this.#box.style.opacity;
+    this.#covered = on;
+    this.#box.classList.toggle("mapboxgl-marker-covered", on);
+    if (on) this.#popup?.remove();
+    this.#fade();
+  }
+
+  #fade() { this.#box.style.opacity = this.#covered ? this.#options.occludedOpacity : this.#options.opacity ?? this.#ownOpacity; }
 
   #hold(event) {
     if (!this.#options.draggable || !this.#map || !this.#place || this.#grip || (event.pointerType === "mouse" && event.button !== 0)) return;

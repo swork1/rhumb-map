@@ -63,6 +63,12 @@ test("a page can write down only options that the map knows", () => {
   assert.deepEqual([...described("MapOptions")].sort(), options.sort());
 });
 
+test("the marker options are those of the marker", () => {
+  const source = readFileSync(join(folder, "marker.js"), "utf8");
+  const options = [...source.match(/^const OPTIONS = \{([^}]*)\};/m)[1].matchAll(/(\w+):/g)].map(([, name]) => name);
+  assert.deepEqual([...described("MarkerOptions")].sort(), options.sort());
+});
+
 test("cameraForBounds takes a pitch and can give one", () => {
   assert.ok(described("CameraForBoundsOptions").has("pitch"));
   assert.match(text, /cameraForBounds\([^)]*\): \{[^}]*pitch\?: number/);

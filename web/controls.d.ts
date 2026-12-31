@@ -56,6 +56,7 @@ export interface MarkerOptions {
   element?: HTMLElement; color?: string; scale?: number;
   anchor?: Anchor; offset?: PointLike; className?: string;
   draggable?: boolean; clickTolerance?: number; rotation?: number; rotationAlignment?: Alignment;
+  opacity?: number | string; occludedOpacity?: number | string; opacityWhenCovered?: number | string;
 }
 export interface MarkerEvents { dragstart: Told<"dragstart", Marker>; drag: Told<"drag", Marker>; dragend: Told<"dragend", Marker> }
 
@@ -68,6 +69,8 @@ export class Marker extends Evented<MarkerEvents> {
   getElement(): HTMLElement;
   getLngLat(): LngLat;
   setLngLat(place: LngLatLike): this;
+  /** What is not given stays as it is. Without arguments both go back to their defaults. */
+  setOpacity(opacity?: number | string, opacityWhenCovered?: number | string): this;
   /** A click on the marker opens and closes this popup. Without one, it has none any more. */
   setPopup(popup?: Popup | null): this;
   getPopup(): Popup | null | undefined;
