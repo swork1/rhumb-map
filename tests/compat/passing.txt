@@ -408,6 +408,7 @@ fill-pattern/missing
 fill-pattern/opacity
 fill-pattern/precision
 fill-pattern/uneven-pattern
+fill-pattern/wrapping-with-interpolation
 fill-pattern/zoomed
 fill-rounded-corner-distance/basic
 fill-rounded-corner-distance/outline-color
@@ -1389,6 +1390,7 @@ symbol-z-order/icon-with-text
 symbol-z-order/pitched
 symbol-z-order/viewport-y
 terrain/below-sea-level-high-zoom
+terrain/dem-cell-centre-hillshade-peak
 terrain/fill-extrusion-multiple
 terrain/fill-extrusion-vertical-gradient
 terrain/fill-outline

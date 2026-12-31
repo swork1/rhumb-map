@@ -22,11 +22,17 @@ out vec4 result;
 void main() { result = color; }
 "#
 
+/// How much a pixel of an edge shows, from 1 at the line to 0 a pixel away.
+pub const SOFT_EDGE: str = r#"
+float soft_edge(vec3 exact) { return 1.0 - smoothstep(0.0, 1.0, distance(exact.xy / exact.z, gl_FragCoord.xy)); }
+"#
+
 /// WebGL draws lines with hard steps. A pixel gets fainter the further its middle is from the exact line.
 pub const SOFT: str = r#"
 precision highp float;
 #include taken
+#include soft_edge
 in vec3 exact;
 out vec4 result;
-void main() { result = color * (1.0 - smoothstep(0.0, 1.0, distance(exact.xy / exact.z, gl_FragCoord.xy))); }
+void main() { result = color * soft_edge(exact); }
 "#

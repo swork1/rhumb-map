@@ -1,9 +1,13 @@
 namespace graphics
 
-/// The corners of an area with a pattern.
+/// The corners of an area with a pattern. With `PAT`, its edges, which get the soft edge of plain areas.
 pub const PATTERN_PLACE: str = r#"
 uniform mat4 matrix;
 uniform vec2 scale;
+#ifdef PAT
+  uniform vec2 size;
+  out highp vec3 exact;
+#endif
 layout(location = 0) in vec2 point;
 #ifdef BY
   uniform highp sampler2D table;
@@ -20,6 +24,9 @@ void main() {
   rect = look(0); vec4 place = look(1); tint = look(2); imgRatio = place.z;
   gl_Position = matrix * vec4(point, 0, 1);
   at = (place.xy + point * scale) * abs(place.z);
+#ifdef PAT
+  exact = vec3((gl_Position.xy + gl_Position.w) * 0.5 * size, gl_Position.w);
+#endif
 }
 "#
 
@@ -30,9 +37,17 @@ precision highp float;
 flat in vec4 rect, tint;
 flat in float imgRatio;
 in vec2 at;
+#ifdef PAT
+  #include soft_edge
+  in highp vec3 exact;
+#endif
 out vec4 result;
 void main() {
   vec4 found = samplePat(rect, at);
-  result = imgRatio < 0.0 ? tint * smoothstep(-0.84 / max(abs(imgRatio), 1e-6), 0.84 / max(abs(imgRatio), 1e-6), (found.a - 0.75) * 8.0) : found * tint.a;
+  vec4 shade = imgRatio < 0.0 ? tint * smoothstep(-0.84 / max(abs(imgRatio), 1e-6), 0.84 / max(abs(imgRatio), 1e-6), (found.a - 0.75) * 8.0) : found * tint.a;
+#ifdef PAT
+  shade *= imgRatio < 0.0 ? 0.0 : soft_edge(exact);
+#endif
+  result = shade;
 }
 "#
