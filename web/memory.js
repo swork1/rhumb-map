@@ -11,14 +11,22 @@ export class Memory {
     const room = Math.max(size, 1);
     const at = this.#wasm.blood_alloc(room, 16) >>> 0;
     if (at === 0) throw new RangeError("out of memory");
+    let failed = false;
     try {
       return use(at);
     } catch (error) {
-      // A WebAssembly that trapped is retired and refuses blood_free too, so let the trap through untouched.
-      this.#trapped = true;
+      failed = true;
+      if (error instanceof WebAssembly.RuntimeError) this.#trapped = true;
       throw error;
     } finally {
-      if (!this.#trapped) this.#wasm.blood_free(at, room);
+      // A WebAssembly that trapped is retired and refuses blood_free too, so let the first error through untouched.
+      if (!this.#trapped) {
+        if (failed) {
+          try { this.#wasm.blood_free(at, room); } catch { this.#trapped = true; }
+        } else {
+          this.#wasm.blood_free(at, room);
+        }
+      }
     }
   }
 
