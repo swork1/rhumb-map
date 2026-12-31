@@ -197,6 +197,9 @@ pub fn Camera.angle(c: Camera) -> f64 { (0.5 / c.away).atan() * 360.0 / PI }
 /// How far the map is tilted, in degrees.
 pub fn Camera.pitch(c: Camera) -> f64 { c.pitch }
 
+/// How many times the height of the screen the eye is from the middle.
+pub fn Camera.away(c: Camera) -> f64 { c.away }
+
 /// How far the eye is from what is so far below the middle of the screen on the map before it is tilted, and so much higher. It is 1 in the middle.
 pub fn Camera.distance(c: Camera, down: f64, higher: f64) -> f64 { std.num.max(1.0 - down * c.lean_of() - (higher - c.base_below()) * c.nearer_up(), NEAREST) }
 

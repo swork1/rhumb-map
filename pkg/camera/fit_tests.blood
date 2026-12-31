@@ -1,0 +1,98 @@
+namespace camera
+
+priv fn fit_inside(c: Camera, points: [Center; 4], padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64, must_touch: bool) {
+    let (mx, my) = c.middle()
+    let left = padding.left + edges.left - mx + offset.0
+    let right = c.width - padding.right - edges.right - mx + offset.0
+    let top = padding.top + edges.top - my + offset.1
+    let bottom = c.height - padding.bottom - edges.bottom - my + offset.1
+    let (top0, horizon) = (top, if c.lean > 0.0 { -0.9 * c.height * c.away() * c.up / c.lean } else { -std.f64.INFINITY })
+    let horizon_cut = horizon > top0 + 0.000001
+    let closest = c.zoom() >= std.num.min(zoom_most, ZOOM_MOST) - 0.000001
+    let touched = false
+    for p in points {
+        let (x, y) = c.point_of(p)
+        let (rx, ry) = (x - mx, y - my)
+        assert rx >= left - 0.01 && rx <= right + 0.01 && ry >= top - 0.01 && ry <= bottom + 0.01
+        if (rx - left).abs() < 0.01 || (right - rx).abs() < 0.01 || (ry - top).abs() < 0.01 || (bottom - ry).abs() < 0.01 { touched = true }
+    }
+    if must_touch && !horizon_cut && !closest && c.zoom() > ZOOM_LEAST + 0.000001 { assert touched }
+}
+
+test "an area fits inside what is free at every tilt and direction" {
+    let padding = Padding { top: 20.0, right: 60.0, bottom: 40.0, left: 90.0 }
+    let edges = Padding { top: 10.0, right: 20.0, bottom: 30.0, left: 40.0 }
+    let offset = (15.0f64, -25.0f64)
+    let areas = [Bounds { west: 5.0, south: 10.0, east: 25.0, north: 18.0 }, Bounds { west: 10.0, south: 5.0, east: 18.0, north: 35.0 }]
+    for area in areas {
+        let points = [Center { lon: area.west, lat: area.north }, Center { lon: area.east, lat: area.north }, Center { lon: area.west, lat: area.south }, Center { lon: area.east, lat: area.south }]
+        for pitch in [0.0f64, 30.0, 60.0, 80.0] {
+            for bearing in [0.0f64, 35.0, 200.0] {
+                let .Some(c) = Camera.fit(area, padding, edges, offset, 22.0, bearing, 800.0, 600.0, pitch, AWAY) else { assert false; continue }
+                fit_inside(c, points, padding, edges, offset, 22.0, true)
+            }
+        }
+    }
+}
+
+test "an area across the line of the days fits, and one point goes to the closest zoom" {
+    let padding = Padding { top: 20.0, right: 60.0, bottom: 40.0, left: 90.0 }
+    let edges = Padding { top: 10.0, right: 20.0, bottom: 30.0, left: 40.0 }
+    let offset = (15.0f64, -25.0f64)
+    let area = Bounds { west: 170.0, south: 0.0, east: -170.0, north: 5.0 }
+    let .Some(c) = Camera.fit(area, padding, edges, offset, 22.0, 35.0, 800.0, 600.0, 60.0, AWAY) else { assert false; return }
+    let points = [Center { lon: 170.0, lat: 5.0 }, Center { lon: 190.0, lat: 5.0 }, Center { lon: 170.0, lat: 0.0 }, Center { lon: 190.0, lat: 0.0 }]
+    fit_inside(c, points, padding, edges, offset, 22.0, true)
+    assert c.zoom() > 4.0
+    let point = Bounds { west: 5.0, south: 5.0, east: 5.0, north: 5.0 }
+    let .Some(p) = Camera.fit(point, padding, edges, offset, 14.0, 35.0, 800.0, 600.0, 60.0, AWAY) else { assert false; return }
+    assert p.zoom() == 14.0
+    let at = Center { lon: 5.0, lat: 5.0 }
+    fit_inside(p, [at, at, at, at], padding, edges, offset, 14.0, false)
+    let (mx, my) = p.middle()
+    let (left, right) = (padding.left + edges.left - mx + offset.0, 800.0 - padding.right - edges.right - mx + offset.0)
+    let (top, bottom) = (padding.top + edges.top - my + offset.1, 600.0 - padding.bottom - edges.bottom - my + offset.1)
+    let (x, y) = p.point_of(at)
+    assert (x - mx - (left + right) / 2.0).abs() < 0.01 && (y - my - (top + bottom) / 2.0).abs() < 0.01
+}
+
+test "no room, the horizon and the closest zoom" {
+    let area = Bounds { west: 0.0, south: 0.0, east: 10.0, north: 10.0 }
+    assert Camera.fit(area, Padding { left: 400.0, right: 400.0, top: 0.0, bottom: 0.0 }, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0, 60.0, AWAY) is .None
+    assert Camera.fit(area, Padding { left: 0.0, right: 450.0, top: 100.0, bottom: 450.0 }, NO_PADDING, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0, 80.0, AWAY) is .None
+    let tiny = Bounds { west: 10.0, south: 10.0, east: 10.01, north: 10.01 }
+    let padding = Padding { top: 20.0, right: 60.0, bottom: 40.0, left: 90.0 }
+    let edges = Padding { top: 10.0, right: 20.0, bottom: 30.0, left: 40.0 }
+    let offset = (15.0f64, -25.0f64)
+    let .Some(c) = Camera.fit(tiny, padding, edges, offset, 5.0, 35.0, 800.0, 600.0, 60.0, AWAY) else { assert false; return }
+    assert c.zoom() == 5.0
+    let points = [Center { lon: 10.0, lat: 10.01 }, Center { lon: 10.01, lat: 10.01 }, Center { lon: 10.0, lat: 10.0 }, Center { lon: 10.01, lat: 10.0 }]
+    fit_inside(c, points, padding, edges, offset, 5.0, true)
+}
+
+test "a wider field of view still fits, and fits a box turned with the screen" {
+    let padding = Padding { top: 20.0, right: 60.0, bottom: 40.0, left: 90.0 }
+    let edges = Padding { top: 10.0, right: 20.0, bottom: 30.0, left: 40.0 }
+    let offset = (15.0f64, -25.0f64)
+    let area = Bounds { west: 5.0, south: 10.0, east: 25.0, north: 18.0 }
+    let points = [Center { lon: 5.0, lat: 18.0 }, Center { lon: 25.0, lat: 18.0 }, Center { lon: 5.0, lat: 10.0 }, Center { lon: 25.0, lat: 10.0 }]
+    let away = Camera.new(Center { lon: 0.0, lat: 0.0 }, 0.0, 800.0, 600.0).seeing(75.0).away()
+    let .Some(c) = Camera.fit(area, padding, edges, offset, 22.0, 35.0, 800.0, 600.0, 60.0, away) else { assert false; return }
+    assert (c.angle() - 75.0).abs() < 0.000001
+    fit_inside(c, points, padding, edges, offset, 22.0, true)
+    for (bearing, pitch) in [(0.0f64, 0.0f64), (35.0, 60.0), (200.0, 50.0)] {
+        let base = Camera.new(Center { lon: 12.0, lat: 25.0 }, 5.0, 800.0, 600.0).facing(bearing)
+        let cx: f64 = 12.0 / 360.0 + 0.5
+        let cy: f64 = north_to_south(25.0)
+        let (right, down) = (0.03f64, 0.012f64)
+        let (ea, sa) = base.on_map(-right / 2.0, -down / 2.0)
+        let (eb, sb) = base.on_map(right / 2.0, down / 2.0)
+        let (ec, sc) = base.on_map(-right / 2.0, down / 2.0)
+        let (ed, sd) = base.on_map(right / 2.0, -down / 2.0)
+        let a = place_in_world(cx + ea, cy + sa)
+        let b = place_in_world(cx + eb, cy + sb)
+        let box = [a, b, place_in_world(cx + ec, cy + sc), place_in_world(cx + ed, cy + sd)]
+        let .Some(fit) = Camera.fit_corners(a, b, padding, edges, offset, 22.0, bearing, 800.0, 600.0, pitch, AWAY) else { assert false; continue }
+        fit_inside(fit, box, padding, edges, offset, 22.0, true)
+    }
+}
