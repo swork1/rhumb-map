@@ -75,11 +75,11 @@ pub fn View.place_symbols(mut view: View, mut steps: Vec<f32>, shown: Vec<Vec<Sh
     let moved = view.last_place != .Some(place)
     let crowds: Vec<symbol.Crowd> = []
     for _ in 0..(if view.apart { view.files.len() } else { 1 }) { crowds.push(symbol.Crowd.new(eye.width, eye.height)) }
-    // Overzoomed vector tiles are cut into tiles of the screen's zoom, as MapLibre places them.
+    // MapLibre cuts vector tiles shown larger into closer tiles, up to four zooms below its closest zoom. GeoJSON tiles stay whole.
     let targets: Vec<Vec<camera.Spot>> = []
     for i in 0..view.files.len() {
         let .Some((low, high)) = view.files[i].source.zooms() else { targets.push([]); continue }
-        if eye.zoom().floor() <= high.to_f64() { targets.push([]); continue }
+        if !view.files[i].source.is_mvt() || eye.zoom().floor() <= high.to_f64() { targets.push([]); continue }
         targets.push(eye.spots(low, std.num.max(high, (camera.ZOOM_MOST - 4.0).to_u64())))
     }
     let decided: Vec<Decided> = []
