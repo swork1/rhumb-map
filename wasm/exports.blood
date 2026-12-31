@@ -382,6 +382,13 @@ pub fn map_point(map: u64, lon: f64, lat: f64, width: f64, height: f64, mut out:
     if out.len() >= 2 { out[0] = at.0; out[1] = at.1 }
 }
 
+/// 1 when higher ground is between the eye and something `higher` pixels above the ground at a place.
+@export("map_covered")
+pub fn map_covered(map: u64, lon: f64, lat: f64, higher: f64, width: f64, height: f64) -> u32 {
+    let covered = std.hot.with_box<Held, bool>(map) { held => held.view.is_covered(camera.Center { lon, lat }, higher, width, height) }
+    if covered { 1 } else { 0 }
+}
+
 /// Returns the length of a part of the style in JSON, which `map_answer` gives: `what` is 0 for all of it, 1 for the layer
 /// with this id, 2 for a source, 3 for a list of the credits of all sources, 4 for the values that the page gave to all of it, and 5 for
 /// what it said about a feature: the id is JSON with its `source`, `sourceLayer` and `id`. 0 when it is not there.
