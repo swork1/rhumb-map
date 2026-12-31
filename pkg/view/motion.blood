@@ -70,7 +70,7 @@ pub fn View.limit_pitch(mut view: View, least: f64, most: f64) {
 /// Keeps the map inside an area, and says whether the world is drawn again beside itself.
 pub fn View.limit_place(mut view: View, area: Option<camera.Bounds>, copies: bool, width: f64, height: f64) {
     // Where the old limits held the map, it stays when they go.
-    let eye = view.camera(width, height)
+    let eye = view.asked_camera(width, height)
     if view.center is .Some(_) { view.center = .Some(eye.center()) }
     if view.zoom is .Some(_) { view.zoom = .Some(eye.zoom()) }
     view.motion.limits = camera.Limits.of(area, copies)
@@ -224,7 +224,6 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
     }
     if by.tilt != 0.0 {
         eye = eye.tilted(view.motion.within_pitch(eye.pitch() + by.tilt))
-        view.pitch = .Some(eye.pitch())
         view.motion.tilted = true
     }
     if by.roll != 0.0 {
@@ -236,6 +235,7 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
     view.motion.moved = true
     view.center = .Some(eye.center())
     view.zoom = .Some(eye.zoom())
+    view.pitch = .Some(eye.pitch())
     view.keep_height(eye)
 }
 

@@ -36,7 +36,7 @@ test("the center follows the ground unless it is given a height", async () => {
   });
   assert.deepEqual(seen.errors, []);
   assert.deepEqual(seen.start, [1000, 1000, true, 1000]);
-  assert.equal(seen.steep, 95);
+  assert.ok(seen.steep > 85 && seen.steep < 90, `the eye is in the ground at ${seen.steep}`);
   assert.deepEqual(seen.free, [false, 250, 250]);
   assert.equal(seen.moved, 250);
   assert.equal(seen.clamped, 1000);
@@ -61,7 +61,7 @@ test("the options set the elevation and whether it follows the ground", async ()
     return { start, steep, changed, clamped };
   });
   assert.deepEqual(seen.start, [120, false, 0]);
-  assert.equal(seen.steep, 95);
+  assert.ok(seen.steep > 90 && seen.steep < 90.1, `the eye is below the sea at ${seen.steep}`);
   assert.equal(seen.changed, 40);
   assert.equal(seen.clamped, 0);
 });

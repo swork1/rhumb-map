@@ -221,8 +221,8 @@ pub fn View.take_news(mut view: View) -> News {
     std.mem.replace(mut view.news, News.new())
 }
 
-/// Where the map looks on a screen of this size.
-pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
+/// The camera that the page or a gesture asked for. Its eye can be in the ground.
+pub fn View.asked_camera(view: View, width: f64, height: f64) -> camera.Camera {
     let roll = view.roll ?? if view.style is .Some(s) { s.roll ?? 0.0 } else { 0.0 }
     let eye = view.with_sight(camera.Camera.beside(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.motion.within_limits(view.zoom ?? 0.0), width, height, view.padding)).kept_in(view.motion.limits).facing(view.bearing ?? 0.0).tilted(view.motion.within_pitch(view.pitch ?? 0.0)).rolled(roll)
     let .Some(g) = view.ground else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
@@ -230,7 +230,8 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
     let .Some(t) = s.terrain else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
     let times = t.exaggeration.number_at(eye.zoom(), .None)
     let relief = g.relief(eye, times)
-    let drawn = if !view.clamped { view.elevation } else if g.held is .Some(held) { held * times } else { view.elevation }
+    // The heights in the middle can have come after the last picture.
+    let drawn = if view.clamped && (g.held is .Some(_) || view.motion.going is .None) { relief.base * times } else { view.elevation }
     eye.with_relief(relief).with_elevation(drawn)
 }
 
