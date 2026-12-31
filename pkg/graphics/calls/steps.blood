@@ -59,9 +59,11 @@ pub const RASTER: f32 = 22.0
 /// The next lines are moved sideways: 1 when the offset is in the table of looks, else 0, then the offset in pixels of the page.
 pub const OFFSET: f32 = 23.0
 /// Areas or the whole screen with one pattern: shape (-1 for the whole screen), first point, how many points, mark,
-/// atlas rect (x, y, width, height), scale (x, y), origin (x, y), image ratio (negative for SDF), premultiplied color or opacity, matrix.
+/// atlas rect (x, y, width, height), scale (x, y), origin (x, y), image ratio (negative for SDF), premultiplied color or opacity,
+/// how many edge points to draw softly after the triangles (0 for none), matrix.
 pub const PATTERN: f32 = 24.0
-/// The same for areas whose pattern or opacity differs by feature: shape, first, count, mark, layer, scale (x, y), matrix.
+/// The same for areas whose pattern or opacity differs by feature: shape, first, count, mark, layer, scale (x, y),
+/// how many edge points to draw softly after the triangles (0 for none), matrix.
 pub const PATTERN_BY: f32 = 25.0
 /// The next lines use a pattern: 1 if it is in the table of looks else 0, how many pixels a tile has where `along` is measured,
 /// and when 0: atlas rect (x, y, width, height) and logical size (width, height).

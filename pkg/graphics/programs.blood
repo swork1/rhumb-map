@@ -110,6 +110,7 @@ priv fn part(name: str) -> str {
         "taken" => TAKEN,
         "look" => LOOK,
         "sample" => SAMPLE,
+        "soft_edge" => SOFT_EDGE,
         "stops" => COLOR_STOPS,
         "tilted" => TILTED,
         "on_map" => ON_MAP,

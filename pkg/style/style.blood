@@ -419,6 +419,9 @@ pub fn Fill.edges_at(f: Fill, zoom: f64, feature: Option<view expression.Feature
     .Some(if f.outline is .Some(o) { faint(o, f.opacity, zoom, feature) } else { f.color_at(zoom, feature) })
 }
 
+/// Whether the edges of an area are drawn softly, also around one with a pattern.
+pub fn Fill.has_soft_edges(f: Fill, zoom: f64) -> bool { f.soft.flag_at(zoom) }
+
 priv fn faint(shade: Setting, opacity: Setting, zoom: f64, feature: Option<view expression.Feature>) -> color.Color {
     let c = shade.color_at(zoom, feature)
     color.Color { a: (c.a.to_f64() * opacity.number_at(zoom, feature)).to_f32(), ..c }

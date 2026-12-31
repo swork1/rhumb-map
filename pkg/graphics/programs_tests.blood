@@ -24,6 +24,13 @@ test "with dashes and a pattern, each line has dashes of its own" {
     assert paint.contains("#define DASH\n") && paint.contains("#define OWN\n") && !paint.contains("#define PAT\n")
 }
 
+test "a pattern on the edges of an area gets the soft edge of plain areas" {
+    let .Some((place, paint)) = program((WITH_PATTERN + PAT + BY).to_u64()) else { fail std.Malformed { at: 0 } }
+    assert place.contains("#define PAT\n") && place.contains("#define BY 0\n") && place.contains("exact =") && paint.contains("soft_edge(exact)")
+    let .Some((plain, plain_paint)) = program(WITH_PATTERN.to_u64()) else { fail std.Malformed { at: 0 } }
+    assert !plain.contains("#define PAT\n") && !plain_paint.contains("#define PAT\n")
+}
+
 test "overdraw counts each program as one, except what keeps its own picture" {
     let .Some((_, area)) = program(WITH_AREA.to_u64()) else { fail std.Malformed { at: 0 } }
     let counted = overdraw_paint(WITH_AREA.to_u64(), area)

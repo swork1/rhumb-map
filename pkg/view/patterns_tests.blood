@@ -12,6 +12,32 @@ priv fn tables_and_pattern(steps: Vec<f32>) -> (u64, bool) {
     (tables, false)
 }
 
+/// How many edge points the first pattern of an area draws softly, or -1 when there is none.
+priv fn pattern_edges(steps: Vec<f32>) -> f32 {
+    let i: u64 = 5
+    while i < steps.len() {
+        let step = steps[i]
+        if step == graphics.PATTERN { return steps[i + 18] }
+        if step == graphics.PATTERN_BY { return steps[i + 8] }
+        i += if step == graphics.TABLE { 4 + steps[i + 3].to_u64() } else if step == graphics.TILE { 18 } else if step == graphics.NO_TILES { 1 } else { return -1.0 }
+    }
+    -1.0
+}
+
+test "areas with a pattern draw their edges softly unless antialias is off" {
+    for (antialias, soft) in [("true", true), ("false", false)] {
+        let v = View.new()
+        let _ = v.set_style("{\"version\": 8, \"center\": [0, 0], \"zoom\": 1, \"sources\": {\"s\": {\"type\": \"geojson\", \"data\":
+            {\"type\": \"Feature\", \"properties\": {}, \"geometry\": {\"type\": \"Polygon\", \"coordinates\": [[[1, 1], [50, 1], [50, 50], [1, 50], [1, 1]]]}}}},
+            \"layers\": [{\"id\": \"f\", \"type\": \"fill\", \"source\": \"s\", \"paint\": {\"fill-pattern\": \"a\", \"fill-antialias\": $antialias}}]}")?
+        let _ = v.image("add", "a", r#"{"width": 10, "height": 10}"#)?
+        let _ = v.draw(256.0, 256.0)
+        let _ = v.draw(256.0, 256.0)
+        let edges = pattern_edges(v.draw(256.0, 256.0).steps)
+        assert if soft { edges > 0.0 } else { edges == 0.0 }
+    }
+}
+
 test "patterns that differ by feature stay in line at the next whole zoom" {
     let v = View.new()
     let _ = v.set_style(r#"{"version": 8, "center": [0, 0], "zoom": 1.2, "sources": {"s": {"type": "geojson", "maxzoom": 1, "data":

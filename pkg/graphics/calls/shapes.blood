@@ -67,19 +67,30 @@ priv fn Teller.draw_plain(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
 /// Areas or the whole paper with a pattern.
 priv fn Teller.draw_pattern(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let by = steps[at] == PATTERN_BY
-    let next = at + if by { 8 } else { 18u64 }
+    let next = at + if by { 9 } else { 19u64 }
     let points = points_of(steps, at)
-    t.draw(WITH_PATTERN + if by { BY } else { 0.0 }, steps[at + 4], points, if points.0 < 0.0 { STRIP } else { CORNERS }, steps[next..next + 16])
+    let matrix = steps[next..next + 16]
+    t.draw(WITH_PATTERN + if by { BY } else { 0.0 }, steps[at + 4], points, if points.0 < 0.0 { STRIP } else { CORNERS }, matrix)
+    t.give_pattern(steps, at, by)
+    let edges = steps[next - 1]
+    if edges > 0.0 {
+        t.draw(WITH_PATTERN + PAT + if by { BY } else { 0.0 }, steps[at + 4], (points.0, points.1 + points.2, edges), ENDS, matrix)
+        t.give_pattern(steps, at, by)
+    }
+    next + 16
+}
+
+/// Tells the pattern program where its image is and how to repeat and tint it.
+priv fn Teller.give_pattern(mut t: Teller, steps: Vec<f32>, at: u64, by: bool) {
     if by {
         t.show(LOOKS_TABLE, steps[at + 1], steps[at + 5], NEAREST)
         t.give(SCALE, steps[at + 6..at + 8])
     } else {
-        let s = steps[at + 5..next]
+        let s = steps[at + 5..at + 18]
         t.give(LOOKS, [s[0], s[1], s[2], s[3], s[6], s[7], s[8], 0.0, s[9], s[10], s[11], s[12]])
         t.give(SCALE, s[4..6])
     }
     t.show(FROM_ATLAS, ICON_ATLAS, 0.0, SMOOTH)
-    next + 16
 }
 
 /// Icons and words.

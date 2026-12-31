@@ -42,7 +42,7 @@ priv fn add_background_pattern(
         graphics.PATTERN, -1.0, 0.0, 4.0, 0.0,
         slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
         cover.size.0.to_f32(), cover.size.1.to_f32(), wrap_mod(cover.origin.0, dw).to_f32(), wrap_mod(cover.origin.1, dh).to_f32(),
-        signed_ratio(image), tint[0], tint[1], tint[2], tint[3],
+        signed_ratio(image), tint[0], tint[1], tint[2], tint[3], 0.0,
     ] { steps.push(n) }
     for n in cover.matrix { steps.push(n) }
     true
@@ -59,11 +59,13 @@ priv fn add_fill_pattern(
     mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, p: style.Setting, layer: u64, eye: camera.Camera, mut stock: Stock,
 ) {
     let zoom = eye.zoom()
+    let soft = f.has_soft_edges(zoom)
     if f.by_feature is .Some(_) {
         ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
-            if r.held.triangles == 0 { return }
+            if r.held.triangles == 0 && r.held.edges == 0 { return }
             let tile_z = (512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32()
-            for n in [graphics.PATTERN_BY, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(), layer.to_f32(), tile_z, tile_z] { list.push(n) }
+            let edges = if soft { r.held.edges.to_f32() } else { 0.0f32 }
+            for n in [graphics.PATTERN_BY, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(), layer.to_f32(), tile_z, tile_z, edges] { list.push(n) }
             for n in r.matrix { list.push(n) }
         }
         return
@@ -74,13 +76,14 @@ priv fn add_fill_pattern(
     let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
     let tint = tint_of(image, f.color_at(zoom, .None), opacity)
     ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
-        if r.held.triangles == 0 { return }
+        if r.held.triangles == 0 && r.held.edges == 0 { return }
         let (tile_z, ox, oy) = tile_origin_px(r.place, r.world, zoom)
+        let edges = if soft { r.held.edges.to_f32() } else { 0.0f32 }
         for n in [
             graphics.PATTERN, r.held.number.to_f32(), 0.0, r.held.triangles.to_f32(), r.mark.to_f32(),
             slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
             tile_z.to_f32(), tile_z.to_f32(), wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(),
-            signed_ratio(image), tint[0], tint[1], tint[2], tint[3],
+            signed_ratio(image), tint[0], tint[1], tint[2], tint[3], edges,
         ] { list.push(n) }
         for n in r.matrix { list.push(n) }
     }
