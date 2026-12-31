@@ -88,3 +88,13 @@ test "a place is kept on the steps of a tile" {
     assert (found.anchors[0].x * 512.0 - 230.375).abs() < 0.000001
     assert (found.anchors[0].y * 512.0 - 102.375).abs() < 0.000001
 }
+
+test "an icon turns from the start of its line segment to its rounded place, or back to the point before a vertex" {
+    let side = 4096.0
+    let line: Vec<(f64, f64)> = [(1809.0 / side, 3090.0 / side), (1756.0 / side, 3235.0 / side), (1789.0 / side, 3265.0 / side), (1784.0 / side, 3332.0 / side)]
+    let how = Along { side: 512.0, larger: 1.0, parts: 1, spacing: .Some(20.0), turn: 45.0 }
+    let found = places_along([route(line, 0)], [label("", 22.0 * 16.0 / 24.0)], how).anchors
+    assert found.len() == 1
+    // The rounded place is the second point, so MapLibre steps back to the first segment.
+    assert (found[0].turn - 110.078).abs() < 0.05
+}
