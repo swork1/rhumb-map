@@ -187,6 +187,9 @@ export class Moves extends Evented {
 
   #edges() { return this.#engine.where(this.#size()).slice(10, 14); }
 
+  /** In pixels of the page. Asking the browser takes long after something on the page moved, so markers ask here. */
+  _width() { return this.#size().width; }
+
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
     const [x, y] = this.#engine.point(LngLat.convert(place), this.#size());

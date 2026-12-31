@@ -14,7 +14,7 @@ export const classes = (names) => (names ?? "").split(/\s+/).filter(Boolean);
 /** Where a place is on the screen, and in which copy of the world: it stays in its own while that can be seen, and else goes to the nearest. */
 export function locate(map, place) {
   const point = map.project(place);
-  if (point.x >= 0 && point.x <= map.getContainer().clientWidth) return { place, point };
+  if (point.x >= 0 && point.x <= map._width()) return { place, point };
   const near = new LngLat(place.lng + 360 * Math.round((map.getCenter().lng - place.lng) / 360), place.lat);
   return { place: near, point: map.project(near) };
 }
