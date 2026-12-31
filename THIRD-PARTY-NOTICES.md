@@ -121,7 +121,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/symbol/along.blood` | Cutting tiles that are shown larger (`vector_tile_overzoomed.ts`) |
 | `pkg/symbol/routes.blood` | Which line goes on at a fork (`merge_lines.ts`) |
 | `pkg/symbol/stretch.blood` | Rounding `icon-text-fit` (`shaping.ts`) |
-| `pkg/view/symbols/placing.blood`, `projected.blood` | Room and order of labels, and words along lines on tilted maps and hills (`collision_index.ts`, `placement.ts`, `pauseable_placement.ts`, `projection.ts`, `variable_text_anchor.ts`) |
+| `pkg/view/symbols/placing.blood`, `parts.blood`, `projected.blood` | Room and order of labels, cutting tiles shown larger into the tiles whose places they keep, and words along lines on tilted maps and hills (`collision_index.ts`, `placement.ts`, `pauseable_placement.ts`, `projection.ts`, `variable_text_anchor.ts`, `vector_tile_overzoomed.ts`, `tile_manager.ts`, `style.ts`) |
 | `pkg/style/read/symbol.blood`, `pkg/view/symbols/squares.blood`, `pkg/graphics/squares.blood` | Raising icons and words above the ground or above zero (`symbol_elevation.ts`, `symbol_layout.ts`) |
 | `pkg/style/read/font_faces.blood`, `pkg/letters/faces.blood`, `pkg/view/symbols/words.blood` | Font faces by unicode range, vertical alternates and forms (`font_face_manager.ts`, `glyph_manager.ts`, `shaping.ts`, `tagged_string.ts`, `graphemes.ts`, `unicode_properties.g.ts`, `script_detection.ts`, `verticalize_punctuation.ts`, `symbol_layout.ts`) |
 | `pkg/view/symbols/boxes.blood`, `pkg/view/helps.blood` | The lines that help to find mistakes |

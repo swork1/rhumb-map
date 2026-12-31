@@ -1,0 +1,57 @@
+/// The part of a tile that a shown tile draws, and the order of the pieces of a tile shown larger.
+namespace view
+
+/// A part of a tile that shows, from 0 to 1: left, top, right and bottom. `z`, `x`, `y` and `world` are the shown tile.
+@derive(Copy)
+pub struct Piece {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub z: u64,
+    pub x: u64,
+    pub y: u64,
+    pub world: i64,
+}
+
+/// Which part of its tile shows. All of it, unless it stands in for a smaller one.
+pub fn part_of(s: Shown) -> Piece {
+    if s.area.z <= s.from.z { return Piece { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0, z: s.area.z, x: s.area.x, y: s.area.y, world: s.area.world } }
+    let side = 1.0 / (1u64 << (s.area.z - s.from.z)).to_f64()
+    let left = s.area.x.to_f64() * side - s.from.x.to_f64()
+    let top = s.area.y.to_f64() * side - s.from.y.to_f64()
+    Piece { left, top, right: left + side, bottom: top + side, z: s.area.z, x: s.area.x, y: s.area.y, world: s.area.world }
+}
+
+/// The parts in the order their tiles are placed: closest zoom first, then world, x and y.
+pub fn parts_in_order(move parts: Vec<Piece>) -> Vec<Piece> {
+    if parts.len() < 2 { return parts }
+    let keys: Vec<f64> = []
+    for p in parts { for n in [-p.z.to_f64(), p.world.to_f64(), p.x.to_f64(), p.y.to_f64()] { keys.push(n) } }
+    [parts[i] for i in sorting.order_of(keys, 4)]
+}
+
+/// Whether any part shows only a piece of the tile, because the tile is shown larger than it was made.
+pub fn is_cut(parts: Vec<Piece>, from: camera.Spot) -> bool {
+    parts.any({ p => p.z != from.z || p.x != from.x || p.y != from.y })
+}
+
+/// The part that owns a place, which MapLibre keeps only in the tile whose bounds hold it.
+pub fn part_for(parts: Vec<Piece>, x: f64, y: f64) -> Piece {
+    for p in parts {
+        if x >= p.left && x < p.right && y >= p.top && y < p.bottom { return p }
+    }
+    parts[0]
+}
+
+/// Which place is drawn after so many others.
+pub fn drawn_at(made: Made, i: u64) -> u64 { if i < made.order.len() { made.order[i] } else { i } }
+
+/// Tiles in the order their labels take room: highest zoom first, then world, x, and y.
+pub fn in_placement_order(tiles: Vec<Shown>) -> Vec<Shown> {
+    let keys: Vec<f64> = []
+    for tile in tiles {
+        for n in [-tile.from.z.to_f64(), tile.from.world.to_f64(), tile.from.x.to_f64(), tile.from.y.to_f64()] { keys.push(n) }
+    }
+    [tiles[i] for i in sorting.order_of(keys, 4)]
+}
