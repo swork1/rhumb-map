@@ -34,6 +34,7 @@ terrain/image-projective The same, which changes the photo's tiles and the groun
 terrain/occlusion-debug The same, which colors the ground by the zoom of its tile.
 terrain/tile-stiching The same, which shows in the tile pattern far away.
 terrain/symbol-line The same, which shows in the tile pattern behind the line.
+terrain/skirts-auto MapLibre shows loose edges of tiles that hang down from lines. Ours are hidden.
 combinations/heatmap-translucent--background-opaque MapLibre shows a heat map through a solid layer that is above it. Here that layer covers it, as the style asks for.
 combinations/heatmap-translucent--fill-opaque The same.
 icon-offset/literal The middle of an icon lies between two pixels here. MapLibre then draws some pixels twice, or moves the icon by one. Ours stays as it is in its file.
