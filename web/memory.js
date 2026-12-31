@@ -2,6 +2,7 @@
 
 export class Memory {
   #wasm;
+  #trapped = false;
 
   constructor(wasm) { this.#wasm = wasm; }
 
@@ -12,8 +13,12 @@ export class Memory {
     if (at === 0) throw new RangeError("out of memory");
     try {
       return use(at);
+    } catch (error) {
+      // A WebAssembly that trapped is retired and refuses blood_free too, so let the trap through untouched.
+      this.#trapped = true;
+      throw error;
     } finally {
-      this.#wasm.blood_free(at, room);
+      if (!this.#trapped) this.#wasm.blood_free(at, room);
     }
   }
 
