@@ -36,7 +36,8 @@ test "colors and values that change with the zoom go softly, and what differs by
     assert (half.r - 0.5).abs() < 0.01 && (half.b - 0.5).abs() < 0.01
     let _ = s.change(r#"["setPaintProperty", "c", "circle-radius", ["get", "r"]]"#)?
     let _ = s.go_on(1160.0, 5.0)?
-    assert s.layers[0].differs()
+    let .Circle { circle: c } = s.layers[0].look else { fail std.Malformed { at: 0 } }
+    assert c.by_feature is .Some(_)
 }
 
 test "the layer or the style can say that a change comes at once, also of a value that the page gives" {

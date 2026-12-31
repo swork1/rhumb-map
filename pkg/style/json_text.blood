@@ -26,7 +26,7 @@ priv fn with_field(object: str, name: str, value: Option<str>) -> str fails { Ba
 }
 
 /// The id of a layer as JSON, if it has one that is text.
-priv fn layer_id_of(layer: str) -> Option<str> fails { BadStyle, std.json.Bad } {
+priv fn layer_id_of(layer: str) -> Option<str> fails { std.json.Bad } {
     let cursor = std.json.Cursor.new(std.bytes.of_str(layer))
     if tiles.kind_of(cursor)? != .Object { return .None }
     let .Some(id) = tiles.member(cursor, "id")? else { return .None }

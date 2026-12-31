@@ -21,7 +21,6 @@ test "raster source and layer read all settings and zoom expressions" {
     assert s.layers.len() == 1
     let layer = s.layers[0].clone()
     assert layer.source_layer() == ""
-    assert !layer.differs()
     let .Raster { raster: r } = layer.look else { fail std.Malformed { at: 0 } }
     assert (r.opacity.number_at(5.0, .None) - 0.5).abs() < 0.001
     assert r.hue_rotate.number_at(5.0, .None) == 90.0

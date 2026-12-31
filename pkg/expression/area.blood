@@ -120,7 +120,7 @@ priv fn Polygon.is_crossed(p: Polygon, line: Vec<(f64, f64)>) -> bool {
     false
 }
 
-priv fn within(c: Call) -> Node fails { Wrong, NotYet } {
+priv fn within(c: Call) -> Node fails { Wrong } {
     need_count(c, 1, 1)?
     let polygons: Vec<Polygon> = []
     if !add_polygons(c.items[1], mut polygons) || polygons.len() == 0 { fail wrong_at(c, 1, "must be GeoJSON with polygons") }

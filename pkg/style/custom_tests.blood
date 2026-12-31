@@ -2,10 +2,6 @@ namespace style
 
 priv fn custom_with_layers(layers: str) -> str { "{\"version\": 8, \"sources\": {}, \"layers\": [$layers]}" }
 
-priv fn custom_error(text: str) -> str {
-    try { let _ = Style.from_json(text)?; "" } catch { BadStyle { at, why } => "$at $why" }
-}
-
 test "a custom layer is read with its rendering mode" {
     let s = Style.from_json(custom_with_layers(r#"{"id": "mine", "type": "custom"}"#))?
     assert s.unsupported.len() == 0 && s.layers.len() == 1
@@ -13,10 +9,8 @@ test "a custom layer is read with its rendering mode" {
     assert !c.is3d
     assert s.layers[0].source() is .None && s.layers[0].filter() is .None && s.layers[0].sort() is .None
     assert !s.layers[0].stands() && s.layers[0].source_layer() == ""
-    for needs in [s.layers[0].needs(), s.layers[0].query_needs()] {
-        assert !needs.zoom && needs.own.len() == 0 && !needs.feature && !needs.id && !needs.state && needs.targets.len() == 0 && needs.names.len() == 0 && !needs.all
-    }
-    assert !s.layers[0].differs()
+    let needs = s.layers[0].query_needs()
+    assert !needs.zoom && needs.own.len() == 0 && !needs.feature && !needs.id && !needs.state && needs.targets.len() == 0 && needs.names.len() == 0 && !needs.all
     let three = Style.from_json(custom_with_layers(r#"{"id": "mine", "type": "custom", "renderingMode": "3d"}"#))?
     let .Custom { custom: c } = three.layers[0].look else { fail std.Malformed { at: 0 } }
     assert c.is3d

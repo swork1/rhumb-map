@@ -38,18 +38,6 @@ priv fn le64s(values: [u64]) -> Vec<u8> {
     out.into_vec()
 }
 
-priv fn be32s(values: [u32]) -> Vec<u8> {
-    let out = std.bytes.Bytes.new()
-    for v in values { out.push_u32_be(v) }
-    out.into_vec()
-}
-
-priv fn rle_encoding(enc: u8) -> bool {
-    let l1 = (enc >> 5) & 7
-    let l2 = (enc >> 2) & 7
-    l1 == 3 || l1 == 1 && l2 == 3
-}
-
 priv fn put_header(mut out: std.bytes.Bytes, kind: u8, enc: u8, count: u64, length: u64) {
     out.push_byte(kind)
     out.push_byte(enc)
@@ -180,16 +168,6 @@ priv fn read_one(tile: [u8], mut words: rhumb_tile.Words) -> rhumb_tile.Layer fa
     if frames.len() == 0 { fail rhumb_tile.Bad { why: "no frames" } }
     let budget = Budget.new()
     read_layer(tile, frames[0].from, frames[0].to, mut words, mut budget)?
-}
-
-priv fn why_of(result: Result<rhumb_tile.Layer, rhumb_tile.Bad>) -> str {
-    if result is .Ok(_) { return "" }
-    let .Err(error) = result else { return "" }
-    error.why.clone()
-}
-
-priv fn bad_tile(result: Result<rhumb_tile.Layer, rhumb_tile.Bad>) -> bool {
-    result is .Err(_)
 }
 
 priv fn join(parts: Vec<Vec<u8>>) -> Vec<u8> {

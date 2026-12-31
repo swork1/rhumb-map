@@ -41,7 +41,7 @@ pub fn Style.go_softly(mut style: Style, id: str, old: str) fails { BadStyle, st
     }
 }
 
-priv fn keys_of(a: str, b: str) -> Vec<str> fails { BadStyle, std.json.Bad } {
+priv fn keys_of(a: str, b: str) -> Vec<str> fails { std.json.Bad } {
     let all: Vec<str> = []
     for object in [a.clone(), b.clone()] {
         let fields = std.json.Cursor.new(std.bytes.of_str(object))
