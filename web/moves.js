@@ -97,21 +97,21 @@ export class Moves extends Evented {
 
   /** Goes to where all of an area can be seen. */
   fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, pitch, ...rest } = {}, data) {
-    const camera = this.cameraForBounds(area, { padding, offset, maxZoom, bearing });
-    return camera ? this.#go(!linear, { ...rest, pitch, ...camera }, data) : this;
+    const camera = this.cameraForBounds(area, { padding, offset, maxZoom, bearing, pitch: pitch ?? this.getPitch() });
+    return camera ? this.#go(!linear, { ...rest, ...camera, pitch }, data) : this;
   }
 
   /** The same for a box on the screen, with two of its corners. */
-  fitScreenCoordinates(from, to, bearing, { linear = false, padding, offset, maxZoom, ...rest } = {}, data) {
+  fitScreenCoordinates(from, to, bearing, { linear = false, padding, offset, maxZoom, pitch, ...rest } = {}, data) {
     const [a, b] = [from, to].map((point) => this.unproject(point));
-    const found = this.#engine.fit(readBox(a, b, { padding, offset, maxZoom, bearing }), this.#size());
-    return found ? this.#go(!linear, { ...rest, center: [found[0], found[1]], zoom: found[2], bearing }, data) : this;
+    const found = this.#engine.fit(readBox(a, b, { padding, offset, maxZoom, bearing, pitch: pitch ?? this.getPitch() }), this.#size());
+    return found ? this.#go(!linear, { ...rest, center: [found[0], found[1]], zoom: found[2], bearing, pitch }, data) : this;
   }
 
-  /** The `{ center, zoom, bearing }` to see all of an area, or `undefined` when the padding leaves no room for it. */
+  /** The `{ center, zoom, bearing, pitch }` to see all of an area, or `undefined` when the padding leaves no room for it. */
   cameraForBounds(area, options) {
     const found = this.#engine.fit(readFit(area, options), this.#size());
-    if (found) return { center: new LngLat(found[0], found[1]), zoom: found[2], bearing: options?.bearing ?? 0 };
+    if (found) return { center: new LngLat(found[0], found[1]), zoom: found[2], bearing: options?.bearing ?? 0, ...(options?.pitch === undefined ? {} : { pitch: options.pitch }) };
     console.warn("Rhumb Map: the padding leaves no room for the area");
   }
 

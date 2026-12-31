@@ -66,7 +66,7 @@ test "the tiles of a map with room at the edges cover the screen" {
 
 test "an area fits in what both paddings leave" {
     let area = Bounds { west: 0.0, south: 0.0, east: 20.0, north: 20.0 }
-    let .Some(c) = Camera.fit(area, Padding { left: 30.0, right: 30.0, top: 30.0, bottom: 30.0 }, EDGES, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0) else { assert false; return }
+    let .Some(c) = Camera.fit(area, Padding { left: 30.0, right: 30.0, top: 30.0, bottom: 30.0 }, EDGES, (0.0, 0.0), 22.0, 0.0, 800.0, 600.0, 0.0, AWAY) else { assert false; return }
     let ((left, top), (right, bottom)) = (c.point_of(Center { lon: 0.0, lat: 20.0 }), c.point_of(Center { lon: 20.0, lat: 0.0 }))
     assert left > 279.0 && right < 721.0 && top > 29.0 && bottom < 371.0 && (same(top, 30.0) || same(left, 280.0))
 }

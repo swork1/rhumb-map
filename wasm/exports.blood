@@ -170,19 +170,22 @@ pub fn map_stop(map: u64) -> u32 {
 }
 
 /// Finds where an area fills the screen. `given` has its west, south, east and north in degrees, then the room to leave free at the
-/// top, right, bottom and left, how far to move it right and down, the closest zoom, which way is up, and 1 if
-/// the first four are two corners of a box that is turned like that. Writes degrees east, degrees north and the
-/// zoom. Returns 0 when there is no room.
+/// top, right, bottom and left, how far to move it right and down, the closest zoom, which way is up, 1 if
+/// the first four are two corners of a box that is turned like that, and how far the map is tilted, or not a number
+/// for a flat map. Writes degrees east, degrees north and the zoom. Returns 0 when there is no room.
 @export("map_fit")
 pub fn map_fit(map: u64, given: [f64], width: f64, height: f64, mut out: [f64]) -> u32 {
-    if given.len() < 13 || out.len() < 3 { return 0 }
+    if given.len() < 14 || out.len() < 3 { return 0 }
     let area = camera.Bounds { west: given[0], south: given[1], east: given[2], north: given[3] }
     let padding = camera.Padding { top: given[4], right: given[5], bottom: given[6], left: given[7] }
-    let most = std.hot.with_box<Held, (f64, f64)>(map) { held => held.view.zoom_limits() }
-    let edges = std.hot.with_box<Held, camera.Padding>(map) { held => held.view.padding() }
+    let (most, edges, sight, wanted) = std.hot.with_box<Held, ((f64, f64), camera.Padding, camera.Camera, f64)>(map) { held =>
+        let pitch = if given[13] == given[13] { held.view.motion.within_pitch(given[13]) } else { 0.0 }
+        (held.view.zoom_limits(), held.view.padding(), held.view.with_sight(camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, width, height)), pitch)
+    }
     let (offset, closest) = ((given[8], given[9]), std.num.min(given[10], most.1))
-    let found = if given[12] == 0.0 { camera.Camera.fit(area, padding, edges, offset, closest, given[11], width, height) } else {
-        camera.Camera.fit_corners(camera.Center { lon: given[0], lat: given[1] }, camera.Center { lon: given[2], lat: given[3] }, padding, edges, offset, closest, given[11], width, height)
+    let pitch = if wanted >= 90.0 { 85.0 } else { wanted }
+    let found = if given[12] == 0.0 { camera.Camera.fit(area, padding, edges, offset, closest, given[11], width, height, pitch, sight.away()) } else {
+        camera.Camera.fit_corners(camera.Center { lon: given[0], lat: given[1] }, camera.Center { lon: given[2], lat: given[3] }, padding, edges, offset, closest, given[11], width, height, pitch, sight.away())
     }
     let .Some(eye) = found else { return 0 }
     let center = eye.center()

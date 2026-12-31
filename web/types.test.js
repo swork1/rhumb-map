@@ -68,3 +68,8 @@ test("the marker options are those of the marker", () => {
   const options = [...source.match(/^const OPTIONS = \{([^}]*)\};/m)[1].matchAll(/(\w+):/g)].map(([, name]) => name);
   assert.deepEqual([...described("MarkerOptions")].sort(), options.sort());
 });
+
+test("cameraForBounds takes a pitch and can give one", () => {
+  assert.ok(described("CameraForBoundsOptions").has("pitch"));
+  assert.match(text, /cameraForBounds\([^)]*\): \{[^}]*pitch\?: number/);
+});

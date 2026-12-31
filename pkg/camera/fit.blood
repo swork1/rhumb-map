@@ -32,35 +32,76 @@ pub fn Padding.towards(p: Padding, to: Padding, part: f64) -> Padding {
 }
 
 /// The closest camera with this direction on top that shows all of an area, with its middle moved by `offset`. `.None` when the padding leaves no room.
-/// `edges` is the room that the map leaves free all the time, and `padding` comes on top of it.
-pub fn Camera.fit(area: Bounds, padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64, bearing: f64, width: f64, height: f64) -> Option<Camera> {
+/// `edges` is the room that the map leaves free all the time, and `padding` comes on top of it. `pitch` is how far the map is tilted, and
+/// `away` how many times the height of the screen the eye is from the middle.
+pub fn Camera.fit(area: Bounds, padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64, bearing: f64, width: f64, height: f64, pitch: f64, away: f64) -> Option<Camera> {
     let (top, bottom) = (north_to_south(area.north), north_to_south(area.south))
     let wide = (area.east - area.west) / 360.0
     // It goes over the line where the days begin.
     if wide < 0.0 { wide += 1.0 }
-    let c = looking_at((area.west / 360.0 + 0.5 + wide / 2.0, (top + bottom) / 2.0), edges, width, height).facing(bearing)
-    let (east, south) = (std.num.max(wide, 0.0), (bottom - top).abs())
-    c.fill((east * c.cos.abs() + south * c.sin.abs(), east * c.sin.abs() + south * c.cos.abs()), padding, edges, offset, zoom_most)
+    let place = (area.west / 360.0 + 0.5 + wide / 2.0, (top + bottom) / 2.0)
+    let c = looking_at(place, edges, width, height, away).facing(bearing).tilted(pitch)
+    let (east, south) = (std.num.max(wide, 0.0) / 2.0, (bottom - top).abs() / 2.0)
+    let corners = [(0.0f64, 0.0f64), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]
+    let points = [(-east, -south), (east, -south), (-east, south), (east, south)]
+    for i in 0..4u64 { corners[i] = c.on_screen(points[i].0, points[i].1) }
+    c.fill(corners, padding, edges, offset, zoom_most)
 }
 
 /// The same for a box whose sides go up and across on the screen when this direction is on top, with two corners across from each other.
-pub fn Camera.fit_corners(a: Center, b: Center, padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64, bearing: f64, width: f64, height: f64) -> Option<Camera> {
+pub fn Camera.fit_corners(a: Center, b: Center, padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64, bearing: f64, width: f64, height: f64, pitch: f64, away: f64) -> Option<Camera> {
     let ((ax, ay), (bx, by)) = ((a.lon / 360.0 + 0.5, north_to_south(a.lat)), (b.lon / 360.0 + 0.5, north_to_south(b.lat)))
-    let c = looking_at(((ax + bx) / 2.0, (ay + by) / 2.0), edges, width, height).facing(bearing)
+    let place = ((ax + bx) / 2.0, (ay + by) / 2.0)
+    let c = looking_at(place, edges, width, height, away).facing(bearing).tilted(pitch)
     let (right, down) = c.on_screen(bx - ax, by - ay)
-    c.fill((right.abs(), down.abs()), padding, edges, offset, zoom_most)
+    let (across, along) = (right / 2.0, down / 2.0)
+    c.fill([(-across, -along), (across, -along), (-across, along), (across, along)], padding, edges, offset, zoom_most)
 }
 
-priv fn looking_at(place: (f64, f64), edges: Padding, width: f64, height: f64) -> Camera {
-    Camera { x: place.0, y: place.1, zoom: 0.0, width, height, aside: edges.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, roll: 0.0, roll_cos: 1.0, roll_sin: 0.0, away: AWAY, relief: FLAT, elevation: 0.0, tall: 0.0, limits: FREE }
+priv fn looking_at(place: (f64, f64), edges: Padding, width: f64, height: f64, away: f64) -> Camera {
+    Camera { x: place.0, y: place.1, zoom: 0.0, width, height, aside: edges.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, roll: 0.0, roll_cos: 1.0, roll_sin: 0.0, away, relief: FLAT, elevation: 0.0, tall: 0.0, limits: FREE }
 }
 
-/// The camera that shows a box of this size in the middle of what is free. The size is a part of the world.
-priv fn Camera.fill(from: Camera, size: (f64, f64), padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64) -> Option<Camera> {
-    let c = from
-    let (across, down) = (c.width - padding.left - padding.right - edges.left - edges.right, c.height - padding.top - padding.bottom - edges.top - edges.bottom)
-    if !(across > 0.0 && down > 0.0) { return .None }
-    let larger = std.num.min(across / (size.0 * TILE), down / (size.1 * TILE))
-    c.zoom = within(larger.log2(), ZOOM_LEAST, std.num.min(zoom_most, ZOOM_MOST))
-    .Some(c.moved((padding.left - padding.right) / 2.0 + offset.0, (padding.top - padding.bottom) / 2.0 + offset.1))
+/// The camera that shows four corners of an area, given as right and down on the map before it is tilted, in parts of the world from
+/// a place near it, in the middle of what is free. Each corner stays inside the box, even on a tilted map.
+priv fn Camera.fill(from: Camera, corners: [(f64, f64); 4], padding: Padding, edges: Padding, offset: (f64, f64), zoom_most: f64) -> Option<Camera> {
+    let (middle_x, middle_y) = from.middle()
+    let (left, right) = (padding.left + edges.left - middle_x + offset.0, from.width - padding.right - edges.right - middle_x + offset.0)
+    let (top, bottom) = (padding.top + edges.top - middle_y + offset.1, from.height - padding.bottom - edges.bottom - middle_y + offset.1)
+    if !(right > left && bottom > top) { return .None }
+    let (f, cos, sin) = (from.height * from.away, from.up, from.lean)
+    if sin > 0.0 { top = std.num.max(top, -0.9 * f * cos / sin) }
+    if !(bottom > top) { return .None }
+    let tan = sin / cos
+    let (ax, bx, ay, by) = (std.f64.INFINITY, -std.f64.INFINITY, std.f64.INFINITY, -std.f64.INFINITY)
+    for (r, d) in corners {
+        let z = -d * sin
+        ax = std.num.min(ax, r - (left / f) * z)
+        bx = std.num.max(bx, r - (right / f) * z)
+        ay = std.num.min(ay, d * cos - (top / f) * z)
+        by = std.num.max(by, d * cos - (bottom / f) * z)
+    }
+    let (across, down) = (right - left, bottom - top)
+    let start = std.num.min(f * (ax - bx) / across, f * (ay - by) / down)
+    let (_, _, depth0) = eye_at(ax, bx, ay, by, left, right, top, bottom, f, tan, start)
+    let most_zoom = std.num.min(zoom_most, ZOOM_MOST)
+    let (nearest, furthest) = (f / (TILE * std.f64.pow(2.0, most_zoom)), f / (TILE * std.f64.pow(2.0, ZOOM_LEAST)))
+    let aim = if depth0 < nearest { nearest } else if depth0 > furthest { furthest } else { depth0 }
+    let ez = if aim == depth0 { start } else {
+        let (_, _, behind) = eye_at(ax, bx, ay, by, left, right, top, bottom, f, tan, start - 1.0)
+        start - (aim - depth0) / (behind - depth0)
+    }
+    let (ex, ey, depth) = eye_at(ax, bx, ay, by, left, right, top, bottom, f, tan, ez)
+    let (east, south) = from.on_map(ex, ey / cos)
+    let zoom = within((f / depth / TILE).log2(), ZOOM_LEAST, most_zoom)
+    let c = Camera { x: from.x + east, y: from.y + south, zoom, ..from }
+    c.stay_inside()
+    .Some(c)
+}
+
+/// Where the map's middle is and how far the eye is from it, for one distance of the eye along the way to it.
+priv fn eye_at(ax: f64, bx: f64, ay: f64, by: f64, left: f64, right: f64, top: f64, bottom: f64, f: f64, tan: f64, ez: f64) -> (f64, f64, f64) {
+    let ex = (ax + bx + ez * (left + right) / f) / 2.0
+    let ey = (ay + by + ez * (top + bottom) / f) / 2.0
+    (ex, ey, -ey * tan - ez)
 }

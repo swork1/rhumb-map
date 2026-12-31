@@ -156,6 +156,33 @@ test("a map shows all of an area", async () => {
   assert.deepEqual([first[0], first[2]], [12.5, 3]);
 });
 
+test("a tilted map fits all of an area inside its padding", async () => {
+  const area = [[5, 15], [20, 25]];
+  const corners = [[5, 15], [5, 25], [20, 15], [20, 25]];
+  const seen = await run(({ map }) => {
+    const area = [[5, 15], [20, 25]];
+    const corners = [[5, 15], [5, 25], [20, 15], [20, 25]];
+    const inside = () => corners.every(([lng, lat]) => { const p = map.project([lng, lat]); return p.x >= 20 - 0.01 && p.x <= 380 + 0.01 && p.y >= 20 - 0.01 && p.y <= 280 + 0.01; });
+    map.fitBounds(area, { padding: 20, duration: 0 });
+    const steep = [inside(), map.getPitch()];
+    const withPitch = map.cameraForBounds(area, { padding: 20, pitch: 60 });
+    const flat = map.cameraForBounds(area, { padding: 20 });
+    map.jumpTo({ center: withPitch.center, zoom: withPitch.zoom, bearing: withPitch.bearing, pitch: withPitch.pitch });
+    const applied = [inside(), map.getPitch()];
+    map.fitBounds(area, { padding: 20, duration: 0, pitch: 0 });
+    return { steep, applied, withPitch: [withPitch.pitch, "pitch" in withPitch], flat: [flat.pitch === undefined, "pitch" in flat], level: [inside(), map.getPitch()] };
+  }, { pitch: 60 });
+  assert.deepEqual(seen, { steep: [true, 60], applied: [true, 60], withPitch: [60, true], flat: [true, false], level: [true, 0] });
+  const started = await run(({ map }) => {
+    const corners = [[5, 15], [5, 25], [20, 15], [20, 25]];
+    const inside = corners.every(([lng, lat]) => { const p = map.project([lng, lat]); return p.x >= -0.01 && p.x <= 400.01 && p.y >= -0.01 && p.y <= 300.01; });
+    return [map.getPitch(), inside];
+  }, { center: undefined, zoom: undefined, bounds: area, pitch: 60 });
+  assert.deepEqual(started, [60, true]);
+  const overridden = await run(({ map }) => map.getPitch(), { center: undefined, zoom: undefined, bounds: area, pitch: 60, fitBoundsOptions: { pitch: 0 } });
+  assert.equal(overridden, 0);
+});
+
 test("an area grows, and knows its edges", () => {
   const area = new LngLatBounds();
   assert.ok(area.isEmpty());
