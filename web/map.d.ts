@@ -39,7 +39,7 @@ export interface EaseToOptions extends CameraOptions, AnimationOptions { around?
 export interface FlyToOptions extends CameraOptions, AnimationOptions { curve?: number; speed?: number; screenSpeed?: number; minZoom?: number; maxDuration?: number }
 export interface CameraForBoundsOptions { padding?: number | PaddingOptions; offset?: PointLike; maxZoom?: number; bearing?: number; pitch?: number }
 /** `linear` goes straight there, instead of zooming out and in again. */
-export interface FitBoundsOptions extends CameraForBoundsOptions, AnimationOptions { linear?: boolean; pitch?: number; curve?: number; speed?: number; screenSpeed?: number; maxDuration?: number }
+export interface FitBoundsOptions extends CameraForBoundsOptions, AnimationOptions { linear?: boolean; curve?: number; speed?: number; screenSpeed?: number; maxDuration?: number }
 
 export interface RequestParameters extends RequestInit { url?: string }
 export type ResourceType = "Style" | "Source" | "Tile" | "Glyphs" | "SpriteJSON" | "SpriteImage" | "Image";

@@ -98,7 +98,7 @@ export class Moves extends Evented {
   /** Goes to where all of an area can be seen. */
   fitBounds(area, { linear = false, padding, offset, maxZoom, bearing, pitch, ...rest } = {}, data) {
     const camera = this.cameraForBounds(area, { padding, offset, maxZoom, bearing, pitch: pitch ?? this.getPitch() });
-    return camera ? this.#go(!linear, { ...rest, pitch, ...camera }, data) : this;
+    return camera ? this.#go(!linear, { ...rest, ...camera, pitch }, data) : this;
   }
 
   /** The same for a box on the screen, with two of its corners. */

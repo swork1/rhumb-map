@@ -91,11 +91,12 @@ priv fn Camera.fill(from: Camera, corners: [(f64, f64); 4], padding: Padding, ed
         let (_, _, behind) = eye_at(ax, bx, ay, by, left, right, top, bottom, f, tan, start - 1.0)
         start - (aim - depth0) / (behind - depth0)
     }
-    let at = eye_at(ax, bx, ay, by, left, right, top, bottom, f, tan, ez)
-    let (ex, ey, depth) = at
+    let (ex, ey, depth) = eye_at(ax, bx, ay, by, left, right, top, bottom, f, tan, ez)
     let (east, south) = from.on_map(ex, ey / cos)
     let zoom = within((f / depth / TILE).log2(), ZOOM_LEAST, most_zoom)
-    .Some(Camera { x: from.x + east, y: from.y + south, zoom, ..from })
+    let c = Camera { x: from.x + east, y: from.y + south, zoom, ..from }
+    c.stay_inside()
+    .Some(c)
 }
 
 /// Where the map's middle is and how far the eye is from it, for one distance of the eye along the way to it.
