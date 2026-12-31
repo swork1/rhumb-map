@@ -104,10 +104,10 @@ priv fn square(at: (f64, f64), half: f64, rings: Vec<Vec<(f64, f64)>>) -> Square
 priv fn squared(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1)
     let length = dx * dx + dy * dy
-    let along = if length > 0.0 { ((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length } else { 0.0 }
-    let t = if along > 1.0 { 1.0 } else if along > 0.0 { along } else { 0.0 }
-    let (x, y) = (p.0 - a.0 - t * dx, p.1 - a.1 - t * dy)
-    x * x + y * y
+    let t = if length > 0.0 { ((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length } else { -1.0 }
+    if t < 0.0 { let (x, y) = (p.0 - a.0, p.1 - a.1); x * x + y * y }
+    else if t > 1.0 { let (x, y) = (p.0 - b.0, p.1 - b.1); x * x + y * y }
+    else { let (x, y) = (p.0 - (dx * t + a.0), p.1 - (dy * t + a.1)); x * x + y * y }
 }
 
 /// Where the area would balance on a needle, without its holes.
