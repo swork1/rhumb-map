@@ -176,7 +176,7 @@ priv fn MapFile.groups_of(file: MapFile, shown: Vec<Shown>, tiles: Vec<Shown>, t
                     }
                 }
             }
-            all.push(Group { tile, parts: parts_in_order(move parts), icons, words, old })
+            all.push(Group { tile, parts, icons, words, old })
         }
     }
     all
@@ -213,9 +213,12 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
     let lost: Vec<Lost> = []
     for one in file.lost { if one.layer == layer { lost.push(one.clone()) } }
     let order: Vec<(f64, u64, u64)> = []
-    // A tile shown larger is cut into parts, and MapLibre places them part by part.
-    let cuts = groups.any({ g => is_cut(g.parts, g.tile.from) })
-    let place_keys: Vec<f64> = []
+    // A tile shown larger is cut into parts, and MapLibre places them part by part. Sorting all labels in each drawing would take long.
+    let sorted = layout.sort is .Some(_) && !layout.place_by_height
+    let cuts = !sorted && groups.any({ g => is_cut(g.parts, g.tile.from) })
+    let turns: Vec<Vec<u64>> = if cuts { turns_of_parts([g.parts.clone() for g in groups]) } else { [] }
+    let by_turn: Vec<Vec<(f64, u64, u64)>> = []
+    for all in turns { for _ in all { by_turn.push([]) } }
     let group_slopes = [slopes_of(ground, g.tile.from) for g in groups]
     let lifted = layout.has_height()
     for g in 0..groups.len() {
@@ -227,12 +230,8 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             // Of what is placed by height, the last one is on top; auto places in source order.
             let at = if layout.place_by_height { drawn_at(made, count - 1 - i) } else if i < made.place_order.len() { made.place_order[i] } else { i }
             let spot = made.spots[at]
-            if groups[g].parts.any({ p => spot.x >= p.left && spot.y >= p.top && spot.x < p.right && spot.y < p.bottom }) {
-                order.push((spot.sort, g, at))
-                if cuts {
-                    let part = part_for(groups[g].parts, spot.x, spot.y)
-                    for n in [-part.z.to_f64(), part.world.to_f64(), part.x.to_f64(), part.y.to_f64(), i.to_f64()] { place_keys.push(n) }
-                }
+            if part_with(groups[g].parts, spot.x, spot.y) is .Some(part) {
+                if cuts { by_turn[turns[g][part]].push((spot.sort, g, at)) } else { order.push((spot.sort, g, at)) }
                 continue
             }
             for words_too in [false, true] {
@@ -244,11 +243,8 @@ priv fn place_groups(mut crowd: symbol.Crowd, file: MapFile, groups: Vec<Group>,
             }
         }
     }
-    if layout.sort is .Some(_) && !layout.place_by_height {
-        order = [order[i] for i in sorting.order_of([sort for (sort, _, _) in order], 1)]
-    } else if cuts {
-        order = [order[i] for i in sorting.order_of(place_keys, 5)]
-    }
+    for labels in by_turn { order.append_cloned(labels) }
+    if sorted { order = [order[i] for i in sorting.order_of([sort for (sort, _, _) in order], 1)] }
     for words in [false, true] { go_on_as(mut before, mut lost, words, file, groups, order, clock, NEAR / eye.tile_at(camera.Spot { z: 0, x: 0, y: 0, world: 0 }).side) }
     let icon_by = shift_of(s.icons.translate, eye)
     let words_by = if s.words is .Some(shade) { shift_of(shade.translate, eye) } else { (0.0f64, 0.0f64) }
@@ -492,5 +488,3 @@ priv fn scale_of(made: Made, spot: Spot, layout: style.Layout, zoom: f64) -> f64
     let feature = if spot.group < made.groups.len() { Option<view expression.Feature>.Some(made.groups[spot.group]) } else { Option<view expression.Feature>.None }
     words.size.number_at(zoom, feature) / letters.SIZE
 }
-
-

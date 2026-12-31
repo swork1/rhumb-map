@@ -23,12 +23,25 @@ pub fn part_of(s: Shown) -> Piece {
     Piece { left, top, right: left + side, bottom: top + side, z: s.area.z, x: s.area.x, y: s.area.y, world: s.area.world }
 }
 
-/// The parts in the order their tiles are placed: closest zoom first, then world, x and y.
-pub fn parts_in_order(move parts: Vec<Piece>) -> Vec<Piece> {
-    if parts.len() < 2 { return parts }
+/// When the labels in each part of each tile are placed, counted from 0: closest zoom first, then world, x and y.
+pub fn turns_of_parts(tiles: Vec<Vec<Piece>>) -> Vec<Vec<u64>> {
     let keys: Vec<f64> = []
-    for p in parts { for n in [-p.z.to_f64(), p.world.to_f64(), p.x.to_f64(), p.y.to_f64()] { keys.push(n) } }
-    [parts[i] for i in sorting.order_of(keys, 4)]
+    let homes: Vec<(u64, u64)> = []
+    let turns: Vec<Vec<u64>> = []
+    for t in 0..tiles.len() {
+        turns.push(std.Vec.filled(tiles[t].len(), 0u64))
+        for i in 0..tiles[t].len() {
+            let p = tiles[t][i]
+            for n in [-p.z.to_f64(), p.world.to_f64(), p.x.to_f64(), p.y.to_f64()] { keys.push(n) }
+            homes.push((t, i))
+        }
+    }
+    let order = sorting.order_of(keys, 4)
+    for turn in 0..order.len() {
+        let (t, i) = homes[order[turn]]
+        turns[t][i] = turn
+    }
+    turns
 }
 
 /// Whether any part shows only a piece of the tile, because the tile is shown larger than it was made.
@@ -36,12 +49,13 @@ pub fn is_cut(parts: Vec<Piece>, from: camera.Spot) -> bool {
     parts.any({ p => p.z != from.z || p.x != from.x || p.y != from.y })
 }
 
-/// The part that owns a place, which MapLibre keeps only in the tile whose bounds hold it.
-pub fn part_for(parts: Vec<Piece>, x: f64, y: f64) -> Piece {
-    for p in parts {
-        if x >= p.left && x < p.right && y >= p.top && y < p.bottom { return p }
+/// Which part has a place in it. Nothing when that part of the tile does not show.
+pub fn part_with(parts: Vec<Piece>, x: f64, y: f64) -> Option<u64> {
+    for i in 0..parts.len() {
+        let p = parts[i]
+        if x >= p.left && x < p.right && y >= p.top && y < p.bottom { return .Some(i) }
     }
-    parts[0]
+    .None
 }
 
 /// Which place is drawn after so many others.
