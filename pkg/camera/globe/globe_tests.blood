@@ -333,3 +333,16 @@ test "the bounds and light frame follow the middle of the globe" {
     let polar_light = GlobeView.from_camera(polar).transform_light(polar, [0.0, 0.0, 1.0])
     assert g_near(g_length(polar_light), 1.0, 1e-12)
 }
+
+test "tile distances stay non-negative across the antimeridian and poles" {
+    for px in [-0.1f64, 0.02, 0.1, 0.98, 1.05] {
+        for py in [0.0f64, 0.1, 0.5, 0.95] {
+            for x in 0..4u64 {
+                for y in 0..4u64 {
+                    let d = globe_distance_to_tile(px, py, Spot { z: 2, x, y, world: 0 })
+                    assert d >= 0.0 && d.is_finite()
+                }
+            }
+        }
+    }
+}

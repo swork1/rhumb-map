@@ -29,7 +29,7 @@ pub struct TileRelative {
 }
 
 /// How many pixels of the page a whole tile has in the height that sets the near plane.
-priv const NEAR_HEIGHT_DIVISOR: f64 = 100.0
+priv const NEAR_HEIGHT_DIVISOR: f64 = 50.0
 
 pub fn GlobeView.from_camera(c: Camera) -> GlobeView {
     if !(c.width > 0.0 && c.height > 0.0) {

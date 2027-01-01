@@ -347,11 +347,11 @@ priv fn globe_distance_to_tile(point_x: f64, point_y: f64, spot: Spot) -> f64 {
 }
 
 priv fn globe_distance_wrap_x(point_x: f64, point_y: f64, corner_x: f64, corner_y: f64, size: f64) -> f64 {
-    let delta = point_x - corner_x
+    let delta = modulo(point_x, 1.0) - modulo(corner_x, 1.0)
     let across = if delta < 0.0 {
-        std.num.min(-delta, 1.0 + delta - size)
+        std.num.min(-delta, std.num.max(0.0, 1.0 + delta - size))
     } else if delta > size {
-        std.num.min(std.num.max(delta - size, 0.0), 1.0 - delta)
+        std.num.min(delta - size, std.num.max(0.0, 1.0 - delta))
     } else {
         0.0
     }
