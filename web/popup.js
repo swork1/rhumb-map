@@ -56,6 +56,8 @@ export class Popup extends Evented {
     if (!this.#map) return this;
     this.#unlisten();
     this.#map = undefined;
+    this.#covered = false;
+    this.#box.style.opacity = "";
     this.#box.remove();
     return this.fire("close");
   }

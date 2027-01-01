@@ -11,12 +11,14 @@ export class FullscreenControl extends Evented {
   #pseudo;
   #large = false;
   #update = () => this.#show();
+
   /** `container` is another element to make large, such as one with the map and a list beside it. */
   constructor({ container, pseudo = false } = {}) {
     super();
     this.#container = container;
     this.#pseudo = pseudo;
   }
+
   onAdd(map) {
     this.#map = map;
     this.#container ??= map.getContainer();
@@ -26,12 +28,21 @@ export class FullscreenControl extends Evented {
     this.#show();
     return this.#box;
   }
+
   onRemove() {
     document.removeEventListener("fullscreenchange", this.#update);
+    if (this.#large && this.#pseudoUsed()) {
+      this.#container.classList.remove("mapboxgl-pseudo-fullscreen");
+      this.#large = false;
+      this.#map.resize();
+      this.fire("fullscreenend");
+    }
     this.#box.remove();
     this.#map = undefined;
   }
+
   #pseudoUsed() { return this.#pseudo || !document.fullscreenEnabled; }
+
   #toggle() {
     if (!this.#pseudoUsed()) {
       const going = document.fullscreenElement === this.#container ? document.exitFullscreen() : this.#container.requestFullscreen();
@@ -42,6 +53,7 @@ export class FullscreenControl extends Evented {
     this.#map.resize();
     this.#show();
   }
+
   #show() {
     if (!this.#map) return;
     const large = this.#pseudoUsed() ? this.#container.classList.contains("mapboxgl-pseudo-fullscreen") : document.fullscreenElement === this.#container;

@@ -139,11 +139,16 @@ test("the compass shows the map's roll, unless it is told not to", async () => {
     map.jumpTo({ roll: 0 });
     const flat = compass.firstChild.style.transform;
     map.removeControl(control);
+    const tilted = new NavigationControl({ showZoom: false, visualizePitch: true });
+    map.addControl(tilted);
+    map.jumpTo({ bearing: 30, pitch: 40, roll: 20 });
+    const both = container.querySelector(".mapboxgl-ctrl-compass").firstChild.style.transform;
+    map.removeControl(tilted);
     map.addControl(new NavigationControl({ showZoom: false, visualizeRoll: false }));
-    map.jumpTo({ bearing: 30, roll: 20 });
-    return { rolled, flat, still: compass.firstChild.style.transform };
+    map.jumpTo({ bearing: 30, pitch: 0, roll: 20 });
+    return { rolled, flat, both, still: container.querySelector(".mapboxgl-ctrl-compass").firstChild.style.transform };
   });
-  assert.deepEqual(seen, { rolled: "rotate(-50deg)", flat: "rotate(-30deg)", still: "rotate(-30deg)" });
+  assert.deepEqual(seen, { rolled: "rotate(-50deg)", flat: "rotate(-30deg)", both: "rotate(-20deg) rotateX(40deg) rotate(-30deg)", still: "rotate(-30deg)" });
 });
 
 test("the scale tells a round length, and is that long", async () => {

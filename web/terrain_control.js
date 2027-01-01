@@ -9,23 +9,27 @@ export class TerrainControl {
   #button;
   #options;
   #unlisten;
+
   constructor(options = {}) {
     if (typeof options?.source !== "string" || !options.source) throw new Error("a terrain control needs the id of a source of heights");
     this.#options = options;
   }
+
   onAdd(map) {
     this.#map = map;
     this.#box = element("div", "mapboxgl-ctrl mapboxgl-ctrl-group");
     this.#button = controlButton(this.#box, "mapboxgl-ctrl-terrain", "", () => map.setTerrain(map.getTerrain() ? null : this.#options));
-    this.#unlisten = listen(map, { terrain: () => this.#show() });
+    this.#unlisten = listen(map, { terrain: () => this.#show(), "style.load": () => this.#show() });
     this.#show();
     return this.#box;
   }
+
   onRemove() {
     this.#unlisten();
     this.#box.remove();
     this.#map = undefined;
   }
+
   #show() {
     const on = Boolean(this.#map.getTerrain());
     const says = this.#map._getUIString(on ? "TerrainControl.Disable" : "TerrainControl.Enable");
