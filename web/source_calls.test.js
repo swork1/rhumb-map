@@ -58,13 +58,13 @@ test("tile sources change their tiles and URL, and GeoJSON returns its data", as
     const geoFresh = await map.getSource("g").getData();
 
     const same = raster.setTiles(["/blue/{z}/{x}/{y}.png"]) === raster && vector.setTiles(["/road/{z}/{x}/{y}.mvt"]) === vector;
-    const fields = { raster: raster.serialize(), vector: vector.serialize(), visible: raster.tiles };
+    const fields = { raster: raster.serialize(), vector: vector.serialize(), visible: raster.tiles, hasUrl: "url" in raster };
     await map.once("idle");
     const tiles = { pixel: read(), land: map.queryRenderedFeatures({ layers: ["land"] }).length, road: map.queryRenderedFeatures({ layers: ["road"] }).length };
 
     raster.setUrl("/maps/red.json");
     vector.setUrl("/tj/road.json");
-    const urls = { raster: raster.serialize(), vector: vector.serialize(), visible: raster.url, exposed: [typeof geo.setTiles, typeof geo.setUrl] };
+    const urls = { raster: raster.serialize(), vector: vector.serialize(), visible: raster.url, hasTiles: "tiles" in raster, exposed: [typeof geo.setTiles, typeof geo.setUrl] };
     await map.once("idle");
     const moved = { pixel: read(), land: map.queryRenderedFeatures({ layers: ["land"] }).length, road: map.queryRenderedFeatures({ layers: ["road"] }).length };
 
@@ -86,11 +86,13 @@ test("tile sources change their tiles and URL, and GeoJSON returns its data", as
   assert.equal(seen.geoAfter.properties.n, 2);
   assert.deepEqual(seen.geoFresh, seen.geoAfter);
   assert.equal(seen.fields.visible[0], "/blue/{z}/{x}/{y}.png");
+  assert.equal(seen.fields.hasUrl, false);
   assert.deepEqual(seen.fields.raster.tiles, ["/blue/{z}/{x}/{y}.png"]);
   assert.deepEqual(seen.fields.vector.tiles, ["/road/{z}/{x}/{y}.mvt"]);
   assert.ok(seen.tiles.pixel[2] > 240 && seen.tiles.pixel[0] < 15);
   assert.deepEqual([seen.tiles.land, seen.tiles.road], [0, 1]);
   assert.equal(seen.urls.visible, "/maps/red.json");
+  assert.equal(seen.urls.hasTiles, false);
   assert.equal(seen.urls.raster.tiles, undefined);
   assert.equal(seen.urls.vector.url, "/tj/road.json");
   assert.deepEqual(seen.urls.exposed, ["undefined", "undefined"]);

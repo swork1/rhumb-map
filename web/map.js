@@ -33,7 +33,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
   "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "projection", "failIfMajorPerformanceCaveat",
-  "refreshExpiredTiles", "anisotropicFilterPitch", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
+  "refreshExpiredTiles", "anisotropicFilterPitch", "accessToken", "maplibreLogo", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
 const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
 
@@ -69,7 +69,8 @@ export class Map extends SourceCalls {
   #layerListeners = new LayerListeners(this);
   #asked = false; // the page asks for features
   #leaving = false; // the page hears that the map goes
-  #removed = false; #failures = []; // errors from downloads that the map has not told the page yet
+  #removed = false;
+  #failures = []; // errors from downloads that the map has not told the page yet
 
   constructor(options) {
     const engine = new Engine();
@@ -343,7 +344,7 @@ export class Map extends SourceCalls {
     const at = this.#failures.findIndex((one) => problem.endsWith(one.message));
     if (at < 0) return new Error(problem);
     const [failed] = this.#failures.splice(at, 1);
-    return failed instanceof AJAXError ? new AJAXError(problem, failed.status, failed.statusText, failed.url, failed.body) : new Error(problem);
+    return failed instanceof AJAXError ? new AJAXError(failed.status, failed.statusText, failed.url, failed.body, problem) : new Error(problem);
   }
 
   #found(call, found) {

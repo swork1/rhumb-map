@@ -93,14 +93,18 @@ pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spo
 }
 
 /// Asks for these tiles again, or every tile that is here when `keys` is nothing.
-pub fn RasterSource.refresh(mut r: RasterSource, keys: Option<Vec<u64>>) {
+pub fn RasterSource.refresh(mut r: RasterSource, keys: Option<Vec<u64>>, mut cancel: Vec<u64>) {
     if keys is .Some(list) {
         for key in list {
             let _ = r.refresh.insert(key)
             let _ = r.missing.remove(key)
             let _ = r.blank.remove(key)
+            if r.loading.remove(key) is .Some(number) { cancel.push(number) }
         }
         return
+    }
+    for key in r.loading.keys() {
+        if r.loading.remove(key) is .Some(number) { cancel.push(number) }
     }
     r.missing = std.Set.new()
     r.blank = std.Set.new()

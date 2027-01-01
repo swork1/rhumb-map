@@ -22,6 +22,7 @@ export type Offset = number | PointLike | { [anchor in Anchor]?: PointLike };
 export interface PopupOptions {
   closeButton?: boolean; closeOnClick?: boolean; closeOnMove?: boolean; focusAfterOpen?: boolean;
   anchor?: Anchor; offset?: Offset; className?: string; maxWidth?: string;
+  subpixelPositioning?: boolean; locationOccludedOpacity?: number | string;
 }
 export interface PopupEvents { open: Told<"open", Popup>; close: Told<"close", Popup> }
 
@@ -44,6 +45,7 @@ export class Popup extends Evented<PopupEvents> {
   setMaxWidth(width: string): this;
   getOffset(): Offset | undefined;
   setOffset(offset?: Offset): this;
+  setSubpixelPositioning(on?: boolean): this;
   addClassName(name: string): this;
   removeClassName(name: string): this;
   /** Returns whether it has the name now. */
@@ -55,7 +57,7 @@ export interface MarkerOptions {
   /** Without one, the marker is a pin with this color and scale. */
   element?: HTMLElement; color?: string; scale?: number;
   anchor?: Anchor; offset?: PointLike; className?: string;
-  draggable?: boolean; clickTolerance?: number; rotation?: number; rotationAlignment?: Alignment;
+  draggable?: boolean; clickTolerance?: number; rotation?: number; rotationAlignment?: Alignment; pitchAlignment?: Alignment; subpixelPositioning?: boolean;
   opacity?: number | string; occludedOpacity?: number | string; opacityWhenCovered?: number | string;
 }
 export interface MarkerEvents { dragstart: Told<"dragstart", Marker>; drag: Told<"drag", Marker>; dragend: Told<"dragend", Marker> }
@@ -84,6 +86,9 @@ export class Marker extends Evented<MarkerEvents> {
   setRotation(degrees?: number): this;
   getRotationAlignment(): Alignment;
   setRotationAlignment(alignment?: Alignment): this;
+  getPitchAlignment(): Alignment;
+  setPitchAlignment(alignment?: Alignment): this;
+  setSubpixelPositioning(on?: boolean): this;
   addClassName(name: string): this;
   removeClassName(name: string): this;
   toggleClassName(name: string): boolean;
@@ -99,17 +104,38 @@ export class AttributionControl implements IControl {
   getDefaultPosition(): ControlPosition;
 }
 
-export interface FullscreenControlOptions { container?: HTMLElement | null }
-export class FullscreenControl implements IControl {
+export interface FullscreenControlOptions { container?: HTMLElement | null; pseudo?: boolean }
+export interface FullscreenControlEvents {
+  fullscreenstart: Told<"fullscreenstart", FullscreenControl>;
+  fullscreenend: Told<"fullscreenend", FullscreenControl>;
+}
+export class FullscreenControl extends Evented<FullscreenControlEvents> implements IControl {
   constructor(options?: FullscreenControlOptions);
   onAdd(map: Map): HTMLElement;
   onRemove(): void;
 }
 
-export interface NavigationControlOptions { showZoom?: boolean; showCompass?: boolean; visualizePitch?: boolean }
+export interface NavigationControlOptions { showZoom?: boolean; showCompass?: boolean; visualizePitch?: boolean; visualizeRoll?: boolean }
 /** Buttons to zoom, and one that puts north on top. */
 export class NavigationControl implements IControl {
   constructor(options?: NavigationControlOptions);
+  onAdd(map: Map): HTMLElement;
+  onRemove(): void;
+}
+
+export interface TerrainControlOptions { source: string; exaggeration?: number }
+/** A button that turns 3D ground on and off. */
+export class TerrainControl implements IControl {
+  constructor(options: TerrainControlOptions);
+  onAdd(map: Map): HTMLElement;
+  onRemove(): void;
+}
+
+export interface LogoControlOptions { compact?: boolean }
+/** A control that shows a logo; this map shows none, so it is empty and hidden. */
+export class LogoControl implements IControl {
+  constructor(options?: LogoControlOptions);
+  getDefaultPosition(): ControlPosition;
   onAdd(map: Map): HTMLElement;
   onRemove(): void;
 }

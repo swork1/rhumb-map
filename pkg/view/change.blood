@@ -196,18 +196,18 @@ priv fn View.refresh_tiles(mut view: View, call: str) fails { style.BadStyle } {
     if !s.is_tile_source(id) { fail style.BadStyle { at: "source \"$id\"", why: "is not a tile source" } }
     if view.file_of(id) is .Some(i) {
         if std.mem.take(mut view.files[i].raster) is .Some(r) {
-            r.refresh(if ids is .Some(list) { Option<Vec<u64>>.Some(tile_keys(list)) } else { Option<Vec<u64>>.None })
+            r.refresh(if ids is .Some(list) { Option<Vec<u64>>.Some(tile_keys(list)) } else { Option<Vec<u64>>.None }, mut view.news.cancel)
             view.files[i].raster = .Some(r)
         }
         if std.mem.take(mut view.files[i].vector) is .Some(v) {
             let keys: Option<Vec<u64>> = if ids is .Some(list) { .Some(tile_keys(list)) } else { .None }
             let places = if ids is .Some(list) { tile_places(list) } else { view.files[i].source.mvt_keys() }
-            v.refresh(keys, places)
+            v.refresh(keys, places, mut view.news.cancel)
             view.files[i].vector = .Some(v)
         }
     }
     if std.mem.take(mut view.ground) is .Some(g) {
-        if g.id == id { g.source.refresh(if ids is .Some(list) { Option<Vec<u64>>.Some(tile_keys(list)) } else { Option<Vec<u64>>.None }) }
+        if g.id == id { g.source.refresh(if ids is .Some(list) { Option<Vec<u64>>.Some(tile_keys(list)) } else { Option<Vec<u64>>.None }, mut view.news.cancel) }
         view.ground = .Some(g)
     }
 }
@@ -242,7 +242,7 @@ priv fn tile_whole(item: std.json.Cursor, name: str) -> u64 fails { style.BadSty
     let .Some(value) = tiles.member(item, name)? else { fail style.BadStyle { at: "tileIds.$name", why: "is missing" } }
     if tiles.kind_of(value)? != .Number { fail style.BadStyle { at: "tileIds.$name", why: "must be a whole number" } }
     let n = value.as_f64()?
-    if !(n >= 0.0 && n <= 1073741824.0 && n == n.trunc()) { fail style.BadStyle { at: "tileIds.$name", why: "must be a whole number from 0 to 30" } }
+    if !(n >= 0.0 && n <= 1073741824.0 && n == n.trunc()) { fail style.BadStyle { at: "tileIds.$name", why: "must be a non-negative whole number" } }
     n.to_u64()
 }
 

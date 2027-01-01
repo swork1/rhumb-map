@@ -103,6 +103,55 @@ test("a marker can be dragged, and the map stays", async () => {
   assert.deepEqual(seen.seen, [250, 180, false, 10, 200]);
 });
 
+test("a marker lies flat on tilted ground only when its pitch alignment says so", async () => {
+  const seen = await run(({ map, Marker }) => {
+    const flat = new Marker({ pitchAlignment: "map" }).setLngLat([10, 20]).addTo(map);
+    const turned = new Marker({ rotationAlignment: "map" }).setLngLat([10, 20]).addTo(map);
+    const view = new Marker({ pitchAlignment: "viewport" }).setLngLat([10, 20]).addTo(map);
+    const computed = (marker) => getComputedStyle(marker.getElement()).transform;
+    map.setPitch(60);
+    map.setBearing(30);
+    const tilted = [computed(flat), computed(turned), computed(view)];
+    const align = [flat.getPitchAlignment(), turned.getPitchAlignment(), view.getPitchAlignment()];
+    flat.setPitchAlignment("viewport");
+    view.setPitchAlignment("map");
+    const changed = [computed(flat), computed(view), flat.getPitchAlignment()];
+    map.setPitch(0);
+    const level = [computed(turned), view.getElement().style.transform];
+    return { tilted, align, changed, level, style: view.getElement().style.transform };
+  });
+  assert.ok(seen.tilted[0].includes("matrix3d"), seen.tilted[0]);
+  assert.ok(seen.tilted[1].includes("matrix3d"), seen.tilted[1]);
+  assert.ok(!seen.tilted[2].includes("matrix3d"), seen.tilted[2]);
+  assert.deepEqual(seen.align, ["map", "map", "viewport"]);
+  assert.ok(!seen.changed[0].includes("matrix3d"), seen.changed[0]);
+  assert.ok(seen.changed[1].includes("matrix3d"), seen.changed[1]);
+  assert.equal(seen.changed[2], "viewport");
+  assert.ok(!seen.level[0].includes("matrix3d"), seen.level[0]);
+  assert.equal(seen.level[1], "translate(-50%, -100%) translate(200px, 150px)");
+});
+
+test("a marker and a popup round to whole pixels unless subpixel positioning is on", async () => {
+  const seen = await run(({ map, Marker, Popup }) => {
+    const place = map.unproject([201.4, 151.6]);
+    const marker = new Marker().setLngLat(place).addTo(map);
+    const popup = new Popup({ anchor: "bottom" }).setLngLat(place).setText("x").addTo(map);
+    const fine = new Marker({ subpixelPositioning: true }).setLngLat(place).addTo(map);
+    const finePopup = new Popup({ anchor: "bottom", subpixelPositioning: true }).setLngLat(place).setText("x").addTo(map);
+    const at = (one) => /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(one.getElement().style.transform).slice(1).map(Number);
+    const before = [at(marker), at(popup), at(fine), at(finePopup)];
+    marker.setSubpixelPositioning(true);
+    popup.setSubpixelPositioning(true);
+    const on = [at(marker), at(popup)];
+    marker.setSubpixelPositioning(false);
+    popup.setSubpixelPositioning(false);
+    return { before, on, off: [at(marker), at(popup)] };
+  });
+  assert.deepEqual(seen.before, [[201, 152], [201, 152], [201.4, 151.6], [201.4, 151.6]]);
+  assert.deepEqual(seen.on, [[201.4, 151.6], [201.4, 151.6]]);
+  assert.deepEqual(seen.off, [[201, 152], [201, 152]]);
+});
+
 test("a marker turns with the map only when it should", async () => {
   const seen = await run(({ map, Marker }) => {
     const marker = new Marker({ rotation: 10 }).setLngLat([10, 20]).addTo(map);

@@ -38,3 +38,12 @@ test("a missing style or sprite is an error event with an AJAXError", async () =
   assert.equal(got.sprite.status, 404);
   assert.equal(got.sprite.message, "the icons at /missing-sprite: the server answered 404");
 });
+
+test("AJAXError can be constructed directly with status, statusText, url and body", async () => {
+  const got = await browser.run(({ AJAXError }) => {
+    const body = new Blob(["missing"]);
+    const err = new AJAXError(404, "Not Found", "/tile.pbf", body);
+    return { isError: err instanceof Error, name: err.name, status: err.status, statusText: err.statusText, url: err.url, sameBody: err.body === body, message: err.message };
+  });
+  assert.deepEqual(got, { isError: true, name: "AJAXError", status: 404, statusText: "Not Found", url: "/tile.pbf", sameBody: true, message: "AJAXError: Not Found (404): /tile.pbf" });
+});

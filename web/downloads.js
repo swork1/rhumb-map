@@ -5,8 +5,9 @@ import { protocolFor, protocolResponse } from "./protocols.js";
 
 const MOST = 64 * 1024 * 1024; // bytes of a file that comes whole
 async function httpError(answer, url, message) {
-  let body = new Blob([]); try { body = await answer.blob(); } catch { /* the body cannot be read */ }
-  return new AJAXError(message, answer.status, answer.statusText ?? "", url, body);
+  let body = new Blob([]);
+  try { body = await answer.blob(); } catch { /* the body cannot be read */ }
+  return new AJAXError(answer.status, answer.statusText ?? "", url, body, message);
 }
 
 export class Downloads {
@@ -44,8 +45,8 @@ export class Downloads {
 
   /** The text of a file, or `undefined` when it was stopped. */
   text(url) {
-    return this.#get(url, "Style", {}, undefined, async (answer) => {
-      if (!answer.ok) throw await httpError(answer, url, `cannot download the style ${url}: ${answer.status}`);
+    return this.#get(url, "Style", {}, undefined, async (answer, actual) => {
+      if (!answer.ok) throw await httpError(answer, actual, `cannot download the style ${url}: ${answer.status}`);
       return answer.text();
     });
   }
@@ -54,10 +55,11 @@ export class Downloads {
    *  With `tile` there may be nothing at the address, and then it is `missing`.
    *  `kind` is what a page is told that it is for: "Source", "Tile", "Glyphs", "SpriteJSON", "SpriteImage" or "Image". */
   part(url, start, end, number, tile, kind) {
-    const range = end ? end - start : 0, options = { tile, range, ...(end && { headers: { Range: `bytes=${start}-${end - 1}` } }) };
-    return this.#get(url, kind, options, number, async (answer) => {
+    const range = end ? end - start : 0;
+    const options = { tile, range, ...(end && { headers: { Range: `bytes=${start}-${end - 1}` } }) };
+    return this.#get(url, kind, options, number, async (answer, actual) => {
       if (tile && answer.status === 404) return { missing: true };
-      if (!answer.ok) throw await httpError(answer, url, `the server answered ${answer.status}`);
+      if (!answer.ok) throw await httpError(answer, actual, `the server answered ${answer.status}`);
       const whole = answer.status !== 206;
       if (whole && answer.headers.get("content-length") > MOST) {
         answer.body?.cancel();
@@ -78,7 +80,7 @@ export class Downloads {
       const load = protocolFor(other);
       const answer = load ? await protocolResponse(other.slice(0, other.indexOf("://")), load, other, kind, all, signal, options.tile, options.range) : await fetch(other, { ...more, headers: all, signal });
       if (answer === undefined) return undefined;
-      const result = await read(answer);
+      const result = await read(answer, other);
       return signal.aborted ? undefined : result;
     } catch (error) {
       if (signal.aborted) return undefined;

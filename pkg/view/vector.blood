@@ -162,14 +162,18 @@ pub fn VectorTiles.drop_into(mut v: VectorTiles, mut cancel: Vec<u64>) {
 }
 
 /// Asks for these tiles again, or all those here when `keys` is nothing. `places` are the keys of the tiles that are here.
-pub fn VectorTiles.refresh(mut v: VectorTiles, keys: Option<Vec<u64>>, places: Vec<u64>) {
+pub fn VectorTiles.refresh(mut v: VectorTiles, keys: Option<Vec<u64>>, places: Vec<u64>, mut cancel: Vec<u64>) {
     if keys is .Some(list) {
         for key in list {
             let _ = v.missing.remove(key)
             let _ = v.blank.remove(key)
             let _ = v.absent.remove(key)
+            if v.loading.remove(key) is .Some(number) { cancel.push(number) }
         }
     } else {
+        for key in v.loading.keys() {
+            if v.loading.remove(key) is .Some(number) { cancel.push(number) }
+        }
         v.missing = std.Set.new()
         v.blank = std.Set.new()
         v.absent = std.Set.new()

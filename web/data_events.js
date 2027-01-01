@@ -33,6 +33,7 @@ export class DataEvents {
 
   /** The style changed after it was loaded. The page hears it once for all changes before the next drawing. */
   styleChanged(call, id) {
+    if (call === "setTerrain") this.#map.fire("terrain", { terrain: id ?? null });
     if (STATE_CALLS.includes(call)) return;
     if (call === "removeSource") this.#coming.delete(id);
     if (!["setData", "updateData", "refreshTiles"].includes(call)) this.#restyled = true;

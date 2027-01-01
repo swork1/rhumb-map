@@ -18,7 +18,7 @@ function described(name, own = false) {
   let short = body.replace(/\/\*\*[^]*?\*\//g, "");
   for (let before; before !== short;) [before, short] = [short, short.replace(/\{[^{}]*\}/g, "").replace(/\([^()]+\)/g, "()")];
   const names = [...short.matchAll(/(?:^|;|\{) *(static )?(?:readonly )?(\w+)\??[(<:]/gm)].filter(([, isOwn]) => Boolean(isOwn) === own).map(([, , name]) => name);
-  const base = above === "Error" ? (own ? [] : ["name", "message", "toString"]) : above ? described(above, own) : [];
+  const base = above === "Error" ? (own ? [] : ["name", "message", "stack", "toString"]) : above ? described(above, own) : [];
   return new Set([...names, ...base].filter((name) => name !== "constructor"));
 }
 
@@ -33,7 +33,7 @@ async function look(all) {
   container.style.cssText = "width: 100px; height: 100px";
   const map = new all.Map({ container });
   const place = new all.LngLat(0, 0);
-  const made = { Map: map, Marker: new all.Marker(), LngLat: place, MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
+  const made = { Map: map, Marker: new all.Marker(), LngLat: place, AJAXError: new all.AJAXError(404, "Not Found", "/x", new Blob()), MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
   const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && name !== "supported");
   const seen = {
     exports: Object.keys(all),

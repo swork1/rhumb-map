@@ -46,7 +46,7 @@ test "refreshTiles refuses what is not a source of tiles and tiles that are not 
         (r#"["refreshTiles", "r", [{"z": 1, "x": 2, "y": 0}]]"#, "tileIds has a tile that is not in the world"),
         (r#"["refreshTiles", "r", [{"z": 31, "x": 0, "y": 0}]]"#, "tileIds has a zoom above 30"),
         (r#"["refreshTiles", "r", [{"z": 0, "x": 0}]]"#, "tileIds.y is missing"),
-        (r#"["refreshTiles", "r", [{"z": 0, "x": -1, "y": 0}]]"#, "tileIds.x must be a whole number from 0 to 30"),
+        (r#"["refreshTiles", "r", [{"z": 0, "x": -1, "y": 0}]]"#, "tileIds.x must be a non-negative whole number"),
         (r#"["refreshTiles", "r", {"z": 0, "x": 0, "y": 0}]"#, "tileIds must be a list of { x, y, z }"),
         (r#"["refreshTiles", 3]"#, "the source must be text"),
     ]

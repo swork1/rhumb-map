@@ -65,11 +65,11 @@ export function removeProtocol(name: string): void;
 
 /** An error from a download that a server answered with an HTTP error. */
 export class AJAXError extends Error {
-  constructor(message: string, status: number, statusText: string, url: string, body: Blob);
-  readonly status: number;
-  readonly statusText: string;
-  readonly url: string;
-  readonly body: Blob;
+  constructor(status: number, statusText: string, url: string, body: Blob);
+  status: number;
+  statusText: string;
+  url: string;
+  body: Blob;
 }
 
 export interface MapOptions {
@@ -104,7 +104,7 @@ export interface MapOptions {
   refreshExpiredTiles?: boolean;
   anisotropicFilterPitch?: number | null;
   /** No key, no logo, and no timing, metrics or test mode here. */
-  accessToken?: string; logoPosition?: ControlPosition; collectResourceTiming?: boolean; performanceMetricsCollection?: boolean; testMode?: boolean;
+  accessToken?: string; maplibreLogo?: boolean; logoPosition?: ControlPosition; collectResourceTiming?: boolean; performanceMetricsCollection?: boolean; testMode?: boolean;
 }
 
 export type ImageLike = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas | ImageBitmap | ImageData | { width: number; height: number; data: Uint8Array | Uint8ClampedArray };
@@ -151,7 +151,7 @@ export type MapEvents = PointingEvents
   & Named<"load" | "idle" | "renderstart" | "render" | "resize" | "remove" | "style.load" | "webglcontextrestored", MapEvent>
   & Named<"styledata" | "styledataloading", MapStyleDataEvent> & Named<"sourcedata" | "sourcedataloading", MapSourceDataEvent> & Named<"data" | "dataloading", MapDataEvent>
   & { error: ErrorEvent; styleimagemissing: MapEvent & { id: string }; webglcontextlost: MapEvent<WebGLContextEvent>;
-    cooperativegestureprevented: MapEvent<WheelEvent | TouchEvent> & { gestureType: string } };
+    cooperativegestureprevented: MapEvent<WheelEvent | TouchEvent> & { gestureType: string }; terrain: MapEvent & { terrain: TerrainSpecification | null } };
 /** The events of layers, such as `map.on("click", "roads", listener)`. */
 export type LayerEvents = PointingEvents & Named<"mouseenter" | "mouseleave", MapMouseEvent>;
 
