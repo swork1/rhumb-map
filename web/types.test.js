@@ -33,8 +33,9 @@ async function look(all) {
   container.style.cssText = "width: 100px; height: 100px";
   const map = new all.Map({ container });
   const place = new all.LngLat(0, 0);
-  const made = { Map: map, Marker: new all.Marker(), LngLat: place, AJAXError: new all.AJAXError(404, "Not Found", "/x", new Blob()), MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
-  const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && name !== "supported");
+  const made = { Map: map, Marker: new all.Marker(), LngLat: place, Point: new all.Point(0, 0), AJAXError: new all.AJAXError(404, "Not Found", "/x", new Blob()), MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
+  // Only classes have members to compare; plain public functions are checked by name below.
+  const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && /^class\b/.test(String(all[name])));
   const seen = {
     exports: Object.keys(all),
     classes: Object.fromEntries(classes.map((name) => [name, { made: names(made[name] ?? all[name].prototype), own: Object.getOwnPropertyNames(all[name]).filter((one) => !["length", "name", "prototype"].includes(one)) }])),
@@ -48,7 +49,6 @@ test("the types name all that a page can use, and nothing else", async () => {
   const seen = await browser.run(look);
   for (const name of seen.exports.filter((name) => name !== "default")) assert.match(text, new RegExp(`^export (class|function|const) ${name}\\b`, "m"));
   for (const [name, { made, own }] of Object.entries(seen.classes)) {
-    if (made.length === 0 && own.length === 0 && new RegExp(`^export function ${name}\\b`, "m").test(text)) continue;
     assert.deepEqual([...described(name)].sort(), made.sort(), name);
     assert.deepEqual([...described(name, true)].sort(), own.sort(), name);
   }

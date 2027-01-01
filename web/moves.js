@@ -4,7 +4,7 @@ import { Evented } from "./events.js";
 import { anglesOf, FreeCameraOptions, MercatorCoordinate } from "./free_camera.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
-import { pointOf } from "./point.js";
+import { Point, pointOf } from "./point.js";
 import { readBox, readFit, readPadding, readTrip } from "./trip.js";
 
 /** Names something that is not supported yet. */
@@ -193,7 +193,7 @@ export class Moves extends Evented {
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
     const [x, y] = this.#engine.point(LngLat.convert(place), this.#size());
-    return { x, y };
+    return new Point(x, y);
   }
 
   /** The place on the earth at a point of the map. */
