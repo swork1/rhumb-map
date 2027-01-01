@@ -185,6 +185,30 @@ test("a map without credits shows no box for them", async () => {
   assert.equal(seen, 0);
 });
 
+test("the logo control is empty and hidden, and the logo option is quiet", async () => {
+  const seen = await run(({ map, container, LogoControl, Map }) => {
+    const warnings = [];
+    const before = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
+    let logo;
+    try {
+      const other = document.body.appendChild(document.createElement("div"));
+      const quiet = new Map({ container: other, maplibreLogo: true, logoPosition: "top-left" });
+      quiet.remove();
+      other.remove();
+    } catch (error) {
+      warnings.push(error.message);
+    } finally {
+      console.warn = before;
+    }
+    map.addControl(logo = new LogoControl(), "bottom-left");
+    const box = container.querySelector(".mapboxgl-ctrl-bottom-left .mapboxgl-ctrl");
+    return { warnings, hidden: box.hidden, children: box.children.length, className: box.className,
+      corner: logo.getDefaultPosition(), shown: box.offsetWidth };
+  });
+  assert.deepEqual(seen, { warnings: [], hidden: true, children: 0, className: "mapboxgl-ctrl", corner: "bottom-left", shown: 0 });
+});
+
 test("a map can fill the screen", async () => {
   const seen = await run(({ map, FullscreenControl, container }) => {
     let large = null;
