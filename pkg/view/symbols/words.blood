@@ -338,6 +338,62 @@ priv fn complex_word_end(written: str, at: u64, group: u8) -> u64 {
     end
 }
 
+/// Whether the words of this group of scripts have no spaces between them, so that a line can break within a run of them.
+priv fn splits_words(group: u8) -> bool { group == 11 || group == 12 || group == 14 || group == 15 }
+
+/// Adds one word of a complex script as one picture. Returns false while its letters are still to come.
+priv fn add_word_cluster(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, piece: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
+    let base = std.text.decode_char(piece, 0).c.to_u64()
+    let (key, found) = stock.letters.find_cluster(fonts, piece, base, mut counter)
+    let advance = if stock.letters.get(fonts, key) is .Some(letter) { letter.advance } else { 0.0 }
+    text.push(symbol.Letter { code: base, advance, scale, high: symbol.LETTER, down })
+    keys.push(key)
+    part_of.push(part)
+    found != .NotYet
+}
+
+priv fn add_zero_space(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, scale: f64, down: f64, part: u64) {
+    text.push(symbol.Letter { code: 0x200B, advance: 0.0, scale, high: symbol.LETTER, down })
+    keys.push(0)
+    part_of.push(part)
+}
+
+/// Cuts a run of a script without spaces into the words that the page found, with a zero-width space between them.
+priv fn cut_segments(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, segmented: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
+    let here = true
+    let at: u64 = 0
+    let start: u64 = 0
+    let count: u64 = 0
+    while at < segmented.len() {
+        let c = std.text.decode_char(segmented, at)
+        let next = at + c.len
+        if c.c.to_u64() != 0x200B { at = next; continue }
+        if at > start {
+            if count > 0 { add_zero_space(mut text, mut keys, mut part_of, scale, down, part) }
+            if !add_word_cluster(mut text, mut keys, mut part_of, segmented[start..at].clone(), fonts, scale, down, part, mut stock, mut counter) { here = false }
+            count += 1
+        }
+        at = next
+        start = next
+    }
+    if start < segmented.len() {
+        if count > 0 { add_zero_space(mut text, mut keys, mut part_of, scale, down, part) }
+        if !add_word_cluster(mut text, mut keys, mut part_of, segmented[start..segmented.len()].clone(), fonts, scale, down, part, mut stock, mut counter) { here = false }
+    }
+    here
+}
+
+/// Adds a run of a script without spaces, waiting for the page to say where its words are.
+priv fn cut_complex_run(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, run: str, fonts: str, scale: f64, down: f64, part: u64, code: u64, mut stock: Stock, mut counter: u64) -> bool {
+    let .Some(segmented) = stock.letters.find_segments(run, mut counter) else {
+        text.push(symbol.Letter { code, advance: 0.0, scale, high: symbol.LETTER, down })
+        keys.push(0)
+        part_of.push(part)
+        return false
+    }
+    cut_segments(mut text, mut keys, mut part_of, segmented, fonts, scale, down, part, mut stock, mut counter)
+}
+
 /// Cuts one part of a text into letters, keeping a letter with its marks together, and a word of a complex script as one.
 /// The last value says whether all are here.
 priv fn cut_letters(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, written: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
@@ -364,6 +420,11 @@ priv fn cut_letters(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_o
                 end += mark.len
             }
             end
+        }
+        if complex && splits_words(group) && end > next {
+            if !cut_complex_run(mut text, mut keys, mut part_of, written[at..end].clone(), fonts, scale, down, part, code, mut stock, mut counter) { here = false }
+            at = end
+            continue
         }
         // Arabic shapes each letter and mark on its own, so a mark is not a cluster with its letter.
         let cluster = complex || (end > next && !letters.has_arabic(code))

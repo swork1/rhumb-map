@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { openBrowser } from "../tests/browser/open_browser.js";
+import { splitWords } from "../web/letters.js";
 
 const browser = await openBrowser({});
 after(() => browser.close());
@@ -48,4 +49,11 @@ test("words of complex scripts are drawn as one, and a wide word is not cut off"
   assert.ok(seen.wide.red > 400, JSON.stringify(seen.wide));
   // The old 256 pixel drawing would stop at about 210 pixels here.
   assert.ok(seen.wide.span > 300, JSON.stringify(seen.wide));
+});
+
+test("scripts without spaces get zero-width breaks between their words, keeping stacked letters together", () => {
+  assert.ok(splitWords("ราชอาณาจักรไทยเป็นประเทศ").includes("ไทย\u200Bเป็น\u200Bประเทศ"));
+  assert.equal(splitWords("ဘင်္ဂလားဒေ့ရှ်").includes("\u1039\u200B"), false);
+  assert.ok(splitWords("ဘင်္ဂလားဒေ့ရှ်").includes("င်္ဂ"));
+  assert.equal(splitWords(""), "");
 });

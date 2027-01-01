@@ -21,3 +21,18 @@ export function drawLetter(letter, font) {
   const { data } = drawing.getImageData(0, 0, width, height);
   return { ...size, filled: Uint8Array.from({ length: width * height }, (_, i) => data[4 * i + 3]) };
 }
+
+let segmenter;
+
+/** Puts a zero-width space between the words of scripts that do not write spaces, so that lines can break there. */
+export function splitWords(text) {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
+  let out = "", first = true, held = false;
+  for (const { segment } of segmenter.segment(text)) {
+    if (!first && !held) out += "\u200B";
+    out += segment;
+    held = segment.endsWith("\u1039");
+    first = false;
+  }
+  return out;
+}

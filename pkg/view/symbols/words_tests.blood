@@ -93,11 +93,22 @@ test "words of complex scripts are drawn as one, until a space, punctuation or a
     let _ = v.draw(512.0, 512.0)
     let first = v.take_news()
     assert first.warnings.len() == 0
-    let asked = draw_letters(mut v, first)
-    for part in ["\u{926}\u{93F}\u{932}\u{94D}\u{932}\u{940}", "\u{92D}\u{93E}\u{930}\u{924}", "\u{E44}\u{E17}\u{E22}", "\u{964}", "D", "e", "l", "h", "i", " "] {
+    let asked: Vec<str> = []
+    for o in first.orders {
+        if o.font == "segment" {
+            v.give_segments(o.number, "\u{E44}\u{E17}\u{200B}\u{E22}")
+        } else {
+            v.give_letter(o.number, BLOCK, std.Vec.filled(64, 255u8))
+            asked.push(o.letter.clone())
+        }
+    }
+    for part in ["\u{926}\u{93F}\u{932}\u{94D}\u{932}\u{940}", "\u{92D}\u{93E}\u{930}\u{924}", "\u{964}", "D", "e", "l", "h", "i", " "] {
         assert asked.contains(part)
     }
-    assert asked.len() == 10 && !asked.contains("\u{92D}") && !asked.contains("\u{E44}")
+    assert asked.len() == 9 && !asked.contains("\u{92D}") && !asked.contains("\u{E44}")
+    let _ = v.draw(512.0, 512.0)
+    let pieces = draw_letters(mut v, v.take_news())
+    assert pieces.len() == 2 && pieces.contains("\u{E44}\u{E17}") && pieces.contains("\u{E22}")
     assert v.draw(512.0, 512.0).complete
 }
 

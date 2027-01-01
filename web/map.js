@@ -16,7 +16,7 @@ import { Hash } from "./hash.js";
 import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
-import { drawLetter } from "./letters.js";
+import { drawLetter, splitWords } from "./letters.js";
 import { Keyboard } from "./keyboard.js";
 import { warn } from "./moves.js";
 import { sizeOf } from "./pictures.js";
@@ -496,10 +496,8 @@ export class Map extends SourceCalls {
     for (const job of jobs) this.#work(job);
     for (const order of downloads) {
       if (order.kind === "FontFace" || !order.letter) this.#bring(order);
-      else {
-        this.#engine.giveLetter(order.number, drawLetter(order.letter, order.font));
-        this.triggerRepaint();
-      }
+      else if (order.font === "segment") { this.#engine.giveSegments(order.number, splitWords(order.letter)); this.triggerRepaint(); }
+      else { this.#engine.giveLetter(order.number, drawLetter(order.letter, order.font)); this.triggerRepaint(); }
     }
     this.fire("render");
     for (const id of missing_images) {
