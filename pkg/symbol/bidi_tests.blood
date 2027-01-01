@@ -136,4 +136,11 @@ test "isolates keep their own direction and leave what is around them alone" {
     // A nested isolate does not decide the level of the one around it.
     let nested = levels([c.to_u64() for c in "\u{2068}a \u{2067}ب\u{2069} c\u{2069}".chars()])
     assert nested.values[1] == 2 && nested.values[4] == 3 && nested.values[7] == 2
+    // Deeply nested isolates stop at the bidi depth limit instead of overflowing the stack.
+    let deep: Vec<u64> = []
+    for _ in 0..300 { deep.push(0x2068) }
+    deep.push(0x628)
+    for _ in 0..300 { deep.push(0x2069) }
+    let capped = levels(deep)
+    assert capped.values.len() == 601
 }

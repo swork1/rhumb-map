@@ -144,7 +144,7 @@ priv fn isolates_in(codes: Vec<u64>, from: u64, to: u64, base: u64) -> Vec<Isola
 
 /// Works out the levels of one paragraph, between `from` and `to`.
 priv fn resolve(mut types: Vec<BidiClass>, mut values: Vec<u64>, codes: Vec<u64>, from: u64, to: u64, base: u64) {
-    let spans = isolates_in(codes, from, to, base)
+    let spans = if base < 125 { isolates_in(codes, from, to, base) } else { [] }
     let saved: Vec<Vec<u64>> = []
     for span in spans {
         resolve(mut types, mut values, codes, span.open + 1, span.close, span.inner)

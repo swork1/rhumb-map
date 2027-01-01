@@ -26,6 +26,7 @@ let segmenter;
 
 /** Puts a zero-width space between the words of scripts that do not write spaces, so that lines can break there. */
 export function splitWords(text) {
+  if (typeof Intl === "undefined" || !Intl.Segmenter) return text;
   segmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
   let out = "", first = true, held = false;
   for (const { segment } of segmenter.segment(text)) {
