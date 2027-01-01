@@ -30,10 +30,10 @@ pub const KEEP: f32 = 8.0
 pub const CUSTOM_CALL: f32 = 9.0
 
 /// How something is drawn, added.
-pub const DEEP: f32 = 1.0 // hidden by what is nearer
+pub const DEEP: f32 = 1.0 // hidden by what is neare
 pub const EXACT: f32 = 2.0 // only as near as what is there
 pub const FRONT: f32 = 4.0 // only what faces the eye
-pub const UNSEEN: f32 = 8.0 // no color
+pub const UNSEEN: f32 = 8.0 // no colo
 pub const ADDS: f32 = 16.0 // colors add up
 pub const SCREENS: f32 = 32.0 // the same, but never above 1
 pub const REPLACES: f32 = 64.0 // what is below has no part in it
@@ -83,7 +83,7 @@ pub const UNDER_LAYER: f32 = -7.0
 pub const GROUND_DEPTH: f32 = -8.0
 
 /// What programs take, by the names in their texts. The numbers below are the places in it.
-pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops under behind resolution lifted roll"
+pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops under behind resolution lifted roll globeMatrix globeClip globeTile globeOrigin globeOriginPos globeMix globeShift"
 pub const MATRIX: f32 = 0.0
 pub const SIZE: f32 = 1.0
 pub const RATIO: f32 = 2.0
@@ -125,3 +125,10 @@ pub const BEHIND: f32 = 37.0
 pub const RESOLUTION: f32 = 38.0
 pub const LIFTED: f32 = 39.0
 pub const ROLL: f32 = 40.0
+pub const GLOBE_MATRIX: f32 = 41.0
+pub const GLOBE_CLIP: f32 = 42.0
+pub const GLOBE_TILE_DATA: f32 = 43.0
+pub const GLOBE_ORIGIN: f32 = 44.0
+pub const GLOBE_ORIGIN_POS: f32 = 45.0
+pub const GLOBE_MIX: f32 = 46.0
+pub const GLOBE_SHIFT: f32 = 47.0

@@ -12,14 +12,17 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if step == CLEAR { t.say([WIPE, 7.0, steps[at + 1], steps[at + 2], steps[at + 3], steps[at + 4]]); return at + 5 }
     if step == NO_TILES { t.say([WIPE, 2.0, 0.0, 0.0, 0.0, 0.0]); return at + 1 }
     let whole = (WHOLE, 0.0f32, 4.0f32)
-    if step == TILE { t.draw_how(WITH_AREA, UNSEEN, MARKS, steps[at + 1], whole, STRIP, steps[at + 2..at + 18]); return at + 18 }
+    let use_mesh = t.globe_mesh.0 > 0.0 && t.screen is .None
+    let mesh = if use_mesh { (t.globe_mesh.0, 0.0f32, t.globe_mesh.1) } else { whole }
+    let kind = if use_mesh { CORNERS } else { STRIP }
+    if step == TILE { t.draw_how(WITH_AREA, UNSEEN, MARKS, steps[at + 1], mesh, kind, steps[at + 2..at + 18]); return at + 18 }
     if step == COVER {
-        t.draw(WITH_AREA, 0.0, whole, STRIP, EVERYWHERE)
+        t.draw(WITH_AREA, 0.0, mesh, kind, EVERYWHERE)
         t.give(COLOR, steps[at + 1..at + 5])
         return at + 5
     }
     if step == RASTER {
-        t.draw(WITH_PICTURE, 0.0, whole, STRIP, steps[at + 13..at + 29])
+        t.draw(WITH_PICTURE, 0.0, mesh, kind, steps[at + 13..at + 29])
         // What is far away on a tilted map comes from smaller copies of the picture, or it would flicker.
         t.show(FROM_ATLAS, steps[at + 1], 0.0, if steps[at + 8] > 0.5 { NEAREST } else if t.paper.tilt[1] == 0.0 { SMOOTH } else if t.paper.tilt[0] < t.sharp_from { SHARP } else { CLOSEST })
         t.give(OPACITY, [steps[at + 2]])
@@ -29,14 +32,14 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         return at + 29
     }
     if step == HILLSHADE {
-        t.draw(WITH_HILLSHADE, 0.0, whole, STRIP, steps[at + 66..at + 82])
+        t.draw(WITH_HILLSHADE, 0.0, mesh, kind, steps[at + 66..at + 82])
         t.show(SLOPE_TABLE, steps[at + 1], 0.0, if steps[at + 5] > 0.5 { NEAREST } else { SMOOTH })
         t.give(SHADE, steps[at + 2..at + 62])
         t.give(RECT, steps[at + 62..at + 66])
         return at + 82
     }
     if step == RELIEF {
-        t.draw(WITH_RELIEF, 0.0, whole, STRIP, steps[at + 9..at + 25])
+        t.draw(WITH_RELIEF, 0.0, mesh, kind, steps[at + 9..at + 25])
         t.show(GROUND_HEIGHTS, steps[at + 1], 0.0, NEAREST)
         t.show(STOPS, steps[at + 2], 0.0, NEAREST)
         t.give(LOOKS, [steps[at + 3], steps[at + 4], 0.0, 0.0])
