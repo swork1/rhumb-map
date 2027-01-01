@@ -1,0 +1,51 @@
+/// Cuts lines along a grid, so their pieces bend around a globe.
+namespace line
+
+/// How finely lines at zoom `z` are cut: 512 at zoom 0, halving to 1. Matches MapLibre's globe settings.
+pub fn line_granularity(z: u64) -> u64 {
+    if z >= 9 { 1 } else { 512 >> z }
+}
+
+/// Says how finely the lines are cut along the globe's grid. At 1, they are not cut.
+pub fn Lines.subdivide(mut lines: Lines, gran: u64) { lines.granularity = std.num.max(gran, 1) }
+
+/// Most pieces one segment is cut into, so malformed coordinates cannot hang.
+priv const MOST_PIECES: u64 = 512
+
+/// The way with points added along its segments wherever one is longer than a grid cell.
+priv fn subdivide_way(way: Vec<Way>, closed: bool, gran: u64, extent: f64) -> Vec<Way> {
+    if gran <= 1 || way.len() < 2 { return way.clone() }
+    let step = extent / gran.to_f64()
+    if !step.is_finite() || step <= 0.0 { return way.clone() }
+    let out: Vec<Way> = []
+    out.push(way[0])
+    for i in 1..way.len() {
+        push_segment(mut out, way[i - 1], way[i], step, true)
+    }
+    if closed && way[0] != way[way.len() - 1] {
+        push_segment(mut out, way[way.len() - 1], way[0], step, false)
+    }
+    out
+}
+
+/// Adds the points along one segment. A closing segment leaves out its last point, which is the first of the line.
+priv fn push_segment(mut out: Vec<Way>, a: Way, b: Way, step: f64, include_end: bool) {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    if dx == 0.0 && dy == 0.0 { return }
+    let span = std.num.max(dx.abs(), dy.abs())
+    if !span.is_finite() {
+        if include_end { out.push(b) }
+        return
+    }
+    let pieces = if span > step {
+        let n = (span / step).ceil()
+        if !n.is_finite() || n >= MOST_PIECES.to_f64() { MOST_PIECES } else if n < 1.0 { 1 } else { n.to_u64() }
+    } else { 1 }
+    let last = pieces - 1
+    for j in 1..(last + 1) {
+        let t = j.to_f64() / pieces.to_f64()
+        out.push(Way { x: a.x + dx * t, y: a.y + dy * t })
+    }
+    if include_end { out.push(b) }
+}

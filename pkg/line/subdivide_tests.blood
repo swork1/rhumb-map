@@ -1,0 +1,139 @@
+namespace line
+
+priv fn sub_kind() -> Kind { Kind { cap: .Butt, join: .Miter, miter_limit: 2.0, round_limit: 1.05, graded: false } }
+
+priv fn sub_layer(points: Vec<(i64, i64)>, closed: bool) -> rhumb_tile.Layer {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [rhumb_tile.Point { x, y } for (x, y) in points]
+    shapes.parts = [rhumb_tile.Part { points: rhumb_tile.Run { start: 0, end: points.len() }, closed, role: .Outline }]
+    let none = rhumb_tile.Run { start: 0, end: 0 }
+    shapes.features = [rhumb_tile.Feature { kind: LINE, parts: rhumb_tile.Run { start: 0, end: 1 }, triangles: none, parent: .None }]
+    rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }
+}
+
+priv fn sub_run(points: Vec<(i64, i64)>, closed: bool, gran: u64, kind: Kind, more: More) -> Lines {
+    let lines = Lines.new(kind, more)
+    if gran > 1 { lines.subdivide(gran) }
+    if kind.graded { lines.know([(0.0, 1.0)]) }
+    lines.add(sub_layer(points, closed), [.Some(2)], [])
+    lines
+}
+
+priv fn sub_near(a: f64, b: f64) -> bool { (a - b).abs() < 0.001 }
+
+
+
+test "line granularity follows MapLibre's globe settings" {
+    assert line_granularity(0) == 512 && line_granularity(1) == 256 && line_granularity(8) == 2
+    assert line_granularity(9) == 1 && line_granularity(24) == 1
+}
+
+test "subdivision at one leaves corners and order alone" {
+    let pts: Vec<(i64, i64)> = [(0, 0), (100, 0), (100, 50)]
+    let plain = sub_run(pts, false, 1, sub_kind(), .GroupAndDistance)
+    let one = Lines.new(sub_kind(), .GroupAndDistance)
+    one.subdivide(1)
+    one.add(sub_layer(pts, false), [.Some(2)], [])
+    assert one.corners == plain.corners && one.order == plain.order
+    let clamped = Lines.new(sub_kind(), .GroupAndDistance)
+    clamped.subdivide(0)
+    clamped.add(sub_layer(pts, false), [.Some(2)], [])
+    assert clamped.corners == plain.corners && clamped.order == plain.order
+}
+
+test "a long diagonal is cut into collinear pieces with the same length and no spikes" {
+    let pts: Vec<(i64, i64)> = [(0, 0), (100, 50)]
+    let plain = sub_run(pts, false, 1, sub_kind(), .GroupAndDistance)
+    let cut = sub_run(pts, false, 8, sub_kind(), .GroupAndDistance)
+    // Eight pieces, each a quad of two triangles, plus no extra ends.
+    assert cut.order.len() == 8 * 2 * 3
+    let stride = cut.each()
+    assert stride == NUMBERS + 2
+    let want = (100.0f64 * 100.0 + 50.0 * 50.0).sqrt() / 100.0
+    let last = -1.0
+    for i in 0..(cut.corners.len() / stride) {
+        let c = i * stride
+        for k in 0..stride { assert cut.corners[c + k].is_finite() }
+        let (sx, sy) = (cut.corners[c + 2].to_f64(), cut.corners[c + 3].to_f64())
+        let side = (sx * sx + sy * sy).sqrt()
+        assert side < 1.001
+        let along = cut.corners[c + 7].to_f64()
+        assert along >= last - 0.0001
+        last = along
+    }
+    assert sub_near(last, want)
+    let plain_last = plain.corners[plain.corners.len() - 1].to_f64()
+    assert sub_near(last, plain_last)
+}
+
+test "a graded line keeps monotonic progress across subdivided points" {
+    let kind = Kind { graded: true, ..sub_kind() }
+    let pts: Vec<(i64, i64)> = [(0, 0), (100, 50)]
+    let cut = sub_run(pts, false, 8, kind, .GroupAndDistance)
+    let stride = cut.each()
+    assert stride == NUMBERS + 2 + 4
+    let last = -1.0
+    for i in 0..(cut.corners.len() / stride) {
+        let c = i * stride
+        for k in 0..stride { assert cut.corners[c + k].is_finite() }
+        let progress = cut.corners[c + 10].to_f64()
+        assert progress >= last - 0.0001 && progress <= 1.0001
+        last = progress
+    }
+    assert sub_near(last, 1.0)
+}
+
+test "a closed ring stays closed and covers its sides when subdivided" {
+    let pts: Vec<(i64, i64)> = [(0, 0), (100, 0), (100, 100), (0, 100)]
+    let cut = sub_run(pts, true, 8, sub_kind(), .GroupAndDistance)
+    let stride = cut.each()
+    assert cut.corners.len() > 0 && cut.order.len() > 0
+    let found_mid = false
+    let found_start = false
+    for i in 0..(cut.corners.len() / stride) {
+        let c = i * stride
+        for k in 0..stride { assert cut.corners[c + k].is_finite() }
+        let (x, y) = (cut.corners[c].to_f64(), cut.corners[c + 1].to_f64())
+        assert x >= -0.001 && x <= 1.001 && y >= -0.001 && y <= 1.001
+        if sub_near(x, 0.0) && sub_near(y, 0.125) { found_mid = true }
+        if sub_near(x, 0.0) && sub_near(y, 0.0) { found_start = true }
+    }
+    assert found_mid && found_start
+}
+
+priv fn sub_area(lines: Lines, width: f64) -> f64 {
+    let flat: Vec<f32> = []
+    let stride = lines.each()
+    for n in lines.order {
+        let c = n.to_u64() * stride
+        for k in 0..NUMBERS { flat.push(lines.corners[c + k]) }
+    }
+    let sum = 0.0
+    let at: u64 = 0
+    while at < flat.len() {
+        let p = [(0.0f64, 0.0f64), (0.0f64, 0.0f64), (0.0f64, 0.0f64)]
+        for i in 0..3 {
+            let c = at + i * NUMBERS
+            p[i] = (flat[c].to_f64() * 100.0 + flat[c + 2].to_f64() * width / 2.0,
+                flat[c + 1].to_f64() * 100.0 + flat[c + 3].to_f64() * width / 2.0)
+        }
+        sum += ((p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0)).abs() / 2.0
+        at += 3 * NUMBERS
+    }
+    sum
+}
+
+test "a subdivided closed ring covers the same area as before" {
+    let pts: Vec<(i64, i64)> = [(0, 0), (100, 0), (100, 100), (0, 100)]
+    let plain = sub_run(pts, true, 1, sub_kind(), .Nothing)
+    let cut = sub_run(pts, true, 8, sub_kind(), .Nothing)
+    assert (sub_area(plain, 4.0) - sub_area(cut, 4.0)).abs() < 0.01
+    assert (sub_area(plain, 4.0) - 1600.0).abs() < 0.01
+}
+
+test "malformed extreme line coordinates terminate safely" {
+    let pts: Vec<(i64, i64)> = [(0, 0), (1000000000000, 0)]
+    let cut = sub_run(pts, false, 512, sub_kind(), .GroupAndDistance)
+    assert cut.corners.len() > 0 && cut.order.len() > 0
+    for n in cut.corners { assert n.is_finite() }
+}

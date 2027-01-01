@@ -1,0 +1,72 @@
+/// The grid that covers one tile on a globe, with borders and pole strips.
+namespace fill
+
+/// The y of a point at the north pole, well away from any tile coordinate.
+pub const NORTH_POLE_Y: f32 = -4.0
+/// The y of a point at the south pole, well away from any tile coordinate.
+pub const SOUTH_POLE_Y: f32 = 5.0
+
+/// How finely a whole-tile mesh at zoom `z` is cut: 128 at zoom 0, at least 32.
+pub fn tile_granularity(z: u64) -> u64 {
+    if z >= 2 { 32 } else { 128 >> z }
+}
+
+/// How finely a stencil mesh at zoom `z` is cut: 128 at zoom 0, at least 1.
+pub fn stencil_granularity(z: u64) -> u64 {
+    if z >= 7 { 1 } else { 128 >> z }
+}
+
+/// The points and triangles of a tile's mesh.
+pub struct TileMesh {
+    /// Two numbers for each point: x and y, where the tile goes from 0 to 1.
+    pub points: Vec<f32>,
+    /// Three points for each triangle: which of those above they are.
+    pub triangles: Vec<u32>,
+}
+
+/// A mesh over the tile, cut into a `gran` by `gran` grid. A border adds a ring `1/128` wide around the tile.
+/// A pole connects its edge of the tile to [[NORTH_POLE_Y]] or [[SOUTH_POLE_Y]] instead of a border on that side.
+pub fn tile_mesh(gran: u64, border: bool, north_pole: bool, south_pole: bool) -> TileMesh {
+    let g = std.num.max(gran, 1)
+    let quads_x = g + if border { 2 } else { 0 }
+    let quads_y = g + if border || north_pole { 1 } else { 0 } + if border || south_pole { 1 } else { 0 }
+    let across = quads_x + 1
+    let (offset_x, offset_y) = (if border { -1i64 } else { 0 }, if border || north_pole { -1i64 } else { 0 })
+    let (end_x, end_y) = (g.to_i64() + if border { 1 } else { 0 }, g.to_i64() + if border || south_pole { 1 } else { 0 })
+    let points: Vec<f32> = []
+    for y in offset_y..=end_y {
+        for x in offset_x..=end_x {
+            points.push(cell_x(x, g.to_f64(), border))
+            points.push(cell_y(y, g.to_f64(), border, north_pole, south_pole))
+        }
+    }
+    let triangles: Vec<u32> = []
+    for y in 0..quads_y {
+        for x in 0..quads_x {
+            let v0 = (x + y * across).to_u32()
+            let v1 = v0 + 1
+            let v2 = v0 + across.to_u32()
+            let v3 = v2 + 1
+            for n in [v0, v2, v1, v1, v2, v3] { triangles.push(n) }
+        }
+    }
+    TileMesh { points, triangles }
+}
+
+priv fn cell_x(x: i64, g: f64, border: bool) -> f32 {
+    if border && x == -1 { return (-1.0f64 / 128.0).to_f32() }
+    if border && x == g.to_i64() + 1 { return (1.0f64 + 1.0f64 / 128.0).to_f32() }
+    (x.to_f64() / g).to_f32()
+}
+
+priv fn cell_y(y: i64, g: f64, border: bool, north_pole: bool, south_pole: bool) -> f32 {
+    if y == -1 {
+        if north_pole { return NORTH_POLE_Y }
+        return (-1.0f64 / 128.0).to_f32()
+    }
+    if y == g.to_i64() + 1 {
+        if south_pole { return SOUTH_POLE_Y }
+        return (1.0f64 + 1.0f64 / 128.0).to_f32()
+    }
+    (y.to_f64() / g).to_f32()
+}
