@@ -26,6 +26,12 @@ export class LngLat {
     return 2 * EARTH * Math.asin(Math.min(1, Math.sqrt(part)));
   }
 
+  /** A new place with the longitude between -180 and 180. Exactly -180 becomes 180. */
+  wrap() {
+    const lng = (((this.lng + 180) % 360) + 360) % 360 - 180;
+    return new LngLat(lng === -180 ? 180 : lng, this.lat);
+  }
+
   /** The area with everything that is so many meters away, or less. */
   toBounds(meters = 0) {
     const up = (meters / EARTH) * (180 / Math.PI);
