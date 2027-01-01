@@ -18,7 +18,7 @@ export function readPadding(padding, now = [0, 0, 0, 0]) {
 export const sampleEasing = (easing) => easing ? Array.from({ length: STEPS + 1 }, (_, i) => easing(i / STEPS)) : [];
 
 /** Each option that is not supported goes to `warn`. `edges` is the room that the map keeps free now. */
-export function readTrip(fly, options, edges, warn) {
+export function readTrip(fly, options, edges, warn, calm) {
   for (const [name, value] of Object.entries(options)) {
     if (!KNOWN.includes(name) && value !== undefined) warn(`${name} in ${fly ? "flyTo" : "easeTo"}`);
   }
@@ -26,7 +26,7 @@ export function readTrip(fly, options, edges, warn) {
   const [right, down] = pointOf(offset);
   const place = center && LngLat.convert(center);
   const middle = around && LngLat.convert(around);
-  const still = !animate || (!essential && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const still = !animate || (!essential && (calm ?? matchMedia("(prefers-reduced-motion: reduce)").matches));
   return {
     fly, lng: place?.lng, lat: place?.lat, zoom, bearing, pitch, roll, elevation, padding: padding === undefined ? [] : readPadding(padding, edges), right, down, around_lng: middle?.lng, around_lat: middle?.lat,
     duration: still ? 0 : duration, duration_most: maxDuration, speed: screenSpeed ? screenSpeed / curve : speed, curve, peak: minZoom,

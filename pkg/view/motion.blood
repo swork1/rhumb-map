@@ -35,6 +35,11 @@ pub struct Motion {
     limits: camera.Limits,
     /// Letting go with north this close to the top puts it there, in degrees.
     snap: f64,
+    /// How far the zoom snaps to a grid, and where the grid starts.
+    zoom_snap: f64,
+    zoom_snap_offset: f64,
+    /// Whether the zoom of a gesture has yet to snap to the grid when it ends.
+    snap_later: bool,
     /// Since the page last heard.
     moved: bool,
     zoomed: bool,
@@ -52,7 +57,7 @@ pub struct Motion {
 
 pub fn Motion.new() -> Motion {
     Motion {
-        gesture: gesture.Gesture.new(), going: .None, zoom_least: camera.ZOOM_LEAST, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, limits: camera.Limits.of(.None, true), snap: 0.0,
+        gesture: gesture.Gesture.new(), going: .None, zoom_least: camera.ZOOM_LEAST, zoom_most: camera.ZOOM_MOST, pitch_least: 0.0, pitch_most: 60.0, limits: camera.Limits.of(.None, true), snap: 0.0, zoom_snap: 0.0, zoom_snap_offset: 0.0, snap_later: false,
         moved: false, zoomed: false, rotated: false, tilted: false, rolled: false, moving: false, zooming: false, rotating: false, tilting: false, rolling: false, dragging: false,
     }
 }
@@ -60,6 +65,91 @@ pub fn Motion.new() -> Motion {
 pub fn Motion.within_limits(m: Motion, zoom: f64) -> f64 { std.num.max(m.zoom_least, std.num.min(m.zoom_most, zoom)) }
 
 pub fn Motion.within_pitch(m: Motion, pitch: f64) -> f64 { std.num.max(m.pitch_least, std.num.min(m.pitch_most, pitch)) }
+
+/// The nearest zoom on the grid of `zoom_snap`, or `zoom` itself when that is not set.
+pub fn Motion.snap_zoom(m: Motion, zoom: f64) -> f64 {
+    if m.zoom_snap <= 0.0 { return zoom }
+    let inv = 1.0 / m.zoom_snap
+    let z = zoom - m.zoom_snap_offset
+    (z * inv).round() / inv + m.zoom_snap_offset
+}
+
+/// The nearest zoom on the grid that is not above `zoom`.
+pub fn Motion.floor_zoom(m: Motion, zoom: f64) -> f64 {
+    if m.zoom_snap <= 0.0 { return zoom }
+    let inv = 1.0 / m.zoom_snap
+    let z = zoom - m.zoom_snap_offset
+    (z * inv).floor() / inv + m.zoom_snap_offset
+}
+
+/// The zoom after whole steps of at least one level each, on the grid.
+pub fn Motion.step_zoom(m: Motion, zoom: f64, steps: f64) -> f64 {
+    m.snap_zoom(zoom + steps * std.num.max(1.0, m.zoom_snap))
+}
+
+/// How far the zoom snaps to a grid, where that is above 0.
+pub fn View.set_zoom_snap(mut view: View, snap: f64) {
+    if snap == snap && snap >= 0.0 { view.motion.zoom_snap = snap }
+}
+
+/// Where the grid of `zoom_snap` starts.
+pub fn View.set_zoom_snap_offset(mut view: View, offset: f64) {
+    if offset == offset { view.motion.zoom_snap_offset = offset }
+}
+
+/// How far each pixel turns the map, and tilts it, in degrees, for the mouse.
+pub fn View.set_speeds(mut view: View, turn: f64, tilt: f64) { view.motion.gesture.let_speeds(turn, tilt) }
+
+/// Whether a throw glides on after the fingers let go.
+pub fn View.set_inertia(mut view: View, on: bool) { view.motion.gesture.let_glide_on(on) }
+
+/// The zoom of a fit, not above what fits on the grid.
+pub fn View.fit_zoom(view: View, zoom: f64) -> f64 { view.motion.floor_zoom(zoom) }
+
+/// The zoom that whole steps from where the map is going to reaches.
+pub fn View.step_zoom(view: View, width: f64, height: f64, steps: f64) -> f64 {
+    view.motion.step_zoom(view.zoom_ahead(width, height), steps)
+}
+
+/// Moves the camera to other values without stopping what moves it. What is `.None` stays as it is.
+pub fn View.adjust(mut view: View, center: Option<camera.Center>, zoom: Option<f64>, bearing: Option<f64>, pitch: Option<f64>, roll: Option<f64>, elevation: Option<f64>) {
+    let changed = false
+    if center is .Some(c) && view.center != .Some(c) {
+        view.center = .Some(c)
+        changed = true
+    }
+    if zoom is .Some(z) {
+        let z = view.motion.within_limits(z)
+        if view.zoom != .Some(z) {
+            view.zoom = .Some(z)
+            view.motion.zoomed = true
+            changed = true
+        }
+    }
+    if bearing is .Some(b) && (view.bearing ?? 0.0) != b {
+        view.bearing = .Some(b)
+        view.motion.rotated = true
+        changed = true
+    }
+    if pitch is .Some(p) {
+        let p = view.motion.within_pitch(p)
+        if (view.pitch ?? 0.0) != p {
+            view.pitch = .Some(p)
+            view.motion.tilted = true
+            changed = true
+        }
+    }
+    if roll is .Some(r) && (view.roll ?? 0.0) != r {
+        view.roll = .Some(r)
+        view.motion.rolled = true
+        changed = true
+    }
+    if elevation is .Some(e) && view.elevation != e {
+        view.elevation = e
+        changed = true
+    }
+    if changed { view.motion.moved = true }
+}
 
 /// How far the map can be tilted, in degrees. What is not a number stays as it is.
 pub fn View.limit_pitch(mut view: View, least: f64, most: f64) {
@@ -116,7 +206,7 @@ pub fn View.jump_to(mut view: View, center: Option<camera.Center>, zoom: Option<
     view.motion.moved = true
     if center is .Some(c) { view.center = .Some(c) }
     if zoom is .Some(z) {
-        view.zoom = .Some(z)
+        view.zoom = .Some(view.motion.within_limits(view.motion.snap_zoom(z)))
         view.motion.zoomed = true
     }
     if bearing is .Some(b) {
@@ -200,8 +290,33 @@ pub fn View.go_on(mut view: View, time: f64, width: f64, height: f64) {
     view.time = std.num.max(view.time, time)
     view.tick(time)
     view.go_further(time)
+    if view.motion.gesture.take_tap_zoom() {
+        let eye = view.camera(width, height)
+        let target = view.motion.within_limits(view.motion.step_zoom(eye.zoom(), 1.0))
+        view.motion.gesture.aim_zoom(target - eye.zoom())
+    }
     if view.motion.gesture.is_going_on() { view.follow(view.motion.gesture.step(time), width, height) }
-    if !view.motion.gesture.is_busy() { view.settle(width, height) }
+    if !view.motion.gesture.is_busy() {
+        view.settle(width, height)
+        if view.motion.snap_later {
+            view.motion.snap_later = false
+            if view.motion.going is .None { view.snap_zoom_at_rest(width, height) }
+        }
+    }
+}
+
+/// Puts the zoom on the grid of `zoom_snap` after a gesture is done.
+priv fn View.snap_zoom_at_rest(mut view: View, width: f64, height: f64) {
+    let eye = view.camera(width, height)
+    let zoom = view.motion.within_limits(view.motion.snap_zoom(eye.zoom()))
+    if (zoom - eye.zoom()).abs() <= 1e-9 { return }
+    view.zoom = .Some(zoom)
+    view.center = .Some(eye.center())
+    view.bearing = .Some(eye.bearing())
+    view.pitch = .Some(eye.pitch())
+    view.roll = .Some(eye.roll())
+    view.motion.moved = true
+    view.motion.zoomed = true
 }
 
 pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
@@ -213,6 +328,7 @@ pub fn View.follow(mut view: View, by: gesture.Move, width: f64, height: f64) {
         let (x, y) = if by.zooms_middle { middle } else { (by.x, by.y) }
         eye = view.zoomed(eye, view.motion.within_limits(eye.zoom() + by.closer), x, y)
         view.motion.zoomed = true
+        view.motion.snap_later = true
     }
     if by.turn != 0.0 {
         let (x, y) = if by.in_middle { middle } else { (by.x, by.y) }

@@ -71,6 +71,12 @@ export class Engine {
   setTurning(snap, ...ons) { wasm.map_set_turning(this.#map, snap, ...ons); }
   limitPitch(least = NaN, most = NaN) { wasm.map_limit_pitch(this.#map, least, most); }
   setSight(angle) { wasm.map_set_sight(this.#map, angle); }
+  setZoomSnap(snap) { wasm.map_set_zoom_snap(this.#map, snap); }
+  setZoomSnapOffset(offset) { wasm.map_set_zoom_snap_offset(this.#map, offset); }
+  setSpeeds(turn, tilt) { wasm.map_set_speeds(this.#map, turn, tilt); }
+  setInertia(on) { wasm.map_set_inertia(this.#map, on ? 1 : 0); }
+  stepZoom(steps, { width, height }) { return wasm.map_zoom_step(this.#map, steps, width, height); }
+  adjust(center, zoom = NaN, bearing = NaN, pitch = NaN, roll = NaN, elevation = NaN) { return this.#events("map_adjust", center ? center.lng : NaN, center ? center.lat : NaN, zoom, bearing, pitch, roll, elevation); }
 
   /** Keeps the map inside `[west, south, east, north]`, if there is one. */
   limitPlace(area = [NaN, NaN, NaN, NaN], copies = true, { width, height } = { width: 0, height: 0 }) { wasm.map_limit_place(this.#map, ...area, copies ? 1 : 0, width, height); }

@@ -31,8 +31,8 @@ import { version } from "./version.js";
 const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap", "pitch", "roll", "elevation", "centerClampedToGround", "terrainSkirtLength", "minPitch", "maxPitch", "maxBounds", "renderWorldCopies", "antialias", "pixelRatio", "preserveDrawingBuffer", "trackResize",
   "interactive", "minZoom", "maxZoom", "clickTolerance", "dragPan", "scrollZoom", "doubleClickZoom", "dragRotate", "rollEnabled", "keyboard", "boxZoom", "touchZoomRotate", "touchPitch", "pitchWithRotate",
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
-  "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
-  "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "projection", "failIfMajorPerformanceCaveat",
+  "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest", "zoomSnap", "zoomSnapOffset", "rotateSpeed", "pitchSpeed", "aroundCenter", "reduceMotion", "maxCanvasSize", "canvasContextAttributes", "transformConstrain", "transformCameraUpdate",
+  "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "projection", "failIfMajorPerformanceCaveat", "validateStyle", "maxTileCacheSize", "maxTileCacheZoomLevels", "cancelPendingTileRequestsWhileZooming", "zoomLevelsToOverscale",
   "refreshExpiredTiles", "anisotropicFilterPitch", "accessToken", "maplibreLogo", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
 const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
@@ -78,7 +78,10 @@ export class Map extends SourceCalls {
       transformRequest: options.transformRequest, imageChanged: () => this.#data.styleChanged("image"),
       size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed,
       snap: options.bearingSnap ?? 7, maxBounds: options.maxBounds, copies: options.renderWorldCopies,
-      calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call), placed: () => this.#placed,
+      calms: options.respectPrefersReducedMotion, zoomSnap: options.zoomSnap, zoomSnapOffset: options.zoomSnapOffset,
+      rotateSpeed: options.rotateSpeed, pitchSpeed: options.pitchSpeed, reduceMotion: options.reduceMotion,
+      transformConstrain: options.transformConstrain, transformCameraUpdate: options.transformCameraUpdate,
+      change: (...call) => this.#change(...call), placed: () => this.#placed,
     });
     this.#engine = engine;
     this.setAnisotropicFilterPitch(options.anisotropicFilterPitch);
@@ -86,7 +89,8 @@ export class Map extends SourceCalls {
     for (const [name, value] of Object.entries(options)) {
       if (!OPTIONS.includes(name) && value !== undefined) warn(`the option "${name}"`);
     }
-    const { container, style, center, zoom, bearing, pitch, roll, elevation = 0, centerClampedToGround = true, terrainSkirtLength = "auto", pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true,
+    if (options.validateStyle === false) warn("validateStyle: false");
+    const { container, style, center, zoom, bearing, pitch, roll, elevation = 0, centerClampedToGround = true, terrainSkirtLength = "auto", pixelRatio, antialias = false, preserveDrawingBuffer = false, failIfMajorPerformanceCaveat = false, trackResize = true, maxCanvasSize, canvasContextAttributes,
       interactive = true, minZoom, maxZoom, minPitch, maxPitch, clickTolerance = 3, keyboard = true, boxZoom = true, attributionControl = true, customAttribution, bounds, fitBoundsOptions,
       localFontFamily, localIdeographFontFamily = "sans-serif", crossSourceCollisions = true, fadeDuration = 300, transformRequest, globalState, projection, cooperativeGestures = false, locale, hash = false, rollEnabled = false } = options;
     if (projection && ((typeof projection === "string" ? projection : projection.type ?? projection.name) ?? "mercator") !== "mercator") warn("projection");
@@ -107,7 +111,7 @@ export class Map extends SourceCalls {
     this.#container.classList.add("mapboxgl-map");
     if (getComputedStyle(this.#container).position === "static") this.#container.style.position = "relative";
     this.#holder = element("div", "mapboxgl-canvas-container", this.#container);
-    this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, title: this.#words["Map.Title"] });
+    this.#canvas = new Canvas(this.#holder, { antialias, pixelRatio, preserveDrawingBuffer, failIfMajorPerformanceCaveat, maxCanvasSize, canvasContextAttributes, title: this.#words["Map.Title"] });
     this.#canvas.custom = new CustomLayers(this, this.#canvas.gl, () => this.#engine.customCamera(this.#size()));
     this.#placed = new Placed(this.#engine, (...call) => this.#change(...call), (...given) => this.#addRaster(...given), () => this.triggerRepaint());
     this.#uploads = new Uploads(this.#canvas, (...given) => this.#engine.giveJob(...given));
@@ -471,7 +475,7 @@ export class Map extends SourceCalls {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     const size = this.#size();
-    this.#tell(this.#engine.goOn(time, size));
+    this.#tell(this._turned(this.#engine.goOn(time, size), size));
     if (this.#removed) return;
     if (this.listens("renderstart")) { this.fire("renderstart"); if (this.#removed) return; }
     if (this.#placed.follow() || this.#moving) this.triggerRepaint();

@@ -12,6 +12,48 @@ priv const LAND: str = r#"{"version": 8, "sources": {"m": {"type": "vector", "ur
 
 priv fn steps(mut v: View) -> Vec<f32> { v.draw(512.0, 512.0).steps }
 
+test "zoom snaps to a grid, offsets the grid and steps by whole levels" {
+    let v = View.new()
+    v.set_zoom_snap(1.0)
+    v.jump(.None, .Some(2.3), .None, .None, .None)
+    assert (v.camera(512.0, 512.0).zoom() - 2.0).abs() < 1e-9
+    v.jump(.None, .Some(2.7), .None, .None, .None)
+    assert (v.camera(512.0, 512.0).zoom() - 3.0).abs() < 1e-9
+    v.set_zoom_snap_offset(0.25)
+    v.jump(.None, .Some(2.3), .None, .None, .None)
+    assert (v.camera(512.0, 512.0).zoom() - 2.25).abs() < 1e-9
+    v.set_zoom_snap(0.0)
+    v.jump(.None, .Some(2.3), .None, .None, .None)
+    assert (v.camera(512.0, 512.0).zoom() - 2.3).abs() < 1e-9
+    v.set_zoom_snap(1.0)
+    v.set_zoom_snap_offset(0.0)
+    v.jump(.None, .Some(9.7), .None, .None, .None)
+    assert (v.step_zoom(512.0, 512.0, 1.0) - 11.0).abs() < 1e-9
+    assert (v.step_zoom(512.0, 512.0, -1.0) - 9.0).abs() < 1e-9
+    v.set_zoom_snap(3.0)
+    v.jump(.None, .Some(12.0), .None, .None, .None)
+    assert (v.step_zoom(512.0, 512.0, 1.0) - 15.0).abs() < 1e-9
+    assert (v.step_zoom(512.0, 512.0, -1.0) - 9.0).abs() < 1e-9
+    v.set_zoom_snap(1.0)
+    assert (v.fit_zoom(10.5) - 10.0).abs() < 1e-9
+}
+
+test "a gesture zoom snaps to the grid when it ends" {
+    let v = View.new()
+    v.set_zoom_snap(1.0)
+    v.jump(.None, .Some(4.0), .None, .None, .None)
+    let _ = v.tell()
+    v.wheel(10.0, 10.0, -200.0, false)
+    let all: u32 = 0
+    let time: f64 = 0.0
+    while all & MOVE_END == 0 && time < 10000.0 {
+        time += 16.0
+        v.go_on(time, 512.0, 512.0)
+        all = all | v.tell()
+    }
+    assert (v.camera(512.0, 512.0).zoom() - 5.0).abs() < 1e-9
+}
+
 test "a map without a style is clear" {
     let v = View.new()
     assert steps(mut v) == [graphics.CLEAR, 0.0, 0.0, 0.0, 0.0]

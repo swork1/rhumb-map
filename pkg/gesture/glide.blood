@@ -10,6 +10,7 @@ pub struct Glide {
 }
 
 pub fn Gesture.start_throw(mut g: Gesture, time: f64) {
+    if !g.glides { g.speed = (0.0, 0.0); g.throw_ms = 0.0; g.throw_by = (0.0, 0.0); return }
     let .Some(gl) = g.glide else { g.speed = throw(g.traces, time); return }
     let (vx, vy) = throw_raw(g.traces, time)
     let mag = (vx * vx + vy * vy).sqrt()
