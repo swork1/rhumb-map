@@ -110,6 +110,10 @@ priv fn fit(move node: Node, want: Type, how: Fit, at: str) -> Node fails { Wron
             if how == .Loose { return node }
             return Node { type: .Image, op: .ToImage, args: [node] }
         }
+        .Projection if open || node.type == .Text || node.type is .List { .. } => {
+            if how == .Loose { return node }
+            return Node { type: .Projection, op: .ToProjection, args: [node] }
+        }
         _ => {}
     }
     if !want.accepts(node.type) { fail Wrong { at: at.clone(), why: "must be ${want.name()}, not ${node.type.name()}" } }

@@ -1,0 +1,80 @@
+/// The projection that a style asks for: a name, or an expression of names with a part between two.
+namespace style
+
+pub struct Projection {
+    /// The projection as the style writes it, for `getProjection`. Empty when the style says nothing.
+    pub raw: str,
+    /// What `type` says before the values of global state are put in.
+    type_json: str,
+    /// Reads the type, with the values of global state already in.
+    expression: expression.Expression,
+    /// The plain name when the type is one, or nothing when it is an expression.
+    name: Option<str>,
+    /// Whether the style said anything about the projection.
+    given: bool,
+}
+
+pub fn Projection.none() -> Projection {
+    Projection { raw: "", type_json: "\"mercator\"", expression: expression.Expression.constant(.Text { text: "mercator" }), name: .Some("mercator"), given: false }
+}
+
+/// Reads a projection as the style writes it: a name, null, or an object with `type` or `name`.
+pub fn Projection.read(style: Style, raw: str) -> Projection fails { BadStyle, std.json.Bad } {
+    let given = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(if raw == "" { "null" } else { raw }))?)
+    let type_value = expression.Value.Text { text: "mercator" }
+    match given {
+        .Null => {}
+        .Text { .. } => { type_value = given.clone() }
+        .Object { names, values } => {
+            let found: Option<expression.Value> = .None
+            if expression.find(names, values, "type") is .Some(v) && !(v.to_owned() == expression.Value.Null) { found = .Some(v.to_owned()) }
+            else if expression.find(names, values, "name") is .Some(v) && !(v.to_owned() == expression.Value.Null) { found = .Some(v.to_owned()) }
+            if found is .Some(v) { type_value = v.clone() }
+        }
+        _ => fail BadStyle { at: "projection", why: "must be text or an object" },
+    }
+    let name = if type_value is .Text { text } { Option<str>.Some(text.clone()) } else { Option<str>.None }
+    let type_json = type_value.to_json()
+    let filled = style.fill_in(type_json.clone())?
+    let filled_value = expression.Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(filled))?)
+    let e = try { expression.Expression.read(filled_value, .Projection)? } catch {
+        expression.Wrong { at: inside, why } => fail BadStyle { at: "projection$inside", why },
+        expression.NotYet { what } => fail BadStyle { at: "projection", why: "needs $what, which is not here yet" },
+    }
+    if e.needs.feature { fail BadStyle { at: "projection", why: "cannot differ by feature" } }
+    try { e.check_zoom()? } catch { expression.Wrong { why, .. } => fail BadStyle { at: "projection", why } }
+    Projection { raw: raw.clone(), type_json, expression: e, name, given: true }
+}
+
+/// Whether it is mercator everywhere, with no globe at any zoom.
+pub fn Projection.is_mercator(p: Projection) -> bool {
+    if !p.given { return true }
+    if p.expression.always() is .Some(value) { return value.to_owned() == expression.Value.Text { text: "mercator" } }
+    false
+}
+
+/// How much of the globe it shows at this zoom: 0 for mercator, 1 for a globe.
+pub fn Projection.globeness_at(p: Projection, zoom: f64) -> f64 {
+    if p.name is .Some(name) {
+        return match name {
+            "mercator" => 0.0,
+            "vertical-perspective" => 1.0,
+            "globe" => std.num.clamp(12.0 - zoom, 0.0, 1.0),
+            _ => 0.0,
+        }
+    }
+    let value = p.expression.value(zoom, .None) catch { expression.NoValue { .. } => { return 0.0 } }
+    if value is .Text { text } { return if text == "mercator" { 0.0 } else { 1.0 } }
+    if value is .Projection { from, to, transition } { return globeness_of(from, to, transition) }
+    if value is .List { items } && items.len() == 3 && items[0] is .Text { text: from } && items[1] is .Text { text: to } && items[2] is .Number { n: t } {
+        return globeness_of(from, to, t)
+    }
+    1.0
+}
+
+priv fn globeness_of(from: str, to: str, transition: f64) -> f64 {
+    if from == to { return if from == "mercator" { 0.0 } else { 1.0 } }
+    if from == "vertical-perspective" && to == "mercator" { return 1.0 - transition }
+    if from == "mercator" && to == "vertical-perspective" { return transition }
+    1.0
+}

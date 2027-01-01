@@ -48,6 +48,8 @@ pub struct Style {
     pub sky: Option<Sky>,
     /// What falls on buildings.
     pub light: Light,
+    /// How the map lies: mercator, or a globe at some zooms.
+    pub projection: Projection,
     /// The values that the page gives to all of it, as an object.
     state: expression.Value,
     /// What changes at the moment.

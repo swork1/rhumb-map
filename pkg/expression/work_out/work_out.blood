@@ -108,11 +108,13 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
         }
         .Between { curve, stops, space } => {
             let input = number_for_stops(work_out(args[0], at, mut known)?)?
+            if input <= stops[0] { return work_out(args[1], at, mut known)? }
+            if input >= stops[stops.len() - 1] { return work_out(args[stops.len()], at, mut known)? }
             let after = passed(stops, input)
-            if after == 0 { return work_out(args[1], at, mut known)? }
-            if after == stops.len() { return work_out(args[after], at, mut known)? }
             let part = curve.part(input, stops[after - 1], stops[after])
-            mix(work_out(args[after], at, mut known)?, work_out(args[after + 1], at, mut known)?, space, part)?
+            let lower = work_out(args[after], at, mut known)?
+            let upper = work_out(args[after + 1], at, mut known)?
+            if node.type == .Projection { projection_between(lower, upper, part)? } else { mix(lower, upper, space, part)? }
         }
         .Add => {
             let sum = 0.0
@@ -211,6 +213,7 @@ priv fn calculate(op: Op, values: Vec<Value>) -> Value fails { NoValue } {
         .Drawable => .Flag { on: drawable(text(values[0])?) },
         .TypeOf => .Text { text: values[0].type_of().name() },
         .ToText => .Text { text: values[0].to_text() },
+        .ToProjection => to_projection(values[0])?,
         .ToImage => if values[0] is .Image { .. } { values[0].clone() } else { .Image { names: [values[0].to_text()] } },
         .ToFormatted => if values[0] is .Formatted { .. } { values[0].clone() } else { .Formatted { sections: [Section.plain(values[0].to_text())] } },
         .Format { roles } => sections_of(roles, values)?,

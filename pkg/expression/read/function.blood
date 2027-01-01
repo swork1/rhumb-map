@@ -55,7 +55,7 @@ priv fn setting(names: Vec<str>, values: Vec<Value>, name: str) -> Value {
 
 priv fn can_mix(type: Type) -> bool {
     match type {
-        .Number | .Color => true,
+        .Number | .Color | .Projection => true,
         .List { of, length: .Some(n) } => of.get() == Type.Number || of.get() == Type.Any && n % 2 == 0,
         _ => false,
     }

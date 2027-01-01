@@ -116,17 +116,23 @@ test("setProjection, getProjection and projection option keep mercator and warn 
       const optionWarned = warnings.filter((w) => w.includes("projection")).length;
       map.setProjection("mercator").setProjection({ type: "mercator" }).setProjection({ name: "mercator" }).setProjection(null);
       map.setProjection({ name: "globe" });
+      const named = map.getProjection();
+      map.setProjection({ type: ["step", ["zoom"], "mercator", 10, "globe"] });
+      const expression = map.getProjection();
+      map.setProjection({ type: "globe" });
       map.setProjection(5);
       const after = map.getProjection();
       map.remove();
-      return { first, after, optionWarned, errors };
+      return { first, named, expression, after, optionWarned, errors };
     } finally {
       console.warn = oldWarn;
     }
   });
   assert.deepEqual(seen, {
     first: { name: "mercator", type: "mercator" },
-    after: { name: "mercator", type: "mercator" },
+    named: { name: "globe", type: "globe" },
+    expression: { type: ["step", ["zoom"], "mercator", 10, "globe"] },
+    after: { name: "globe", type: "globe" },
     optionWarned: 1,
     errors: ["setProjection: projection must be text or an object"],
   });

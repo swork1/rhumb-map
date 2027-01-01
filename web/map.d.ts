@@ -98,7 +98,7 @@ export interface MapOptions {
   locale?: { [name: string]: string };
   localFontFamily?: string; localIdeographFontFamily?: string; crossSourceCollisions?: boolean; fadeDuration?: number;
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
-  projection?: string | { type?: string; name?: string } | null;
+  projection?: string | { type?: string | any[]; name?: string } | null;
   antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; failIfMajorPerformanceCaveat?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
   /** The step that zoom snaps to, or `0` for continuous zoom. */
   zoomSnap?: number;
@@ -398,8 +398,8 @@ export class Map extends Evented<MapEvents> {
   getLight(): LightSpecification | undefined;
   setTransition(transition?: { duration?: number; delay?: number } | null): this;
   getTransition(): { duration: number; delay: number } | null;
-  setProjection(projection?: string | { type?: string; name?: string } | null): this;
-  getProjection(): { name: string; type: string };
+  setProjection(projection?: string | { type?: string | any[]; name?: string } | null): this;
+  getProjection(): { name?: string; type: string | any[] };
   setGlobalStateProperty(name: string, value: any): this;
   getGlobalState(): { [name: string]: any };
   /** What the page says about one feature, which paint settings use with `["feature-state", name]`. */
