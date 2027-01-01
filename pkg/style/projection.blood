@@ -4,8 +4,6 @@ namespace style
 pub struct Projection {
     /// The projection as the style writes it, for `getProjection`. Empty when the style says nothing.
     pub raw: str,
-    /// What `type` says before the values of global state are put in.
-    type_json: str,
     /// Reads the type, with the values of global state already in.
     expression: expression.Expression,
     /// The plain name when the type is one, or nothing when it is an expression.
@@ -15,7 +13,7 @@ pub struct Projection {
 }
 
 pub fn Projection.none() -> Projection {
-    Projection { raw: "", type_json: "\"mercator\"", expression: expression.Expression.constant(.Text { text: "mercator" }), name: .Some("mercator"), given: false }
+    Projection { raw: "", expression: expression.Expression.constant(.Text { text: "mercator" }), name: .Some("mercator"), given: false }
 }
 
 /// Reads a projection as the style writes it: a name, null, or an object with `type` or `name`.
@@ -43,7 +41,7 @@ pub fn Projection.read(style: Style, raw: str) -> Projection fails { BadStyle, s
     }
     if e.needs.feature { fail BadStyle { at: "projection", why: "cannot differ by feature" } }
     try { e.check_zoom()? } catch { expression.Wrong { why, .. } => fail BadStyle { at: "projection", why } }
-    Projection { raw: raw.clone(), type_json, expression: e, name, given: true }
+    Projection { raw: raw.clone(), expression: e, name, given: true }
 }
 
 /// Whether it is mercator everywhere, with no globe at any zoom.

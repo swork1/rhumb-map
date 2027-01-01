@@ -111,6 +111,8 @@ priv fn work_out(node: Node, at: Moment, mut known: Vec<Result<Value, NoValue>>)
             if input <= stops[0] { return work_out(args[1], at, mut known)? }
             if input >= stops[stops.len() - 1] { return work_out(args[stops.len()], at, mut known)? }
             let after = passed(stops, input)
+            if after == 0 { return work_out(args[1], at, mut known)? }
+            if after == stops.len() { return work_out(args[after], at, mut known)? }
             let part = curve.part(input, stops[after - 1], stops[after])
             let lower = work_out(args[after], at, mut known)?
             let upper = work_out(args[after + 1], at, mut known)?
