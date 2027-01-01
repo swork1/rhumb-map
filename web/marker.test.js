@@ -103,6 +103,34 @@ test("a marker can be dragged, and the map stays", async () => {
   assert.deepEqual(seen.seen, [250, 180, false, 10, 200]);
 });
 
+test("a marker lies flat on tilted ground only when its pitch alignment says so", async () => {
+  const seen = await run(({ map, Marker }) => {
+    const flat = new Marker({ pitchAlignment: "map" }).setLngLat([10, 20]).addTo(map);
+    const turned = new Marker({ rotationAlignment: "map" }).setLngLat([10, 20]).addTo(map);
+    const view = new Marker({ pitchAlignment: "viewport" }).setLngLat([10, 20]).addTo(map);
+    const computed = (marker) => getComputedStyle(marker.getElement()).transform;
+    map.setPitch(60);
+    map.setBearing(30);
+    const tilted = [computed(flat), computed(turned), computed(view)];
+    const align = [flat.getPitchAlignment(), turned.getPitchAlignment(), view.getPitchAlignment()];
+    flat.setPitchAlignment("viewport");
+    view.setPitchAlignment("map");
+    const changed = [computed(flat), computed(view), flat.getPitchAlignment()];
+    map.setPitch(0);
+    const level = [computed(turned), view.getElement().style.transform];
+    return { tilted, align, changed, level, style: view.getElement().style.transform };
+  });
+  assert.ok(seen.tilted[0].includes("matrix3d"), seen.tilted[0]);
+  assert.ok(seen.tilted[1].includes("matrix3d"), seen.tilted[1]);
+  assert.ok(!seen.tilted[2].includes("matrix3d"), seen.tilted[2]);
+  assert.deepEqual(seen.align, ["map", "map", "viewport"]);
+  assert.ok(!seen.changed[0].includes("matrix3d"), seen.changed[0]);
+  assert.ok(seen.changed[1].includes("matrix3d"), seen.changed[1]);
+  assert.equal(seen.changed[2], "viewport");
+  assert.ok(!seen.level[0].includes("matrix3d"), seen.level[0]);
+  assert.equal(seen.level[1], "translate(-50%, -100%) translate(200px, 150px)");
+});
+
 test("a marker turns with the map only when it should", async () => {
   const seen = await run(({ map, Marker }) => {
     const marker = new Marker({ rotation: 10 }).setLngLat([10, 20]).addTo(map);
