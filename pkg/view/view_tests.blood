@@ -76,6 +76,38 @@ test "a clear background is multiplied by its alpha" {
     assert steps(mut v) == [graphics.CLEAR, 0.25, 0.25, 0.25, 0.25]
 }
 
+test "refreshTiles refuses what is not a source of tiles and tiles that are not in the world" {
+    let v = View.new()
+    let _ = v.set_style(r#"{"version": 8, "sources": {
+        "g": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}},
+        "r": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"]}},
+        "layers": [{"id": "a", "type": "circle", "source": "g"}, {"id": "b", "type": "raster", "source": "r"}]}"#)?
+    let cases = [
+        (r#"["refreshTiles", "nope"]"#, "source \"nope\" is not in the style"),
+        (r#"["refreshTiles", "g"]"#, "source \"g\" is not a tile source"),
+        (r#"["refreshTiles", "r", [{"z": 1, "x": 2, "y": 0}]]"#, "tileIds has a tile that is not in the world"),
+        (r#"["refreshTiles", "r", [{"z": 31, "x": 0, "y": 0}]]"#, "tileIds has a zoom above 30"),
+        (r#"["refreshTiles", "r", [{"z": 0, "x": 0}]]"#, "tileIds.y is missing"),
+        (r#"["refreshTiles", "r", [{"z": 0, "x": -1, "y": 0}]]"#, "tileIds.x must be a non-negative whole number"),
+        (r#"["refreshTiles", "r", {"z": 0, "x": 0, "y": 0}]"#, "tileIds must be a list of { x, y, z }"),
+        (r#"["refreshTiles", 3]"#, "the source must be text"),
+    ]
+    for (call, want) in cases {
+        let said = try { let _ = v.change(call)?; "nothing" } catch { style.BadStyle { at, why } => "$at $why" }
+        std.test.assert_eq("$call: $said", said, want)
+    }
+}
+
+test "refreshTiles on a map file changes nothing and is not an error" {
+    let v = View.new()
+    let _ = v.set_style(LAND)?
+    let _ = v.draw(512.0, 512.0)
+    let _ = v.take_news()
+    let _ = v.change(r#"["refreshTiles", "m"]"#)?
+    let _ = v.draw(512.0, 512.0)
+    assert v.take_news().orders.len() == 0
+}
+
 test "a broken style leaves the map as it was" {
     let v = View.new()
     let _ = v.set_style(TWO)?

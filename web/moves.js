@@ -4,7 +4,7 @@ import { Evented } from "./events.js";
 import { anglesOf, FreeCameraOptions, MercatorCoordinate } from "./free_camera.js";
 import { LngLat } from "./lng_lat.js";
 import { LngLatBounds } from "./lng_lat_bounds.js";
-import { pointOf } from "./point.js";
+import { Point, pointOf } from "./point.js";
 import { readBox, readFit, readPadding, readTrip } from "./trip.js";
 
 /** Names something that is not supported yet. */
@@ -239,7 +239,7 @@ export class Moves extends Evented {
   /** Where a place on the earth is on the map, in pixels of the page. */
   project(place) {
     const [x, y] = this.#engine.point(LngLat.convert(place), this.#size());
-    return { x, y };
+    return new Point(x, y);
   }
 
   /** The place on the earth at a point of the map. */
@@ -293,7 +293,7 @@ export class Moves extends Evented {
 
   _turned(events, size) {
     if (!this.#constrain && !this.#update) return events;
-    if (!events.includes("move") && !events.includes("zoom")) return events;
+    if (!["move", "zoom", "rotate", "pitch", "roll"].some((type) => events.includes(type))) return events;
     if (this.#constrain) {
       const at = this.#engine.where(size);
       const fixed = this.#constrainTo(new LngLat(at[0], at[1]), at[2]);
@@ -307,8 +307,12 @@ export class Moves extends Evented {
   #go(fly, options, data) {
     let given = options;
     if (this.#constrain) {
-      const fixed = this.#constrainTo(options.center ? LngLat.convert(options.center) : this.getCenter(), options.zoom ?? this.getZoom());
-      given = { ...options, center: fixed.center, zoom: fixed.zoom };
+      const at = this.#engine.where(this.#size());
+      const place = options.center && LngLat.convert(options.center);
+      const fixed = this.#constrainTo(place ?? new LngLat(at[0], at[1]), options.zoom ?? at[2]);
+      const center = place || fixed.center.lng !== at[0] || fixed.center.lat !== at[1] ? fixed.center : options.center;
+      const zoom = options.zoom !== undefined || Math.abs(fixed.zoom - at[2]) > 1e-9 ? fixed.zoom : options.zoom;
+      given = { ...options, center, zoom };
     }
     const trip = readTrip(fly, given, this.#edges(), warn, this.#calm());
     // The page hears the end of one movement before the start of the next.

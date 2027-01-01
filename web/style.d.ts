@@ -83,10 +83,17 @@ type Told<T> = (error: Error | null, answer?: T) => void;
 /** `clusterMaxZoom` is the last zoom with clusters, and `clusterRadius` is in pixels. */
 export interface ClusterOptions { cluster?: boolean; clusterMaxZoom?: number; clusterRadius?: number }
 
+interface TileCalls<Written> {
+  serialize(): Written;
+  /** Replaces the list of tile addresses. */
+  setTiles(tiles: string[]): this;
+  /** Replaces the address of the TileJSON. */
+  setUrl(url: string): this;
+}
 /** What `getSource` gives. The `type` says which of these it is. */
-export type VectorTileSource = { id: string } & VectorSourceSpecification;
-export type RasterTileSource = { id: string } & RasterSourceSpecification;
-export type RasterDEMTileSource = { id: string } & RasterDEMSourceSpecification;
+export type VectorTileSource = { id: string } & VectorSourceSpecification & TileCalls<VectorSourceSpecification>;
+export type RasterTileSource = { id: string } & RasterSourceSpecification & TileCalls<RasterSourceSpecification>;
+export type RasterDEMTileSource = { id: string } & RasterDEMSourceSpecification & TileCalls<RasterDEMSourceSpecification>;
 export interface GeoJSONFeatureDiff {
   id: string | number;
   newGeometry?: AnyGeometry | null;
@@ -104,6 +111,8 @@ export interface GeoJSONSource {
   readonly id: string;
   readonly type: "geojson";
   serialize(): GeoJSONSourceSpecification;
+  /** The data that it has now. */
+  getData(): Promise<GeoJSONData>;
   setData(data: GeoJSONData): this;
   /** Applies `{ removeAll, remove, add, update }` by feature id or `promoteId`. Refused with `generateId` or a source `filter`. */
   updateData(diff: GeoJSONSourceDiff): this;

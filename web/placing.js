@@ -1,5 +1,6 @@
 // Puts elements of the page at places on the map, for popups and markers.
 
+import { now } from "./clock.js";
 import { LngLat } from "./lng_lat.js";
 
 /** How far an element is moved from its place, in parts of its width and height, so that this part of it is there. */
@@ -31,9 +32,9 @@ export function moveTo(box, kind, anchor, x, y, round, more = "") {
 export function coverAsk(map) {
   let asked = -Infinity;
   return (place, higher, force = false) => {
-    const now = performance.now();
-    if (!force && now - asked < 100) return undefined;
-    asked = now;
+    const at = now();
+    if (!force && at - asked < 100) return undefined;
+    asked = at;
     return map._covered(place, higher);
   };
 }

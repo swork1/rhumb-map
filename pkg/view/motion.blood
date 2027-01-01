@@ -131,10 +131,13 @@ pub fn View.adjust(mut view: View, center: Option<camera.Center>, zoom: Option<f
         view.motion.rotated = true
         changed = true
     }
-    if pitch is .Some(p) && (view.pitch ?? 0.0) != p {
-        view.pitch = .Some(p)
-        view.motion.tilted = true
-        changed = true
+    if pitch is .Some(p) {
+        let p = view.motion.within_pitch(p)
+        if (view.pitch ?? 0.0) != p {
+            view.pitch = .Some(p)
+            view.motion.tilted = true
+            changed = true
+        }
     }
     if roll is .Some(r) && (view.roll ?? 0.0) != r {
         view.roll = .Some(r)

@@ -175,6 +175,37 @@ test("two fingers turn the map around the middle between them", async () => {
   assert.equal((await browser.run(use, { steps: two, options: { touchZoomRotate: false } })).bearing, 0);
 });
 
+test("time can be frozen in the middle of a movement", async () => {
+  const seen = await browser.run(async ({ Map, now, setNow, restoreNow, isTimeFrozen }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 400px; height: 300px";
+    const map = new Map({ container, style: { version: 8, sources: {}, layers: [{ id: "back", type: "background" }] }, center: [0, 0], zoom: 2 });
+    await map.once("idle");
+    const frame = () => new Promise(requestAnimationFrame);
+    const start = now();
+    setNow(start);
+    map.easeTo({ center: [20, 0], duration: 400, essential: true });
+    await frame();
+    setNow(start + 200);
+    await frame();
+    const moved = map.getCenter().lng;
+    const frozen = [moved];
+    for (let i = 0; i < 4; i++) { await frame(); frozen.push(map.getCenter().lng); }
+    const stopped = isTimeFrozen();
+    restoreNow();
+    while (map.isMoving()) await frame();
+    const finished = map.getCenter().lng;
+    const running = !isTimeFrozen();
+    map.remove();
+    return { moved, frozen, stopped, finished, running };
+  });
+  assert.ok(seen.moved > 0 && seen.moved < 20, `${seen.moved}`);
+  assert.ok(seen.frozen.every((lng) => Math.abs(lng - seen.frozen[0]) < 1e-9), `${seen.frozen}`);
+  assert.equal(seen.stopped, true);
+  assert.ok(Math.abs(seen.finished - 20) < 1e-6, `${seen.finished}`);
+  assert.equal(seen.running, true);
+});
+
 test("the right mouse button and two fingers tilt the map", async () => {
   const mouse = [["pointerdown", 100, 150, { button: 2, pointerType: "mouse" }], ["pointermove", 100, 140], ["pointermove", 100, 80], ["frame"], ["pointerup", 100, 80]];
   const seen = await browser.run(use, { steps: mouse });

@@ -54,6 +54,8 @@ pub fn Style.follow(mut style: Style, call: str, mut known: Vec<KnownSource>) fa
         }
         "removeSource" => style.remove_source(id, mut known)?,
         "setData" => style.set_data(id, [("data", json_at(given, 2)?)], .Data, mut known)?,
+        "setTiles" => style.set_tile_source(id, "tiles", json_at(given, 2)?, mut known)?,
+        "setUrl" => style.set_tile_source(id, "url", json_at(given, 2)?, mut known)?,
         "setClusterOptions" => {
             if given.len() < 3 { fail BadStyle { at: "the options", why: "are missing" } }
             let fields: Vec<(str, Option<str>)> = []
@@ -156,6 +158,34 @@ pub fn Style.set_data(mut style: Style, id: str, fields: Vec<(str, Option<str>)>
             let before = style.sources[j].change
             style.sources[j] = known[i].with_data()?
             style.sources[j].change = if before == .All { .All } else { change }
+        }
+        return
+    }
+    fail BadStyle { at: "source \"$id\"", why: "is not in the style" }
+}
+
+/// Gives a tile source other tiles or another address for its TileJSON, and reads it anew.
+pub fn Style.set_tile_source(mut style: Style, id: str, name: str, value: Option<str>, mut known: Vec<KnownSource>) fails { BadStyle, std.json.Bad } {
+    for i in 0..known.len() {
+        if known[i].source.id != id { continue }
+        let tile = known[i].source.raster is .Some(_) || known[i].source.vector is .Some(_)
+            || known[i].missing == "" && known[i].source.url != "" && known[i].source.geojson is .None && known[i].source.placed is .None
+        if !tile { fail BadStyle { at: "source \"$id\"", why: "is not a tile source" } }
+        let other = if name == "tiles" { "url" } else { "tiles" }
+        let text = with_field(known[i].text.clone(), other, .None)?
+        known[i] = know_source(id, std.json.Cursor.new(std.bytes.of_str(with_field(text, name, value)?)), "")?
+        if known[i].source.raster is .Some(_) && known[i].source.heights is .Some(_) && style.terrain is .Some(t) && t.source == id {
+            let .Some(spec) = known[i].source.raster.clone() else { return }
+            let .Some(encoding) = known[i].source.heights else { return }
+            let exaggeration = t.exaggeration.clone()
+            let credit = known[i].source.credit.clone()
+            style.terrain = .Some(Terrain { source: id.clone(), spec, encoding, credit, exaggeration })
+            style.terrain_is_new = true
+        }
+        for j in 0..style.sources.len() {
+            if style.sources[j].id != id { continue }
+            style.sources[j] = known[i].with_data()?
+            style.sources[j].change = .All
         }
         return
     }
@@ -288,6 +318,16 @@ pub fn Style.source_ids(style: Style) -> Vec<str> { [k.source.id.clone() for k i
 pub fn Style.layer_order(style: Style) -> Vec<str> { [l.id.clone() for l in style.written] }
 
 pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => k.source.id == id && k.source.geojson is .Some(_) }) }
+
+/// Whether it is a tile source: raster, raster-dem, vector from a server, or a map file.
+pub fn Style.is_tile_source(style: Style, id: str) -> bool {
+    for k in style.known {
+        if k.source.id != id { continue }
+        if k.source.raster is .Some(_) || k.source.vector is .Some(_) { return true }
+        return k.missing == "" && k.source.url != "" && k.source.geojson is .None && k.source.placed is .None
+    }
+    false
+}
 
 /// The data of a source that no layer uses yet.
 pub fn Style.read_data(style: Style, id: str) -> geojson.Data fails { geojson.BadData } {

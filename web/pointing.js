@@ -1,5 +1,7 @@
 // Tells a page what the mouse and fingers do on a map, and where. What moves the map is in `input.js`.
 
+import { Point } from "./point.js";
+
 const MOUSE = ["mousedown", "mouseup", "click", "dblclick", "mousemove", "mouseover", "mouseout", "contextmenu", "wheel"];
 const TOUCH = ["touchstart", "touchmove", "touchend", "touchcancel"];
 
@@ -9,7 +11,7 @@ class PointingEvent {
 
   constructor(map, originalEvent, points) {
     this.originalEvent = originalEvent;
-    this.point = { x: middle(points, "x"), y: middle(points, "y") };
+    this.point = new Point(middle(points, "x"), middle(points, "y"));
     this.lngLat = map.unproject(this.point);
     if (TOUCH.includes(originalEvent.type)) Object.assign(this, { points, lngLats: points.map((point) => map.unproject(point)) });
   }
@@ -24,7 +26,7 @@ const middle = (points, part) => points.reduce((sum, point) => sum + point[part]
 export function listenToPointing(map, holder, { tolerance, signal, prevented }) {
   const place = ({ clientX, clientY }) => {
     const { left, top } = holder.getBoundingClientRect();
-    return { x: clientX - left, y: clientY - top };
+    return new Point(clientX - left, clientY - top);
   };
   let pressed;
   const tell = (event, points, type = event.type) => {
