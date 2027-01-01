@@ -85,12 +85,8 @@ pub fn joining(code: u64) -> Join {
 pub fn shape_arabic(text: str) -> str {
     let codes: Vec<u64> = [c.to_u64() for c in text.chars()]
     let arabic = false
-    let controls = false
-    for code in codes {
-        if has_arabic(code) { arabic = true }
-        if code == 0x200C || code == 0x200D { controls = true }
-    }
-    if !arabic && !controls { return text.clone() }
+    for code in codes { if has_arabic(code) { arabic = true; break } }
+    if !arabic { return text.clone() }
     let items: Vec<Item> = Vec.with_capacity(codes.len())
     for code in codes { items.push(Item { code, join: joining(code), form: .None, before: false }) }
     for i in 0..items.len() {

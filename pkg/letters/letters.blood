@@ -119,7 +119,7 @@ priv fn Letters.ask_for(mut all: Letters, stack: str, key: u64, base: u64, group
         all.stacks.push(Stack { name: stack.clone(), files: std.Map.new(), drawings: std.Map.new(), letters: std.Map.new(), no_vertical: std.Set.new() })
     }
     if base < 32 { return .Nowhere }
-    if is_joined(base) { all.joined = true }
+    if is_joined(base) && !is_complex_script(base) { all.joined = true }
     let .Some(n) = all.number_of(stack) else { return .Nowhere }
     if all.stacks[n].letters.contains(key) { return .Here }
     if all.stacks[n].drawings.contains(key) { return .NotYet }
@@ -286,6 +286,25 @@ pub fn Letters.take_joined(mut all: Letters) -> bool {
 priv const JOINED: [(u64, u64); 5] = [(0x590, 0xDFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFE)]
 
 pub fn is_joined(code: u64) -> bool { JOINED.any({ part => code >= part.0 && code <= part.1 }) }
+
+/// Scripts that are shaped as words, and not written from the right: the group of each script and the first and the last of
+/// each part of Unicode it covers. Zero is no group.
+priv const COMPLEX: [(u8, u64, u64); 19] = [
+    (1, 0x900, 0x97F), (1, 0xA8E0, 0xA8FF), (2, 0x980, 0x9FF), (3, 0xA00, 0xA7F), (4, 0xA80, 0xAFF),
+    (5, 0xB00, 0xB7F), (6, 0xB80, 0xBFF), (7, 0xC00, 0xC7F), (8, 0xC80, 0xCFF), (9, 0xD00, 0xD7F),
+    (10, 0xD80, 0xDFF), (11, 0xE00, 0xE7F), (12, 0xE80, 0xEFF), (13, 0xF00, 0xFFF),
+    (14, 0x1000, 0x109F), (14, 0xA9E0, 0xA9FF), (14, 0xAA60, 0xAA7F), (15, 0x1780, 0x17FF), (15, 0x19E0, 0x19FF),
+]
+
+/// Which group of scripts that are shaped as words this letter is in, or zero for none. Different scripts have different
+/// groups, so that letters next to each other without a space are not drawn as one word.
+pub fn complex_script_group(code: u64) -> u8 {
+    for (group, first, last) in COMPLEX { if code >= first && code <= last { return group } }
+    0
+}
+
+/// Whether this letter is in a script whose words are shaped as one, and which is not written from the right.
+pub fn is_complex_script(code: u64) -> bool { complex_script_group(code) != 0 }
 
 /// A letter as a text. `.None` when there is no letter with this number.
 priv fn text_of(code: u64) -> Option<str> {
