@@ -653,8 +653,6 @@ image/raster-opacity
 image/raster-saturation
 image/raster-visibility
 image/world-wrap
-is-supported-script/filter
-is-supported-script/layout
 light/ambient-color/literal
 light/ambient-color/pattern
 light/anchor/default
