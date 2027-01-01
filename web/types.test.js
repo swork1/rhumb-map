@@ -18,7 +18,8 @@ function described(name, own = false) {
   let short = body.replace(/\/\*\*[^]*?\*\//g, "");
   for (let before; before !== short;) [before, short] = [short, short.replace(/\{[^{}]*\}/g, "").replace(/\([^()]+\)/g, "()")];
   const names = [...short.matchAll(/(?:^|;|\{) *(static )?(?:readonly )?(\w+)\??[(<:]/gm)].filter(([, isOwn]) => Boolean(isOwn) === own).map(([, , name]) => name);
-  return new Set([...names, ...(above ? described(above, own) : [])].filter((name) => name !== "constructor"));
+  const base = above === "Error" ? (own ? [] : ["name", "message", "toString"]) : above ? described(above, own) : [];
+  return new Set([...names, ...base].filter((name) => name !== "constructor"));
 }
 
 /** In the page: what there really is, without what is not promised. */
@@ -36,7 +37,7 @@ async function look(all) {
   const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && name !== "supported");
   const seen = {
     exports: Object.keys(all),
-    classes: Object.fromEntries(classes.map((name) => [name, { made: names(made[name] ?? all[name].prototype), own: names(all[name]).filter((one) => !["length", "name", "prototype"].includes(one)) }])),
+    classes: Object.fromEntries(classes.map((name) => [name, { made: names(made[name] ?? all[name].prototype), own: Object.getOwnPropertyNames(all[name]).filter((one) => !["length", "name", "prototype"].includes(one)) }])),
     parts: Object.fromEntries(["dragPan", "scrollZoom", "dragRotate", "touchZoomRotate", "keyboard"].map((name) => [name, names(map[name])])),
   };
   map.remove();
@@ -47,6 +48,7 @@ test("the types name all that a page can use, and nothing else", async () => {
   const seen = await browser.run(look);
   for (const name of seen.exports.filter((name) => name !== "default")) assert.match(text, new RegExp(`^export (class|function|const) ${name}\\b`, "m"));
   for (const [name, { made, own }] of Object.entries(seen.classes)) {
+    if (made.length === 0 && own.length === 0 && new RegExp(`^export function ${name}\\b`, "m").test(text)) continue;
     assert.deepEqual([...described(name)].sort(), made.sort(), name);
     assert.deepEqual([...described(name, true)].sort(), own.sort(), name);
   }
