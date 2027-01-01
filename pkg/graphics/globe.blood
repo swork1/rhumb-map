@@ -10,7 +10,7 @@ uniform highp vec4 globeClip;
 uniform highp vec4 globeTile;
 uniform highp vec4 globeOrigin;
 uniform highp vec2 globeOriginPos;
-uniform highp vec2 globeMix;
+uniform highp vec3 globeMix;
 uniform highp vec2 globeShift;
 out highp float v_tile_x;
 const float GLOBE_PI = 3.141592653589793;
@@ -120,7 +120,8 @@ float globe_cos_lat(float tile_y) {
 }
 
 float globe_line_scale(float tile_y) {
-  return mix(1.0, 1.0 / max(globe_cos_lat(tile_y), 1e-6), globeMix.x);
+  float scale = globeMix.z > 0.0 ? globeMix.z : 1.0;
+  return mix(1.0, scale / max(globe_cos_lat(tile_y), 1e-6), globeMix.x);
 }
 #endif
 "#
@@ -129,7 +130,7 @@ float globe_line_scale(float tile_y) {
 pub const GLOBE_CLIP_PART: str = r#"
 #ifdef GLOBE
 in highp float v_tile_x;
-uniform highp vec2 globeMix;
+uniform highp vec3 globeMix;
 void clip_globe() {
   if (globeMix.y > 0.5 && (v_tile_x < 0.0 || v_tile_x >= 1.0)) discard;
 }

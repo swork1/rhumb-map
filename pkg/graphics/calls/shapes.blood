@@ -71,8 +71,9 @@ priv fn Teller.draw_pattern(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     let points = points_of(steps, at)
     let matrix = steps[next..next + 16]
     let background = points.0 < 0.0
-    let drawn = if background && t.globe_mesh.0 > 0.0 { (t.globe_mesh.0, 0.0f32, t.globe_mesh.1) } else { points }
-    let kind = if background && t.globe_mesh.0 == 0.0 { STRIP } else { CORNERS }
+    let use_mesh = background && t.globe_mesh.0 > 0.0 && t.screen is .None
+    let drawn = if use_mesh { (t.globe_mesh.0, 0.0f32, t.globe_mesh.1) } else { points }
+    let kind = if background && !use_mesh { STRIP } else { CORNERS }
     t.draw(WITH_PATTERN + if by { BY } else { 0.0 }, steps[at + 4], drawn, kind, matrix)
     t.give_pattern(steps, at, by)
     let edges = steps[next - 1]

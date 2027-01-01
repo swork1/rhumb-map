@@ -61,9 +61,10 @@ test "globe programs have all their parts and take only what programs take" {
 /// A GLOBE_TILE step whose numbers say where they are, with its mix turned on or off.
 priv fn globe_tile_step(on: bool) -> Vec<f32> {
     let step: Vec<f32> = [GLOBE_TILE]
-    for i in 0..34u64 { step.push((i + 1).to_f32()) }
+    for i in 0..35u64 { step.push((i + 1).to_f32()) }
     step[31] = if on { 0.8 } else { 0.0 }
     step[32] = 1.0
+    step[33] = 0.5
     step
 }
 
@@ -127,8 +128,8 @@ test "a globe tile draws its programs and mesh, then turns off cleanly" {
         assert given(calls, d, GLOBE_TILE_DATA).len() == 4
         assert given(calls, d, GLOBE_ORIGIN).len() == 4
         assert given(calls, d, GLOBE_ORIGIN_POS).len() == 2
-        assert given(calls, d, GLOBE_MIX) == [0.8, 1.0]
-        assert given(calls, d, GLOBE_SHIFT) == [33.0, 34.0]
+        assert given(calls, d, GLOBE_MIX) == [0.8, 1.0, 0.5]
+        assert given(calls, d, GLOBE_SHIFT) == [34.0, 35.0]
         assert given(calls, d, GLOBE_MATRIX) == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]
     }
     // Without a globe tile, the flat program and its own shape are back, and it takes no globe numbers.
