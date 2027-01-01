@@ -292,21 +292,57 @@ priv fn merge_sections(move sections: Vec<expression.Section>) -> Vec<expression
     all
 }
 
-/// Cuts one part of a text into letters, keeping a letter with its marks together. The last value says whether all are here.
+/// How many letters one word of a complex script may have. Longer words are split, so that they fit in one picture.
+priv const COMPLEX_WORD_MOST: u64 = 32
+
+/// Punctuation in the scripts that are shaped as words, which ends a word: the first and the last of each part of Unicode.
+priv const COMPLEX_STOPS: [(u64, u64); 13] = [
+    (0x964, 0x965), (0x970, 0x970), (0x9FD, 0x9FD), (0xA76, 0xA76), (0xAF0, 0xAF0),
+    (0xE2F, 0xE2F), (0xE3F, 0xE3F), (0xE46, 0xE46), (0xE4F, 0xE5B), (0xEAF, 0xEAF),
+    (0xF04, 0xF12), (0x104A, 0x104F), (0x17D4, 0x17DB),
+]
+
+priv fn stops_complex_word(code: u64) -> bool { COMPLEX_STOPS.any({ part => code >= part.0 && code <= part.1 }) }
+
+/// Where a word of a complex script that starts at `at` ends: its letters, their marks, and joiners. Spaces, punctuation, a
+/// different script and a word that is longer than one picture can hold end it. Only a letter that starts a word is cut before.
+priv fn complex_word_end(written: str, at: u64, group: u8) -> u64 {
+    let end = at
+    let count: u64 = 0
+    while end < written.len() {
+        let c = std.text.decode_char(written, end)
+        let code = c.c.to_u64()
+        let joins = code == 0x200C || code == 0x200D || letters.is_mark(code)
+        let same = letters.complex_script_group(code) == group && !stops_complex_word(code)
+        if !joins && !same { break }
+        if end > at && count >= COMPLEX_WORD_MOST && !joins { break }
+        end += c.len
+        count += 1
+    }
+    end
+}
+
+/// Cuts one part of a text into letters, keeping a letter with its marks together, and a word of a complex script as one.
+/// The last value says whether all are here.
 priv fn cut_letters(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, written: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
     let here = true
     let at: u64 = 0
     while at < written.len() {
         let c = std.text.decode_char(written, at)
         let next = at + c.len
-        let end = next
-        while end < written.len() {
-            let mark = std.text.decode_char(written, end)
-            if !letters.is_mark(mark.c.to_u64()) { break }
-            end += mark.len
-        }
         let code = c.c.to_u64()
-        let key = if end > next {
+        let group = letters.complex_script_group(code)
+        let complex = group != 0 && !stops_complex_word(code)
+        let end = if complex { complex_word_end(written, at, group) } else {
+            let end = next
+            while end < written.len() {
+                let mark = std.text.decode_char(written, end)
+                if !letters.is_mark(mark.c.to_u64()) { break }
+                end += mark.len
+            }
+            end
+        }
+        let key = if complex || end > next {
             let (key, found) = stock.letters.find_cluster(fonts, written[at..end].clone(), code, mut counter)
             if found == .NotYet { here = false }
             key

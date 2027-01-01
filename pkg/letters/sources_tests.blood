@@ -95,6 +95,18 @@ test "scripts that need more than single letters are told once" {
     assert !all.take_joined()
     let _ = all.find("A", 0x633, mut count)
     assert all.take_joined() && !all.take_joined()
+    let shaped = Letters.new(From.nothing())
+    let _ = shaped.find_cluster("A", "भारत", 0x92D, mut count)
+    assert !shaped.take_joined()
+}
+
+test "complex scripts are known, and each has its own group" {
+    assert is_complex_script(0x926) && complex_script_group(0x926) == 1
+    assert complex_script_group(0xA8E0) == 1 && complex_script_group(0x980) == 2 && complex_script_group(0xE44) == 11
+    assert complex_script_group(0x1000) == 14 && complex_script_group(0xA9E0) == 14 && complex_script_group(0xAA60) == 14
+    assert complex_script_group(0x1780) == 15 && complex_script_group(0x19E0) == 15
+    assert complex_script_group(0x926) != complex_script_group(0x980) && complex_script_group(0xE44) != complex_script_group(0x1780)
+    assert !is_complex_script(65) && !is_complex_script(0x5E9) && !is_complex_script(0x633) && !is_complex_script(0x4E00)
 }
 
 test "letters are ordered again when they come from another address" {
