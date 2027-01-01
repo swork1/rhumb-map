@@ -1,0 +1,348 @@
+namespace camera
+
+priv fn g_near(a: f64, b: f64, tol: f64) -> bool { (a - b).abs() <= tol }
+
+priv fn g_lon_near(a: f64, b: f64, tol: f64) -> bool {
+    let diff = a - b
+    g_near(diff - 360.0 * (diff / 360.0).round(), 0.0, tol)
+}
+
+priv fn g_length(p: [f64; 3]) -> f64 { (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt() }
+
+/// A matrix times a point, in the column-major layout WebGL uses, returning the four clip numbers.
+priv fn g_clip4(m: [f64; 16], p: [f64; 3]) -> [f64; 4] {
+    let out = [0.0f64; 4]
+    for i in 0..4u64 { out[i] = m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i] }
+    out
+}
+
+priv fn g_clip4_relative(m: [f32; 16], p: [f64; 3], origin: [f64; 3]) -> [f64; 4] {
+    let out = [0.0f64; 4]
+    let (x, y, z) = (p[0] - origin[0], p[1] - origin[1], p[2] - origin[2])
+    for i in 0..4u64 {
+        out[i] = m[i].to_f64() * x + m[4 + i].to_f64() * y + m[8 + i].to_f64() * z + m[12 + i].to_f64()
+    }
+    out
+}
+
+priv fn g_tile_of(place: Center, z: u64) -> Spot {
+    let n = (1u64 << z).to_f64()
+    let x = std.num.min(std.num.max(((place.lon / 360.0 + 0.5) * n).floor(), 0.0), n - 1.0).to_u64()
+    let y = std.num.min(std.num.max((north_to_south(place.lat) * n).floor(), 0.0), n - 1.0).to_u64()
+    Spot { z, x, y, world: 0 }
+}
+
+test "the unit sphere turns places, mercator points and tiles back and forth" {
+    for (lon, lat) in [(0.0f64, 0.0f64), (10.0, 20.0), (-61.875, 27.5), (180.0, 0.0), (179.9, -45.0), (0.0, 85.0), (0.0, -85.0), (90.0, 0.0)] {
+        let p = lng_lat_to_sphere(lon, lat)
+        assert g_near(g_length(p), 1.0, 1e-12)
+        let back = sphere_to_lng_lat(p)
+        assert g_lon_near(back.lon, lon, 1e-9) && g_near(back.lat, lat, 1e-9)
+    }
+    for (p, lat) in [([0.0f64, 1.0, 0.0], 90.0f64), ([0.0, -1.0, 0.0], -90.0), ([0.0, 5.0, 0.0], 90.0), ([0.0, 0.0, 0.0], 0.0)] {
+        let place = sphere_to_lng_lat(p)
+        assert g_near(place.lat, lat, 1e-9) && place.lon.is_finite() && place.lon >= -180.0 && place.lon <= 180.0
+    }
+    let middle = mercator_to_sphere(0.5, 0.5)
+    assert g_near(middle[0], 0.0, 1e-12) && g_near(middle[1], 0.0, 1e-12) && g_near(middle[2], 1.0, 1e-12)
+    for (mx, my) in [(0.5f64, 0.5f64), (0.75, 0.5), (0.25, 0.5), (0.6, 0.3), (0.9, 0.8)] {
+        let s = mercator_to_sphere(mx, my)
+        let expect = place_in_world(mx, my)
+        let t = lng_lat_to_sphere(expect.lon, expect.lat)
+        assert g_near(s[0], t[0], 1e-12) && g_near(s[1], t[1], 1e-12) && g_near(s[2], t[2], 1e-12)
+    }
+    let spot = Spot { z: 2, x: 2, y: 1, world: 0 }
+    let inside = tile_to_sphere(spot, 0.5, 0.5)
+    let by_hand = mercator_to_sphere(2.5 / 4.0, 1.5 / 4.0)
+    assert g_near(g_length(inside), 1.0, 1e-12) && g_near(inside[0], by_hand[0], 1e-12) && g_near(inside[1], by_hand[1], 1e-12) && g_near(inside[2], by_hand[2], 1e-12)
+    assert g_near(planet_scale(0.0), 1.0, 1e-12) && g_near(planet_scale(60.0), 0.5, 1e-9)
+    assert g_near(planet_scale(90.0), planet_scale(LAT_MOST), 1e-12) && planet_scale(90.0) > 0.0
+    assert g_near(globe_radius_pixels(2048.0, 0.0), 2048.0 / (2.0 * PI), 1e-9)
+    assert g_near(radius_at_elevation(0.0), 1.0, 0.0) && g_near(radius_at_elevation(EARTH_RADIUS), 2.0, 1e-12)
+    assert g_near(zoom_adjustment(0.0, 60.0), -1.0, 1e-9) && g_near(zoom_adjustment(60.0, 0.0), 1.0, 1e-9) && zoom_adjustment(20.0, 20.0) == 0.0
+}
+
+test "rays find the sphere, miss it, and the horizon plane faces the eye" {
+    assert ray_sphere_hit([0.0, 0.0, 3.0], [0.0, 0.0, -1.0], 1.0) == .Some((2.0, 4.0))
+    assert ray_sphere_hit([0.0, 2.0, 0.0], [1.0, 0.0, 0.0], 1.0) is .None
+    assert ray_sphere_hit([0.0, 0.0, 3.0], [0.0, 0.0, 1.0], 1.0) is .None
+    assert ray_sphere_hit([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0) == .Some((-1.0, 1.0))
+    assert ray_sphere_hit([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 1.0) == .Some((0.0, 0.0))
+    let plane = horizon_plane([0.0, 0.0, 5.0], 1.0)
+    assert g_near(plane[0], 0.0, 0.0) && g_near(plane[1], 0.0, 0.0) && g_near(plane[2], 1.0, 0.0) && g_near(plane[3], -0.2, 1e-12)
+}
+
+test "the globe camera projects and unprojects places across views" {
+    let paddings = [Padding { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }, Padding { top: 20.0, right: 40.0, bottom: 10.0, left: 30.0 }]
+    for zoom in [0.0f64, 2.0, 6.0, 11.0] {
+        for pitch in [0.0f64, 45.0, 60.0] {
+            for bearing in [0.0f64, 90.0, -135.0] {
+                for roll in [0.0f64, 30.0] {
+                    for padding in paddings {
+                        let c = Camera.beside(Center { lon: 10.0, lat: 20.0 }, zoom, 800.0, 600.0, padding).facing(bearing).tilted(pitch).rolled(roll)
+                        let g = GlobeView.from_camera(c)
+                        let (mx, my) = c.middle()
+                        let centre = c.center()
+                        let (cx, cy, centre_hidden) = g.project(centre, 0.0)
+                        assert !centre_hidden && g_near(cx, mx, 1e-4) && g_near(cy, my, 1e-4)
+                        let (px, py) = (mx + 8.0, my - 5.0)
+                        assert g.is_on_globe(px, py)
+                        let place = g.unproject(px, py, 0.0)
+                        let (ux, uy, hidden) = g.project(place, 0.0)
+                        assert !hidden && g_near(ux, px, 0.01) && g_near(uy, py, 0.01)
+                        let near_place = g.unproject(mx - 6.0, my + 4.0, 0.0)
+                        let (vx, vy, v_hidden) = g.project(near_place, 0.0)
+                        assert !v_hidden && g_near(vx, mx - 6.0, 0.01) && g_near(vy, my + 4.0, 0.01)
+                        let back = g.unproject(vx, vy, 0.0)
+                        assert g_lon_near(back.lon, near_place.lon, 1e-6) && g_near(back.lat, near_place.lat, 1e-6)
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "an elevated place projects and unprojects to itself" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 6.0, 800.0, 600.0).facing(35.0).tilted(40.0)
+    let g = GlobeView.from_camera(c)
+    let place = Center { lon: 10.5, lat: 20.3 }
+    let (x, y, hidden) = g.project(place, 10000.0)
+    assert !hidden && x.is_finite() && y.is_finite()
+    let back = g.unproject(x, y, 10000.0)
+    assert g_lon_near(back.lon, place.lon, 1e-3) && g_near(back.lat, place.lat, 1e-3)
+}
+
+test "clicks off the planet land on the visible horizon" {
+    for (zoom, width, height) in [(0.0f64, 512.0f64, 512.0f64), (2.0, 1400.0, 600.0)] {
+        let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, zoom, width, height)
+        let g = GlobeView.from_camera(c)
+        for (x, y) in [(0.0f64, 0.0f64), (width, 0.0), (0.0, height), (width, height), (1.0, height / 2.0)] {
+            assert !g.is_on_globe(x, y)
+            let place = g.unproject(x, y, 0.0)
+            assert place.lon.is_finite() && place.lat.is_finite() && place.lat >= -90.0 && place.lat <= 90.0
+            assert place.lon >= -180.001 && place.lon <= 180.001
+            let on_sphere = lng_lat_to_sphere(place.lon, place.lat)
+            assert g_near(g_length(on_sphere), 1.0, 1e-12)
+            let (px, py, _) = g.project(place, 0.0)
+            let plane = g.clipping_plane
+            assert plane[0] * on_sphere[0] + plane[1] * on_sphere[1] + plane[2] * on_sphere[2] + plane[3] >= -1e-9
+            assert px.is_finite() && py.is_finite()
+        }
+    }
+}
+
+test "the planet hides its far side and places above it can peek over the horizon" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 2.0, 512.0, 512.0)
+    let g = GlobeView.from_camera(c)
+    let (_, _, centre_hidden) = g.project(Center { lon: 0.0, lat: 0.0 }, 0.0)
+    assert !centre_hidden
+    let (_, _, antipode_hidden) = g.project(Center { lon: 180.0, lat: 0.0 }, 0.0)
+    assert antipode_hidden && g.is_occluded([0.0, 0.0, -1.0])
+    let (_, _, far_hidden) = g.project(Center { lon: 175.0, lat: -10.0 }, 0.0)
+    assert far_hidden
+    let lower = Center { lon: 80.0, lat: 0.0 }
+    let (_, _, low_hidden) = g.project(lower, 0.0)
+    assert low_hidden
+    let (_, _, peek_hidden) = g.project(lower, 3000000.0)
+    assert !peek_hidden
+    let (_, _, back_high_hidden) = g.project(Center { lon: 170.0, lat: 0.0 }, 3000000.0)
+    assert back_high_hidden
+    let elevated = lng_lat_to_sphere(lower.lon, lower.lat)
+    let r = radius_at_elevation(3000000.0)
+    assert !g.is_occluded([elevated[0] * r, elevated[1] * r, elevated[2] * r])
+}
+
+test "the globe agrees with the flat camera near the middle of the screen" {
+    for zoom in [11.0f64, 12.0] {
+        for pitch in [0.0f64, 45.0] {
+            let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, zoom, 800.0, 600.0).tilted(pitch)
+            let g = GlobeView.from_camera(c)
+            for (dlon, dlat) in [(0.0f64, 0.0f64), (0.001, 0.001), (-0.0007, 0.0005), (0.001, -0.0008)] {
+                let place = Center { lon: 10.0 + dlon, lat: 20.0 + dlat }
+                let (gx, gy, hidden) = g.project(place, 0.0)
+                let (fx, fy) = c.point_of(place)
+                assert !hidden && g_near(gx, fx, 0.5) && g_near(gy, fy, 0.5)
+            }
+        }
+    }
+}
+
+test "a tile's own origin keeps the same clip coordinates up close" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 11.5, 800.0, 600.0).facing(30.0).tilted(40.0)
+    let g = GlobeView.from_camera(c)
+    let home = g_tile_of(Center { lon: 10.0, lat: 20.0 }, 11)
+    let tiles = [home, Spot { x: home.x + 1, ..home }, Spot { y: home.y + 1, ..home }]
+    for spot in tiles {
+        let relative = g.tile_relative(c, spot)
+        let x = relative.tile_origin_position[0]
+        let y = relative.tile_origin_position[1]
+        assert x >= 0.0 && x <= 8192.0 && y >= 0.0 && y <= 8192.0
+        let origin = tile_to_sphere(spot, x / 8192.0, y / 8192.0)
+        let cos_lat = (origin[0] * origin[0] + origin[2] * origin[2]).sqrt()
+        assert g_near(relative.tile_origin[0].to_f64(), origin[0] / cos_lat, 1e-4)
+        assert g_near(relative.tile_origin[1].to_f64(), origin[2] / cos_lat, 1e-4)
+        assert g_near(relative.tile_origin[2].to_f64(), (1.0 + origin[1]) / cos_lat, 1e-4)
+        assert relative.tile_origin[3] == 1.0
+        let below = 1.0 + g.clipping_plane[3]
+        for (u, v) in [(0.25f64, 0.25f64), (0.8, 0.2), (0.5, 0.75)] {
+            let p = tile_to_sphere(spot, u, v)
+            let whole = g_clip4(g.mvp, p)
+            let part = g_clip4_relative(relative.matrix, p, origin)
+            for i in 0..4u64 {
+                let a = whole[i] / whole[3]
+                let b = part[i] / part[3]
+                assert g_near(a, b, 1e-3)
+            }
+            let plane_whole = g.clipping_plane[0] * p[0] + g.clipping_plane[1] * p[1] + g.clipping_plane[2] * p[2] + g.clipping_plane[3]
+            let plane_part = relative.clipping_plane[0].to_f64() * (p[0] - origin[0]) + relative.clipping_plane[1].to_f64() * (p[1] - origin[1]) + relative.clipping_plane[2].to_f64() * (p[2] - origin[2]) + relative.clipping_plane[3].to_f64()
+            assert g_near(plane_part * below, plane_whole, 1e-3)
+        }
+    }
+}
+
+test "dragging the globe moves the place under the finger and is safe near the poles" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0)
+    let (mx, my) = c.middle()
+    let old = Center { lon: 10.0, lat: 20.0 }
+    let moved = c.globe_dragged(20.0, -15.0)
+    let (px, py, hidden) = GlobeView.from_camera(moved).project(old, 0.0)
+    assert !hidden && g_near(px, mx + 20.0, 0.5) && g_near(py, my - 15.0, 0.5)
+    assert g_lon_near(moved.center().lon, old.lon - 20.0 * 360.0 / c.world(), 1e-4)
+    assert g_near(moved.center().lat, old.lat - 15.0 * 360.0 * planet_scale(20.0) / c.world(), 1e-3)
+    let turned = c.facing(35.0)
+    let after = turned.globe_dragged(12.0, -9.0)
+    let (tx, ty, t_hidden) = GlobeView.from_camera(after).project(turned.center(), 0.0)
+    assert !t_hidden && g_near(tx, mx + 12.0, 0.5) && g_near(ty, my - 9.0, 0.5)
+    let north = c.globe_dragged(0.0, 1e9)
+    assert north.center().lat <= LAT_MOST + 1e-6 && north.center().lat >= -LAT_MOST && north.center().lon.is_finite()
+    let south = c.globe_dragged(0.0, -1e9)
+    assert south.center().lat >= -LAT_MOST - 1e-6 && south.center().lat <= LAT_MOST && south.center().lon.is_finite()
+    let high = Camera.new(Center { lon: 179.0, lat: 80.0 }, 6.0, 800.0, 600.0).globe_dragged(100.0, 50.0)
+    assert high.center().lat.is_finite() && high.center().lon.is_finite() && high.center().lat.abs() <= LAT_MOST + 1e-6
+    assert high.center().lon >= -180.000001 && high.center().lon <= 180.000001
+}
+
+test "zooming the globe keeps the place under the pixel" {
+    for (bearing, pitch) in [(0.0f64, 0.0f64), (40.0, 25.0)] {
+        let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0).facing(bearing).tilted(pitch)
+        let g0 = GlobeView.from_camera(c)
+        let (x, y) = (560.0f64, 220.0f64)
+        assert g0.is_on_globe(x, y)
+        let place = g0.unproject(x, y, 0.0)
+        let closer = c.globe_zoomed(7.5, x, y)
+        assert closer.zoom() == 7.5
+        let (px, py, hidden) = GlobeView.from_camera(closer).project(place, 0.0)
+        assert !hidden && g_near(px, x, 0.05) && g_near(py, y, 0.05)
+        let back = c.globe_zoomed(4.2, x, y)
+        let (bx, by, b_hidden) = GlobeView.from_camera(back).project(place, 0.0)
+        assert !b_hidden && g_near(bx, x, 0.05) && g_near(by, y, 0.05)
+    }
+    let wide = Camera.new(Center { lon: 30.0, lat: -10.0 }, 0.0, 512.0, 512.0)
+    let g = GlobeView.from_camera(wide)
+    assert !g.is_on_globe(20.0, 20.0)
+    let off = wide.globe_zoomed(2.0, 20.0, 20.0)
+    assert off.zoom() == 2.0 && g_lon_near(off.center().lon, wide.center().lon, 1e-9) && g_near(off.center().lat, wide.center().lat, 1e-9)
+    assert wide.globe_zoomed(99.0, 20.0, 20.0).zoom() == ZOOM_MOST
+}
+
+test "turning the globe keeps the place under the pixel and leaves off-planet pixels centred" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0)
+    let g0 = GlobeView.from_camera(c)
+    let (x, y) = (600.0f64, 200.0f64)
+    assert g0.is_on_globe(x, y)
+    let place = g0.unproject(x, y, 0.0)
+    let turned = c.globe_turned(60.0, x, y)
+    assert g_near(turned.bearing(), 60.0, 1e-9) && turned.zoom() == c.zoom()
+    let (px, py, hidden) = GlobeView.from_camera(turned).project(place, 0.0)
+    assert !hidden && g_near(px, x, 0.05) && g_near(py, y, 0.05)
+    let wide = Camera.new(Center { lon: 30.0, lat: -10.0 }, 0.0, 512.0, 512.0)
+    let g = GlobeView.from_camera(wide)
+    assert !g.is_on_globe(20.0, 20.0)
+    let off = wide.globe_turned(-40.0, 20.0, 20.0)
+    assert g_near(off.bearing(), -40.0, 1e-9) && g_lon_near(off.center().lon, wide.center().lon, 1e-9) && g_near(off.center().lat, wide.center().lat, 1e-9)
+}
+
+test "the whole globe at zoom 0 is one tile and the zoom range is respected" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 0.0, 512.0, 512.0)
+    let g = GlobeView.from_camera(c)
+    let spots = g.spots(c, 0.0, 0, 5)
+    assert spots == [Spot { z: 0, x: 0, y: 0, world: 0 }]
+    assert g.spots(c, 2.0, 3, 5).len() == 0
+    let c2 = Camera.new(Center { lon: 0.0, lat: 0.0 }, 3.0, 512.0, 512.0)
+    let limited = GlobeView.from_camera(c2).spots(c2, 3.0, 2, 2)
+    assert limited.len() > 0 && limited.all({ s => s.z == 2 })
+}
+
+test "at zoom 2 the front tiles cover the globe and the far side is culled" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 2.0, 512.0, 512.0)
+    let g = GlobeView.from_camera(c)
+    let spots = g.spots(c, 2.0, 0, 5)
+    assert spots.len() > 0 && spots.all({ s => s.z == 2 })
+    assert spots.all({ s => s.x == 1 || s.x == 2 })
+    assert spots.any({ s => (s.x == 1 || s.x == 2) && (s.y == 1 || s.y == 2) })
+    assert spots.all({ s => s.world >= -1 && s.world <= 1 })
+    assert (spots[0].x == 1 || spots[0].x == 2) && (spots[0].y == 1 || spots[0].y == 2)
+}
+
+test "tiles across the antimeridian come from both sides once" {
+    let c = Camera.new(Center { lon: 180.0, lat: 0.0 }, 2.0, 512.0, 512.0)
+    let g = GlobeView.from_camera(c)
+    let spots = g.spots(c, 2.0, 0, 5)
+    assert spots.len() > 0 && spots.all({ s => s.z == 2 })
+    assert spots.any({ s => s.x == 0 }) && spots.any({ s => s.x == 3 })
+    let keys = [(s.z, s.x, s.y) for s in spots]
+    for i in 0..keys.len() {
+        for j in i + 1..keys.len() { assert keys[i] != keys[j] }
+    }
+}
+
+test "the north and south poles show the edge rows of tiles" {
+    for (lat, row) in [(90.0f64, 0u64), (-90.0, 3)] {
+        let c = Camera.new(Center { lon: 0.0, lat }, 2.0, 512.0, 512.0)
+        let g = GlobeView.from_camera(c)
+        let spots = g.spots(c, 2.0, 0, 5)
+        assert spots.len() > 0 && spots.all({ s => s.z == 2 })
+        assert spots.any({ s => s.y == row })
+    }
+}
+
+test "tilted globe tiles stay within the limit" {
+    for (zoom, pitch) in [(6.0f64, 60.0f64), (8.0, 75.0)] {
+        let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, zoom, 900.0, 700.0).tilted(pitch)
+        let spots = GlobeView.from_camera(c).spots(c, zoom, 0, 22)
+        assert spots.len() > 0 && spots.len() <= TILTED_MOST
+    }
+}
+
+test "the bounds and light frame follow the middle of the globe" {
+    let c = Camera.new(Center { lon: 10.0, lat: 20.0 }, 5.0, 800.0, 600.0)
+    let g = GlobeView.from_camera(c)
+    let b = g.bounds(c)
+    assert b[0] < 10.0 && b[2] > 10.0 && b[1] < 20.0 && b[3] > 20.0
+    assert b[0].is_finite() && b[1].is_finite() && b[2].is_finite() && b[3].is_finite()
+    let polar = Camera.new(Center { lon: 0.0, lat: 90.0 }, 1.0, 512.0, 512.0)
+    let pb = GlobeView.from_camera(polar).bounds(polar)
+    assert pb[3] == 90.0 && pb[0] == -180.0 && pb[2] == 180.0 && pb[1] > -90.0
+    let zero = Camera.new(Center { lon: 0.0, lat: 0.0 }, 4.0, 512.0, 512.0)
+    let zg = GlobeView.from_camera(zero)
+    let up = zg.transform_light(zero, [0.0, 0.0, 1.0])
+    let east = zg.transform_light(zero, [1.0, 0.0, 0.0])
+    let down = zg.transform_light(zero, [0.0, 1.0, 0.0])
+    assert g_near(up[2], 1.0, 1e-12) && g_near(east[0], 1.0, 1e-12) && g_near(down[1], -1.0, 1e-12)
+    assert g_near(g_length(zg.transform_light(zero, [1.0, 2.0, 3.0])), 1.0, 1e-12)
+    let polar_light = GlobeView.from_camera(polar).transform_light(polar, [0.0, 0.0, 1.0])
+    assert g_near(g_length(polar_light), 1.0, 1e-12)
+}
+
+test "tile distances stay non-negative across the antimeridian and poles" {
+    for px in [-0.1f64, 0.02, 0.1, 0.98, 1.05] {
+        for py in [0.0f64, 0.1, 0.5, 0.95] {
+            for x in 0..4u64 {
+                for y in 0..4u64 {
+                    let d = globe_distance_to_tile(px, py, Spot { z: 2, x, y, world: 0 })
+                    assert d >= 0.0 && d.is_finite()
+                }
+            }
+        }
+    }
+}

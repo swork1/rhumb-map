@@ -1,0 +1,100 @@
+/// Moving a globe around: dragging it over its curved surface, zooming around a place on it, and turning it.
+namespace camera
+
+/// The camera after dragging the globe by so many pixels to the right and down. Panning follows the planet's latitude scaling,
+/// easing near the poles, and the middle of the screen stays on the planet.
+pub fn Camera.globe_dragged(c: Camera, right: f64, down: f64) -> Camera {
+    let center = c.center()
+    let turned = c.on_map(right, down)
+    let radius_px = globe_radius_pixels(c.world(), center.lat)
+    if !(radius_px > 0.0) { return c }
+    let degrees_per_pixel = 360.0 / (2.0 * PI * radius_px)
+    let normalized_zoom = c.zoom + zoom_adjustment(center.lat, 0.0)
+    let speed_mix = globe_remap_saturate(normalized_zoom, 7.0, 3.0, 0.0, 1.0)
+    let pole_speed = 1.0 / planet_scale(std.num.min(center.lat.abs(), 60.0))
+    let lng_speed = globe_lerp(1.0 / planet_scale(center.lat), pole_speed, speed_mix)
+    let lon = center.lon - turned.0 * degrees_per_pixel * lng_speed
+    let lat = std.num.min(std.num.max(center.lat + turned.1 * degrees_per_pixel, -LAT_MOST), LAT_MOST)
+    let new = Camera { x: wrap_longitude(lon) / 360.0 + 0.5, y: north_to_south(lat), ..c }
+    new.stay_inside()
+    new
+}
+
+/// The camera at another zoom. A place on the globe under pixel `x`, `y` stays there; a pixel off the planet zooms around the middle.
+pub fn Camera.globe_zoomed(c: Camera, zoom: f64, x: f64, y: f64) -> Camera {
+    let new = Camera { zoom: within(zoom, ZOOM_LEAST, ZOOM_MOST), ..c }
+    new.stay_inside()
+    let before = GlobeView.from_camera(c)
+    if !before.is_on_globe(x, y) { return new }
+    let place = before.unproject(x, y, c.elevation)
+    let solved = solve_globe_center(new, place, x, y)
+    solved.stay_inside()
+    solved
+}
+
+/// The camera facing another direction, with the place on the globe under pixel `x`, `y` staying there.
+/// A pixel off the planet turns around the middle.
+pub fn Camera.globe_turned(c: Camera, bearing: f64, x: f64, y: f64) -> Camera {
+    let before = GlobeView.from_camera(c)
+    let turned = c.facing(bearing)
+    if !before.is_on_globe(x, y) { return turned }
+    let place = before.unproject(x, y, c.elevation)
+    let solved = solve_globe_center(turned, place, x, y)
+    solved.stay_inside()
+    solved
+}
+
+/// Looks for the center at which `place` comes to pixel `x`, `y`, keeping the rest of the camera as it is.
+/// Newton's method on longitude and latitude, with a few small steps, so any bearing, tilt and roll still work.
+priv fn solve_globe_center(c: Camera, place: Center, x: f64, y: f64) -> Camera {
+    let start = c.center()
+    let lon = start.lon
+    let lat = start.lat
+    let best = c
+    let best_err = std.f64.INFINITY
+    for _ in 0..10u64 {
+        let cam = camera_at_center(c, lon, lat)
+        let g = GlobeView.from_camera(cam)
+        let (px, py, _) = g.project(place, c.elevation)
+        let (ex, ey) = (px - x, py - y)
+        let err = ex.hypot(ey)
+        if err < best_err {
+            best_err = err
+            best = cam
+        }
+        if err < 1e-6 { break }
+        let h = 1e-4
+        let (plx, ply, _) = GlobeView.from_camera(camera_at_center(c, lon + h, lat)).project(place, c.elevation)
+        let lat_step = std.num.min(std.num.max(lat + h, -LAT_MOST), LAT_MOST) - lat
+        if lat_step.abs() < 1e-12 { break }
+        let (pta, ptb, _) = GlobeView.from_camera(camera_at_center(c, lon, lat + lat_step)).project(place, c.elevation)
+        let j00 = (plx - px) / h
+        let j10 = (ply - py) / h
+        let j01 = (pta - px) / lat_step
+        let j11 = (ptb - py) / lat_step
+        let det = j00 * j11 - j01 * j10
+        if !det.is_finite() || det.abs() < 1e-12 { break }
+        let dlon = -(ex * j11 - ey * j01) / det
+        let dlat = -(ey * j00 - ex * j10) / det
+        if !dlon.is_finite() || !dlat.is_finite() { break }
+        lon = wrap_longitude(lon + std.num.min(std.num.max(dlon, -45.0), 45.0))
+        lat = std.num.min(std.num.max(lat + std.num.min(std.num.max(dlat, -45.0), 45.0), -LAT_MOST), LAT_MOST)
+    }
+    best
+}
+
+/// The same camera with its center at a place in degrees.
+priv fn camera_at_center(c: Camera, lon: f64, lat: f64) -> Camera {
+    let safe_lat = std.num.min(std.num.max(lat, -LAT_MOST), LAT_MOST)
+    Camera { x: wrap_longitude(lon) / 360.0 + 0.5, y: north_to_south(safe_lat), ..c }
+}
+
+/// A value moved from an old range into a new one, stopping at both ends. The old range may run backwards.
+priv fn globe_remap_saturate(value: f64, old_low: f64, old_high: f64, new_low: f64, new_high: f64) -> f64 {
+    let span = old_high - old_low
+    if span == 0.0 { return new_low }
+    let part = std.num.min(std.num.max((value - old_low) / span, 0.0), 1.0)
+    globe_lerp(new_low, new_high, part)
+}
+
+priv fn globe_lerp(a: f64, b: f64, part: f64) -> f64 { a + (b - a) * part }
