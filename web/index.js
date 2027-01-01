@@ -1,5 +1,6 @@
 // What a page gets: `import rhumb from "./index.js"`, or `import { Map } from "./index.js"`.
 
+import { AJAXError } from "./ajax_error.js";
 import { AttributionControl } from "./attribution_control.js";
 import { supported } from "./canvas.js";
 import { FreeCameraOptions, MercatorCoordinate } from "./free_camera.js";
@@ -15,5 +16,5 @@ import { addProtocol, removeProtocol } from "./protocols.js";
 import { ScaleControl } from "./scale_control.js";
 import { version } from "./version.js";
 
-export { addProtocol, AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, removeProtocol, ScaleControl, supported, version };
-export default { addProtocol, AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, removeProtocol, ScaleControl, supported, version };
+export { addProtocol, AJAXError, AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, removeProtocol, ScaleControl, supported, version };
+export default { addProtocol, AJAXError, AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, removeProtocol, ScaleControl, supported, version };

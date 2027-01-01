@@ -1,5 +1,6 @@
 // The `Map` that a page makes. It passes what the page asks to the WebAssembly, and what comes of it back to the page.
 
+import { AJAXError } from "./ajax_error.js";
 import { AttributionControl } from "./attribution_control.js";
 import { BoxZoom } from "./box_zoom.js";
 import { Canvas } from "./canvas.js";
@@ -69,6 +70,7 @@ export class Map extends SourceCalls {
   #asked = false; // the page asks for features
   #leaving = false; // the page hears that the map goes
   #removed = false;
+  #failures = []; // errors from downloads that the map has not told the page yet
 
   constructor(options) {
     const engine = new Engine();
@@ -337,6 +339,14 @@ export class Map extends SourceCalls {
     return this.#found("querySourceFeatures", this.#engine.querySource({ source, sourceLayer, filter }, this.#size()));
   }
 
+  /** What the map says about a problem of a download, with the error that the download gave if that is known. */
+  #problem(problem) {
+    const at = this.#failures.findIndex((one) => problem.endsWith(one.message));
+    if (at < 0) return new Error(problem);
+    const failed = this.#failures.splice(at, 1)[0];
+    return failed instanceof AJAXError ? new AJAXError(problem, failed.status, failed.statusText, failed.url, failed.body) : new Error(problem);
+  }
+
   #found(call, found) {
     this.#ask();
     if (typeof found !== "string") return found;
@@ -394,7 +404,7 @@ export class Map extends SourceCalls {
     if (order.source) this.#data.orders(order.source, tile);
     const came = await deliver(order, {
       engine: this.#engine, downloads: this.#downloads, placed: this.#placed, pictures: this._pictures, fonts: this.#fonts,
-      addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed,
+      addRaster: (...given) => this.#addRaster(...given), isRemoved: () => this.#removed, failed: (error) => this.#failures.push(error),
     });
     if (!came) return;
     if (order.tile) this.#setExpiry();
@@ -497,8 +507,9 @@ export class Map extends SourceCalls {
     for (const what of warnings) console.warn(`Rhumb Map: ${what}`);
     for (const [i, problem] of problems.entries()) {
       const about = tile_errors.find((entry) => entry.at === i);
-      this.fire("error", { error: new Error(problem), ...(about && { sourceId: about.source, ...(about.tile && { tile: tileOf(about) }) }) });
+      this.fire("error", { error: this.#problem(problem), ...(about && { sourceId: about.source, ...(about.tile && { tile: tileOf(about) }) }) });
     }
+    this.#failures = [];
     this.#data.drawn();
     if (!this.#styled || !this.#complete || this.#removed) return;
     if (!this.#loaded) {

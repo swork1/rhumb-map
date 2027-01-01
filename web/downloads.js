@@ -1,8 +1,16 @@
 // Downloads for one map. All of them stop when the map gets another style or goes away.
 
+import { AJAXError } from "./ajax_error.js";
 import { protocolFor, protocolResponse } from "./protocols.js";
 
 const MOST = 64 * 1024 * 1024; // bytes of a file that comes whole
+
+/** An answer that is not a success, as an error with what the server said. */
+async function httpError(answer, url, message) {
+  let body = new Blob([]);
+  try { body = await answer.blob(); } catch { /* the body cannot be read */ }
+  return new AJAXError(message, answer.status, answer.statusText ?? "", url, body);
+}
 
 export class Downloads {
   #stop = new AbortController();
@@ -40,7 +48,7 @@ export class Downloads {
   /** The text of a file, or `undefined` when it was stopped. */
   text(url) {
     return this.#get(url, "Style", {}, undefined, async (answer) => {
-      if (!answer.ok) throw new Error(`cannot download the style ${url}: ${answer.status}`);
+      if (!answer.ok) throw await httpError(answer, url, `cannot download the style ${url}: ${answer.status}`);
       return answer.text();
     });
   }
@@ -53,7 +61,7 @@ export class Downloads {
     const options = { tile, range, ...(end && { headers: { Range: `bytes=${start}-${end - 1}` } }) };
     return this.#get(url, kind, options, number, async (answer) => {
       if (tile && answer.status === 404) return { missing: true };
-      if (!answer.ok) throw new Error(`the server answered ${answer.status}`);
+      if (!answer.ok) throw await httpError(answer, url, `the server answered ${answer.status}`);
       const whole = answer.status !== 206;
       if (whole && answer.headers.get("content-length") > MOST) {
         answer.body?.cancel();
@@ -80,7 +88,7 @@ export class Downloads {
       return signal.aborted ? undefined : result;
     } catch (error) {
       if (signal.aborted) return undefined;
-      throw error;
+      throw error instanceof Error ? error : new Error(String(error));
     } finally {
       if (own) this.#each.delete(number);
     }
