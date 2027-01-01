@@ -1,5 +1,11 @@
 import { LngLat } from "./lng_lat.js";
 
+/** A west and east that do not cross as one interval on the circle of longitudes. */
+const interval = (area) => {
+  const west = area.getWest(), east = area.getEast();
+  return [west, west > east ? east + 360 : east];
+};
+
 /** An area between two corners, in degrees. */
 export class LngLatBounds {
   #west = Infinity;
@@ -18,6 +24,16 @@ export class LngLatBounds {
   }
 
   static convert(area) { return area instanceof LngLatBounds ? area : new LngLatBounds(area); }
+  static fromLngLat(center, radius = 0) { return LngLat.convert(center).toBounds(radius); }
+
+  setNorthEast(place) {
+    ({ lng: this.#east, lat: this.#north } = LngLat.convert(place));
+    return this;
+  }
+  setSouthWest(place) {
+    ({ lng: this.#west, lat: this.#south } = LngLat.convert(place));
+    return this;
+  }
 
   /** Makes it large enough for a place or another area too. */
   extend(more) {
@@ -36,7 +52,25 @@ export class LngLatBounds {
     return across && lat >= this.#south && lat <= this.#north;
   }
 
+  /** Whether the two areas share any point, also across the 180th meridian. */
+  intersects(other) {
+    const area = LngLatBounds.convert(other);
+    if (area.getNorth() < this.#south || area.getSouth() > this.#north) return false;
+    const [a0, a1] = interval(this), [b0, b1] = interval(area);
+    const shift = Math.round((a0 - b0) / 360) * 360;
+    return [shift - 360, shift, shift + 360].some((by) => b0 + by <= a1 && b1 + by >= a0);
+  }
+
+  /** A new area with its east moved by 360 when it crosses the 180th meridian. */
+  adjustAntiMeridian() {
+    if (this.isEmpty()) return new LngLatBounds();
+    const east = this.#east < this.#west ? this.#east + 360 : this.#east;
+    return new LngLatBounds([this.#west, this.#south], [east, this.#north]);
+  }
+
   isEmpty() { return this.#west === Infinity; }
+  get _sw() { return this.getSouthWest(); }
+  get _ne() { return this.getNorthEast(); }
   getWest() { return this.#west; }
   getSouth() { return this.#south; }
   getEast() { return this.#east; }
