@@ -129,6 +129,23 @@ test("a terrain control turns 3D ground on and off and follows the map", async (
   assert.deepEqual([seen.left, seen.group, seen.names], [0, "mapboxgl-ctrl mapboxgl-ctrl-group", "mapboxgl-ctrl-terrain mapboxgl-ctrl-terrain-enabled"]);
 });
 
+test("the compass shows the map's roll, unless it is told not to", async () => {
+  const seen = await run(({ map, container, NavigationControl }) => {
+    const control = new NavigationControl({ showZoom: false });
+    map.addControl(control);
+    const compass = container.querySelector(".mapboxgl-ctrl-compass");
+    map.jumpTo({ bearing: 30, roll: 20 });
+    const rolled = compass.firstChild.style.transform;
+    map.jumpTo({ roll: 0 });
+    const flat = compass.firstChild.style.transform;
+    map.removeControl(control);
+    map.addControl(new NavigationControl({ showZoom: false, visualizeRoll: false }));
+    map.jumpTo({ bearing: 30, roll: 20 });
+    return { rolled, flat, still: compass.firstChild.style.transform };
+  });
+  assert.deepEqual(seen, { rolled: "rotate(-50deg)", flat: "rotate(-30deg)", still: "rotate(-30deg)" });
+});
+
 test("the scale tells a round length, and is that long", async () => {
   const seen = await run(({ map, container, ScaleControl }) => {
     const scale = new ScaleControl();
@@ -183,6 +200,43 @@ test("credits are shown, without anything else that is in them", async () => {
 test("a map without credits shows no box for them", async () => {
   const seen = await run(({ container }) => container.querySelector(".mapboxgl-ctrl-attrib").offsetWidth);
   assert.equal(seen, 0);
+});
+
+test("fullscreen uses a class without the API or with pseudo, and fires its events", async () => {
+  const seen = await run(({ map, container, FullscreenControl }) => {
+    const real = Object.getOwnPropertyDescriptor(Document.prototype, "fullscreenEnabled");
+    const setEnabled = (on) => Object.defineProperty(document, "fullscreenEnabled", { configurable: true, get: () => on });
+    setEnabled(false);
+    const control = new FullscreenControl();
+    const heard = [];
+    for (const type of ["fullscreenstart", "fullscreenend"]) control.on(type, ({ target }) => heard.push([type, target === control]));
+    map.addControl(control, "top-left");
+    const button = container.querySelector(".mapboxgl-ctrl-top-left button");
+    const before = [button.className, container.classList.contains("mapboxgl-pseudo-fullscreen"), button.hidden];
+    button.click();
+    const on = [button.className, container.classList.contains("mapboxgl-pseudo-fullscreen"), getComputedStyle(container).position];
+    button.click();
+    const off = [button.className, container.classList.contains("mapboxgl-pseudo-fullscreen")];
+    map.removeControl(control);
+    setEnabled(true);
+    const other = new FullscreenControl({ pseudo: true });
+    const heard2 = [];
+    other.on("fullscreenstart", () => heard2.push("start")).on("fullscreenend", () => heard2.push("end"));
+    map.addControl(other, "top-left");
+    const button2 = container.querySelector(".mapboxgl-ctrl-top-left button");
+    button2.click();
+    const pseudoOn = container.classList.contains("mapboxgl-pseudo-fullscreen");
+    button2.click();
+    const pseudoOff = container.classList.contains("mapboxgl-pseudo-fullscreen");
+    map.removeControl(other);
+    if (real) Object.defineProperty(document, "fullscreenEnabled", real); else delete document.fullscreenEnabled;
+    return { before, on, off, heard, pseudoOn, pseudoOff, heard2 };
+  });
+  assert.deepEqual(seen.before, ["mapboxgl-ctrl-fullscreen", false, false]);
+  assert.deepEqual(seen.on, ["mapboxgl-ctrl-shrink", true, "fixed"]);
+  assert.deepEqual(seen.off, ["mapboxgl-ctrl-fullscreen", false]);
+  assert.deepEqual(seen.heard, [["fullscreenstart", true], ["fullscreenend", true]]);
+  assert.deepEqual([seen.pseudoOn, seen.pseudoOff, seen.heard2], [true, false, ["start", "end"]]);
 });
 
 test("the logo control is empty and hidden, and the logo option is quiet", async () => {
