@@ -319,6 +319,16 @@ pub fn Style.layer_order(style: Style) -> Vec<str> { [l.id.clone() for l in styl
 
 pub fn Style.is_geojson(style: Style, id: str) -> bool { style.known.any({ k => k.source.id == id && k.source.geojson is .Some(_) }) }
 
+/// Whether it is a tile source: raster, raster-dem, vector from a server, or a map file.
+pub fn Style.is_tile_source(style: Style, id: str) -> bool {
+    for k in style.known {
+        if k.source.id != id { continue }
+        if k.source.raster is .Some(_) || k.source.vector is .Some(_) { return true }
+        return k.missing == "" && k.source.url != "" && k.source.geojson is .None && k.source.placed is .None
+    }
+    false
+}
+
 /// The data of a source that no layer uses yet.
 pub fn Style.read_data(style: Style, id: str) -> geojson.Data fails { geojson.BadData } {
     for k in style.known {

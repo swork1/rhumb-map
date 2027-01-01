@@ -27,4 +27,6 @@ export class SourceCalls extends ImageCalls {
   }
   addSource(id, source) { this.#context.placed().take(id, source); return this.#context.change("addSource", id, source); }
   removeSource(id) { this.#context.change("removeSource", id); if (!this.#engine.written("source", id)) this.#context.placed().forget(id); return this; }
+  /** Downloads the tiles of a source again, all of them or only `tileIds` (`{ x, y, z }`). */
+  refreshTiles(sourceId, tileIds) { return this.#context.change("refreshTiles", sourceId, tileIds); }
 }

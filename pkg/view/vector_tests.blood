@@ -104,6 +104,40 @@ test "an expired vector tile is asked for again and its shapes are made from the
     assert done.gone.len() > 0 && done.orders.len() == 0
 }
 
+test "refreshTiles asks for vector tiles again, all or some, and forgets empty ones" {
+    let v = View.new()
+    let _ = v.set_style(VEC_STYLE)?
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 4
+    for o in orders { v.give(o.number, true, simple_square_mvt()) }
+    assert v.draw(512.0, 512.0).complete
+    let _ = v.take_news()
+    let _ = v.change(r#"["refreshTiles", "v", [{"z": 1, "x": 0, "y": 0}]]"#)?
+    assert !v.draw(512.0, 512.0).complete
+    let one = v.take_news().orders
+    assert one.len() == 1 && one[0].z == 1 && one[0].x == 0 && one[0].y == 0 && one[0].tile
+    v.give(one[0].number, true, simple_square_mvt())
+    assert v.draw(512.0, 512.0).complete
+    let _ = v.take_news()
+    let _ = v.change(r#"["refreshTiles", "v"]"#)?
+    assert !v.draw(512.0, 512.0).complete
+    assert v.take_news().orders.len() == 4
+
+    let blank = View.new()
+    let _ = blank.set_style(r#"{"version": 8, "zoom": 0, "sources": {"v": {"type": "vector", "tiles": ["/v/{z}/{x}/{y}.mvt"], "minzoom": 0, "maxzoom": 0}},
+        "layers": [{"id": "land", "type": "fill", "source": "v", "source-layer": "land"}]}"#)?
+    let _ = blank.draw(256.0, 256.0)
+    let first = blank.take_news().orders[0].number
+    blank.refuse(first, "")
+    assert blank.draw(256.0, 256.0).complete
+    let _ = blank.take_news()
+    let _ = blank.change(r#"["refreshTiles", "v", [{"z": 0, "x": 0, "y": 0}]]"#)?
+    assert !blank.draw(256.0, 256.0).complete
+    let again = blank.take_news().orders
+    assert again.len() == 1 && again[0].url == "/v/0/0/0.mvt"
+}
+
 test "a vector tile that leaves removes its expiry" {
     let v = View.new()
     let _ = v.set_style(VEC_STYLE)?

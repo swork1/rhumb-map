@@ -25,6 +25,8 @@ pub struct RasterSource {
     blank: std.Set<u64>,
     /// The tiles that the last drawing needs, with the coarse ones around the screen.
     wanted: std.Set<u64>,
+    /// The tiles to ask for again when they are in view.
+    refresh: std.Set<u64>,
     /// The colors of its pictures are heights.
     for_heights: bool,
     /// Whether it needs every tile at full resolution, as for hillshade.
@@ -65,6 +67,7 @@ pub fn RasterSource.new(spec: tiles.Spec) -> RasterSource {
         missing: std.Set.new(),
         blank: std.Set.new(),
         wanted: std.Set.new(),
+        refresh: std.Set.new(),
         for_heights: false,
         full: false,
         encoding: .None,
@@ -87,6 +90,21 @@ pub fn RasterSource.spots(r: RasterSource, eye: camera.Camera) -> Vec<camera.Spo
     let .Some(info) = r.info else { return [] }
     if r.for_heights && !r.full { return tiles.cover_heights(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds) }
     tiles.cover(eye, info.tile_size, info.min_zoom, info.max_zoom, info.bounds)
+}
+
+/// Asks for these tiles again, or every tile that is here when `keys` is nothing.
+pub fn RasterSource.refresh(mut r: RasterSource, keys: Option<Vec<u64>>) {
+    if keys is .Some(list) {
+        for key in list {
+            let _ = r.refresh.insert(key)
+            let _ = r.missing.remove(key)
+            let _ = r.blank.remove(key)
+        }
+        return
+    }
+    r.missing = std.Set.new()
+    r.blank = std.Set.new()
+    for key in r.tiles.keys() { let _ = r.refresh.insert(key) }
 }
 
 /// Asks for TileJSON or visible tile pictures, cancelling downloads no longer needed. Returns whether nothing is pending.
@@ -118,9 +136,14 @@ pub fn RasterSource.load(mut r: RasterSource, eye: camera.Camera, ratio: f64, no
     r.missing = r.missing.intersection(wanted.clone())
     for s in spots {
         let key = tiles.tile_key(s.z, s.x, s.y)
+        let selected = r.refresh.contains(key)
+        if selected {
+            let _ = r.refresh.remove(key)
+            if r.loading.remove(key) is .Some(number) { news.cancel.push(number) }
+        }
         if r.loading.contains(key) || r.missing.contains(key) || r.blank.contains(key) { continue }
         if r.tiles.get_cloned(key) is .Some(tile) {
-            if !(tile.expires > 0.0 && tile.expires <= now) { continue }
+            if !(selected || tile.expires > 0.0 && tile.expires <= now) { continue }
             r.tiles.insert(key, RasterTile { expires: 0.0, ..tile })
         }
         let url = tiles.tile_url(info.tiles, s.z, s.x, s.y, info.scheme, ratio)
@@ -212,6 +235,7 @@ pub fn RasterSource.drop_into(mut r: RasterSource, mut gone: Vec<u64>, mut cance
     r.used = std.Map.new()
     r.missing = std.Set.new()
     r.blank = std.Set.new()
+    r.refresh = std.Set.new()
 }
 
 /// These tiles, and for each that could not be had the nearest one above it that may be there. `wanted` gets their keys.

@@ -5,6 +5,7 @@ namespace view
 pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle } {
     if call.starts_with("[\"setFeatureState\"") || call.starts_with("[\"removeFeatureState\"") { view.change_state(call)?; return [] }
     if call.starts_with("[\"updateData\"") { view.update_data(call)?; return [] }
+    if call.starts_with("[\"refreshTiles\"") { view.refresh_tiles(call)?; return [] }
     if call.starts_with("[\"setClusterOptions\"") { view.write_data() }
     let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
     let old_sprites = s.sprites.clone()
@@ -176,6 +177,73 @@ priv fn View.update_data(mut view: View, call: str) fails { style.BadStyle } {
             view.keep_data(id, data.to_geojson())
         }
     } catch { geojson.BadData { why } => fail style.BadStyle { at: "source \"$id\"", why } }
+}
+
+/// Follows `["refreshTiles", source, tileIds?]`: downloads the tiles of a source again, all or only those given.
+priv fn View.refresh_tiles(mut view: View, call: str) fails { style.BadStyle } {
+    let (id, ids) = try {
+        let list = std.json.Cursor.new(std.bytes.of_str(call))
+        let _ = tiles.next_item(mut list)?
+        let .Some(name) = tiles.next_item(mut list)? else { fail style.BadStyle { at: "the call", why: "has no source" } }
+        if tiles.kind_of(name)? != .Str { fail style.BadStyle { at: "the source", why: "must be text" } }
+        (tiles.str_of(name)?, read_tile_ids(tiles.next_item(mut list)?)?)
+    } catch {
+        style.BadStyle { at, why } => fail style.BadStyle { at, why },
+        e => fail style.BadStyle { at: "what was given", why: "is not JSON: ${e.format()}" },
+    }
+    let .Some(s) = view.style else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
+    if s.source_text(id) is .None { fail style.BadStyle { at: "source \"$id\"", why: "is not in the style" } }
+    if !s.is_tile_source(id) { fail style.BadStyle { at: "source \"$id\"", why: "is not a tile source" } }
+    if view.file_of(id) is .Some(i) {
+        if std.mem.take(mut view.files[i].raster) is .Some(r) {
+            r.refresh(if ids is .Some(list) { Option<Vec<u64>>.Some(tile_keys(list)) } else { Option<Vec<u64>>.None })
+            view.files[i].raster = .Some(r)
+        }
+        if std.mem.take(mut view.files[i].vector) is .Some(v) {
+            let keys: Option<Vec<u64>> = if ids is .Some(list) { .Some(tile_keys(list)) } else { .None }
+            let places = if ids is .Some(list) { tile_places(list) } else { view.files[i].source.mvt_keys() }
+            v.refresh(keys, places)
+            view.files[i].vector = .Some(v)
+        }
+    }
+    if std.mem.take(mut view.ground) is .Some(g) {
+        if g.id == id { g.source.refresh(if ids is .Some(list) { Option<Vec<u64>>.Some(tile_keys(list)) } else { Option<Vec<u64>>.None }) }
+        view.ground = .Some(g)
+    }
+}
+
+/// The tile keys of `[{ z, x, y }]`.
+priv fn tile_keys(ids: [(u64, u64, u64)]) -> Vec<u64> { [tiles.tile_key(z, x, y) for (z, x, y) in ids] }
+
+/// The place keys of `[{ z, x, y }]`.
+priv fn tile_places(ids: [(u64, u64, u64)]) -> Vec<u64> { [rhumb_tile.Place { z, x, y }.key() for (z, x, y) in ids] }
+
+/// The tiles of `tileIds`: nothing when it is missing or null.
+priv fn read_tile_ids(given: Option<std.json.Cursor>) -> Option<Vec<(u64, u64, u64)>> fails { style.BadStyle, std.json.Bad } {
+    let .Some(list) = given else { return .None }
+    if tiles.kind_of(list)? == .Null { return .None }
+    if tiles.kind_of(list)? != .Array { fail style.BadStyle { at: "tileIds", why: "must be a list of { x, y, z }" } }
+    let ids: Vec<(u64, u64, u64)> = []
+    let items = list
+    while tiles.next_item(mut items)? is .Some(item) {
+        if tiles.kind_of(item)? != .Object { fail style.BadStyle { at: "tileIds", why: "must be a list of { x, y, z }" } }
+        let z = tile_whole(item, "z")?
+        let x = tile_whole(item, "x")?
+        let y = tile_whole(item, "y")?
+        if z > 30 { fail style.BadStyle { at: "tileIds", why: "has a zoom above 30" } }
+        let across = 1u64 << z
+        if x >= across || y >= across { fail style.BadStyle { at: "tileIds", why: "has a tile that is not in the world" } }
+        ids.push((z, x, y))
+    }
+    .Some(ids)
+}
+
+priv fn tile_whole(item: std.json.Cursor, name: str) -> u64 fails { style.BadStyle, std.json.Bad } {
+    let .Some(value) = tiles.member(item, name)? else { fail style.BadStyle { at: "tileIds.$name", why: "is missing" } }
+    if tiles.kind_of(value)? != .Number { fail style.BadStyle { at: "tileIds.$name", why: "must be a whole number" } }
+    let n = value.as_f64()?
+    if !(n >= 0.0 && n <= 1073741824.0 && n == n.trunc()) { fail style.BadStyle { at: "tileIds.$name", why: "must be a whole number from 0 to 30" } }
+    n.to_u64()
 }
 
 /// Writes the data that `updateData` changed into the style.
