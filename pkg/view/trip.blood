@@ -51,7 +51,7 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
     view.stop()
     view.settle(width, height)
     let from = view.camera(width, height)
-    let zoom = view.motion.within_limits(trip.zoom ?? from.zoom())
+    let zoom = view.motion.within_limits(if trip.zoom is .Some(z) { view.motion.snap_zoom(z) } else { from.zoom() })
     let bearing = trip.bearing ?? from.bearing()
     let pitch = view.motion.within_pitch(trip.pitch ?? from.pitch())
     let roll = if trip.roll is .Some(r) { turned_to(r, from.roll()) } else { from.roll() }
@@ -83,6 +83,7 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
 pub fn View.stop(mut view: View) {
     view.motion.gesture.stop()
     view.motion.going = .None
+    view.motion.snap_later = false
 }
 
 /// The zoom that the map is on its way to.

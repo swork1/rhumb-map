@@ -220,6 +220,35 @@ test "the mouse tilts the map while it turns it" {
     assert !g.is_tilting()
 }
 
+test "the mouse turns and tilts by the speeds that a page sets" {
+    let g = Gesture.new()
+    g.let_speeds(2.0, -1.0)
+    g.turn_down(1, 100.0, 100.0)
+    let _ = g.moved(1, 110.0, 100.0, 0.0)
+    let m = g.moved(1, 130.0, 80.0, 0.0)
+    assert near(m.turn, 40.0) && near(m.tilt, 20.0)
+    let inverted = Gesture.new()
+    inverted.let_speeds(0.8, 0.5)
+    inverted.turn_down(1, 100.0, 100.0)
+    let _ = inverted.moved(1, 110.0, 100.0, 0.0)
+    assert near(inverted.moved(1, 110.0, 60.0, 0.0).tilt, -20.0)
+    let flat = Gesture.new()
+    flat.let_speeds(0.0, 0.0)
+    flat.turn_down(1, 100.0, 100.0)
+    let _ = flat.moved(1, 110.0, 100.0, 0.0)
+    let none = flat.moved(1, 150.0, 60.0, 0.0)
+    assert none.turn == 0.0 && none.tilt == 0.0 && !flat.is_turning() && !flat.is_tilting()
+}
+
+test "a page can turn off the gliding of a throw" {
+    let g = Gesture.new()
+    g.let_glide_on(false)
+    g.down(1, 0.0, 0.0, 0.0)
+    for i in 1..=10 { let _ = g.moved(1, i.to_f64() * 10.0, 0.0, i.to_f64() * 10.0) }
+    g.up(1, 105.0, false)
+    assert !g.is_going_on()
+}
+
 test "two fingers do not zoom when a page turns that off" {
     let g = Gesture.new()
     g.let_twist(false, false)

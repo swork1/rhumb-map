@@ -4,10 +4,15 @@ import { Switch } from "./switch.js";
 
 /** A switch that can act around the middle of the map instead of the pointer when given `around: "center"`. */
 class AroundSwitch extends Switch {
-  isInMiddle = false;
+  #around;
+
+  constructor(on, center = false) {
+    super(Boolean(on));
+    this.#around = this.isInMiddle = typeof on === "object" && on !== null && on.around !== undefined ? on.around === "center" : Boolean(center);
+  }
 
   enable({ around } = {}) {
-    this.isInMiddle = around === "center";
+    this.isInMiddle = around === undefined ? this.#around : around === "center";
     super.enable();
   }
 }
@@ -27,10 +32,10 @@ class DragPan extends Switch {
 }
 
 /** The names are those that a page uses, as in `map.dragPan.disable()`. */
-export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true }) {
+export function makeSwitches(engine, { bearingSnap = 7, dragPan = true, scrollZoom = true, doubleClickZoom = true, dragRotate = true, touchZoomRotate = true, touchPitch = true, pitchWithRotate = true, aroundCenter = false }) {
   const all = {
-    dragPan: new DragPan(dragPan, (opts) => engine.setGlide(opts)), doubleClickZoom: new Switch(doubleClickZoom), scrollZoom: new ScrollZoom(scrollZoom), dragRotate: new Switch(dragRotate),
-    touchZoomRotate: new AroundSwitch(touchZoomRotate), touchPitch: new Switch(touchPitch),
+    dragPan: new DragPan(dragPan, (opts) => engine.setGlide(opts)), doubleClickZoom: new Switch(doubleClickZoom), scrollZoom: new ScrollZoom(scrollZoom, aroundCenter), dragRotate: new Switch(dragRotate),
+    touchZoomRotate: new AroundSwitch(touchZoomRotate, aroundCenter), touchPitch: new Switch(touchPitch),
   };
   for (const [name, one] of Object.entries(all)) one.isActive = () => engine.isActive(name);
   const isOn = (name) => all[name].isEnabled();

@@ -34,7 +34,7 @@ export class Keyboard extends Switch {
     if (event.altKey || event.ctrlKey || event.metaKey) return undefined;
     const closer = "=+".includes(key) ? 1 : "-_".includes(key) ? -1 : 0;
     if (closer && !this.isZoomEnabled()) return undefined;
-    if (closer) return { zoom: Math.round(map.getZoom()) + closer * (shiftKey ? 2 : 1) };
+    if (closer) return { zoom: map._stepZoom(closer * (shiftKey ? 2 : 1)) };
     if (!(key in ARROWS)) return undefined;
     const [right, down] = ARROWS[key];
     const isOn = shiftKey ? (right ? this.isBearingEnabled() : this.isPitchEnabled()) : this.isPanEnabled();

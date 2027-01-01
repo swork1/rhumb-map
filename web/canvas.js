@@ -2,7 +2,7 @@
 
 import { Drawing } from "./drawing.js";
 
-const MOST = 8192; // pixels on a side. Browsers draw larger canvases with fewer pixels, without a word.
+const MOST = [8192, 8192]; // pixels on each side. Browsers draw larger canvases with fewer pixels, without a word.
 
 let can;
 
@@ -21,10 +21,13 @@ export class Canvas {
   #sizes; // hears when the size changes
   #drawing;
   #fixedRatio;
+  #most;
   #ratio = 1; // how many pixels of the canvas there are for one of the page
   element = document.createElement("canvas");
 
-  constructor(holder, { antialias, preserveDrawingBuffer, failIfMajorPerformanceCaveat, pixelRatio, title }) {
+  constructor(holder, { antialias, preserveDrawingBuffer, failIfMajorPerformanceCaveat, pixelRatio, maxCanvasSize = MOST, canvasContextAttributes, title }) {
+    if (!Array.isArray(maxCanvasSize) || maxCanvasSize.length !== 2 || !maxCanvasSize.every((n) => typeof n === "number" && Number.isFinite(n) && n > 0)) throw new Error("maxCanvasSize must be an array of two positive numbers");
+    this.#most = maxCanvasSize;
     this.#fixedRatio = pixelRatio;
     this.element.className = "mapboxgl-canvas";
     this.element.tabIndex = 0;
@@ -32,7 +35,7 @@ export class Canvas {
     this.element.setAttribute("role", "region");
     this.element.style.cssText = "position: absolute; left: 0; top: 0";
     holder.append(this.element);
-    this.gl = this.element.getContext("webgl2", { antialias, preserveDrawingBuffer, failIfMajorPerformanceCaveat, depth: true, stencil: true });
+    this.gl = this.element.getContext("webgl2", { antialias, preserveDrawingBuffer, failIfMajorPerformanceCaveat, depth: true, stencil: true, ...canvasContextAttributes });
     if (!this.gl) {
       this.element.remove();
       throw new Error("this browser cannot draw maps: it has no WebGL 2");
@@ -47,8 +50,10 @@ export class Canvas {
 
   /** Width and height are in pixels of the page. The canvas itself has as many as the screen can show. */
   resize(width, height) {
-    const most = Math.min(MOST, this.gl.getParameter(this.gl.MAX_RENDERBUFFER_SIZE) || MOST);
-    const ratio = this.#ratio = Math.min(this.#fixedRatio ?? (window.devicePixelRatio || 1), most / Math.max(width, height, 1));
+    const drawable = this.gl.getParameter(this.gl.MAX_RENDERBUFFER_SIZE) || MOST[0];
+    const mostWidth = Math.min(this.#most[0], drawable);
+    const mostHeight = Math.min(this.#most[1], drawable);
+    const ratio = this.#ratio = Math.min(this.#fixedRatio ?? (window.devicePixelRatio || 1), mostWidth / Math.max(width, 1), mostHeight / Math.max(height, 1));
     this.element.width = Math.floor(width * ratio);
     this.element.height = Math.floor(height * ratio);
     this.element.style.width = `${width}px`;

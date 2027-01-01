@@ -189,9 +189,10 @@ pub fn map_fit(map: u64, given: [f64], width: f64, height: f64, mut out: [f64]) 
     }
     let .Some(eye) = found else { return 0 }
     let center = eye.center()
+    let zoom = std.hot.with_box<Held, f64>(map) { held => held.view.fit_zoom(eye.zoom()) }
     out[0] = center.lon
     out[1] = center.lat
-    out[2] = eye.zoom()
+    out[2] = zoom
     1
 }
 
@@ -205,6 +206,46 @@ pub fn map_limit_zoom(map: u64, least: f64, most: f64) {
 @export("map_limit_pitch")
 pub fn map_limit_pitch(map: u64, least: f64, most: f64) {
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.limit_pitch(least, most) }
+}
+
+/// How far the zoom snaps to a grid, where that is above 0.
+@export("map_set_zoom_snap")
+pub fn map_set_zoom_snap(map: u64, snap: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_zoom_snap(snap) }
+}
+
+/// Where the grid of the zoom snaps starts.
+@export("map_set_zoom_snap_offset")
+pub fn map_set_zoom_snap_offset(map: u64, offset: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_zoom_snap_offset(offset) }
+}
+
+/// How far each pixel turns the map, and tilts it, in degrees, for the mouse.
+@export("map_set_speeds")
+pub fn map_set_speeds(map: u64, turn: f64, tilt: f64) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_speeds(turn, tilt) }
+}
+
+/// Whether a throw glides on after the fingers let go: 1, or 0.
+@export("map_set_inertia")
+pub fn map_set_inertia(map: u64, on: u32) {
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.set_inertia(on != 0) }
+}
+
+/// The zoom that whole steps from where the map is going to reaches.
+@export("map_zoom_step")
+pub fn map_zoom_step(map: u64, steps: f64, width: f64, height: f64) -> f64 {
+    std.hot.with_box<Held, f64>(map) { held => held.view.step_zoom(width, height, steps) }
+}
+
+/// Moves the camera to other values without stopping it. What is not a number stays as it is. Returns what happened.
+@export("map_adjust")
+pub fn map_adjust(map: u64, lon: f64, lat: f64, zoom: f64, bearing: f64, pitch: f64, roll: f64, elevation: f64) -> u32 {
+    std.hot.with_box_mut<Held, u32>(map) { mut held =>
+        let center = if lon == lon && lat == lat { Option<camera.Center>.Some(camera.Center { lon, lat }) } else { Option<camera.Center>.None }
+        held.view.adjust(center, if zoom == zoom { Option<f64>.Some(zoom) } else { Option<f64>.None }, if bearing - bearing == 0.0 { Option<f64>.Some(bearing) } else { Option<f64>.None }, if pitch == pitch { Option<f64>.Some(pitch) } else { Option<f64>.None }, if roll == roll { Option<f64>.Some(roll) } else { Option<f64>.None }, if elevation == elevation { Option<f64>.Some(elevation) } else { Option<f64>.None })
+        held.view.tell()
+    }
 }
 
 /// How many degrees the screen shows from top to bottom.

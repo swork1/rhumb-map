@@ -61,7 +61,7 @@ export interface MapOptions {
   maxBounds?: LngLatBoundsLike | null; renderWorldCopies?: boolean;
   /** `false` leaves out all that moves the map with the mouse, fingers and keys. */
   interactive?: boolean;
-  dragPan?: boolean | DragPanOptions; scrollZoom?: boolean; doubleClickZoom?: boolean; dragRotate?: boolean; rollEnabled?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean; touchPitch?: boolean;
+  dragPan?: boolean | DragPanOptions; scrollZoom?: boolean | Around; doubleClickZoom?: boolean; dragRotate?: boolean; rollEnabled?: boolean; keyboard?: boolean; boxZoom?: boolean; touchZoomRotate?: boolean | Around; touchPitch?: boolean;
   /** Leaves the wheel and one finger to the page. */
   cooperativeGestures?: boolean;
   pitchWithRotate?: boolean; pitchRotateKey?: "Control" | "Alt" | "Shift" | "Meta"; bearingSnap?: number; clickTolerance?: number;
@@ -74,12 +74,43 @@ export interface MapOptions {
   transformRequest?: RequestTransformFunction; globalState?: { [name: string]: any };
   projection?: string | { type?: string; name?: string } | null;
   antialias?: boolean; pixelRatio?: number; preserveDrawingBuffer?: boolean; failIfMajorPerformanceCaveat?: boolean; trackResize?: boolean; respectPrefersReducedMotion?: boolean;
+  /** The step that zoom snaps to, or `0` for continuous zoom. */
+  zoomSnap?: number;
+  /** Where the grid of `zoomSnap` starts. */
+  zoomSnapOffset?: number;
+  /** Degrees the map turns per pixel of horizontal drag. */
+  rotateSpeed?: number;
+  /** Degrees the map tilts per pixel of vertical drag. */
+  pitchSpeed?: number;
+  /** Whether the wheel and two fingers act around the middle of the map by default. */
+  aroundCenter?: boolean;
+  /** Overrides whether the browser asks for less motion: `true` moves less, `false` moves smoothly, `undefined` follows the browser. */
+  reduceMotion?: boolean;
+  /** The largest width and height of the canvas, in pixels. */
+  maxCanvasSize?: [number, number];
+  /** Attributes for the WebGL2 context, merged with those of the map. */
+  canvasContextAttributes?: WebGLContextAttributes;
+  /** Limits the center and zoom after every change of the camera. */
+  transformConstrain?: TransformConstrainFunction | null;
+  /** Adjusts the camera of a movement before it is drawn. */
+  transformCameraUpdate?: CameraUpdateTransformFunction | null;
   /** Whether tiles are asked for again when their cache lifetime ends. */
   refreshExpiredTiles?: boolean;
+  validateStyle?: boolean;
+  maxTileCacheSize?: number | null;
+  maxTileCacheZoomLevels?: number;
+  cancelPendingTileRequestsWhileZooming?: boolean;
+  zoomLevelsToOverscale?: number;
   anisotropicFilterPitch?: number | null;
   /** No key, no logo, and no timing, metrics or test mode here. */
   accessToken?: string; maplibreLogo?: boolean; logoPosition?: ControlPosition; collectResourceTiming?: boolean; performanceMetricsCollection?: boolean; testMode?: boolean;
 }
+
+/** Limits the center and zoom that the map can take. */
+export type TransformConstrainFunction = (lngLat: LngLat, zoom: number) => { center: LngLat; zoom: number };
+/** Changes the camera of a movement before it is drawn. Fields left out stay as they are. */
+export type CameraUpdateTransformFunction = (next: { center: LngLat; zoom: number; bearing: number; pitch: number; roll: number; elevation: number }) =>
+  { center?: LngLat; zoom?: number; bearing?: number; pitch?: number; roll?: number; elevation?: number };
 
 export type ImageLike = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | OffscreenCanvas | ImageBitmap | ImageData | { width: number; height: number; data: Uint8Array | Uint8ClampedArray };
 export interface StyleImageMetadata { pixelRatio?: number; sdf?: boolean; stretchX?: [number, number][]; stretchY?: [number, number][]; content?: [number, number, number, number] }
@@ -131,7 +162,7 @@ export type LayerEvents = PointingEvents & Named<"mouseenter" | "mouseleave", Ma
 
 /** Something of a map that a page can turn on and off. */
 export interface Switch { enable(): void; disable(): void; isEnabled(): boolean; isActive(): boolean }
-type Around = { around?: "center" };
+type Around = { around?: "center" | "pointer" };
 export interface DragPanOptions { linearity?: number; easing?: (t: number) => number; maxSpeed?: number; deceleration?: number }
 export interface DragPanSwitch extends Switch { enable(options?: DragPanOptions): void }
 export interface ScrollZoomSwitch extends Switch { enable(options?: Around): void; setZoomRate(rate: number): void; setWheelZoomRate(rate: number): void }
@@ -243,6 +274,12 @@ export class Map extends Evented<MapEvents> {
   setMinZoom(zoom?: number | null): this;
   getMaxZoom(): number;
   setMaxZoom(zoom?: number | null): this;
+  getZoomSnap(): number;
+  setZoomSnap(snap: number): this;
+  getZoomSnapOffset(): number;
+  setZoomSnapOffset(offset: number): this;
+  setTransformConstrain(fn?: TransformConstrainFunction | null): this;
+  setTransformCameraUpdate(fn?: CameraUpdateTransformFunction | null): this;
   getMinPitch(): number;
   setMinPitch(pitch?: number | null): this;
   getMaxPitch(): number;

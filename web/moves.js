@@ -22,10 +22,16 @@ export class Moves extends Evented {
   #copies = true;
   #calms; // whether the map moves less for people who ask their computer for that
   #snap; // how close to north is as good as north, in degrees
+  #zoomSnap = 0;
+  #zoomSnapOffset = 0;
+  #reduceMotion; // true or false to override the computer, or undefined to follow it
+  #constrain = null; // limits where the map can look
+  #update = null; // adjusts where the map looks before it is shown
+  #warned = false;
 
   /** `size` gives the size of the map in pixels of the page, and `changed` gets the names of what happened, and what the page adds to the
    *  events of a movement that starts. */
-  constructor(engine, { size, changed, isRemoved, snap, maxBounds, copies = true, calms = true }) {
+  constructor(engine, { size, changed, isRemoved, snap, maxBounds, copies = true, calms = true, zoomSnap = 0, zoomSnapOffset = 0, rotateSpeed = 0.8, pitchSpeed = -0.5, reduceMotion, transformConstrain, transformCameraUpdate }) {
     super();
     this.#engine = engine;
     this.#size = size;
@@ -35,6 +41,21 @@ export class Moves extends Evented {
     this.#calms = calms;
     this.#area = maxBounds ? copyOf(maxBounds) : null;
     this.#copies = copies;
+    this.#reduceMotion = reduceMotion === undefined || reduceMotion === null ? undefined : Boolean(reduceMotion);
+    if (!Number.isFinite(zoomSnap) || zoomSnap < 0) throw new Error("zoomSnap must be a finite number greater than or equal to 0");
+    if (!Number.isFinite(zoomSnapOffset)) throw new Error("zoomSnapOffset must be a finite number");
+    this.#zoomSnap = zoomSnap;
+    this.#zoomSnapOffset = zoomSnapOffset;
+    this.#engine.setZoomSnap(zoomSnap);
+    this.#engine.setZoomSnapOffset(zoomSnapOffset);
+    if (!Number.isFinite(rotateSpeed)) throw new Error("rotateSpeed must be a finite number");
+    if (!Number.isFinite(pitchSpeed)) throw new Error("pitchSpeed must be a finite number");
+    this.#engine.setSpeeds(rotateSpeed, pitchSpeed);
+    if (this.#reduceMotion === true) this.#engine.setInertia(false);
+    if (transformConstrain != null && typeof transformConstrain !== "function") throw new Error("transformConstrain must be a function or null");
+    if (transformCameraUpdate != null && typeof transformCameraUpdate !== "function") throw new Error("transformCameraUpdate must be a function or null");
+    this.#constrain = transformConstrain ?? null;
+    this.#update = transformCameraUpdate ?? null;
     this.#limitPlace();
   }
 
@@ -44,6 +65,30 @@ export class Moves extends Evented {
   getMaxZoom() { return this.#engine.where(this.#size())[4]; }
   setMinZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(zoom ?? -2, undefined)); }
   setMaxZoom(zoom) { return this.#limit(() => this.#engine.limitZoom(undefined, zoom ?? 22)); }
+  getZoomSnap() { return this.#zoomSnap; }
+  setZoomSnap(snap) {
+    if (!Number.isFinite(snap) || snap < 0) throw new Error("zoomSnap must be a finite number greater than or equal to 0");
+    this.#zoomSnap = snap;
+    if (!this.#isRemoved()) this.#engine.setZoomSnap(snap);
+    return this;
+  }
+  getZoomSnapOffset() { return this.#zoomSnapOffset; }
+  setZoomSnapOffset(offset) {
+    if (!Number.isFinite(offset)) throw new Error("zoomSnapOffset must be a finite number");
+    this.#zoomSnapOffset = offset;
+    if (!this.#isRemoved()) this.#engine.setZoomSnapOffset(offset);
+    return this;
+  }
+  setTransformConstrain(fn) {
+    if (fn != null && typeof fn !== "function") throw new Error("transformConstrain must be a function or null");
+    this.#constrain = fn ?? null;
+    return this;
+  }
+  setTransformCameraUpdate(fn) {
+    if (fn != null && typeof fn !== "function") throw new Error("transformCameraUpdate must be a function or null");
+    this.#update = fn ?? null;
+    return this;
+  }
 
   /** The area that the map stays in, or `null`. */
   getMaxBounds() { return this.#area && copyOf(this.#area); }
@@ -78,8 +123,9 @@ export class Moves extends Evented {
   panTo(center, options, data) { return this.easeTo({ ...options, center }, data); }
   zoomTo(zoom, options, data) { return this.easeTo({ ...options, zoom }, data); }
   /** Another call before the map is there goes on from where it was going. */
-  zoomIn(options, data) { return this.zoomTo(this.#engine.where(this.#size())[5] + 1, options, data); }
-  zoomOut(options, data) { return this.zoomTo(this.#engine.where(this.#size())[5] - 1, options, data); }
+  zoomIn(options, data) { return this.zoomTo(this.#engine.stepZoom(1, this.#size()), options, data); }
+  zoomOut(options, data) { return this.zoomTo(this.#engine.stepZoom(-1, this.#size()), options, data); }
+  _stepZoom(steps) { return this.#engine.stepZoom(steps, this.#size()); }
 
   /** Turns smoothly, until this direction is on top. */
   rotateTo(bearing, options, data) { return this.easeTo({ ...options, bearing }, data); }
@@ -217,12 +263,59 @@ export class Moves extends Evented {
     return this;
   }
 
+  #calm() { return this.#reduceMotion ?? (this.#calms && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+
+  #constrainTo(place, zoom) {
+    const got = this.#constrain(place, zoom);
+    if (got && typeof got === "object" && Number.isFinite(got.zoom)) {
+      try { return { center: LngLat.convert(got.center), zoom: got.zoom }; } catch { /* said below */ }
+    }
+    if (!this.#warned) console.warn("Rhumb Map: transformConstrain must return a center and a zoom");
+    this.#warned = true;
+    return { center: place, zoom };
+  }
+
+  #join(events, more) {
+    for (const type of more) if (events.at(-1) !== type) events.push(type);
+    return events;
+  }
+
+  #updated(events, size = this.#size()) {
+    if (!this.#update) return events;
+    const at = this.#engine.where(size);
+    const got = this.#update({ center: new LngLat(at[0], at[1]), zoom: at[2], bearing: at[6], pitch: at[7], roll: at[18], elevation: at[17] });
+    if (!got || typeof got !== "object") return events;
+    const number = (value) => (typeof value === "number" && Number.isFinite(value) ? value : NaN);
+    let center;
+    try { if (got.center !== undefined) center = LngLat.convert(got.center); } catch { center = undefined; }
+    return this.#join(events, this.#engine.adjust(center, number(got.zoom), number(got.bearing), number(got.pitch), number(got.roll), number(got.elevation)));
+  }
+
+  _turned(events, size) {
+    if (!this.#constrain && !this.#update) return events;
+    if (!events.includes("move") && !events.includes("zoom")) return events;
+    if (this.#constrain) {
+      const at = this.#engine.where(size);
+      const fixed = this.#constrainTo(new LngLat(at[0], at[1]), at[2]);
+      if (fixed.center.lng !== at[0] || fixed.center.lat !== at[1] || Math.abs(fixed.zoom - at[2]) > 1e-9) {
+        this.#join(events, this.#engine.adjust(fixed.center, fixed.zoom));
+      }
+    }
+    return this.#updated(events, size);
+  }
+
   #go(fly, options, data) {
-    const trip = readTrip(fly, this.#calms ? options : { ...options, essential: true }, this.#edges(), warn);
+    let given = options;
+    if (this.#constrain) {
+      const fixed = this.#constrainTo(options.center ? LngLat.convert(options.center) : this.getCenter(), options.zoom ?? this.getZoom());
+      given = { ...options, center: fixed.center, zoom: fixed.zoom };
+    }
+    const trip = readTrip(fly, given, this.#edges(), warn, this.#calm());
     // The page hears the end of one movement before the start of the next.
     this.stop();
     if (this.#isRemoved()) return this;
-    const events = this.#engine.go(trip, this.#size());
+    let events = this.#engine.go(trip, this.#size());
+    if (this.#update) events = this.#updated(events);
     this.triggerRepaint();
     this.#changed(events, data);
     return this;
@@ -233,7 +326,16 @@ export class Moves extends Evented {
     if (this.#isRemoved()) return this;
     for (const name of Object.keys(rest)) warn(`${name} in jumpTo`);
     if (padding !== undefined) this.#engine.pad(readPadding(padding, this.#edges()));
-    const events = this.#engine.jump(center && LngLat.convert(center), zoom, bearing, pitch, roll, elevation);
+    let place = center && LngLat.convert(center);
+    let nextZoom = zoom;
+    if (this.#constrain) {
+      const at = this.#engine.where(this.#size());
+      const fixed = this.#constrainTo(place ?? new LngLat(at[0], at[1]), zoom ?? at[2]);
+      if (place || fixed.center.lng !== at[0] || fixed.center.lat !== at[1]) place = fixed.center;
+      if (zoom !== undefined || Math.abs(fixed.zoom - at[2]) > 1e-9) nextZoom = fixed.zoom;
+    }
+    let events = this.#engine.jump(place, nextZoom, bearing, pitch, roll, elevation);
+    if (this.#update) events = this.#updated(events);
     this.triggerRepaint();
     this.#changed(events, data);
     return this;
