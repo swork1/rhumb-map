@@ -1,0 +1,93 @@
+/// The planet as a unit sphere: turning places, tiles and rays into points on it and back.
+/// The globe math follows MapLibre's vertical perspective projection.
+namespace camera
+
+/// The radius of the Earth at sea level, in meters.
+pub const EARTH_RADIUS: f64 = 6371008.8
+
+/// The point of the unit sphere for a place, in degrees. `y` points north and `z` points at null island.
+pub fn lng_lat_to_sphere(lon: f64, lat: f64) -> [f64; 3] {
+    let lon_rad = lon * PI / 180.0
+    let lat_rad = lat * PI / 180.0
+    let len = lat_rad.cos()
+    [lon_rad.sin() * len, lat_rad.sin(), lon_rad.cos() * len]
+}
+
+/// The same for a square coordinate of the Web Mercator world, from 0 to 1. Tiles cover the sphere this way.
+pub fn mercator_to_sphere(mx: f64, my: f64) -> [f64; 3] {
+    let lon = mx * 2.0 * PI + PI
+    let lat = 2.0 * (PI - my * 2.0 * PI).exp().atan() - PI / 2.0
+    let len = lat.cos()
+    [lon.sin() * len, lat.sin(), lon.cos() * len]
+}
+
+/// The point of the sphere for a place inside a tile, `u` and `v` from 0 to 1 from its north-west corner.
+pub fn tile_to_sphere(spot: Spot, u: f64, v: f64) -> [f64; 3] {
+    let scale = (1u64 << spot.z).to_f64()
+    mercator_to_sphere((spot.x.to_f64() + u) / scale, (spot.y.to_f64() + v) / scale)
+}
+
+/// The place of a point of the sphere, in degrees. Longitude is wrapped to -180 and 180, and the poles have longitude 0.
+pub fn sphere_to_lng_lat(p: [f64; 3]) -> Center {
+    let len = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt()
+    if !len.is_finite() || len <= 0.0 { return Center { lon: 0.0, lat: 0.0 } }
+    let x = p[0] / len
+    let y = std.num.min(std.num.max(p[1] / len, -1.0), 1.0)
+    let z = p[2] / len
+    let lat = std.num.min(std.num.max(y.asin() * 180.0 / PI, -90.0), 90.0)
+    let across = (x * x + z * z).sqrt()
+    if across <= 1e-6 { return Center { lon: 0.0, lat } }
+    let proj_x = x / across
+    let proj_z = std.num.min(std.num.max(z / across, -1.0), 1.0)
+    let angle = proj_z.acos()
+    let lon = (if proj_x > 0.0 { angle } else { -angle }) * 180.0 / PI
+    Center { lon: wrap_longitude(lon), lat }
+}
+
+/// The cosine of the latitude at which the globe is drawn to the same size as a flat map. Past the mercator edge it stops growing.
+pub fn planet_scale(lat: f64) -> f64 { (std.num.min(lat.abs(), LAT_MOST) * PI / 180.0).cos() }
+
+/// How wide the globe is in pixels at a zoom whose world is so many pixels wide.
+pub fn globe_radius_pixels(world_size: f64, lat: f64) -> f64 {
+    world_size / (2.0 * PI) / planet_scale(lat)
+}
+
+/// How many globe radii a place is from the center of the planet when it is so many meters above sea level.
+pub fn radius_at_elevation(elevation_m: f64) -> f64 { 1.0 + elevation_m / EARTH_RADIUS }
+
+/// How much to add to the zoom to keep the globe as large when the middle of the map moves from one latitude to another.
+pub fn zoom_adjustment(old_lat: f64, new_lat: f64) -> f64 { (planet_scale(new_lat) / planet_scale(old_lat)).log2() }
+
+/// Where a ray meets the planet centered on the origin, as the two distances along it. `.None` unless it reaches the sphere ahead.
+/// Solves it as the ray tracing gems suggest, so that a ray far from the planet does not lose the smaller answer.
+pub fn ray_sphere_hit(origin: [f64; 3], dir: [f64; 3], radius: f64) -> Option<(f64, f64)> {
+    let along = origin[0] * dir[0] + origin[1] * dir[1] + origin[2] * dir[2]
+    let r2 = radius * radius
+    let ix = origin[0] - dir[0] * along
+    let iy = origin[1] - dir[1] * along
+    let iz = origin[2] - dir[2] * along
+    let disc = r2 - (ix * ix + iy * iy + iz * iz)
+    if disc < 0.0 || disc != disc { return .None }
+    let c = origin[0] * origin[0] + origin[1] * origin[1] + origin[2] * origin[2] - r2
+    let q = -along + (if along < 0.0 { 1.0 } else { -1.0 }) * disc.sqrt()
+    if q == 0.0 { return if c == 0.0 { .Some((0.0, 0.0)) } else { .None } }
+    let t0 = c / q
+    let t1 = q
+    let t_max = std.num.max(t0, t1)
+    if !(t_max >= 0.0) { return .None }
+    .Some((std.num.min(t0, t1), t_max))
+}
+
+/// The plane that cuts the planet where the horizon is seen from the camera: `[A, B, C, D]` of `Ax + By + Cz + D = 0`.
+/// The visible side has positive values, and the normal points from the planet center to the camera.
+pub fn horizon_plane(camera_pos: [f64; 3], radius: f64) -> [f64; 4] {
+    let dist = (camera_pos[0] * camera_pos[0] + camera_pos[1] * camera_pos[1] + camera_pos[2] * camera_pos[2]).sqrt()
+    if !dist.is_finite() || dist <= 0.0 { return [0.0, 0.0, 1.0, -radius * radius] }
+    [camera_pos[0] / dist, camera_pos[1] / dist, camera_pos[2] / dist, -radius * radius / dist]
+}
+
+/// Longitude in degrees from -180 to 180, with -180 as 180.
+priv fn wrap_longitude(lon: f64) -> f64 {
+    let wrapped = ((lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    if wrapped == -180.0 { 180.0 } else { wrapped }
+}
