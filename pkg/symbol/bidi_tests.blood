@@ -1,0 +1,101 @@
+namespace symbol
+
+priv fn bidi_chars(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at = 0
+    while at < text.len() {
+        let c = std.text.decode_char(text, at)
+        out.push(text[at..at + c.len].clone())
+        at += c.len
+    }
+    out
+}
+
+priv fn bidi_visual(text: str) -> str {
+    let chars = bidi_chars(text)
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    let order = visual_order(codes, analysis, 0, codes.len())
+    let out = ""
+    for i in order { out = "$out${chars[i]}" }
+    out
+}
+
+test "a right-to-left text is drawn from its last letter to its first" {
+    assert bidi_visual("ابج") == "جبا"
+    assert bidi_visual("שלום") == "םולש"
+    assert bidi_visual("abc") == "abc"
+    assert !has_rtl([97, 98, 99]) && has_rtl([0x627]) && has_rtl([0x5E9]) && is_rtl(0x200F)
+    let hebrew = levels([0x5E9, 0x5DC, 0x5D5, 0x5DD])
+    assert hebrew.values == [1, 1, 1, 1] && hebrew.bases == [1, 1, 1, 1]
+    let latin = levels([97, 98, 99])
+    assert latin.values == [0, 0, 0] && latin.bases == [0, 0, 0]
+}
+
+test "numbers stay in their own order inside a right-to-left text" {
+    assert bidi_visual("شارع الملك 123 فهد") == "دهف 123 كلملا عراش"
+    assert bidi_visual("سلام۳۹") == "۳۹مالس"
+    let codes = [c.to_u64() for c in "شارع الملك 123 فهد".chars()]
+    let analysis = levels(codes)
+    assert analysis.bases[0] == 1
+    assert analysis.values[11] == 2 && analysis.values[12] == 2 && analysis.values[13] == 2
+    assert analysis.values[0] == 1
+}
+
+test "parentheses take the direction of what they hold and are mirrored" {
+    assert bidi_visual("شارع (الملك 123) فهد") == "دهف )123 كلملا( عراش"
+    let codes = [c.to_u64() for c in "شارع (الملك 123) فهد".chars()]
+    let analysis = levels(codes)
+    assert analysis.values[5] == 1 && analysis.values[15] == 1
+    assert bidi_visual("abc (123) def") == "abc (123) def"
+    assert bidi_visual("abc (שלום) def") == "abc )םולש( def"
+    assert mirror(0x28) == 0x29 && mirror(0x29) == 0x28 && mirror(0x5B) == 0x5D && mirror(0x7B) == 0x7D
+    assert mirror(0x3C) == 0x3E && mirror(0xAB) == 0xBB && mirror(0xBB) == 0xAB && mirror(0x41) == 0x41
+}
+
+test "a text starts in the direction of its first strong letter" {
+    assert bidi_visual("Cairo القاهرة") == "Cairo ةرهاقلا"
+    assert bidi_visual("القاهرة Cairo") == "Cairo ةرهاقلا"
+    let latin = levels([c.to_u64() for c in "Cairo القاهرة".chars()])
+    let rtl = levels([c.to_u64() for c in "القاهرة Cairo".chars()])
+    assert latin.bases[0] == 0 && latin.bases[latin.bases.len() - 1] == 0
+    assert rtl.bases[0] == 1 && rtl.bases[rtl.bases.len() - 1] == 1
+    let digits = levels([c.to_u64() for c in "123".chars()])
+    assert digits.bases == [0, 0, 0]
+}
+
+test "paragraphs break at new lines and separators" {
+    let text = "سلام\nabc\u{1C}שלום"
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    assert class_of(0x1C) == .B && class_of(0x0A) == .B && class_of(0x0D) == .B && class_of(0x2029) == .B
+    assert analysis.bases[0] == 1 && analysis.bases[5] == 0 && analysis.bases[9] == 1
+    let first = visual_order(codes, analysis, 0, 4)
+    let second = visual_order(codes, analysis, 5, 8)
+    assert first == [3, 2, 1, 0] && second == [5, 6, 7]
+    let third = visual_order(codes, analysis, 9, 13)
+    assert third == [12, 11, 10, 9]
+}
+
+test "marks between letters do not break joining or order" {
+    assert class_of(0x64E) == .NSM && class_of(0x5B0) == .NSM
+    assert bidi_visual("بَب") == "بَب"
+    assert bidi_visual("بَ") == "َب"
+}
+
+test "each line of a right-to-left paragraph keeps its own words" {
+    let text = "شارع الملك"
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    let first = visual_order(codes, analysis, 0, 5)
+    let second = visual_order(codes, analysis, 5, 10)
+    assert first == [4, 3, 2, 1, 0] && second == [9, 8, 7, 6, 5]
+}
+
+test "left-to-right letters next to right-to-left ones keep their own order and numbers" {
+    assert bidi_visual("abc 123") == "abc 123"
+    assert bidi_visual("abc سلام 123") == "abc 123 مالس"
+    let codes = [c.to_u64() for c in "abc سلام 123".chars()]
+    let analysis = levels(codes)
+    assert analysis.values[0] == 0 && analysis.values[4] == 1 && analysis.values[9] == 2
+}
