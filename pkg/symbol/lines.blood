@@ -115,7 +115,7 @@ priv fn put_letter(mut all: Vec<Put>, letters: Vec<Letter>, letter: u64, x: f64,
 }
 
 /// Whether a letter is a control that takes no room and is not drawn, such as a joiner or a direction mark.
-pub fn is_invisible(code: u64) -> bool { code == 0x200C || code == 0x200D || code == 0x200E || code == 0x200F }
+pub fn is_invisible(code: u64) -> bool { code == 0x200C || code == 0x200D || code == 0x200E || code == 0x200F || code >= 0x2066 && code <= 0x2069 }
 
 /// How far it is from a line to the next, and how much of that its letters take. Large letters and images make a line higher.
 priv fn size_of(letters: Vec<Letter>, from: u64, to: u64, height: f64) -> (f64, f64) {

@@ -116,3 +116,24 @@ test "left-to-right letters next to right-to-left ones keep their own order and 
     let analysis = levels(codes)
     assert analysis.values[0] == 0 && analysis.values[4] == 1 && analysis.values[9] == 2
 }
+
+test "isolates keep their own direction and leave what is around them alone" {
+    let text = "(\u{2068}بغداد\u{2069}) Baghdad بغداد"
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    assert analysis.bases[0] == 0
+    assert analysis.values[0] == 0 && analysis.values[1] == 0 && analysis.values[7] == 0 && analysis.values[8] == 0
+    assert analysis.values[2] == 1 && analysis.values[6] == 1
+    assert analysis.values[10] == 0 && analysis.values[18] == 1 && analysis.values[22] == 1
+    let order = visual_order(codes, analysis, 0, codes.len())
+    assert order[0] == 0 && order[1] == 1 && order[2] == 6 && order[6] == 2 && order[7] == 7 && order[8] == 8
+    assert mirror(0x28) == 0x29
+    // An LRI holds a right-to-left script at an even level; an RLI holds left-to-right at an odd one.
+    let lri = levels([c.to_u64() for c in "a \u{2066}שלום\u{2069} b".chars()])
+    assert lri.values[0] == 0 && lri.values[3] == 3 && lri.values[6] == 3
+    let rli = levels([c.to_u64() for c in "a \u{2067}abc\u{2069} b".chars()])
+    assert rli.values[3] == 2 && rli.values[5] == 2
+    // A nested isolate does not decide the level of the one around it.
+    let nested = levels([c.to_u64() for c in "\u{2068}a \u{2067}ب\u{2069} c\u{2069}".chars()])
+    assert nested.values[1] == 2 && nested.values[4] == 3 && nested.values[7] == 2
+}
