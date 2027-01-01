@@ -33,7 +33,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
   "attributionControl", "customAttribution", "bounds", "fitBoundsOptions",
   "localFontFamily", "localIdeographFontFamily", "crossSourceCollisions", "fadeDuration", "transformRequest",
   "cooperativeGestures", "locale", "hash", "pitchRotateKey", "respectPrefersReducedMotion", "globalState", "projection", "failIfMajorPerformanceCaveat",
-  "refreshExpiredTiles", "anisotropicFilterPitch", "accessToken", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
+  "refreshExpiredTiles", "anisotropicFilterPitch", "accessToken", "maplibreLogo", "logoPosition", "collectResourceTiming", "performanceMetricsCollection", "testMode"]; // No key, no logo, and no timing/metrics/test mode here.
 
 const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
 

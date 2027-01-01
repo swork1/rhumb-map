@@ -12,7 +12,7 @@ export class NavigationControl {
   #options;
 
   constructor(options = {}) {
-    this.#options = { showZoom: true, showCompass: true, visualizePitch: false, ...options };
+    this.#options = { showZoom: true, showCompass: true, visualizePitch: false, visualizeRoll: true, ...options };
   }
 
   onAdd(map) {
@@ -29,10 +29,16 @@ export class NavigationControl {
       }]);
     }
     if (this.#options.showCompass) {
-      const tilts = this.#options.visualizePitch;
+      const [tilts, rolls] = [this.#options.visualizePitch, this.#options.visualizeRoll];
       const compass = controlButton(this.#box, "mapboxgl-ctrl-compass", map._getUIString("NavigationControl.ResetBearing"), () => { if (tilts) map.resetNorthPitch(); else map.resetNorth(); });
-      const show = () => { compass.firstChild.style.transform = `${tilts ? `rotateX(${map.getPitch()}deg) ` : ""}rotate(${-map.getBearing()}deg)`; };
-      pairs.push(["rotate", show], ...(tilts ? [["pitch", show]] : []));
+      const show = () => {
+        const roll = rolls ? map.getRoll() : 0;
+        const tilt = tilts ? `rotateX(${map.getPitch()}deg) ` : "";
+        compass.firstChild.style.transform = tilts && roll
+          ? `rotate(${-roll}deg) ${tilt}rotate(${-map.getBearing()}deg)`
+          : `${tilt}rotate(${-map.getBearing() - roll}deg)`;
+      };
+      pairs.push(["rotate", show], ...(tilts ? [["pitch", show]] : []), ...(rolls ? [["roll", show]] : []));
     }
     // Shows how it is now, and again after every event of this type.
     for (const [, show] of pairs) show();
