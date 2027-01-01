@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import clearStorage from "./page_settings.js";
 import * as page from "./page_settings.js";
 
 const later = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -49,7 +50,7 @@ test("unsupported calls warn once and settle", async () => {
 
 test("clearStorage calls back later with no error", async () => {
   let called = "not yet";
-  page.clearStorage((error) => { called = error; });
+  clearStorage((error) => { called = error; });
   assert.equal(called, "not yet");
   await later();
   assert.equal(called, null);

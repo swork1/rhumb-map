@@ -27,4 +27,4 @@ export function getRTLTextPluginStatus() { return "deferred"; }
 export function addSourceType(name, SourceClass) { return Promise.reject(new Error("custom source types are not supported yet")); }
 export function addProjection() { warnOnce("addProjection"); }
 export function removeProjection() { warnOnce("removeProjection"); }
-export function clearStorage(callback) { setTimeout(() => callback?.(null), 0); }
+export default function clearStorage(callback) { setTimeout(() => callback?.(null), 0); }
