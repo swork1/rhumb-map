@@ -11,9 +11,7 @@ import { deliver } from "./deliveries.js";
 import { Downloads } from "./downloads.js";
 import { element } from "./element.js";
 import { Engine } from "./engine.js";
-import { geojsonSource } from "./geojson_source.js";
 import { Hash } from "./hash.js";
-import { ImageCalls } from "./image_calls.js";
 import { Input } from "./input.js";
 import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
@@ -24,6 +22,7 @@ import { sizeOf } from "./pictures.js";
 import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
 import { listenToPointing } from "./pointing.js";
+import { SourceCalls } from "./source_calls.js";
 import { makeSwitches } from "./switches.js";
 import { Uploads } from "./uploads.js";
 import { version } from "./version.js";
@@ -37,7 +36,7 @@ const OPTIONS = ["container", "style", "center", "zoom", "bearing", "bearingSnap
 
 const tileOf = ({ z, x, y }) => ({ tileID: { canonical: { z, x, y } } });
 
-export class Map extends ImageCalls {
+export class Map extends SourceCalls {
   #engine;
   #data;
   #canvas;
@@ -77,7 +76,7 @@ export class Map extends ImageCalls {
       transformRequest: options.transformRequest, imageChanged: () => this.#data.styleChanged("image"),
       size: () => this.#size(), changed: (events, data) => this.#tell(events, data), isRemoved: () => this.#removed,
       snap: options.bearingSnap ?? 7, maxBounds: options.maxBounds, copies: options.renderWorldCopies,
-      calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call),
+      calms: options.respectPrefersReducedMotion, change: (...call) => this.#change(...call), placed: () => this.#placed,
     });
     this.#engine = engine;
     this.setAnisotropicFilterPitch(options.anisotropicFilterPitch);
@@ -294,26 +293,10 @@ export class Map extends ImageCalls {
     if (turn === this.#turn) this.fire("style.load");
   }
 
-  /** What a source is, or `undefined`. GeoJSON can be changed with its `setData`. */
-  getSource(id) {
-    const source = this.#engine.written("source", id);
-    if (["image", "canvas", "video"].includes(source?.type)) return this.#placed.source(id, source);
-    if (source?.type !== "geojson") return source && { id, ...source };
-    const ask = (question) => (this.#removed ? "the map is removed" : this.#engine.querySource(question, this.#size()));
-    return geojsonSource(id, source, (...call) => this.#change(...call), ask, () => this.#engine.written("source", id)?.data);
-  }
-
   /** How high the ground is at a place, in meters: as it is drawn, or as it is. `null` when that is not known yet, or the ground is flat. */
   queryTerrainElevation(place, { exaggerated = true } = {}) {
     const height = this.#removed ? NaN : this.#engine.height(LngLat.convert(place), exaggerated);
     return Number.isNaN(height) ? null : height;
-  }
-
-  addSource(id, source) { this.#placed.take(id, source); return this.#change("addSource", id, source); }
-  removeSource(id) {
-    this.#change("removeSource", id);
-    if (!this.#engine.written("source", id)) this.#placed.forget(id);
-    return this;
   }
 
   /** A change that is not possible is told in an `error` event, and leaves the style as it was. */
