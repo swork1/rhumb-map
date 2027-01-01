@@ -3,7 +3,7 @@
 import { element } from "./element.js";
 import { Evented, listen } from "./events.js";
 import { LngLat } from "./lng_lat.js";
-import { ANCHORS, classes, locate, moveTo } from "./placing.js";
+import { ANCHORS, classes, coverAsk, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
 
 const OPTIONS = { element: undefined, anchor: undefined, offset: [0, 0], color: "#3b82c4", scale: 1, draggable: false, clickTolerance: 3, rotation: 0, rotationAlignment: "auto", pitchAlignment: "auto",
@@ -32,7 +32,7 @@ export class Marker extends Evented {
   #unlisten;
   #covered = false;
   #ownOpacity; // the inline opacity that the page gave to the element
-  #asked = -Infinity; // when it last asked the map whether higher ground hides it
+  #ask; // asks the map, at most every so often, whether higher ground hides it
 
   constructor(options = {}) {
     super();
@@ -58,6 +58,7 @@ export class Marker extends Evented {
   addTo(map) {
     this.remove();
     this.#map = map;
+    this.#ask = coverAsk(map);
     if (!this.#box.hasAttribute("aria-label")) this.#box.ariaLabel = map._getUIString("Marker.Title");
     this.#unlisten = listen(map, {
       move: () => this.#put(), resize: () => this.#put(), idle: () => this.#put(true), remove: () => this.remove(), preclick: () => { this.#wasOpen = this.#popup?.isOpen(); },
@@ -154,17 +155,16 @@ export class Marker extends Evented {
     const turn = `${pitch ? ` rotateX(${pitch}deg)` : ""}${rotation ? ` rotate(${rotation}deg)` : ""}`;
     moveTo(this.#box, "mapboxgl-marker", anchor, point.x + right, point.y + down, !this.#options.subpixelPositioning, turn);
     if (this.#popup?.isOpen() && this.#popup.getLngLat() !== place) this.#popup.setLngLat(place);
-    const now = performance.now();
-    if (force || now - this.#asked >= 100) this.#look(now);
+    this.#look(force);
     return this;
   }
 
   /** Asks the map whether higher ground hides it, and shows it faint if so. */
-  #look(now) {
-    this.#asked = now;
+  #look(force) {
     const { offset, anchor, scale } = this.#options;
     const pin = !this.#options.element && anchor === "bottom" ? PIN.height * scale / 2 : 0;
-    this.#cover(this.#map._covered(this.#place, Math.max(0, -pointOf(offset)[1]) + pin));
+    const covered = this.#ask(this.#place, Math.max(0, -pointOf(offset)[1]) + pin, force);
+    if (covered !== undefined) this.#cover(covered);
   }
 
   #cover(on) {

@@ -3,11 +3,11 @@
 import { element } from "./element.js";
 import { Evented, listen } from "./events.js";
 import { LngLat } from "./lng_lat.js";
-import { ANCHORS, classes, locate, moveTo } from "./placing.js";
+import { ANCHORS, classes, coverAsk, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
 
 const OPTIONS = { closeButton: true, closeOnClick: true, closeOnMove: false, focusAfterOpen: true, anchor: undefined, offset: undefined, className: "",
-  maxWidth: "240px", subpixelPositioning: false };
+  maxWidth: "240px", subpixelPositioning: false, locationOccludedOpacity: undefined };
 const CAN_FOCUS = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 export class Popup extends Evented {
@@ -18,6 +18,8 @@ export class Popup extends Evented {
   #box = element("div", "mapboxgl-popup");
   #content;
   #unlisten;
+  #ask;
+  #covered = false;
 
   constructor(options = {}) {
     super();
@@ -33,17 +35,19 @@ export class Popup extends Evented {
   addTo(map) {
     this.remove();
     this.#map = map;
+    this.#ask = coverAsk(map);
     this.#name(this.#content.querySelector(".mapboxgl-popup-close-button"));
     const put = () => this.#put();
     const close = () => this.remove();
+    const again = () => this.#put(true);
     this.#unlisten = listen(map, [
-      ["remove", close], ["move", put], ["resize", put],
+      ["remove", close], ["move", put], ["resize", put], ["idle", again], ["terrain", again],
       ...(this.#options.closeOnClick ? [["preclick", close]] : []),
       ...(this.#options.closeOnMove ? [["move", close]] : []),
       ["mousemove", ({ lngLat }) => { if (this.#tracks) this.#go(lngLat); }],
     ]);
     map.getContainer().append(this.#box);
-    this.#put();
+    this.#put(true);
     if (this.#options.focusAfterOpen) this.#content.querySelector(CAN_FOCUS)?.focus({ preventScroll: true });
     return this.fire("open");
   }
@@ -127,7 +131,7 @@ export class Popup extends Evented {
   }
 
   /** Puts it where its place is on the screen now. */
-  #put() {
+  #put(force = false) {
     this.#box.hidden = !this.#place;
     if (!this.#map || !this.#place) return this;
     const { clientWidth: width, clientHeight: height } = this.#map.getContainer();
@@ -136,7 +140,17 @@ export class Popup extends Evented {
     const anchor = this.#options.anchor ?? this.#choose(point, width, height);
     const [right, down] = this.#offset(anchor);
     moveTo(this.#box, "mapboxgl-popup", anchor, point.x + right, point.y + down, !this.#options.subpixelPositioning);
+    this.#look(force);
     return this;
+  }
+
+  /** When higher ground hides its place, it is shown as faint as the option says. */
+  #look(force) {
+    if (this.#options.locationOccludedOpacity === undefined) return;
+    const covered = this.#ask(this.#place, 0, force);
+    if (covered === undefined || covered === this.#covered) return;
+    this.#covered = covered;
+    this.#box.style.opacity = covered ? this.#options.locationOccludedOpacity : "";
   }
 
   /** Above the place, unless there is no room. */

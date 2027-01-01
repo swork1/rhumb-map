@@ -26,3 +26,14 @@ export function moveTo(box, kind, anchor, x, y, round, more = "") {
   const [atX, atY] = round ? [Math.round(x), Math.round(y)] : [x, y];
   box.style.transform = `translate(${across}%, ${along}%) translate(${atX}px, ${atY}px)${more}`;
 }
+
+/** Asks the map whether higher ground hides a place, at most once in 100 ms unless `force`. Returns nothing when it did not ask. */
+export function coverAsk(map) {
+  let asked = -Infinity;
+  return (place, higher, force = false) => {
+    const now = performance.now();
+    if (!force && now - asked < 100) return undefined;
+    asked = now;
+    return map._covered(place, higher);
+  };
+}
