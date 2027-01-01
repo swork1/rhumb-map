@@ -35,3 +35,10 @@ test "a full atlas starts over" {
     all.make_room()
     assert all.atlas.start == 1 && all.spot("A", 65) is .Some(_)
 }
+
+test "a picture wider than a shelf is left out without making room again" {
+    let all = drawn([65])
+    all.stacks[0].letters.insert(66, Letter { width: 2047, height: 20, pixels: std.Vec.filled(2047 * 20, 9u8), ratio: 2.0, left: 0.0, top: 0.0, advance: 100.0 })
+    assert all.spot("A", 66) is .None && !all.atlas.full
+    assert all.spot("A", 65) is .Some(_)
+}

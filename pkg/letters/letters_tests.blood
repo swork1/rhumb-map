@@ -77,6 +77,16 @@ test "what cannot be a letter is refused, and a space has no pixels" {
     assert from_drawing(m, [0, 0, 0]) is .None
     assert from_drawing(Measure { advance: std.f64.NAN, ..m }, [0, 0, 0, 0]) is .None
     assert from_drawing(Measure { width: 4000000000, ..m }, []) is .None
+    assert from_drawing(Measure { width: 1025, height: 48, ..m }, []) is .None
+    assert from_drawing(Measure { width: 48, height: 257, ..m }, []) is .None
     let .Some(space) = from_drawing(m, [0, 0, 0, 0]) else { fail std.NotFound {} }
     assert space.width == 0 && space.pixels.len() == 0 && space.advance == 3.0
+}
+
+test "a wide word that the page drew gets its distances" {
+    let m = Measure { width: 400, height: 48, left: 0.0, top: 40.0, advance: 420.0 }
+    let .Some(word) = from_drawing(m, std.Vec.filled(400 * 48, 255u8)) else { fail std.NotFound {} }
+    assert (word.width, word.height) == (412, 60)
+    assert word.pixels.len() == 412 * 60 && word.advance == 210.0
+    assert word.pixels[0] < 191 && word.pixels[6 * 412 + 6] > 191 && word.pixels[30 * 412 + 206] == 255
 }

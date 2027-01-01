@@ -28,6 +28,8 @@ pub fn Letters.spot(mut all: Letters, stack: str, code: u64) -> Option<shelves.S
     let .Some(letter) = all.stacks[n].letters.get_view(code) else { return .None }
     let (width, height) = (letter.width, letter.height)
     if width == 0 { return .None }
+    // A picture that no shelf can hold is left out, not made to start over for ever.
+    if width > shelves.WIDTH - 2 || height > shelves.HEIGHT_MOST - 2 { return .None }
     let .Some(spot) = all.atlas.room.find(width, height) else { all.atlas.full = true; return .None }
     all.atlas.spots.insert((n, code), spot)
     all.atlas.new.push((n, code))

@@ -3,8 +3,9 @@ namespace letters
 
 /// So many times as large as in the files. Letters with many small parts need it.
 pub const DRAWN_RATIO: u64 = 2
-/// Larger pictures of a letter than this are a mistake.
-priv const DRAWN_MOST: u64 = 256
+/// Larger pictures of a word than this are a mistake.
+priv const DRAWN_MOST_WIDTH: u64 = 1024
+priv const DRAWN_MOST_HEIGHT: u64 = 256
 priv const FAR: f64 = 1.0e20
 
 /// What the page measured about a letter that it drew, in its pixels, as in [[Letter]] but without a border, and with `top` from where the letter stands.
@@ -20,8 +21,8 @@ pub struct Measure {
 /// Makes a letter out of how much of each pixel it fills, from 0 to 255. `.None` when the sizes make no sense.
 pub fn from_drawing(m: Measure, filled: [u8]) -> Option<Letter> {
     let ratio = DRAWN_RATIO.to_f64()
-    if m.width > DRAWN_MOST || m.height > DRAWN_MOST || filled.len() != m.width * m.height { return .None }
-    for n in [m.left, m.top, m.advance] { if !(n.abs() <= 4.0 * DRAWN_MOST.to_f64()) { return .None } }
+    if m.width > DRAWN_MOST_WIDTH || m.height > DRAWN_MOST_HEIGHT || filled.len() != m.width * m.height { return .None }
+    for n in [m.left, m.top, m.advance] { if !(n.abs() <= 4.0 * DRAWN_MOST_WIDTH.to_f64()) { return .None } }
     let letter = Letter { width: 0, height: 0, pixels: [], ratio, left: m.left / ratio, top: m.top / ratio - STANDS, advance: m.advance / ratio }
     if !filled.any({ p => p > 0 }) { return .Some(letter) }
     let border = BORDER * DRAWN_RATIO
