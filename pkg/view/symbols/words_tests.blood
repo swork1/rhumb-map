@@ -83,7 +83,7 @@ test "a letter and its marks are drawn as one" {
     assert v.draw(512.0, 512.0).complete
 }
 
-test "words of complex scripts are drawn as one, until a space, punctuation or another script" {
+test "letters of complex scripts keep their marks and conjuncts together, until a space, punctuation or another script" {
     let text = "\u{926}\u{93F}\u{932}\u{94D}\u{932}\u{940} Delhi \u{92D}\u{93E}\u{930}\u{924}\u{964}\u{E44}\u{E17}\u{E22}\u{92D}\u{93E}\u{930}\u{924}"
     let layout = "{\"text-field\": \"$text\", \"text-allow-overlap\": true}"
     let layer = "{\"id\": \"w\", \"type\": \"symbol\", \"source\": \"s\", \"layout\": $layout}"
@@ -102,17 +102,17 @@ test "words of complex scripts are drawn as one, until a space, punctuation or a
             asked.push(o.letter.clone())
         }
     }
-    for part in ["\u{926}\u{93F}\u{932}\u{94D}\u{932}\u{940}", "\u{92D}\u{93E}\u{930}\u{924}", "\u{964}", "D", "e", "l", "h", "i", " "] {
+    for part in ["\u{926}\u{93F}", "\u{932}\u{94D}\u{932}\u{940}", "\u{92D}\u{93E}", "\u{930}", "\u{924}", "\u{964}", "D", "e", "l", "h", "i", " "] {
         assert asked.contains(part)
     }
-    assert asked.len() == 9 && !asked.contains("\u{92D}") && !asked.contains("\u{E44}")
+    assert asked.len() == 12 && !asked.contains("\u{92D}") && !asked.contains("\u{E44}")
     let _ = v.draw(512.0, 512.0)
     let pieces = draw_letters(mut v, v.take_news())
-    assert pieces.len() == 2 && pieces.contains("\u{E44}\u{E17}") && pieces.contains("\u{E22}")
+    assert pieces.len() == 3 && pieces.contains("\u{E44}") && pieces.contains("\u{E17}") && pieces.contains("\u{E22}")
     assert v.draw(512.0, 512.0).complete
 }
 
-test "a word of a complex script longer than one picture is split" {
+test "each letter of a long word of a complex script is drawn on its own" {
     let word = ""
     for _ in 0..40 { word = "${word}\u{915}" }
     let layout = "{\"text-field\": \"$word\", \"text-allow-overlap\": true}"
@@ -123,9 +123,7 @@ test "a word of a complex script longer than one picture is split" {
     let _ = v.draw(512.0, 512.0)
     let first = v.take_news()
     let asked = draw_letters(mut v, first)
-    let lengths = [part.len() for part in asked]
-    lengths.sort()
-    assert lengths == [24, 96]
+    assert asked == ["\u{915}"]
     assert v.draw(512.0, 512.0).complete
 }
 

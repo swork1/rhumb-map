@@ -8,7 +8,7 @@ after(() => browser.close());
 
 // Every function below runs in the page, so each has to bring all it needs.
 
-test("words of complex scripts are drawn as one, and a wide word is not cut off", async () => {
+test("clusters of complex scripts are drawn whole, and a wide word is not cut off", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const container = document.body.appendChild(document.createElement("div"));
     container.style.cssText = "width: 700px; height: 140px";

@@ -308,9 +308,6 @@ priv fn merge_sections(move sections: Vec<expression.Section>) -> Vec<expression
     all
 }
 
-/// How many letters one word of a complex script may have. Longer words are split, so that they fit in one picture.
-priv const COMPLEX_WORD_MOST: u64 = 32
-
 /// Punctuation in the scripts that are shaped as words, which ends a word: the first and the last of each part of Unicode.
 priv const COMPLEX_STOPS: [(u64, u64); 13] = [
     (0x964, 0x965), (0x970, 0x970), (0x9FD, 0x9FD), (0xA76, 0xA76), (0xAF0, 0xAF0),
@@ -320,20 +317,45 @@ priv const COMPLEX_STOPS: [(u64, u64); 13] = [
 
 priv fn stops_complex_word(code: u64) -> bool { COMPLEX_STOPS.any({ part => code >= part.0 && code <= part.1 }) }
 
-/// Where a word of a complex script that starts at `at` ends: its letters, their marks, and joiners. Spaces, punctuation, a
-/// different script and a word that is longer than one picture can hold end it. Only a letter that starts a word is cut before.
+/// Where a word of a complex script that starts at `at` ends: its letters, their marks, and joiners. Spaces, punctuation and a
+/// different script end it. Only a letter that starts a word is cut before.
 priv fn complex_word_end(written: str, at: u64, group: u8) -> u64 {
     let end = at
-    let count: u64 = 0
     while end < written.len() {
         let c = std.text.decode_char(written, end)
         let code = c.c.to_u64()
         let joins = code == 0x200C || code == 0x200D || letters.is_mark(code)
         let same = letters.complex_script_group(code) == group && !stops_complex_word(code)
         if !joins && !same { break }
-        if end > at && count >= COMPLEX_WORD_MOST && !joins { break }
         end += c.len
-        count += 1
+    }
+    end
+}
+
+/// Letters that make the letter after them part of the same cluster: a virama or a stacker, and a zero-width joiner.
+priv const JOINS_NEXT: [(u64, u64); 30] = [
+    (0x94D, 0x94D), (0x9CD, 0x9CD), (0xA4D, 0xA4D), (0xACD, 0xACD), (0xB4D, 0xB4D), (0xBCD, 0xBCD),
+    (0xC4D, 0xC4D), (0xCCD, 0xCCD), (0xD4D, 0xD4D), (0xDCA, 0xDCA), (0xE3A, 0xE3A), (0xF84, 0xF84),
+    (0x1039, 0x1039), (0x1714, 0x1714), (0x1734, 0x1734), (0x17D2, 0x17D2), (0x1A60, 0x1A60),
+    (0x1B44, 0x1B44), (0x1BAA, 0x1BAB), (0x1BF2, 0x1BF3), (0x200D, 0x200D), (0x2D7F, 0x2D7F),
+    (0xA806, 0xA806), (0xA82C, 0xA82C), (0xA8C4, 0xA8C4), (0xA953, 0xA953), (0xA9C0, 0xA9C0),
+    (0xAAF6, 0xAAF6), (0xABED, 0xABED), (0x11046, 0x11046),
+]
+
+/// Whether the letter after this one joins its cluster.
+priv fn joins_next(code: u64) -> bool { JOINS_NEXT.any({ part => code >= part.0 && code <= part.1 }) }
+
+/// Where the cluster of a complex script that starts at `at` ends: its letter, its marks, and a letter after a virama or joiner.
+priv fn complex_cluster_end(written: str, at: u64, stop: u64) -> u64 {
+    let end = at
+    let joins = false
+    while end < stop {
+        let c = std.text.decode_char(written, end)
+        let code = c.c.to_u64()
+        let attached = code == 0x200C || code == 0x200D || letters.is_mark(code)
+        if end > at && !attached && !joins { break }
+        end += c.len
+        joins = joins_next(code)
     }
     end
 }
@@ -341,7 +363,7 @@ priv fn complex_word_end(written: str, at: u64, group: u8) -> u64 {
 /// Whether the words of this group of scripts have no spaces between them, so that a line can break within a run of them.
 priv fn splits_words(group: u8) -> bool { group == 11 || group == 12 || group == 14 || group == 15 }
 
-/// Adds one word of a complex script as one picture. Returns false while its letters are still to come.
+/// Adds one cluster of a complex script as one picture. Returns false while its letter is still to come.
 priv fn add_word_cluster(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, piece: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
     let base = std.text.decode_char(piece, 0).c.to_u64()
     let (key, found) = stock.letters.find_cluster(fonts, piece, base, mut counter)
@@ -352,13 +374,26 @@ priv fn add_word_cluster(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut p
     found != .NotYet
 }
 
+/// Adds the clusters of one run of a complex script, each as one picture. Returns false while their letters are still to come.
+priv fn add_cluster_piece(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, written: str, from: u64, to: u64, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
+    let here = true
+    let at = from
+    while at < to {
+        let end = complex_cluster_end(written, at, to)
+        if !add_word_cluster(mut text, mut keys, mut part_of, written[at..end].clone(), fonts, scale, down, part, mut stock, mut counter) { here = false }
+        at = end
+    }
+    here
+}
+
 priv fn add_zero_space(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, scale: f64, down: f64, part: u64) {
     text.push(symbol.Letter { code: 0x200B, advance: 0.0, scale, high: symbol.LETTER, down })
     keys.push(0)
     part_of.push(part)
 }
 
-/// Cuts a run of a script without spaces into the words that the page found, with a zero-width space between them.
+/// Cuts a run of a script without spaces into the words that the page found, with a zero-width space between them, and each word
+/// into the clusters that are drawn as one picture.
 priv fn cut_segments(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, segmented: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
     let here = true
     let at: u64 = 0
@@ -370,7 +405,7 @@ priv fn cut_segments(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_
         if c.c.to_u64() != 0x200B { at = next; continue }
         if at > start {
             if count > 0 { add_zero_space(mut text, mut keys, mut part_of, scale, down, part) }
-            if !add_word_cluster(mut text, mut keys, mut part_of, segmented[start..at].clone(), fonts, scale, down, part, mut stock, mut counter) { here = false }
+            if !add_cluster_piece(mut text, mut keys, mut part_of, segmented, start, at, fonts, scale, down, part, mut stock, mut counter) { here = false }
             count += 1
         }
         at = next
@@ -378,7 +413,7 @@ priv fn cut_segments(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_
     }
     if start < segmented.len() {
         if count > 0 { add_zero_space(mut text, mut keys, mut part_of, scale, down, part) }
-        if !add_word_cluster(mut text, mut keys, mut part_of, segmented[start..segmented.len()].clone(), fonts, scale, down, part, mut stock, mut counter) { here = false }
+        if !add_cluster_piece(mut text, mut keys, mut part_of, segmented, start, segmented.len(), fonts, scale, down, part, mut stock, mut counter) { here = false }
     }
     here
 }
@@ -426,8 +461,13 @@ priv fn cut_letters(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_o
             at = end
             continue
         }
+        if complex {
+            if !add_cluster_piece(mut text, mut keys, mut part_of, written, at, end, fonts, scale, down, part, mut stock, mut counter) { here = false }
+            at = end
+            continue
+        }
         // Arabic shapes each letter and mark on its own, so a mark is not a cluster with its letter.
-        let cluster = complex || (end > next && !letters.has_arabic(code))
+        let cluster = end > next && !letters.has_arabic(code)
         let key = if cluster {
             let (key, found) = stock.letters.find_cluster(fonts, written[at..end].clone(), code, mut counter)
             if found == .NotYet { here = false }
