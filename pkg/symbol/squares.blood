@@ -11,6 +11,8 @@ pub struct Piece {
     /// Where that corner is in pixels of the page to the right of its place and below it, and its width and height there.
     pub at: (f64, f64),
     pub room: (f64, f64),
+    /// How far it turns clockwise around the top left corner of its image in the atlas.
+    pub turn: f64,
     /// The number of a group with other looks than the rest of the word.
     pub group: Option<u64>,
 }
@@ -18,7 +20,7 @@ pub struct Piece {
 /// All of an image or a letter, with the empty pixel around it. It gets smaller by this ratio, and its own corner is at `at`.
 pub fn Piece.whole(from: (f64, f64), size: (f64, f64), ratio: f64, at: (f64, f64), group: Option<u64>) -> Piece {
     let (width, height) = (size.0 + 2.0, size.1 + 2.0)
-    Piece { from: (from.0 - 1.0, from.1 - 1.0), size: (width, height), at: (at.0 - 1.0 / ratio, at.1 - 1.0 / ratio), room: (width / ratio, height / ratio), group }
+    Piece { from: (from.0 - 1.0, from.1 - 1.0), size: (width, height), at: (at.0 - 1.0 / ratio, at.1 - 1.0 / ratio), room: (width / ratio, height / ratio), turn: 0.0, group }
 }
 
 /// How many numbers there are for each corner.
@@ -34,9 +36,12 @@ pub fn add_pieces(mut corners: Vec<f32>, at: Anchor, number: u64, turn: f64, aro
     let angle = turn * std.f64.PI / 180.0
     let (sin, cos) = if turn == 0.0 { (0.0f64, 1.0f64) } else { (angle.sin(), angle.cos()) }
     for piece in pieces {
+        let own = piece.turn * std.f64.PI / 180.0
+        let (own_sin, own_cos) = if piece.turn == 0.0 { (0.0f64, 1.0f64) } else { (own.sin(), own.cos()) }
         for (right, down) in CORNERS {
-            let beside = piece.at.0 + right * piece.room.0
-            let below = piece.at.1 - around + down * piece.room.1
+            let (step_right, step_down) = (right * piece.room.0, down * piece.room.1)
+            let beside = piece.at.0 + step_right * own_cos - step_down * own_sin
+            let below = piece.at.1 - around + step_right * own_sin + step_down * own_cos
             let (x, y) = (piece.from.0 + right * piece.size.0, piece.from.1 + down * piece.size.1)
             // MapLibre keeps icon and text corners in steps of 1/32 of a pixel.
             let (moved_right, moved_down) = (((beside * cos - below * sin) * 32.0).round() / 32.0, ((beside * sin + below * cos + around) * 32.0).round() / 32.0)

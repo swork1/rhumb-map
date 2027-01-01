@@ -24,3 +24,8 @@ test "signs have another form in a text that goes down, but not within words tha
     assert down("身50%", false) == "<36523>50<65285>"
     assert down("身 1", false) == "<36523>_<32>1"
 }
+
+test "Arabic letters lie on their side even when all letters stand" {
+    assert down("身سلام", true) == "<36523>_<1587>_<1604>_<1575>_<1605>"
+    assert !takes_vertical_form(0x633) && takes_vertical_form(0x41)
+}

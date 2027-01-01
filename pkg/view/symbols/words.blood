@@ -436,10 +436,19 @@ priv fn Content.add_form(content: Content, mut all: Written, laid: symbol.Text, 
             pieces.push(symbol.Piece.whole((spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale, at, part.group))
             continue
         }
-        pieces.push(symbol.Piece.whole(
+        let piece = symbol.Piece.whole(
             (spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale,
-            (put.x + (letter.left - border) * scale + offset.0, put.y - (letter.top + border) * scale + offset.1), part.group,
-        ))
+            (put.x + (letter.left - border) * scale, put.y - (letter.top + border) * scale), part.group,
+        )
+        if turned {
+            // A letter that lies on its side in a text that goes down turns a quarter clockwise.
+            let local = piece.at
+            piece.at = (-(offset.1 + local.1), offset.0 + local.0)
+            piece.turn = 90.0
+        } else {
+            piece.at = (piece.at.0 + offset.0, piece.at.1 + offset.1)
+        }
+        pieces.push(piece)
     }
     all.rows.push(row)
     all.pieces.push(pieces)
