@@ -1,5 +1,6 @@
 // A pin, or an element of the page, that stays at a place on the map. `rhumb-map.css` has its looks.
 
+import { now } from "./clock.js";
 import { element } from "./element.js";
 import { Evented, listen } from "./events.js";
 import { LngLat } from "./lng_lat.js";
@@ -147,8 +148,8 @@ export class Marker extends Evented {
     const [right, down] = pointOf(offset);
     moveTo(this.#box, "mapboxgl-marker", anchor, point.x + right, point.y + down, rotation ? ` rotate(${rotation}deg)` : "");
     if (this.#popup?.isOpen() && this.#popup.getLngLat() !== place) this.#popup.setLngLat(place);
-    const now = performance.now();
-    if (force || now - this.#asked >= 100) this.#look(now);
+    const at = now();
+    if (force || at - this.#asked >= 100) this.#look(at);
     return this;
   }
 
