@@ -187,3 +187,26 @@ test("renderstart fires before render, sourcedata carries tile, and failed tiles
   assert.deepEqual(got.tiles[0], ["bad", { z: 0, x: 0, y: 0 }]);
   assert.deepEqual(got.errors[0], ["bad", { z: 0, x: 0, y: 0 }]);
 });
+
+test("the default export has the fields pages set on the library", async () => {
+  const got = await browser.run(async (all) => {
+    const library = all.default;
+    const before = [library.accessToken, library.baseApiUrl, library.workerCount, library.maxParallelImageRequests, library.workerUrl];
+    library.accessToken = "key";
+    library.baseApiUrl = "https://example.com";
+    library.workerCount = 4;
+    library.maxParallelImageRequests = 8;
+    library.workerUrl = "/worker.js";
+    const after = [library.accessToken, library.baseApiUrl, library.workerCount, library.maxParallelImageRequests, library.workerUrl,
+      all.getWorkerCount(), all.getMaxParallelImageRequests(), all.getWorkerUrl()];
+    let stored;
+    library.clearStorage((error) => { stored = error; });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    Object.assign(library, { workerCount: 1, maxParallelImageRequests: 16, workerUrl: "" });
+    return { before, after, stored, hasDefault: "default" in library };
+  });
+  assert.deepEqual(got.before, ["", "", 1, 16, ""]);
+  assert.deepEqual(got.after, ["key", "https://example.com", 4, 8, "/worker.js", 4, 8, "/worker.js"]);
+  assert.equal(got.stored, null);
+  assert.equal(got.hasDefault, false);
+});
