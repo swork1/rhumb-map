@@ -65,6 +65,45 @@ test "sources come and go, and their data changes" {
     assert s.sources.len() == 1 && s.sources[0].id == "n" && s.sources[0].change == .All
 }
 
+test "tile sources take other tiles or another URL" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"t": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"]}}, "layers": [{"id": "l", "type": "raster", "source": "t"}]}"#)?
+    s.sources[0].change = .Nothing
+    let _ = s.change(r#"["setTiles", "t", ["/n/{z}/{x}/{y}.png"]]"#)?
+    assert s.sources[0].change == .All && s.source_text("t") == .Some(r#"{"type":"raster","tiles":["/n/{z}/{x}/{y}.png"]}"#)
+    let _ = s.change(r#"["setUrl", "t", "/meta.json"]"#)?
+    assert s.sources[0].change == .All && s.source_text("t") == .Some(r#"{"type":"raster","url":"/meta.json"}"#)
+    let _ = s.change(r#"["setTiles", "t", ["/m/{z}/{x}/{y}.png"]]"#)?
+    assert s.source_text("t") == .Some(r#"{"type":"raster","tiles":["/m/{z}/{x}/{y}.png"]}"#)
+}
+
+test "tile source changes refuse bad values and other sources" {
+    let s = three()?
+    let before = s.to_json()
+    let cases = [
+        (r#"["setTiles", "s", ["/a"]]"#, "source \"s\" is not a tile source"),
+        (r#"["setUrl", "s", "/a"]"#, "source \"s\" is not a tile source"),
+        (r#"["setTiles", "n", ["/a"]]"#, "source \"n\" is not in the style"),
+        (r#"["setTiles", "t", 3]"#, "sources.t.tiles must be a list"),
+        (r#"["setTiles", "t", []]"#, "sources.t must have url or tiles"),
+        (r#"["setUrl", "t", 3]"#, "sources.t.url must be text"),
+        (r#"["setUrl", "t", null]"#, "sources.t must have url or tiles"),
+    ]
+    for (call, want) in cases {
+        let said = try { let _ = s.change(call)?; "nothing" } catch { BadStyle { at, why } => "$at $why" }
+        std.test.assert_eq("$call: $said", said, want)
+    }
+    assert s.to_json() == before
+}
+
+test "a .rhumb source takes another URL or tiles" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"m": {"type": "vector", "url": "/a.rhumb"}}, "layers": [{"id": "l", "type": "fill", "source": "m", "source-layer": "x"}]}"#)?
+    s.sources[0].change = .Nothing
+    let _ = s.change(r#"["setUrl", "m", "/b.rhumb"]"#)?
+    assert s.sources[0].change == .All && s.sources[0].url == "/b.rhumb" && s.source_text("m") == .Some(r#"{"type":"vector","url":"/b.rhumb"}"#)
+    let _ = s.change(r#"["setTiles", "m", ["/a/{z}/{x}/{y}.mvt"]]"#)?
+    assert s.sources[0].change == .All && s.sources[0].url == "" && s.sources[0].vector is .Some(v) && v.tiles == ["/a/{z}/{x}/{y}.mvt"]
+}
+
 test "what cannot be is refused, and changes nothing" {
     let s = three()?
     let before = s.to_json()

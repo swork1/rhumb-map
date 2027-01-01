@@ -41,10 +41,7 @@ export async function deliver({ number, url, start, end, picture, raster, height
       engine.givePicture(number, pixels, part.expires);
     }
   } catch (error) {
-    if (!isRemoved()) {
-      failed?.(error);
-      engine.refuse(number, error.message);
-    }
+    if (!isRemoved()) { failed?.(error); engine.refuse(number, error.message); }
   }
   return !isRemoved();
 }

@@ -18,6 +18,17 @@ test "terrain needs a source of heights" {
     assert error(with_ground(r#"{"type": "raster-dem", "url": "/a"}"#, "{}")) == "terrain has no source"
 }
 
+test "a terrain source takes other tiles and the ground asks again" {
+    let s = Style.from_json(r#"{"version": 8, "sources": {"t": {"type": "raster-dem", "tiles": ["/a/{z}/{x}/{y}.png"]}}, "terrain": {"source": "t"}, "layers": []}"#)?
+    s.terrain_is_new = false
+    let _ = s.change(r#"["setTiles", "t", ["/b/{z}/{x}/{y}.png"]]"#)?
+    let .Some(t) = s.terrain else { fail std.Malformed { at: 0 } }
+    assert s.terrain_is_new && t.spec.tiles == ["/b/{z}/{x}/{y}.png"]
+    let _ = s.change(r#"["setUrl", "t", "/h.json"]"#)?
+    let .Some(t2) = s.terrain else { fail std.Malformed { at: 0 } }
+    assert t2.spec.url == "/h.json" && t2.spec.tiles.len() == 0
+}
+
 test "the terrain can change, and keeps its source" {
     let s = Style.from_json(with_ground(r#"{"type": "raster-dem", "url": "/a"}"#, "null"))?
     let _ = s.change(r#"["setTerrain", {"source": "t"}]"#)?

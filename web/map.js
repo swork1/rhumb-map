@@ -69,8 +69,7 @@ export class Map extends SourceCalls {
   #layerListeners = new LayerListeners(this);
   #asked = false; // the page asks for features
   #leaving = false; // the page hears that the map goes
-  #removed = false;
-  #failures = []; // errors from downloads that the map has not told the page yet
+  #removed = false; #failures = []; // errors from downloads that the map has not told the page yet
 
   constructor(options) {
     const engine = new Engine();
@@ -343,7 +342,7 @@ export class Map extends SourceCalls {
   #problem(problem) {
     const at = this.#failures.findIndex((one) => problem.endsWith(one.message));
     if (at < 0) return new Error(problem);
-    const failed = this.#failures.splice(at, 1)[0];
+    const [failed] = this.#failures.splice(at, 1);
     return failed instanceof AJAXError ? new AJAXError(problem, failed.status, failed.statusText, failed.url, failed.body) : new Error(problem);
   }
 

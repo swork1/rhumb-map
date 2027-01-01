@@ -1,7 +1,7 @@
 // Tells a page when the style and the data of its map change.
 
 /** The calls that give a source other data, or a place. */
-const SOURCE_CALLS = ["addSource", "setData", "updateData", "setClusterOptions", "setImage"];
+const SOURCE_CALLS = ["addSource", "setData", "updateData", "setClusterOptions", "setImage", "setTiles", "setUrl"];
 const STATE_CALLS = ["setFeatureState", "removeFeatureState"];
 
 /** Fires `styledata` and `sourcedata`, `styledataloading` and `sourcedataloading`, and with each of them `data` or `dataloading`. */
