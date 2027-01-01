@@ -18,8 +18,8 @@ test "lam and alef become one letter, with alef's marks after it" {
     assert forms("لإ") == [0xFEF9]
     assert forms("لآ") == [0xFEF5]
     assert forms("الإسكندرية") == [0xFE8D, 0xFEF9, 0xFEB3, 0xFEDC, 0xFEE8, 0xFEAA, 0xFEAD, 0xFEF3, 0xFE94]
-    assert forms("لَا") == [0xFEFB, 0x64E]
-    assert forms("ل\u{650}ا") == [0xFEFB, 0x650]
+    assert forms("لَا") == [0xFEFB, 0xFE77]
+    assert forms("ل\u{650}ا") == [0xFEFB, 0xFE7B]
 }
 
 test "Persian letters join and take their own forms" {
@@ -36,11 +36,17 @@ test "Urdu letters join, and marks between letters do not stop them joining" {
     assert forms("ٹڈ") == [0xFB68, 0xFB89]
     assert forms("ہۂہ") == [0xFBA8, 0x6C2, 0xFBA7]
     assert forms("شاہراہِ فیصل کراچی پاکستان") == [
-        0xFEB7, 0xFE8E, 0xFBA8, 0xFEAE, 0xFE8D, 0xFBA6, 0x650, 0x20, 0xFED3, 0xFBFF, 0xFEBC, 0xFEDE,
+        0xFEB7, 0xFE8E, 0xFBA8, 0xFEAE, 0xFE8D, 0xFBA6, 0xFE7A, 0x20, 0xFED3, 0xFBFF, 0xFEBC, 0xFEDE,
         0x20, 0xFB90, 0xFEAE, 0xFE8D, 0xFB7C, 0xFBFD, 0x20, 0xFB58, 0xFE8E, 0xFB90, 0xFEB4, 0xFE98, 0xFE8E, 0xFEE5,
     ]
-    assert forms("ب\u{64E}ب") == [0xFE91, 0x64E, 0xFE90]
-    assert forms("ب\u{64E}") == [0xFE8F, 0x64E]
+    assert forms("ب\u{64E}ب") == [0xFE91, 0xFE77, 0xFE90]
+    assert forms("ب\u{64E}") == [0xFE8F, 0xFE76]
+}
+
+test "marks take their presentation forms, medial between joined letters and isolated elsewhere" {
+    assert forms("\u{633}\u{64E}\u{628}") == [0xFEB3, 0xFE77, 0xFE90]
+    assert forms("\u{633}\u{650}") == [0xFEB1, 0xFE7A]
+    assert forms("\u{627}\u{650}\u{628}") == [0xFE8D, 0xFE7A, 0xFE8F]
 }
 
 test "joiners join or stop joining, and are taken out afterwards" {

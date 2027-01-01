@@ -90,7 +90,23 @@ pub fn shape_arabic(text: str) -> str {
     let items: Vec<Item> = Vec.with_capacity(codes.len())
     for code in codes { items.push(Item { code, join: joining(code), form: .None, before: false }) }
     for i in 0..items.len() {
-        if items[i].join == .Transparent { continue }
+        if items[i].join == .Transparent {
+            let near_before = false
+            let j = i
+            while j > 0 {
+                j -= 1
+                if items[j].join != .Transparent { near_before = joins_forward(items[j].join); break }
+            }
+            let near_after = false
+            let k = i + 1
+            while k < items.len() {
+                if items[k].join != .Transparent { near_after = joins_backward(items[k].join); break }
+                k += 1
+            }
+            items[i].before = near_before
+            items[i].form = if near_before && near_after { .Medial } else { .Isolated }
+            continue
+        }
         let before = false
         let j = i
         while j > 0 {
@@ -120,7 +136,7 @@ pub fn shape_arabic(text: str) -> str {
                 let ligature = match items[next].code { 0x622 => 0xFEF5u64, 0x623 => 0xFEF7, 0x625 => 0xFEF9, 0x627 => 0xFEFB, _ => 0 }
                 if ligature != 0 {
                     out.push(ligature + if items[i].before { 1 } else { 0 })
-                    for j in i + 1..next { out.push(items[j].code) }
+                    for j in i + 1..next { out.push(shaped(items[j])) }
                     i = next + 1
                     continue
                 }
