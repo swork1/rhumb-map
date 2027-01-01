@@ -1,0 +1,245 @@
+/// Cuts fills along a grid, so their triangles and outlines bend around a globe.
+namespace fill
+
+/// How finely a fill at zoom `z` is cut: 128 at zoom 0, halving to 2. Matches MapLibre's globe settings.
+pub fn fill_granularity(z: u64) -> u64 {
+    if z >= 7 { 2 } else { 128 >> z }
+}
+
+pub fn Fill.subdivide(mut fill: Fill, gran: u64) {
+    if gran <= 1 { return }
+    let b = Builder { fill: Fill.new(fill.each() == 3), known: std.Map.new(), gran: gran.to_f64() }
+    let each = fill.each()
+    let count = fill.points.len() / each
+    for i in 0..(fill.triangles.len() / 3) {
+        let (a, c, d) = (fill.triangles[i * 3], fill.triangles[i * 3 + 1], fill.triangles[i * 3 + 2])
+        if a.to_u64() >= count || c.to_u64() >= count || d.to_u64() >= count { continue }
+        b.add_triangle(spot(fill, a.to_u64(), each), spot(fill, c.to_u64(), each), spot(fill, d.to_u64(), each))
+    }
+    for i in 0..(fill.edges.len() / 2) {
+        let (a, c) = (fill.edges[i * 2], fill.edges[i * 2 + 1])
+        if a.to_u64() >= count || c.to_u64() >= count { continue }
+        b.add_edge(spot(fill, a.to_u64(), each), spot(fill, c.to_u64(), each))
+    }
+    fill.points = b.fill.points
+    fill.triangles = b.fill.triangles
+    fill.edges = b.fill.edges
+}
+
+@derive(Copy)
+priv struct Spot {
+    x: f64,
+    y: f64,
+    group: f32,
+}
+
+priv fn spot(fill: Fill, index: u64, each: u64) -> Spot {
+    let at = index * each
+    Spot {
+        x: fill.points[at].to_f64(),
+        y: fill.points[at + 1].to_f64(),
+        group: if each == 3 { fill.points[at + 2] } else { 0.0 },
+    }
+}
+
+/// Vertices and triangles being built, with shared grid vertices looked up by place.
+priv struct Builder {
+    fill: Fill,
+    known: std.Map<(i64, i64, i64), u32>,
+    gran: f64,
+}
+
+/// The grid only ever matters near a tile; anything farther out is kept as it was.
+priv fn usable(at: Spot) -> bool {
+    at.x.is_finite() && at.y.is_finite() && at.x >= -2.0 && at.x <= 3.0 && at.y >= -2.0 && at.y <= 3.0
+}
+
+priv fn Builder.vertex(mut b: Builder, x: f64, y: f64, group: f32) -> u32 {
+    let key = ((x * 1048576.0).round().to_i64(), (y * 1048576.0).round().to_i64(), group.round().to_i64())
+    if b.known.get_cloned(key) is .Some(n) { return n }
+    let n = (b.fill.points.len() / b.fill.each()).to_u32()
+    b.fill.points.push(x.to_f32())
+    b.fill.points.push(y.to_f32())
+    if b.fill.each() == 3 { b.fill.points.push(group) }
+    b.known.insert(key, n)
+    n
+}
+
+priv fn Builder.push_raw(mut b: Builder, at: Spot) -> u32 {
+    let n = (b.fill.points.len() / b.fill.each()).to_u32()
+    b.fill.points.push(at.x.to_f32())
+    b.fill.points.push(at.y.to_f32())
+    if b.fill.each() == 3 { b.fill.points.push(at.group) }
+    n
+}
+
+priv fn Builder.add_raw_triangle(mut b: Builder, a: Spot, c: Spot, d: Spot) {
+    let i0 = b.push_raw(a)
+    let i1 = b.push_raw(c)
+    let i2 = b.push_raw(d)
+    for n in [i0, i1, i2] { b.fill.triangles.push(n) }
+}
+
+/// Adds the parts of one triangle in every grid cell it crosses, as a fan of triangles.
+priv fn Builder.add_triangle(mut b: Builder, a: Spot, c: Spot, d: Spot) {
+    if !usable(a) || !usable(c) || !usable(d) { b.add_raw_triangle(a, c, d); return }
+    let minx = std.num.min(a.x, std.num.min(c.x, d.x))
+    let maxx = std.num.max(a.x, std.num.max(c.x, d.x))
+    let miny = std.num.min(a.y, std.num.min(c.y, d.y))
+    let maxy = std.num.max(a.y, std.num.max(c.y, d.y))
+    let bx0 = (minx * b.gran).floor().to_i64()
+    let bx1 = (maxx * b.gran).ceil().to_i64()
+    let by0 = (miny * b.gran).floor().to_i64()
+    let by1 = (maxy * b.gran).ceil().to_i64()
+    if bx0 >= bx1 || by0 >= by1 { b.add_raw_triangle(a, c, d); return }
+    if bx1 - bx0 == 1 && by1 - by0 == 1 {
+        let i0 = b.vertex(a.x, a.y, a.group)
+        let i1 = b.vertex(c.x, c.y, a.group)
+        let i2 = b.vertex(d.x, d.y, a.group)
+        for n in [i0, i1, i2] { b.fill.triangles.push(n) }
+        return
+    }
+    let tri = [(a.x, a.y), (c.x, c.y), (d.x, d.y)]
+    for kx in bx0..bx1 {
+        let x0 = kx.to_f64() / b.gran
+        let x1 = (kx + 1).to_f64() / b.gran
+        let after = clip(tri[0..3], true, x0, false)
+        let strip = clip(after[0..after.len()], true, x1, true)
+        if strip.len() < 3 { continue }
+        let (smin, smax) = extent_y(strip)
+        let ky0 = (smin * b.gran).floor().to_i64()
+        let ky1 = (smax * b.gran).ceil().to_i64()
+        for ky in ky0..ky1 {
+            let y0 = ky.to_f64() / b.gran
+            let y1 = (ky + 1).to_f64() / b.gran
+            let below = clip(strip[0..strip.len()], false, y0, false)
+            let cell = clip(below[0..below.len()], false, y1, true)
+            b.fan(cell, a.group)
+        }
+    }
+}
+
+priv fn extent_y(poly: [(f64, f64)]) -> (f64, f64) {
+    let (low, high) = (poly[0].1, poly[0].1)
+    for p in poly {
+        low = std.num.min(low, p.1)
+        high = std.num.max(high, p.1)
+    }
+    (low, high)
+}
+
+/// The part of `poly` on one side of a grid line, keeping lower coordinates when `keep_low` is true.
+priv fn clip(poly: [(f64, f64)], vertical: bool, bound: f64, keep_low: bool) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = []
+    if poly.len() == 0 { return out }
+    let prev = poly[poly.len() - 1]
+    let prev_in = inside(prev, vertical, bound, keep_low)
+    for point in poly {
+        let now_in = inside(point, vertical, bound, keep_low)
+        if now_in != prev_in {
+            let (px, py) = prev
+            let (qx, qy) = point
+            if vertical {
+                let t = (bound - px) / (qx - px)
+                out.push((bound, py + t * (qy - py)))
+            } else {
+                let t = (bound - py) / (qy - py)
+                out.push((px + t * (qx - px), bound))
+            }
+        }
+        if now_in { out.push(point) }
+        prev = point
+        prev_in = now_in
+    }
+    out
+}
+
+priv fn inside(point: (f64, f64), vertical: bool, bound: f64, keep_low: bool) -> bool {
+    let v = if vertical { point.0 } else { point.1 }
+    if keep_low { v <= bound } else { v >= bound }
+}
+
+priv fn cleaned(poly: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = []
+    for p in poly {
+        if out.len() == 0 || apart(out[out.len() - 1], p) { out.push(p) }
+    }
+    while out.len() > 1 && !apart(out[0], out[out.len() - 1]) { out.truncate(out.len() - 1) }
+    out
+}
+
+priv fn apart(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) > 1e-24
+}
+
+priv fn Builder.fan(mut b: Builder, poly: Vec<(f64, f64)>, group: f32) {
+    let pts = cleaned(poly)
+    if pts.len() < 3 { return }
+    let (x0, y0) = pts[0]
+    let first = b.vertex(x0, y0, group)
+    let (px, py) = pts[1]
+    let prev = b.vertex(px, py, group)
+    for i in 2..pts.len() {
+        let (nx, ny) = pts[i]
+        let now = b.vertex(nx, ny, group)
+        let cross = (px - x0) * (ny - y0) - (py - y0) * (nx - x0)
+        if cross.abs() > 1e-18 && first != prev && prev != now && now != first {
+            for n in [first, prev, now] { b.fill.triangles.push(n) }
+        }
+        px = nx
+        py = ny
+        prev = now
+    }
+}
+
+/// Adds the pieces of an outline edge between grid lines, sharing their corners with the triangles.
+priv fn Builder.add_edge(mut b: Builder, a: Spot, c: Spot) {
+    if !usable(a) || !usable(c) {
+        let i0 = b.push_raw(a)
+        let i1 = b.push_raw(c)
+        if i0 != i1 { b.fill.edges.push(i0); b.fill.edges.push(i1) }
+        return
+    }
+    let ts = crossings(a, c, b.gran)
+    let start = b.vertex(a.x, a.y, a.group)
+    let prev = start
+    let last = 0.0
+    for i in 1..ts.len() {
+        let t = ts[i]
+        if t - last < 1e-12 || t <= 0.0 || t > 1.0 { continue }
+        last = t
+        let x = a.x + (c.x - a.x) * t
+        let y = a.y + (c.y - a.y) * t
+        let now = b.vertex(x, y, a.group)
+        if now != prev {
+            b.fill.edges.push(prev)
+            b.fill.edges.push(now)
+            prev = now
+        }
+    }
+}
+
+/// Where a segment crosses the grid lines, from 0 to 1 in order.
+priv fn crossings(a: Spot, c: Spot, gran: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    out.push(0.0)
+    out.push(1.0)
+    add_crossings(mut out, a.x, c.x, gran)
+    add_crossings(mut out, a.y, c.y, gran)
+    out.sort()
+    out
+}
+
+priv fn add_crossings(mut out: Vec<f64>, p0: f64, p1: f64, gran: f64) {
+    if p0 == p1 { return }
+    let lo = std.num.min(p0, p1)
+    let hi = std.num.max(p0, p1)
+    let first = (lo * gran).floor().to_i64() + 1
+    let last = (hi * gran).ceil().to_i64() - 1
+    if first > last { return }
+    let delta = p1 - p0
+    for k in first..=last {
+        let t = (k.to_f64() / gran - p0) / delta
+        if t > 0.0 && t < 1.0 { out.push(t) }
+    }
+}

@@ -44,6 +44,8 @@ pub struct Lines {
     /// The kind of each group of features, where they differ.
     kinds: Vec<Kind>,
     more: More,
+    /// How finely the lines are cut along the globe's grid.
+    granularity: u64,
     /// How many times as large as usual the tile is drawn, because it has no closer ones.
     larger: f64,
     /// The group of the feature that is drawn now.
@@ -61,7 +63,7 @@ pub struct Lines {
     pub order: Vec<u32>,
 }
 
-pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, kinds: [], more, larger: 1.0, group: 0, ways: [], longest: 0.0, corners: [], order: [] } }
+pub fn Lines.new(kind: Kind, more: More) -> Lines { Lines { kind, kinds: [], more, granularity: 1, larger: 1.0, group: 0, ways: [], longest: 0.0, corners: [], order: [] } }
 
 /// How long the longest part of a line is, in tile units.
 pub fn Lines.longest(lines: Lines) -> f64 { lines.longest }
@@ -104,7 +106,8 @@ pub fn Lines.add(mut lines: Lines, layer: rhumb_tile.Layer, groups: [Option<u64>
                 let at = Way { x: p.x.to_f64(), y: p.y.to_f64() }
                 if way.len() == 0 || way[way.len() - 1] != at { way.push(at) }
             }
-            lines.draw(way, part.closed, part.role == .Hole, feature.kind == rhumb_tile.AREA, layer.extent.to_f64(), if i < lines.ways.len() { lines.ways[i] } else { (0.0, 0.0) })
+            let drawn = if lines.granularity > 1 { subdivide_way(way, part.closed, lines.granularity, layer.extent.to_f64()) } else { way }
+            lines.draw(drawn, part.closed, part.role == .Hole, feature.kind == rhumb_tile.AREA, layer.extent.to_f64(), if i < lines.ways.len() { lines.ways[i] } else { (0.0, 0.0) })
         }
     }
 }
