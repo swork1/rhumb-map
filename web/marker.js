@@ -7,7 +7,7 @@ import { ANCHORS, classes, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
 
 const OPTIONS = { element: undefined, anchor: undefined, offset: [0, 0], color: "#3b82c4", scale: 1, draggable: false, clickTolerance: 3, rotation: 0, rotationAlignment: "auto", pitchAlignment: "auto",
-  className: "", opacity: undefined, occludedOpacity: 0.2, opacityWhenCovered: undefined };
+  className: "", opacity: undefined, occludedOpacity: 0.2, opacityWhenCovered: undefined, subpixelPositioning: false };
 const PIN = { width: 26, height: 36 };
 
 function pin(color, scale) {
@@ -131,6 +131,7 @@ export class Marker extends Evented {
   getPitchAlignment() { return this.#options.pitchAlignment === "auto" ? this.#options.rotationAlignment : this.#options.pitchAlignment; }
   /** On the "map" it lies flat on tilted ground. On the "viewport", or with "auto", it follows the rotation alignment. */
   setPitchAlignment(alignment = "auto") { return this.#set("pitchAlignment", alignment); }
+  setSubpixelPositioning(on = false) { return this.#set("subpixelPositioning", Boolean(on)); }
 
   addClassName(name) { this.#box.classList.add(...classes(name)); return this; }
   removeClassName(name) { this.#box.classList.remove(...classes(name)); return this; }
@@ -151,7 +152,7 @@ export class Marker extends Evented {
     const pitch = this.getPitchAlignment() === "map" ? this.#map.getPitch() : 0;
     const [right, down] = pointOf(offset);
     const turn = `${pitch ? ` rotateX(${pitch}deg)` : ""}${rotation ? ` rotate(${rotation}deg)` : ""}`;
-    moveTo(this.#box, "mapboxgl-marker", anchor, point.x + right, point.y + down, turn);
+    moveTo(this.#box, "mapboxgl-marker", anchor, point.x + right, point.y + down, !this.#options.subpixelPositioning, turn);
     if (this.#popup?.isOpen() && this.#popup.getLngLat() !== place) this.#popup.setLngLat(place);
     const now = performance.now();
     if (force || now - this.#asked >= 100) this.#look(now);

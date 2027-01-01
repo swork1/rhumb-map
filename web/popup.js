@@ -7,7 +7,7 @@ import { ANCHORS, classes, locate, moveTo } from "./placing.js";
 import { pointOf } from "./point.js";
 
 const OPTIONS = { closeButton: true, closeOnClick: true, closeOnMove: false, focusAfterOpen: true, anchor: undefined, offset: undefined, className: "",
-  maxWidth: "240px" };
+  maxWidth: "240px", subpixelPositioning: false };
 const CAN_FOCUS = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 export class Popup extends Evented {
@@ -91,6 +91,11 @@ export class Popup extends Evented {
 
   getOffset() { return this.#options.offset; }
 
+  setSubpixelPositioning(on = false) {
+    this.#options.subpixelPositioning = Boolean(on);
+    return this.#put();
+  }
+
   /** A number of pixels away from the place, a point, or a point for each anchor. */
   setOffset(offset) {
     this.#options.offset = offset;
@@ -130,7 +135,7 @@ export class Popup extends Evented {
     this.#place = place;
     const anchor = this.#options.anchor ?? this.#choose(point, width, height);
     const [right, down] = this.#offset(anchor);
-    moveTo(this.#box, "mapboxgl-popup", anchor, point.x + right, point.y + down);
+    moveTo(this.#box, "mapboxgl-popup", anchor, point.x + right, point.y + down, !this.#options.subpixelPositioning);
     return this;
   }
 

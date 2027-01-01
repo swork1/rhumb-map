@@ -131,6 +131,27 @@ test("a marker lies flat on tilted ground only when its pitch alignment says so"
   assert.equal(seen.level[1], "translate(-50%, -100%) translate(200px, 150px)");
 });
 
+test("a marker and a popup round to whole pixels unless subpixel positioning is on", async () => {
+  const seen = await run(({ map, Marker, Popup }) => {
+    const place = map.unproject([201.4, 151.6]);
+    const marker = new Marker().setLngLat(place).addTo(map);
+    const popup = new Popup({ anchor: "bottom" }).setLngLat(place).setText("x").addTo(map);
+    const fine = new Marker({ subpixelPositioning: true }).setLngLat(place).addTo(map);
+    const finePopup = new Popup({ anchor: "bottom", subpixelPositioning: true }).setLngLat(place).setText("x").addTo(map);
+    const at = (one) => /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(one.getElement().style.transform).slice(1).map(Number);
+    const before = [at(marker), at(popup), at(fine), at(finePopup)];
+    marker.setSubpixelPositioning(true);
+    popup.setSubpixelPositioning(true);
+    const on = [at(marker), at(popup)];
+    marker.setSubpixelPositioning(false);
+    popup.setSubpixelPositioning(false);
+    return { before, on, off: [at(marker), at(popup)] };
+  });
+  assert.deepEqual(seen.before, [[201, 152], [201, 152], [201.4, 151.6], [201.4, 151.6]]);
+  assert.deepEqual(seen.on, [[201.4, 151.6], [201.4, 151.6]]);
+  assert.deepEqual(seen.off, [[201, 152], [201, 152]]);
+});
+
 test("a marker turns with the map only when it should", async () => {
   const seen = await run(({ map, Marker }) => {
     const marker = new Marker({ rotation: 10 }).setLngLat([10, 20]).addTo(map);

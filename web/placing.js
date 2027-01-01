@@ -20,8 +20,9 @@ export function locate(map, place) {
 }
 
 /** Moves an element there. `kind` is the name of its class, which gets another one for the anchor. */
-export function moveTo(box, kind, anchor, x, y, more = "") {
+export function moveTo(box, kind, anchor, x, y, round, more = "") {
   for (const name of Object.keys(ANCHORS)) box.classList.toggle(`${kind}-anchor-${name}`, name === anchor);
   const [across, along] = ANCHORS[anchor];
-  box.style.transform = `translate(${across}%, ${along}%) translate(${Math.round(x)}px, ${Math.round(y)}px)${more}`;
+  const [atX, atY] = round ? [Math.round(x), Math.round(y)] : [x, y];
+  box.style.transform = `translate(${across}%, ${along}%) translate(${atX}px, ${atY}px)${more}`;
 }
