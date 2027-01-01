@@ -7,6 +7,7 @@ uniform mat4 matrix;
 uniform vec2 size;
 uniform float ratio;
 #include given
+#include globe_place
 layout(location = 0) in vec2 point;
 #include tilted
 layout(location = 1) in vec2 beside;
@@ -58,6 +59,31 @@ void main() {
   pattern = look(2).yzw;
   for (int i = 0; i < 4; i++) dashes[i] = look(3 + i);
 #endif
+#ifdef GLOBE
+  float reach = sizes.x + 0.5 / ratio;
+  #ifdef SHIFT
+    float sideways =
+    #ifdef BY
+      look(2).x;
+    #else
+      offset;
+    #endif
+  #endif
+  vec2 side_px = beside * reach;
+  #ifdef SHIFT
+    side_px += shift * sideways;
+  #endif
+  float line_scale = globe_line_scale(point.y);
+  float line_side = length(beside);
+  vec2 line_dir = line_side > 0.0 ? beside / line_side : vec2(1, 0);
+  vec2 line_step = line_dir / width() * line_scale;
+  vec4 line_start = globe_project(point + globeShift, point, 0.0, matrix);
+  vec4 line_end = globe_project(point + globeShift + line_step, point, 0.0, matrix);
+  vec2 line_ndc = line_end.xy / max(line_end.w, 0.01) - line_start.xy / max(line_start.w, 0.01);
+  fine = max(length(line_ndc * size * 0.5), ratio * 0.02);
+  vec2 tile_pt = point + globeShift + (side_px / width()) * line_scale;
+  gl_Position = globe_project(tile_pt, point, 0.0, matrix);
+#else
   gl_Position = matrix * vec4(point, 0, 1);
   float reach = sizes.x + 0.5 / ratio;
 #ifdef SHIFT
@@ -76,6 +102,7 @@ void main() {
     vec4 one = aside(side > 0.0 ? beside / side : vec2(1, 0));
     fine = max(length(one.xy * size) / max(gl_Position.w, 0.01) / 2.0, ratio * 0.02);
   }
+#endif
   away = around * reach;
 #ifdef GRADIENT
   clip_range = clip;
@@ -95,6 +122,7 @@ void main() {
 pub const LINE_PAINT: str = r#"
 precision highp float;
 #include taken
+#include globe_clip
 uniform float ratio;
 in float fine;
 in vec2 away;
@@ -140,6 +168,9 @@ out vec4 result;
   }
 #endif
 void main() {
+#ifdef GLOBE
+  clip_globe();
+#endif
   float from = length(away);
   float soft = (sizes.z * ratio + 1.0) / fine;
   float inner = sizes.y > 0.0 ? sizes.y + 0.5 / ratio : 0.0;

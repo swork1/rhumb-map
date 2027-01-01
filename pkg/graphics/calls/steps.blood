@@ -150,3 +150,9 @@ pub const DEPTH_END: f32 = 57.0
 /// A layer that the page draws itself: 0 on the screen, 1 on the screen with terrain, or 2 into a terrain tile; how it is drawn;
 /// the length of its id, its id as UTF-8 bytes, then for a terrain tile its zoom, column, row and world.
 pub const CUSTOM_LAYER: f32 = 58.0
+/// How the map bends onto the globe for what follows: the matrix (16), the clipping plane (4), where its tile lies in Mercator (4),
+/// its origin on the sphere (4), where that origin is in the tile (2), how strongly it bends and whether the tile clips at the
+/// antimeridian (2), and the translation within the tile (2). With no bend, the globe is off again.
+pub const GLOBE_TILE: f32 = 59.0
+/// The mesh of the tile on the globe: its shape and how many corners it has. With 0 for its shape, the ordinary square is drawn.
+pub const GLOBE_MESH: f32 = 60.0

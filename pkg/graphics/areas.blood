@@ -5,11 +5,16 @@ pub const PLACE: str = r#"
 uniform mat4 matrix;
 uniform vec2 size;
 #include given
+#include globe_place
 layout(location = 0) in vec2 point;
 out highp vec3 exact; // The place on the screen times how far away it is, and that, because WebGL mixes both as on the map.
 void main() {
 #include look
+#ifdef GLOBE
+  gl_Position = globe_project(point + globeShift, point, 0.0, matrix);
+#else
   gl_Position = matrix * vec4(point, 0, 1);
+#endif
   exact = vec3((gl_Position.xy + gl_Position.w) * 0.5 * size, gl_Position.w);
 }
 "#
@@ -18,8 +23,14 @@ void main() {
 pub const PLAIN: str = r#"
 precision mediump float;
 #include taken
+#include globe_clip
 out vec4 result;
-void main() { result = color; }
+void main() {
+#ifdef GLOBE
+  clip_globe();
+#endif
+  result = color;
+}
 "#
 
 /// How much a pixel of an edge shows, from 1 at the line to 0 a pixel away.
@@ -32,7 +43,13 @@ pub const SOFT: str = r#"
 precision highp float;
 #include taken
 #include soft_edge
+#include globe_clip
 in vec3 exact;
 out vec4 result;
-void main() { result = color * soft_edge(exact); }
+void main() {
+#ifdef GLOBE
+  clip_globe();
+#endif
+  result = color * soft_edge(exact);
+}
 "#

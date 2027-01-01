@@ -19,6 +19,7 @@ pub const HILLSHADE_PAINT: str = r#"
 precision highp float;
 uniform highp sampler2D slopeTable;
 uniform vec4 shade[15];
+#include globe_clip
 in highp vec2 place;
 out vec4 result;
 
@@ -42,6 +43,9 @@ float scaledSlope(float sl) {
 }
 
 void main() {
+#ifdef GLOBE
+  clip_globe();
+#endif
   float side = float(textureSize(slopeTable, 0).x);
   vec2 uv = (place * (side - 2.0) + 1.0) / side;
   vec2 stored = texture(slopeTable, uv).rg;

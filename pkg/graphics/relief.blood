@@ -5,11 +5,15 @@ pub const RELIEF_PAINT: str = r#"
 precision highp float;
 uniform highp sampler2D heights;
 uniform vec4 looks; // opacity, then 1 if the steps between the heights are to be seen
+#include globe_clip
 in highp vec2 place;
 out vec4 result;
 #include stops
 float at(ivec2 p) { return texelFetch(heights, p, 0).r; }
 void main() {
+#ifdef GLOBE
+  clip_globe();
+#endif
   vec2 p = place * float(textureSize(heights, 0).x - 4) + 2.0;
   ivec2 near = ivec2(p);
   float height = at(near);

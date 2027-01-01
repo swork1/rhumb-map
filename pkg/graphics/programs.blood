@@ -41,6 +41,8 @@ pub const PAT: f32 = 8.0
 pub const LIFT: f32 = 2.0
 /// All of those are below this.
 pub const PROGRAMS: u64 = 320
+/// Added to a program that draws on the globe.
+pub const GLOBE_PROGRAM: f32 = 512.0
 
 /// The two texts of a program. Nothing when there is none with this number.
 pub fn program(number: u64) -> Option<(str, str)> {
@@ -49,7 +51,9 @@ pub fn program(number: u64) -> Option<(str, str)> {
         let .Some((place, paint)) = program(base) else { return .None }
         return .Some((place, overdraw_paint(base, paint)))
     }
-    let (place, paint) = match number / 16 {
+    let globe = number >= 512
+    let base = if globe { number - 512 } else { number }
+    let (place, paint) = match base / 16 {
         0 => (PLACE, PLAIN),
         1 => (PLACE, SOFT),
         2 => (LINE_PLACE, LINE_PAINT),
@@ -73,20 +77,21 @@ pub fn program(number: u64) -> Option<(str, str)> {
         _ => { return .None }
     }
     let start = "#version 300 es\n#define ROW $ROW\n"
-    if number / 16 == 15 { return .Some(("$start${with_parts(PICTURE_PLACE)}", "$start#define BLEND ${number % 16}\n${LAYER_PAINT}")) }
+    if globe { start = "$start#define GLOBE\n" }
+    if base / 16 == 15 { return .Some(("$start${with_parts(PICTURE_PLACE, globe)}", "$start#define BLEND ${base % 16}\n${LAYER_PAINT}")) }
     // For outlines, the table has the color in the second place.
-    if number % 2 == 1 { start = "$start#define BY ${if number / 16 == 1 || number / 16 == 4 { 1u64 } else { 0 }}\n" }
-    if number / 16 == 4 && number / 2 % 2 == 1 { start = "$start#define LIFT\n" }
-    let own = number / 2 % 2 == 1 && number / 8 % 2 == 1
-    let side = if number / 16 == 7 { "AO" } else { "SHIFT" }
-    for (bit, word) in [(2u64, "DASH"), (4, side), (8, if own { "OWN" } else { "PAT" })] { if number / bit % 2 == 1 { start = "$start#define $word\n" } }
-    if number / 16 == 14 { start = "$start#define GRADIENT\n" }
-    .Some(("$start${with_parts(place)}", "$start${with_parts(paint)}"))
+    if base % 2 == 1 { start = "$start#define BY ${if base / 16 == 1 || base / 16 == 4 { 1u64 } else { 0 }}\n" }
+    if base / 16 == 4 && base / 2 % 2 == 1 { start = "$start#define LIFT\n" }
+    let own = base / 2 % 2 == 1 && base / 8 % 2 == 1
+    let side = if base / 16 == 7 { "AO" } else { "SHIFT" }
+    for (bit, word) in [(2u64, "DASH"), (4, side), (8, if own { "OWN" } else { "PAT" })] { if base / bit % 2 == 1 { start = "$start#define $word\n" } }
+    if base / 16 == 14 { start = "$start#define GRADIENT\n" }
+    .Some(("$start${with_parts(place, globe)}", "$start${with_parts(paint, globe)}"))
 }
 
 /// The pixel text of a program when the map shows how often each pixel is drawn. Most programs count as one, whatever color they have.
 pub fn overdraw_paint(number: u64, paint: str) -> str {
-    let family = number / 16
+    let family = number / 16 % 32
     if family == 8 || family == 9 || family == 17 || family == 18 || family == 19 { return paint.clone() }
     let body = std.text.join(paint.split("void main()"), "void painted()")
     let end = if family == 15 { "void main() { result = texelFetch(picture, ivec2(gl_FragCoord.xy), 0); }" }
@@ -95,13 +100,51 @@ pub fn overdraw_paint(number: u64, paint: str) -> str {
     "$body\n$end"
 }
 
-priv fn with_parts(text: str) -> str {
+priv fn with_parts(text: str, globe: bool) -> str {
     let lines: Vec<str> = []
+    let frames: Vec<u64> = [] // bit 0: a GLOBE guard, bit 1: its parent is hidden, bit 2: past #else
     for line in text.split("\n") {
         let words = line.trim().split(" ")
-        if words[0] == "#include" { lines.push(with_parts(part(words[1].clone()))) } else { lines.push(line.clone()) }
+        let first = words[0]
+        if first == "#ifdef" || first == "#ifndef" || first == "#if" {
+            let hidden = frames.len() > 0 && frame_hidden(frames[frames.len() - 1], globe)
+            let guard = first == "#ifdef" && words.len() > 1 && words[1] == "GLOBE"
+            frames.push((if guard { 1u64 } else { 0u64 }) + (if hidden { 2u64 } else { 0u64 }))
+            if guard || hidden { continue }
+        } else if first == "#endif" {
+            if frames.len() == 0 { lines.push(line.clone()); continue }
+            let top = frames[frames.len() - 1]
+            frames.truncate(frames.len() - 1)
+            let hidden = frames.len() > 0 && frame_hidden(frames[frames.len() - 1], globe)
+            if (top & 1) != 0 || hidden { continue }
+        } else if first == "#else" {
+            if frames.len() == 0 { lines.push(line.clone()); continue }
+            let top = frames[frames.len() - 1]
+            let hidden = frame_hidden(top, globe)
+            if (top & 1) != 0 { frames[frames.len() - 1] = top ^ 4; continue }
+            if hidden { continue }
+        } else if frames.len() > 0 && frame_hidden(frames[frames.len() - 1], globe) {
+            continue
+        }
+        if words[0] == "#include" && words.len() > 1 {
+            let name = words[1].clone()
+            if name == "globe_place" || name == "globe_clip" {
+                if globe { lines.push(with_parts(part(name), globe)) }
+            } else {
+                lines.push(with_parts(part(name), globe))
+            }
+        } else {
+            lines.push(line.clone())
+        }
     }
     std.text.join(lines, "\n")
+}
+
+priv fn frame_hidden(frame: u64, globe: bool) -> bool {
+    let parent = (frame & 2) != 0
+    if (frame & 1) == 0 { return parent }
+    if (frame & 4) != 0 { return parent || globe }
+    parent || !globe
 }
 
 priv fn part(name: str) -> str {
@@ -117,6 +160,8 @@ priv fn part(name: str) -> str {
         "height_at" => HEIGHT_AT,
         "stands" => STANDS,
         "fog" => FOG,
+        "globe_place" => GLOBE_PLACE,
+        "globe_clip" => GLOBE_CLIP_PART,
         // The graphics card refuses it, and says why.
         _ => "#error there is no part $name",
     }

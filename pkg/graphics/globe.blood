@@ -1,0 +1,137 @@
+namespace graphics
+
+/// Where a corner of a tile goes on the globe, and the numbers that say how strongly the map bends there. It is only in programs
+/// with `GLOBE`. The angles come from the Mercator place of the corner, and nearby corners are measured from the tile's origin so
+/// that float32 keeps its places at high zoom.
+pub const GLOBE_PLACE: str = r#"
+#ifdef GLOBE
+uniform highp mat4 globeMatrix;
+uniform highp vec4 globeClip;
+uniform highp vec4 globeTile;
+uniform highp vec4 globeOrigin;
+uniform highp vec2 globeOriginPos;
+uniform highp vec2 globeMix;
+uniform highp vec2 globeShift;
+out highp float v_tile_x;
+const float GLOBE_PI = 3.141592653589793;
+const float GLOBE_RADIUS = 6371008.8;
+
+// A place of a tile on the unit sphere, with the special tile corners sent to the poles.
+vec3 project_sphere(vec2 pt, vec2 raw_pt) {
+  vec2 merc = globeTile.xy + globeTile.zw * pt;
+  float lon = merc.x * GLOBE_PI * 2.0 + GLOBE_PI;
+  float t = exp(GLOBE_PI - merc.y * GLOBE_PI * 2.0);
+  float t2 = t * t;
+  float denom = t2 + 1.0;
+  float sin_sy = (t2 - 1.0) / denom;
+  float cos_sy = (2.0 * t) / denom;
+  vec3 pos = vec3(sin(lon) * cos_sy, sin_sy, cos(lon) * cos_sy);
+  if (raw_pt.y < -3.5) pos = vec3(0.0, 1.0, 0.0);
+  if (raw_pt.y > 4.5) pos = vec3(0.0, -1.0, 0.0);
+  return pos;
+}
+
+float globe_sin_small(float x) {
+  float x2 = x * x;
+  return x * (1.0 - x2 / 6.0 * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0 * (1.0 - x2 / 72.0 * (1.0 - x2 / 110.0 * (1.0 - x2 / 156.0))))));
+}
+
+float globe_expm1_small(float x) {
+  if (abs(x) >= 0.5) return exp(x) - 1.0;
+  return x * (1.0 + x / 2.0 * (1.0 + x / 3.0 * (1.0 + x / 4.0 * (1.0 + x / 5.0 * (1.0 + x / 6.0 * (1.0 + x / 7.0 * (1.0 + x / 8.0)))))));
+}
+
+vec3 globe_tile_origin() {
+  if (globeOrigin.w < 0.5) return vec3(0.0);
+  float t = globeOrigin.z;
+  float denom = t * t + 1.0;
+  float cos_sy = 2.0 * t / denom;
+  return vec3(globeOrigin.x * cos_sy, (t * t - 1.0) / denom, globeOrigin.y * cos_sy);
+}
+
+vec2 globe_angles_from_origin(vec2 pt) {
+  return globeTile.zw * (pt - globeOriginPos) * (GLOBE_PI * 2.0);
+}
+
+bool globe_near_origin(vec2 pt) {
+  if (globeOrigin.w < 0.5) return false;
+  vec2 delta = abs(globe_angles_from_origin(pt));
+  return delta.x <= GLOBE_PI * 0.5 && delta.y <= GLOBE_PI * 0.5;
+}
+
+// The same as project_sphere, from small differences of angles when the place is near the tile's origin.
+vec3 project_sphere_offset(vec2 pt, vec2 raw_pt) {
+  if (!globe_near_origin(pt)) return project_sphere(pt, raw_pt) - globe_tile_origin();
+  if (raw_pt.y < -3.5) return vec3(0.0, 1.0, 0.0) - globe_tile_origin();
+  if (raw_pt.y > 4.5) return vec3(0.0, -1.0, 0.0) - globe_tile_origin();
+  vec2 delta = globe_angles_from_origin(pt);
+  float sin_x0 = globeOrigin.x;
+  float cos_x0 = globeOrigin.y;
+  float t0 = globeOrigin.z;
+  float t0_2 = t0 * t0;
+  float e = globe_expm1_small(-delta.y);
+  float t = t0 + t0 * e;
+  float denom = (t * t + 1.0) * (t0_2 + 1.0);
+  float d_sin_sy = 2.0 * t0_2 * e * (2.0 + e) / denom;
+  float d_cos_sy = 2.0 * t0 * e * (1.0 - t * t0) / denom;
+  float cos_sy = 2.0 * t0 / (t0_2 + 1.0) + d_cos_sy;
+  float sin_dx = globe_sin_small(delta.x);
+  float half_sin_dx = globe_sin_small(delta.x * 0.5);
+  float cos_dx_minus_one = -2.0 * half_sin_dx * half_sin_dx;
+  float d_sin_x = sin_x0 * cos_dx_minus_one + cos_x0 * sin_dx;
+  float d_cos_x = cos_x0 * cos_dx_minus_one - sin_x0 * sin_dx;
+  return vec3(
+    sin_x0 * d_cos_sy + d_sin_x * cos_sy,
+    d_sin_sy,
+    cos_x0 * d_cos_sy + d_cos_x * cos_sy
+  );
+}
+
+// The depth that hides the far side of the planet.
+float globe_clip_z(vec3 sphere_pos) {
+  return 1.0 - min(dot(sphere_pos, globeClip.xyz) + globeClip.w, 0.5);
+}
+
+vec4 globe_project(vec2 pt, vec2 raw_pt, float elev, mat4 flat_matrix) {
+  v_tile_x = pt.x;
+  vec3 sphere = project_sphere_offset(pt, raw_pt);
+  vec3 origin = globe_tile_origin();
+  vec3 elevated = sphere * (1.0 + elev / GLOBE_RADIUS) + origin * (elev / GLOBE_RADIUS);
+  vec4 globe_pos = globeMatrix * vec4(elevated, 1.0);
+  globe_pos.z = globe_clip_z(elevated) * globe_pos.w;
+  if (globeMix.x > 0.999) return globe_pos;
+  vec4 flat_pos = flat_matrix * vec4(pt, 0.0, 1.0);
+  vec4 result = globe_pos;
+  result.xyw = mix(flat_pos.xyw, globe_pos.xyw, globeMix.x);
+  result.z = mix(0.0, globe_pos.z, clamp((globeMix.x - 0.2) / 0.8, 0.0, 1.0));
+  if (raw_pt.y < -3.5 || raw_pt.y > 4.5) {
+    result = globe_pos;
+    const float poles_hidden_anim_percentage = 0.02;
+    result.z = mix(globe_pos.z, 100.0, pow(max((1.0 - globeMix.x) / poles_hidden_anim_percentage, 0.0), 8.0));
+  }
+  return result;
+}
+
+// How much wider a line has to be in tile units so that it keeps its width on the screen across latitudes.
+float globe_cos_lat(float tile_y) {
+  float merc_y = globeTile.y + globeTile.w * tile_y;
+  float t = exp(GLOBE_PI - merc_y * GLOBE_PI * 2.0);
+  return 2.0 * t / (t * t + 1.0);
+}
+
+float globe_line_scale(float tile_y) {
+  return mix(1.0, 1.0 / max(globe_cos_lat(tile_y), 1e-6), globeMix.x);
+}
+#endif
+"#
+
+/// Drops what is beyond the tile's sides when the tile wraps around the antimeridian. It is only in programs with `GLOBE`.
+pub const GLOBE_CLIP_PART: str = r#"
+#ifdef GLOBE
+in highp float v_tile_x;
+uniform highp vec2 globeMix;
+void clip_globe() {
+  if (globeMix.y > 0.5 && (v_tile_x < 0.0 || v_tile_x >= 1.0)) discard;
+}
+#endif
+"#

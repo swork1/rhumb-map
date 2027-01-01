@@ -1,0 +1,158 @@
+namespace graphics
+
+priv fn is_type(word: str) -> bool {
+    match word {
+        "mat4" => true,
+        "vec2" => true,
+        "vec3" => true,
+        "vec4" => true,
+        "float" => true,
+        "int" => true,
+        "bool" => true,
+        "sampler2D" => true,
+        _ => false,
+    }
+}
+
+priv fn is_taken(name: str) -> bool {
+    for word in TAKES.split(" ") { if word == name { return true } }
+    false
+}
+
+/// The names of the uniforms a shader text declares.
+priv fn uniform_names(text: str) -> Vec<str> {
+    let names: Vec<str> = []
+    for line in text.split("\n") {
+        let body = line.trim()
+        if !body.starts_with("uniform ") { continue }
+        let words = body.split(" ")
+        let at = 1u64
+        while at < words.len() && !is_type(words[at].clone()) { at += 1 }
+        at += 1
+        let stop = false
+        for i in at..words.len() {
+            if stop { break }
+            for piece in words[i].split(",") {
+                let semi = piece.split(";")
+                let raw = semi[0].trim().split("[")[0].trim()
+                if raw.len > 0 { names.push(raw.clone()) }
+                if semi.len() > 1 { stop = true; break }
+            }
+        }
+    }
+    names
+}
+
+test "globe programs have all their parts and take only what programs take" {
+    for base in [WITH_AREA, WITH_OUTLINE, WITH_LINE, WITH_PATTERN, WITH_PICTURE, WITH_HILLSHADE, WITH_RELIEF, WITH_HEAT_POINTS, WITH_GRADIENT] {
+        for added in [GLOBE_PROGRAM, COUNTED_PROGRAM + GLOBE_PROGRAM] {
+            let number = (base + added).to_u64()
+            let .Some((place, paint)) = program(number) else { fail std.Malformed { at: number } }
+            for text in [place, paint] {
+                assert text.contains("#define GLOBE\n")
+                assert text.contains("void main()")
+                assert !text.contains("#error") && !text.contains("#include")
+                for name in uniform_names(text) { assert is_taken(name) }
+            }
+        }
+    }
+}
+
+/// A GLOBE_TILE step whose numbers say where they are, with its mix turned on or off.
+priv fn globe_tile_step(on: bool) -> Vec<f32> {
+    let step: Vec<f32> = [GLOBE_TILE]
+    for i in 0..34u64 { step.push((i + 1).to_f32()) }
+    step[31] = if on { 0.8 } else { 0.0 }
+    step[32] = 1.0
+    step
+}
+
+priv fn add_all(mut steps: Vec<f32>, numbers: Vec<f32>) { for n in numbers { steps.push(n) } }
+
+/// Where each DRAW starts, after the first TARGET.
+priv fn draw_starts(calls: Vec<f32>) -> Vec<u64> {
+    let all: Vec<u64> = []
+    let at = 6u64
+    while at < calls.len() {
+        assert calls[at] == DRAW
+        all.push(at)
+        at += DRAW_STARTS + calls[at + 10].to_u64()
+    }
+    all
+}
+
+/// The numbers given to a uniform of a DRAW call.
+priv fn given(calls: Vec<f32>, draw: u64, want: f32) -> Vec<f32> {
+    let all: Vec<f32> = []
+    let at = draw + DRAW_STARTS
+    let end = draw + DRAW_STARTS + calls[draw + 10].to_u64()
+    while at < end {
+        let place = calls[at]
+        let size = calls[at + 1]
+        at += 2
+        if size > 0.0 {
+            if place == want { for i in 0..size.to_u64() { all.push(calls[at + i]) } }
+            at += size.to_u64()
+        } else {
+            at += 3
+        }
+    }
+    all
+}
+
+test "a globe tile draws its programs and mesh, then turns off cleanly" {
+    let steps: Vec<f32> = []
+    add_all(mut steps, globe_tile_step(true))
+    for n in [GLOBE_MESH, 7.0, 42.0] { steps.push(n) }
+    for n in [TRIANGLES, 7.0, 3.0, 6.0, 2.0, 1.0, 0.0, 0.0, 1.0] { steps.push(n) }
+    for n in EVERYWHERE { steps.push(n) }
+    steps.push(RASTER)
+    for _ in 0..28 { steps.push(0.0) }
+    add_all(mut steps, globe_tile_step(false))
+    for n in [GLOBE_MESH, 0.0, 0.0] { steps.push(n) }
+    for n in [TRIANGLES, 9.0, 3.0, 6.0, 2.0, 1.0, 0.0, 0.0, 1.0] { steps.push(n) }
+    for n in EVERYWHERE { steps.push(n) }
+    let calls = calls_of(steps, 300.0, 200.0, 2.0, 0.9396926, false)
+    let at = draw_starts(calls)
+    assert at.len() == 3
+    // Areas and pictures on the globe use the mesh and the globe programs.
+    for which in [0u64, 1u64] {
+        let d = at[which]
+        assert calls[d + 1] == if which == 0 { GLOBE_PROGRAM + WITH_AREA } else { GLOBE_PROGRAM + WITH_PICTURE }
+        assert calls[d + 5] == 7.0 && calls[d + 7] == CORNERS
+        if which == 0 { assert calls[d + 8] == 3.0 && calls[d + 9] == 6.0 }
+        else { assert calls[d + 8] == 0.0 && calls[d + 9] == 42.0 }
+        assert given(calls, d, GLOBE_MATRIX).len() == 16
+        assert given(calls, d, GLOBE_CLIP).len() == 4
+        assert given(calls, d, GLOBE_TILE_DATA).len() == 4
+        assert given(calls, d, GLOBE_ORIGIN).len() == 4
+        assert given(calls, d, GLOBE_ORIGIN_POS).len() == 2
+        assert given(calls, d, GLOBE_MIX) == [0.8, 1.0]
+        assert given(calls, d, GLOBE_SHIFT) == [33.0, 34.0]
+        assert given(calls, d, GLOBE_MATRIX) == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]
+    }
+    // Without a globe tile, the flat program and its own shape are back, and it takes no globe numbers.
+    let d = at[2]
+    assert calls[d + 1] == WITH_AREA && calls[d + 5] == 9.0 && calls[d + 7] == CORNERS
+    for place in [GLOBE_MATRIX, GLOBE_CLIP, GLOBE_TILE_DATA, GLOBE_ORIGIN, GLOBE_ORIGIN_POS, GLOBE_MIX, GLOBE_SHIFT] {
+        assert given(calls, d, place).len() == 0
+    }
+}
+
+test "without globe steps the calls are the flat calls they always were" {
+    let steps: Vec<f32> = [CLEAR, 0.1, 0.2, 0.3, 0.0, TRIANGLES, 7.0, 3.0, 6.0, 2.0, 1.0, 0.0, 0.0, 1.0]
+    for n in EVERYWHERE { steps.push(n) }
+    let calls = calls_of(steps, 300.0, 200.0, 2.0, 0.9396926, false)
+    let want: Vec<f32> = [TARGET, 0.0, 0.0, 300.0, 200.0, 0.0, WIPE, 7.0, 0.1, 0.2, 0.3, 0.0, DRAW, WITH_AREA, 0.0, MARKED, 2.0, 7.0, 0.0, CORNERS, 3.0, 6.0, 41.0, MATRIX, 16.0]
+    for n in EVERYWHERE { want.push(n) }
+    for n in [SIZE, 2.0, 300.0, 200.0, RATIO, 1.0, 2.0, TILTED_BY, 4.0, 1.0, 0.0, 0.0, 0.0, ROLL, 2.0, 1.0, 0.0, COLOR, 4.0, 1.0, 0.0, 0.0, 1.0] { want.push(n) }
+    assert calls.len() == want.len()
+    for i in 0..want.len() { assert calls[i] == want[i] }
+    // A flat picture is still the flat picture, with the whole screen as its shape.
+    let flat: Vec<f32> = [RASTER]
+    for _ in 0..28 { flat.push(0.0) }
+    let drawn = calls_of(flat, 300.0, 200.0, 2.0, 0.9396926, false)
+    let at = draw_starts(drawn)
+    assert at.len() == 1 && drawn[at[0] + 1] == WITH_PICTURE && drawn[at[0] + 5] == WHOLE && drawn[at[0] + 7] == STRIP
+    assert given(drawn, at[0], GLOBE_MATRIX).len() == 0
+}

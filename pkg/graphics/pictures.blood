@@ -4,11 +4,17 @@ namespace graphics
 pub const PICTURE_PLACE: str = r#"
 uniform mat4 matrix;
 uniform vec4 rect;
+#include globe_place
 layout(location = 0) in vec2 point;
 out highp vec2 place;
 void main() {
+#ifdef GLOBE
+  gl_Position = globe_project(point, point, 0.0, matrix);
+  place = mix(rect.xy, rect.zw, clamp(point, 0.0, 1.0));
+#else
   gl_Position = matrix * vec4(point, 0, 1);
   place = mix(rect.xy, rect.zw, point);
+#endif
 }
 "#
 
@@ -19,9 +25,13 @@ uniform sampler2D atlas;
 uniform float opacity;
 uniform vec4 adjust; // hue (rad), bmin, bmax, sat
 uniform float contrast;
+#include globe_clip
 in vec2 place;
 out vec4 result;
 void main() {
+#ifdef GLOBE
+  clip_globe();
+#endif
   vec4 c = texture(atlas, place);
   vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
   if (adjust.x != 0.0) {
