@@ -83,6 +83,23 @@ test "marks between letters do not break joining or order" {
     assert bidi_visual("بَ") == "َب"
 }
 
+priv fn bidi_letter(code: u64) -> Letter { Letter { code, advance: 10.0, scale: 1.0, high: LETTER, down: 1.0 } }
+
+test "a line of right-to-left words is reversed, and lines stay in order" {
+    let text = "ابج دهو"
+    let letters = [bidi_letter(c.to_u64()) for c in text.chars()]
+    let how = Lines { most: 40.0, height: 30.0, spacing: 0.0, align: (0.0, 0.0), justify: 0.0 }
+    assert line_ends(letters, how) == [4, 7]
+    let laid = lay_out(letters, line_ends(letters, how), how)
+    let first: Vec<u64> = []
+    let second: Vec<u64> = []
+    let y0 = laid.letters[0].y
+    for put in laid.letters {
+        if put.y == y0 { first.push(put.letter) } else { second.push(put.letter) }
+    }
+    assert first == [2, 1, 0] && second == [6, 5, 4]
+}
+
 test "each line of a right-to-left paragraph keeps its own words" {
     let text = "شارع الملك"
     let codes = [c.to_u64() for c in text.chars()]

@@ -88,12 +88,17 @@ pub fn lay_out(letters: Vec<Letter>, ends: Vec<u64>, how: Lines) -> Text {
     for size in sizes { whole += size.0 }
     let plain = sizes.all({ size => size.0 == how.height })
     let y = if plain { 0.5 * how.height - MIDDLE - how.align.1 * whole } else { -how.align.1 * whole }
+    // Only texts that go from right to left need the bidirectional algorithm.
+    let rtl = letters.any({ l => is_rtl(l.code) })
+    let codes: Vec<u64> = if rtl { [l.code for l in letters] } else { [] }
+    let analysis = if rtl { levels(codes) } else { Levels { values: [], bases: [] } }
     for i in 0..lines.len() {
         let x = (longest - lengths[i]) * how.justify - longest * how.align.0
-        for letter in lines[i].0..lines[i].1 {
-            let l = letters[letter]
-            all.push(Put { letter, x, y: y + (sizes[i].1 - l.high * l.scale) * l.down })
-            x += l.advance * l.scale + how.spacing
+        let (from, to) = lines[i]
+        if rtl {
+            for letter in visual_order(codes, analysis, from, to) { x = put_letter(mut all, letters, letter, x, y, sizes[i], how.spacing) }
+        } else {
+            for letter in from..to { x = put_letter(mut all, letters, letter, x, y, sizes[i], how.spacing) }
         }
         y += sizes[i].0
     }
@@ -101,12 +106,24 @@ pub fn lay_out(letters: Vec<Letter>, ends: Vec<u64>, how: Lines) -> Text {
     Text { letters: all, room: Box { left, top, right: left + longest, bottom: top + whole }, lines: lines.len() }
 }
 
+/// Puts one letter in a line, and says where the next one starts.
+priv fn put_letter(mut all: Vec<Put>, letters: Vec<Letter>, letter: u64, x: f64, y: f64, size: (f64, f64), spacing: f64) -> f64 {
+    let l = letters[letter]
+    if is_invisible(l.code) { return x }
+    all.push(Put { letter, x, y: y + (size.1 - l.high * l.scale) * l.down })
+    x + l.advance * l.scale + spacing
+}
+
+/// Whether a letter is a control that takes no room and is not drawn, such as a joiner or a direction mark.
+pub fn is_invisible(code: u64) -> bool { code == 0x200C || code == 0x200D || code == 0x200E || code == 0x200F }
+
 /// How far it is from a line to the next, and how much of that its letters take. Large letters and images make a line higher.
 priv fn size_of(letters: Vec<Letter>, from: u64, to: u64, height: f64) -> (f64, f64) {
     let scale: f64 = 0.0
     let image: f64 = 0.0
     for i in from..to {
         let l = letters[i]
+        if is_invisible(l.code) { continue }
         if l.code == IMAGE { image = std.num.max(image, l.high * l.scale) } else { scale = std.num.max(scale, l.scale) }
     }
     if scale == 0.0 { scale = 1.0 }
@@ -115,16 +132,22 @@ priv fn size_of(letters: Vec<Letter>, from: u64, to: u64, height: f64) -> (f64, 
 }
 
 priv fn length_of(letters: Vec<Letter>, from: u64, to: u64, spacing: f64) -> f64 {
-    if from == to { return 0.0 }
-    let length = -spacing
-    for i in from..to { length += letters[i].advance * letters[i].scale + spacing }
+    let length: f64 = 0.0
+    let count: u64 = 0
+    for i in from..to {
+        let l = letters[i]
+        if is_invisible(l.code) { continue }
+        if count > 0 { length += spacing }
+        length += l.advance * l.scale
+        count += 1
+    }
     length
 }
 
 /// Where each line ends. It tries to make all lines about as long as each other, and none much longer than allowed.
 pub fn line_ends(letters: Vec<Letter>, how: Lines) -> Vec<u64> {
     let whole: f64 = 0.0
-    for l in letters { whole += l.advance * l.scale + how.spacing }
+    for l in letters { if !is_invisible(l.code) { whole += l.advance * l.scale + how.spacing } }
     let count = if whole > 0.0 && how.most > 0.0 { std.num.max((whole / how.most).ceil(), 1.0) } else { 1.0 }
     let target = if how.most > 0.0 { whole / count } else { 0.0 }
     // With this space in the text, whoever wrote it says where Chinese or Japanese can break.
@@ -133,7 +156,7 @@ pub fn line_ends(letters: Vec<Letter>, how: Lines) -> Vec<u64> {
     let at: f64 = 0.0
     for i in 0..letters.len() {
         let code = letters[i].code
-        if !is_space(code) { at += letters[i].advance * letters[i].scale + how.spacing }
+        if !is_space(code) && !is_invisible(code) { at += letters[i].advance * letters[i].scale + how.spacing }
         if i + 1 == letters.len() { break }
         let next = letters[i + 1].code
         let anywhere = breaks_anywhere(code)
@@ -153,7 +176,17 @@ pub fn line_ends(letters: Vec<Letter>, how: Lines) -> Vec<u64> {
         next = breaks[next - 1].last
     }
     ends.reverse()
-    ends
+    // A paragraph separator starts a new line too, wherever the lines would otherwise end.
+    let split: Vec<u64> = []
+    let start: u64 = 0
+    for end in ends {
+        for i in start..end {
+            if letters[i].code == 0x1C && i + 1 < end { split.push(i + 1) }
+        }
+        split.push(end)
+        start = end
+    }
+    split
 }
 
 /// The break here, after the best of all ways to get here.
@@ -175,7 +208,7 @@ priv fn badness_of(length: f64, target: f64, cost: f64, is_end: bool) -> f64 {
 
 priv const NEW_LINE: u64 = 10
 
-pub fn is_space(code: u64) -> bool { code >= 9 && code <= 13 || code == 32 }
+pub fn is_space(code: u64) -> bool { code >= 9 && code <= 13 || code == 0x1C || code == 32 }
 
 /// Whether a line can end after this: an image, a space, a sign, or a hyphen. It can also end before a bracket opens.
 priv fn breaks_after(code: u64) -> bool {
