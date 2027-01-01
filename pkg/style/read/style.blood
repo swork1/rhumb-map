@@ -3,7 +3,7 @@ namespace style
 
 priv fn read_style(root: std.json.Cursor, base: str, state: str) -> Style fails { BadStyle, std.json.Bad } {
     need_kind(root, .Object, "the style", "an object")?
-    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], sorts: [], free_sorts: [], roundings: [], free_roundings: [], ends: [], free_ends: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, roll: .None, center: .None, sprites: [], glyphs: .None, font_faces: [], terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), state: with_values(read_state(root)?, state)?, softly: [], unsupported: [] }
+    let style = Style { layers: [], layer_count: 0, written: [], known: [], rest: [], sources: [], filters: [], free_filters: [], sorts: [], free_sorts: [], roundings: [], free_roundings: [], ends: [], free_ends: [], layouts: [], free_layouts: [], zoom: .None, bearing: .None, pitch: .None, roll: .None, center: .None, sprites: [], glyphs: .None, font_faces: [], terrain: .None, terrain_is_new: false, sky: .None, light: Light.usual(), projection: Projection.none(), state: with_values(read_state(root)?, state)?, softly: [], unsupported: [] }
     style.read_parts(root, base)?
     style
 }
@@ -34,7 +34,10 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
                 layers = .Some(value)
             }
             "zoom" => { style.zoom = .Some(number(value, "zoom", -1000.0, 1000.0)?) }
-            "projection" => { if !is_mercator(value)? { style.unsupported.push("projection") } }
+            "projection" => {
+                style.projection = Projection.read(style, raw_rest)?
+                if !style.projection.is_mercator() { style.unsupported.push("projection") }
+            }
             "sprite" => {
                 let (sprites, rewritten) = read_sprites(value, base)?
                 style.sprites = sprites
@@ -96,21 +99,9 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
     style.known = known
 }
 
-priv fn is_mercator(value: std.json.Cursor) -> bool fails { BadStyle, std.json.Bad } {
-    match tiles.kind_of(value)? {
-        .Null => true,
-        .Str => tiles.str_of(value)? == "mercator",
-        .Object => {
-            let found = tiles.member(value, "type")?
-            if found is .None { found = tiles.member(value, "name")? }
-            let .Some(kind) = found else { return true }
-            tiles.kind_of(kind)? == .Str && tiles.str_of(kind)? == "mercator"
-        }
-        _ => fail BadStyle { at: "projection", why: "must be text or an object" },
-    }
-}
-
 pub fn Style.set_projection(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
-    if json is .Some(text) && !is_mercator(std.json.Cursor.new(std.bytes.of_str(text)))? { style.unsupported.push("projection") }
+    let updated = Projection.read(style, json ?? "")?
+    if !updated.is_mercator() { style.unsupported.push("projection") }
+    style.projection = updated
     style.put_rest("projection", json)
 }

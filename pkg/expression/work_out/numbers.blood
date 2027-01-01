@@ -48,6 +48,18 @@ priv fn bezier(a: f64, b: f64, t: f64) -> f64 {
     3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
 }
 
+/// A projection partway from `a` to `b`.
+priv fn projection_between(a: Value, b: Value, part: f64) -> Value fails { NoValue } {
+    .Projection { from: projection_name(a)?, to: projection_name(b)?, transition: part }
+}
+
+priv fn projection_name(value: Value) -> str fails { NoValue } {
+    if value is .Text { text } { return text.clone() }
+    if value is .Projection { from, .. } { return from.clone() }
+    if value is .List { items } && items.len() == 3 && items[0] is .Text { text } { return text.clone() }
+    fail NoValue { why: "cannot go from ${value.type_of().name()} to another as a projection" }
+}
+
 /// Something between two values, if they are of the same kind and there is something.
 pub fn Value.between(from: Value, to: Value, part: f64) -> Option<Value> { .Some(mix(from, to, .Rgb, part) catch { NoValue { .. } => { return .None } }) }
 

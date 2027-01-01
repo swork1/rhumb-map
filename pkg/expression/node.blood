@@ -88,6 +88,7 @@ pub enum Op {
     ToNumber
     ToFlag
     ToColor
+    ToProjection
     ToImage
     ToFormatted
     /// What each argument is.

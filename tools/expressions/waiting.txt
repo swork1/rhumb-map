@@ -1,23 +1,17 @@
 # Tests of expressions that we do not get right yet: a name, or how the names begin. This list only gets shorter.
-global-state/projection
-global-state/projection-invalid-value
 interpolate-hcl/linear-color-array
 interpolate-hcl/uninterpolable-output/null
 interpolate-hcl/uninterpolable-output/number-array
-interpolate-hcl/uninterpolable-output/projection
 interpolate-lab/linear-color-array
 interpolate-lab/uninterpolable-output/null
 interpolate-lab/uninterpolable-output/number-array
-interpolate-lab/uninterpolable-output/projection
 interpolate-oklab/linear-color-array
 interpolate-oklch/linear-color-array
 interpolate/linear-color-array
 interpolate/linear-number-array
-interpolate/projection
 interpolate/uninterpolable-output/null
 legacy/identity/color_array
 legacy/identity/enum-default
 legacy/identity/number_array
 legacy/identity/padding
 semiliteral/text-variable-anchor-offset
-step/projection

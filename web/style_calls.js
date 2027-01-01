@@ -51,7 +51,12 @@ export class StyleCalls extends Moves {
 
   /** Only `mercator` is drawn; any other projection warns and the map stays flat. */
   setProjection(projection) { return this.#change("setProjection", projection); }
-  getProjection() { return { name: "mercator", type: "mercator" }; }
+  getProjection() {
+    const p = this.getStyle()?.projection;
+    if (p == null) return { name: "mercator", type: "mercator" };
+    const type = typeof p === "string" ? p : p.type ?? p.name ?? "mercator";
+    return Array.isArray(type) ? { type } : { name: (typeof p !== "string" && p.name) || type, type };
+  }
 
   /** Values for all of the style, which its layers use with `["global-state", name]`. `null` is the default that the style has. */
   setGlobalStateProperty(name, value) { return this.#change("setGlobalStateProperty", name, value); }

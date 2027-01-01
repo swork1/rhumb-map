@@ -1,0 +1,42 @@
+namespace style
+
+priv fn with_projection(value: str) -> Style fails { BadStyle } {
+    Style.from_json("{\"version\": 8, \"sources\": {}, \"layers\": [], \"projection\": $value}")?
+}
+
+test "a projection is mercator unless the style says otherwise" {
+    let none = Style.from_json(r#"{"version": 8, "sources": {}, "layers": []}"#)?
+    assert none.projection.is_mercator() && none.projection.globeness_at(5.0) == 0.0 && none.unsupported.len() == 0
+    for value in [r#""mercator""#, r#"{"type": "mercator"}"#, r#"{"name": "mercator"}"#, "null"] {
+        let s = with_projection(value)?
+        assert s.projection.is_mercator() && s.unsupported.len() == 0
+    }
+    let flat = with_projection(r#""vertical-perspective""#)?
+    assert !flat.projection.is_mercator() && flat.projection.globeness_at(5.0) == 1.0 && flat.unsupported == ["projection"]
+    let globe = with_projection(r#"{"type": "globe"}"#)?
+    assert !globe.projection.is_mercator() && globe.unsupported == ["projection"]
+    assert globe.projection.globeness_at(10.0) == 1.0 && globe.projection.globeness_at(11.0) == 1.0
+    assert globe.projection.globeness_at(11.5) == 0.5 && globe.projection.globeness_at(12.0) == 0.0 && globe.projection.globeness_at(14.0) == 0.0
+    assert globe.projection.raw == r#"{"type": "globe"}"#
+}
+
+test "projection expressions and global state change what the map shows" {
+    let stated = Style.from_json(r#"{"version": 8, "state": {"p": {"default": "vertical-perspective"}}, "sources": {}, "layers": [], "projection": {"type": ["global-state", "p"]}}"#)?
+    assert !stated.projection.is_mercator() && stated.unsupported == ["projection"] && stated.projection.globeness_at(5.0) == 1.0
+    assert stated.change(r#"["setGlobalStateProperty", "p", "mercator"]"#)? == ["projection"]
+    assert !stated.projection.is_mercator() && stated.projection.globeness_at(5.0) == 0.0
+    assert stated.change(r#"["setGlobalStateProperty", "p", "globe"]"#)? == ["projection"]
+    assert stated.projection.globeness_at(11.0) == 1.0 && stated.projection.globeness_at(11.5) == 1.0 && stated.projection.globeness_at(12.0) == 1.0
+    let mixed = with_projection(r#"{"type": ["interpolate", ["linear"], ["zoom"], 0, "vertical-perspective", 10, "mercator"]}"#)?
+    assert mixed.projection.globeness_at(0.0) == 1.0 && mixed.projection.globeness_at(4.0) == 0.6
+    assert mixed.projection.globeness_at(5.0) == 0.5 && mixed.projection.globeness_at(10.0) == 0.0
+    let arriving = with_projection(r#"{"type": ["interpolate", ["linear"], ["zoom"], 0, "mercator", 10, "vertical-perspective"]}"#)?
+    assert arriving.projection.globeness_at(5.0) == 0.5
+    let stepped = with_projection(r#"{"type": ["step", ["zoom"], ["literal", ["vertical-perspective", "mercator", 0.9]], 10, "mercator"]}"#)?
+    assert (stepped.projection.globeness_at(5.0) - 0.1).abs() < 1e-9
+}
+
+test "a projection that is not text or an object is refused" {
+    assert try { let _ = with_projection("5")?; "" } catch { BadStyle { at, why } => "$at $why" } == "projection must be text or an object"
+    assert try { let _ = with_projection(r#"{"type": 5}"#)?; "" } catch { BadStyle { at, .. } => at } == "projection"
+}

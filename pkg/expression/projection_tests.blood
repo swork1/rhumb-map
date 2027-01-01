@@ -1,0 +1,58 @@
+namespace expression
+
+priv fn projection_at(text: str, zoom: f64) -> str {
+    let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => std.json.Value.Null })
+    let e = try { Expression.read(given, .Projection)? } catch {
+        Wrong { at, why } => { return "$at $why" }
+        NotYet { what } => { return "not yet: $what" }
+    }
+    try { e.value(zoom, .None)?.to_json() } catch { NoValue { why } => why }
+}
+
+priv fn projection_with(text: str, state: str, zoom: f64) -> str {
+    let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(text)) catch { std.json.Bad { .. } => std.json.Value.Null })
+    let values = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(state)) catch { std.json.Bad { .. } => std.json.Value.Null })
+    let e = try { Expression.read(given.with_given(values), .Projection)? } catch {
+        Wrong { at, why } => { return "$at $why" }
+        NotYet { what } => { return "not yet: $what" }
+    }
+    try { e.value(zoom, .None)?.to_json() } catch { NoValue { why } => why }
+}
+
+test "a projection type has its spec name and takes its shapes" {
+    assert Type.Projection.name() == "projectionDefinition"
+    assert Type.Projection.accepts(.Projection)
+    assert !Type.Projection.accepts(.Number)
+    assert projection_at(r#""vertical-perspective""#, 5.0) == "\"vertical-perspective\""
+    assert projection_at(r#"["literal", ["vertical-perspective", "mercator", 0.9]]"#, 5.0) == "[\"vertical-perspective\",\"mercator\",0.9]"
+}
+
+test "interpolate mixes projections and keeps the stops plain" {
+    let text = r#"["interpolate", ["linear"], ["zoom"], 0, "vertical-perspective", 10, "mercator"]"#
+    assert projection_at(text, -1.0) == "\"vertical-perspective\""
+    assert projection_at(text, 0.0) == "\"vertical-perspective\""
+    assert projection_at(text, 5.0) == r#"{"from":"vertical-perspective","to":"mercator","transition":0.5}"#
+    assert projection_at(text, 10.0) == "\"mercator\""
+    assert projection_at(text, 20.0) == "\"mercator\""
+    assert projection_at(r#"["interpolate", ["linear"], ["zoom"], 0, "mercator", 10, "mercator"]"#, 5.0) == r#"{"from":"mercator","to":"mercator","transition":0.5}"#
+}
+
+test "step and global-state work with projections" {
+    assert projection_at(r#"["step", ["zoom"], ["literal", ["vertical-perspective", "mercator", 0.9]], 10, "mercator"]"#, 5.0) == "[\"vertical-perspective\",\"mercator\",0.9]"
+    assert projection_at(r#"["step", ["zoom"], "vertical-perspective", 10, "mercator"]"#, 5.0) == "\"vertical-perspective\""
+    assert projection_with(r#"["global-state", "projectionType"]"#, r#"{"projectionType": "vertical-perspective"}"#, 5.0) == "\"vertical-perspective\""
+    let mixed = r#"["interpolate", ["linear"], ["zoom"], 0, ["global-state", "from"], 10, ["global-state", "to"]]"#
+    assert projection_with(mixed, r#"{"from": "vertical-perspective", "to": "mercator"}"#, 5.0) == r#"{"from":"vertical-perspective","to":"mercator","transition":0.5}"#
+}
+
+test "invalid projections fail when they are read or worked out" {
+    assert projection_at("42", 0.0).contains("must be projectionDefinition")
+    assert projection_at(r#"["literal", ["vertical-perspective", "mercator"]]"#, 0.0).contains("Could not parse projectionDefinition")
+    assert projection_at(r#"["interpolate-hcl", ["linear"], ["zoom"], 0, "vertical-perspective", 10, "mercator"]"#, 5.0).contains("not a color")
+    assert projection_at(r#"["interpolate-lab", ["linear"], ["zoom"], 0, "vertical-perspective", 10, "mercator"]"#, 5.0).contains("not a color")
+    let given = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(r#"["global-state", "projectionType"]"#))?)
+    let values = Value.from_json(std.json.Value.parse_bytes(std.bytes.of_str(r#"{"projectionType": 42}"#))?)
+    let e = Expression.read(given.with_given(values), .Projection)?
+    assert !e.needs.feature && !e.needs.zoom
+    assert (try e.value(5.0, .None)).is_err()
+}

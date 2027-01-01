@@ -41,6 +41,14 @@ priv fn to_color(value: Value) -> Value fails { NoValue } {
     }
 }
 
+priv fn to_projection(value: Value) -> Value fails { NoValue } {
+    match value {
+        .Projection { .. } | .Text { .. } => value.clone(),
+        .List { items } if items.len() == 3 && items[0] is .Text { .. } && items[1] is .Text { .. } && items[2] is .Number { .. } => value.clone(),
+        _ => fail NoValue { why: "Could not parse projectionDefinition from value '${value.to_text()}'" },
+    }
+}
+
 /// Red, green and blue from 0 to 255, and maybe alpha from 0 to 1.
 priv fn rgba(parts: Vec<f64>) -> Value fails { NoValue } {
     let a = if parts.len() == 4 { parts[3] } else { 1.0 }

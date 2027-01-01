@@ -134,6 +134,7 @@ priv fn type_of(value: expression.Value) -> expression.Type {
         "color" => .Color,
         "resolvedImage" => .Image,
         "formatted" => .Formatted,
+        "projectionDefinition" => .Projection,
         _ => .Any,
     }
 }

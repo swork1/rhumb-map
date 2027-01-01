@@ -17,7 +17,7 @@ function ask(question) {
   return JSON.parse(memory.text(wasm.take_answer(number, 0, 0) >>> 0, (at, size) => wasm.take_answer(number, at, size)));
 }
 
-const PLAIN = ["number", "string", "boolean", "color", "resolvedImage", "formatted"];
+const PLAIN = ["number", "string", "boolean", "color", "resolvedImage", "formatted", "projectionDefinition"];
 /** The type that a setting of a style has, or undefined when we do not know that kind yet. */
 function typeOf(spec) {
   if (!spec) return null;

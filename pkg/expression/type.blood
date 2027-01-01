@@ -15,6 +15,8 @@ pub enum Type {
     Formatted
     /// How texts are compared, from `collator`.
     Collator
+    /// How the map lies: a projection name, a list of two and a part, or a transition between two names.
+    Projection
     /// It shows only when it is worked out, as for a property of a feature.
     Any
     /// Nothing ever comes out.
@@ -48,6 +50,7 @@ pub fn Type.name(type: Type) -> str {
         .Image => "resolvedImage",
         .Formatted => "formatted",
         .Collator => "collator",
+        .Projection => "projectionDefinition",
         .Any => "value",
         .Never => "error",
         .List { of, length } => {

@@ -72,5 +72,6 @@ priv fn Style.read_users_again(mut style: Style, named: str, known: Vec<KnownSou
         if !uses(text, named) { continue }
         if key == "sky" { style.set_sky(.Some(text.clone()))? }
         if key == "light" { style.set_light(.Some(text.clone()))? }
+        if key == "projection" { style.set_projection(.Some(text.clone()))? }
     }
 }
