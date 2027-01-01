@@ -1,0 +1,355 @@
+/// The Unicode Bidirectional Algorithm for map labels: which way each letter goes, and the order they are drawn in.
+namespace symbol
+
+/// The direction class of a character.
+@derive(Copy, Eq, Show)
+pub enum BidiClass { L, R, AL, EN, AN, ES, ET, CS, NSM, B, S, WS, ON }
+
+/// The levels of a text, and the base level of the paragraph each letter is in.
+pub struct Levels {
+    pub values: Vec<u64>
+    pub bases: Vec<u64>
+}
+
+/// Whether a letter is strong and written from the right.
+pub fn is_rtl(code: u64) -> bool {
+    let kind = class_of(code)
+    kind == .R || kind == .AL
+}
+
+/// Whether any letter is strong and written from the right.
+pub fn has_rtl(codes: Vec<u64>) -> bool {
+    for code in codes { if is_rtl(code) { return true } }
+    false
+}
+
+/// The direction class of a character.
+pub fn class_of(code: u64) -> BidiClass {
+    if code == 0x110000 { return .ON }
+    if code == 0x200E { return .L }
+    if code == 0x200F { return .R }
+    if code == 0x061C { return .AL }
+    if letters.is_mark(code) { return .NSM }
+    if code == 0x0A || code == 0x0D || code == 0x1C || code == 0x85 || code == 0x2029 { return .B }
+    if code == 0x09 || code == 0x0B || code == 0x1F { return .S }
+    if is_space_char(code) { return .WS }
+    if code >= 0x30 && code <= 0x39 { return .EN }
+    if code >= 0x0660 && code <= 0x0669 || code >= 0x06F0 && code <= 0x06F9 { return .AN }
+    if code == 0x2B || code == 0x2D || code == 0x2212 { return .ES }
+    if is_et(code) { return .ET }
+    if is_cs(code) { return .CS }
+    if code >= 0x590 && code <= 0x5FF || code >= 0xFB1D && code <= 0xFB4F { return .R }
+    if letters.has_arabic(code) { return .AL }
+    if code >= 0x41 && code <= 0x5A || code >= 0x61 && code <= 0x7A { return .L }
+    if code < 0x20 || code == 0x7F || code >= 0x21 && code <= 0x2F || code >= 0x3B && code <= 0x40 || code >= 0x5B && code <= 0x60 || code >= 0x7B && code <= 0x7E { return .ON }
+    if code >= 0xA1 && code <= 0xBF || code == 0xD7 || code == 0xF7 { return .ON }
+    if code >= 0x2000 && code <= 0x206F || code >= 0x2100 && code <= 0x2BFF || code >= 0x3001 && code <= 0x303F { return .ON }
+    if code >= 0xFE10 && code <= 0xFE1F || code >= 0xFE30 && code <= 0xFE4F { return .ON }
+    if code >= 0xFF01 && code <= 0xFF0F || code >= 0xFF1A && code <= 0xFF20 || code >= 0xFF3B && code <= 0xFF40 || code >= 0xFF5B && code <= 0xFF65 { return .ON }
+    .L
+}
+
+priv fn is_space_char(code: u64) -> bool {
+    if code == 0x20 || code == 0xA0 || code == 0x0C || code == 0x1680 || code == 0x202F || code == 0x205F || code == 0x3000 { return true }
+    code >= 0x2000 && code <= 0x200A
+}
+
+priv fn is_et(code: u64) -> bool {
+    if code == 0x23 || code == 0x24 || code == 0x25 || code == 0x66A || code == 0xB0 || code == 0xB1 { return true }
+    if code >= 0xA2 && code <= 0xA5 || code >= 0x2030 && code <= 0x2034 || code >= 0x20A0 && code <= 0x20CF { return true }
+    false
+}
+
+priv fn is_cs(code: u64) -> bool {
+    code == 0x2C || code == 0x2E || code == 0x3A || code == 0x2F || code == 0x60C || code == 0x61B || code == 0x66B || code == 0x66C || code == 0x2044
+}
+
+/// Works out the levels of all letters of a text, paragraph by paragraph.
+pub fn levels(codes: Vec<u64>) -> Levels {
+    let n = codes.len()
+    let types: Vec<BidiClass> = Vec.with_capacity(n)
+    for code in codes { types.push(class_of(code)) }
+    let values = Vec.filled(n, 0u64)
+    let bases = Vec.filled(n, 0u64)
+    let start = 0
+    while start < n {
+        let end = start
+        while end < n && class_of(codes[end]) != .B { end += 1 }
+        let base = first_strong(codes, start, end, 0)
+        let stop = if end < n { end + 1 } else { end }
+        for i in start..stop { bases[i] = base }
+        resolve(mut types, mut values, codes, start, end, base)
+        if end < n { values[end] = base }
+        start = stop
+    }
+    Levels { values, bases }
+}
+
+/// The direction of the first strong character at this nesting of isolates: 0 for left, 1 for right, or `fallback`.
+priv fn first_strong(codes: Vec<u64>, from: u64, to: u64, fallback: u64) -> u64 {
+    let depth: u64 = 0
+    for i in from..to {
+        let code = codes[i]
+        if is_isolate_start(code) { depth += 1; continue }
+        if code == 0x2069 { if depth > 0 { depth -= 1 }; continue }
+        if depth > 0 { continue }
+        let kind = class_of(code)
+        if kind == .L { return 0 }
+        if kind == .R || kind == .AL { return 1 }
+    }
+    fallback
+}
+
+priv fn is_isolate_start(code: u64) -> bool { code == 0x2066 || code == 0x2067 || code == 0x2068 }
+
+priv fn next_even(base: u64) -> u64 { if base % 2 == 0 { base + 2 } else { base + 1 } }
+priv fn next_odd(base: u64) -> u64 { if base % 2 == 1 { base + 2 } else { base + 1 } }
+
+/// A span of text between an isolate start and its end, or the end of the paragraph.
+@derive(Copy)
+priv struct Isolate {
+    open: u64,
+    /// Just after the last letter inside it.
+    close: u64,
+    /// Just after the isolate end, or the end of the paragraph.
+    stop: u64,
+    inner: u64,
+}
+
+/// The spans of isolates at this nesting, in order. Nested ones are inside the span of their start.
+priv fn isolates_in(codes: Vec<u64>, from: u64, to: u64, base: u64) -> Vec<Isolate> {
+    let spans: Vec<Isolate> = []
+    let i = from
+    while i < to {
+        let code = codes[i]
+        if !is_isolate_start(code) { i += 1; continue }
+        let depth: u64 = 1
+        let j = i + 1
+        while j < to && depth > 0 {
+            let c = codes[j]
+            if is_isolate_start(c) { depth += 1 }
+            else if c == 0x2069 { depth -= 1 }
+            j += 1
+        }
+        let has_close = j > i + 1 && depth == 0 && codes[j - 1] == 0x2069
+        let close = if has_close { j - 1 } else { to }
+        let inner = if code == 0x2066 { next_even(base) }
+            else if code == 0x2067 { next_odd(base) }
+            else if first_strong(codes, i + 1, close, 0) == 1 { next_odd(base) } else { next_even(base) }
+        spans.push(Isolate { open: i, close, stop: j, inner })
+        i = j
+    }
+    spans
+}
+
+/// Works out the levels of one paragraph, between `from` and `to`.
+priv fn resolve(mut types: Vec<BidiClass>, mut values: Vec<u64>, codes: Vec<u64>, from: u64, to: u64, base: u64) {
+    let spans = if base < 125 { isolates_in(codes, from, to, base) } else { [] }
+    let saved: Vec<Vec<u64>> = []
+    for span in spans {
+        resolve(mut types, mut values, codes, span.open + 1, span.close, span.inner)
+        let inner_values: Vec<u64> = Vec.with_capacity(span.close - span.open - 1)
+        for k in span.open + 1..span.close { inner_values.push(values[k]) }
+        saved.push(inner_values)
+        // What is inside an isolate does not take part in the paragraph around it.
+        for k in span.open..span.stop { types[k] = .ON }
+    }
+    let sos = if base % 2 == 1 { BidiClass.R } else { BidiClass.L }
+    // W1
+    for i in from..to {
+        if types[i] == .NSM { types[i] = if i == from { sos } else { types[i - 1] } }
+    }
+    // W2
+    let strong = sos
+    for i in from..to {
+        let kind = types[i]
+        if kind == .EN { if strong == .AL { types[i] = .AN } }
+        else if kind == .L || kind == .R || kind == .AL { strong = kind }
+    }
+    // W3
+    for i in from..to { if types[i] == .AL { types[i] = .R } }
+    // W4
+    for i in from..to {
+        if i == from || i + 1 >= to { continue }
+        let kind = types[i]
+        let (before, after) = (types[i - 1], types[i + 1])
+        if kind == .ES && before == .EN && after == .EN { types[i] = .EN }
+        else if kind == .CS && before == .EN && after == .EN { types[i] = .EN }
+        else if kind == .CS && before == .AN && after == .AN { types[i] = .AN }
+    }
+    // W5
+    let i = from
+    while i < to {
+        if types[i] != .ET { i += 1; continue }
+        let end = i
+        while end < to && types[end] == .ET { end += 1 }
+        let near = i > from && types[i - 1] == .EN || end < to && types[end] == .EN
+        if near { for k in i..end { types[k] = .EN } }
+        i = end
+    }
+    // W6
+    for i in from..to {
+        let kind = types[i]
+        if kind == .ES || kind == .ET || kind == .CS { types[i] = .ON }
+    }
+    // N0
+    let brackets = brackets_of(codes, from, to)
+    for pair in brackets {
+        let (open, close) = pair
+        let inside = 2u64
+        for j in open + 1..close {
+            let side = strong_side(types[j])
+            if side == 2 { continue }
+            if side != base { inside = side; break }
+            if inside == 2 { inside = side }
+        }
+        let e = if base % 2 == 1 { 1u64 } else { 0u64 }
+        let chosen = e
+        if inside != 2 {
+            if inside != e { chosen = inside } else { chosen = e }
+        } else {
+            let before = 2u64
+            let j = open
+            while j > from {
+                j -= 1
+                let side = strong_side(types[j])
+                if side != 2 { before = side; break }
+            }
+            if before != 2 && before != e { chosen = before } else { chosen = e }
+        }
+        let kind = if chosen == 1 { BidiClass.R } else { BidiClass.L }
+        types[open] = kind
+        types[close] = kind
+    }
+    // N1 and N2
+    let i = from
+    while i < to {
+        if side_of(types[i]) != 2 { i += 1; continue }
+        let end = i
+        while end < to && side_of(types[end]) == 2 { end += 1 }
+        let left = if i == from { if base % 2 == 1 { 1u64 } else { 0u64 } } else { side_of(types[i - 1]) }
+        let right = if end == to { if base % 2 == 1 { 1u64 } else { 0u64 } } else { side_of(types[end]) }
+        let direction = if left == right { left } else { base }
+        let kind = if direction == 1 { BidiClass.R } else { BidiClass.L }
+        for k in i..end { types[k] = kind }
+        i = end
+    }
+    // I1 and I2
+    for i in from..to {
+        let kind = types[i]
+        if base % 2 == 0 {
+            if kind == .R { values[i] = base + 1 }
+            else if kind == .EN || kind == .AN { values[i] = base + 2 }
+            else { values[i] = base }
+        } else {
+            if kind == .L || kind == .EN || kind == .AN { values[i] = base + 1 } else { values[i] = base }
+        }
+    }
+    // What is inside each isolate keeps the levels it got on its own.
+    for n in 0..spans.len() {
+        let span = spans[n]
+        for k in span.open + 1..span.close { values[k] = saved[n][k - span.open - 1] }
+    }
+}
+
+/// Pairs of brackets in a paragraph, the inner ones first.
+priv fn brackets_of(codes: Vec<u64>, from: u64, to: u64) -> Vec<(u64, u64)> {
+    let opens: Vec<u64> = []
+    let closes: Vec<u64> = []
+    let pairs: Vec<(u64, u64)> = []
+    let depth: u64 = 0
+    for i in from..to {
+        let code = codes[i]
+        if is_isolate_start(code) { depth += 1; continue }
+        if code == 0x2069 { if depth > 0 { depth -= 1 }; continue }
+        if depth > 0 { continue }
+        let close = closing_of(code)
+        if close != 0 { opens.push(i); closes.push(close); continue }
+        if !is_closing(code) || opens.len() == 0 || closes[closes.len() - 1] != code { continue }
+        let top = opens.len() - 1
+        pairs.push((opens[top], i))
+        opens.truncate(top)
+        closes.truncate(top)
+    }
+    pairs
+}
+
+priv fn closing_of(code: u64) -> u64 {
+    match code { 0x28 => 0x29, 0x5B => 0x5D, 0x7B => 0x7D, 0x3C => 0x3E, 0xAB => 0xBB, _ => 0 }
+}
+
+priv fn is_closing(code: u64) -> bool { code == 0x29 || code == 0x5D || code == 0x7D || code == 0x3E || code == 0xBB }
+
+/// The side of a character for N1 and N2: 0 for left, 1 for right, and 2 for neutral. Numbers act as right.
+priv fn side_of(kind: BidiClass) -> u64 {
+    if kind == .L { 0 } else if kind == .R || kind == .AL || kind == .EN || kind == .AN { 1 } else { 2 }
+}
+
+/// The side of a strong character for N0: numbers are not strong.
+priv fn strong_side(kind: BidiClass) -> u64 {
+    if kind == .L { 0 } else if kind == .R || kind == .AL { 1 } else { 2 }
+}
+
+/// The order of the letters of one line, from left to right, as their numbers in the text.
+pub fn visual_order(codes: Vec<u64>, analysis: Levels, from: u64, to: u64) -> Vec<u64> {
+    let count = to - from
+    let line: Vec<u64> = Vec.with_capacity(count)
+    for i in from..to { line.push(i) }
+    if count == 0 { return line }
+    let lev: Vec<u64> = Vec.with_capacity(count)
+    for i in from..to { lev.push(analysis.values[i]) }
+    // L1: trailing whitespace and separators go back to the paragraph's level.
+    for k in 0..count {
+        let kind = class_of(codes[from + k])
+        if kind == .B || kind == .S {
+            lev[k] = analysis.bases[from + k]
+            let j = k
+            while j > 0 && class_of(codes[from + j - 1]) == .WS {
+                j -= 1
+                lev[j] = analysis.bases[from + j]
+            }
+        }
+    }
+    let k = count
+    while k > 0 && class_of(codes[from + k - 1]) == .WS {
+        k -= 1
+        lev[k] = analysis.bases[from + k]
+    }
+    // L2: reverse runs, from the highest level down to the lowest odd one.
+    let most = 0u64
+    let least = 0u64
+    let any_odd = false
+    for l in lev {
+        if l > most { most = l }
+        if l % 2 == 1 && (!any_odd || l < least) { least = l; any_odd = true }
+    }
+    if !any_odd { return line }
+    let level = most + 1
+    while level > least {
+        level -= 1
+        let at = 0u64
+        while at < count {
+            if lev[line[at] - from] < level { at += 1; continue }
+            let end = at
+            while end < count && lev[line[end] - from] >= level { end += 1 }
+            let (a, b) = (at, end - 1)
+            while a < b {
+                let swap = line[a]
+                line[a] = line[b]
+                line[b] = swap
+                a += 1
+                b -= 1
+            }
+            at = end
+        }
+    }
+    line
+}
+
+/// A bracket turned around for a text that goes from right to left.
+pub fn mirror(code: u64) -> u64 {
+    match code {
+        0x28 => 0x29, 0x29 => 0x28, 0x5B => 0x5D, 0x5D => 0x5B, 0x7B => 0x7D, 0x7D => 0x7B,
+        0x3C => 0x3E, 0x3E => 0x3C, 0xAB => 0xBB, 0xBB => 0xAB, _ => code,
+    }
+}

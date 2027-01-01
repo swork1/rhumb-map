@@ -54,6 +54,19 @@ test "a line can end after a Chinese letter, but not between another word and th
     assert line_ends([letter(65), letter(0x4E00)], plain(10.0)) == [2]
 }
 
+test "a separator starts a new line, and invisible letters take no room" {
+    assert laid("ab\u{1C}cd", plain(1000.0)) == ["0,-2:ab", "0,28:cd"]
+    let all = broken([letter(97), letter(0x200E), letter(98)], plain(1000.0)).letters
+    assert all.len() == 2 && [p.letter for p in all] == [0, 2] && [p.x for p in all] == [0.0, 10.0]
+}
+
+test "a zero-width space takes no room and lets a line end there" {
+    let zero = Letter { advance: 0.0, ..letter(0x200B) }
+    let all = broken([letter(0xE17), zero, letter(0xE35)], plain(1000.0)).letters
+    assert all.len() == 2 && [p.x for p in all] == [0.0, 10.0]
+    assert line_ends([letter(0xE17), zero, letter(0xE35)], plain(10.0)) == [2, 3]
+}
+
 test "larger letters make their line higher, and the others stand beside them as they say" {
     let large = Letter { scale: 2.0, ..letter(65) }
     let all = broken([letter(65), large, Letter { down: 0.5, ..letter(65) }, Letter { down: 0.0, ..letter(65) }, letter(10), letter(65)], plain(1000.0)).letters

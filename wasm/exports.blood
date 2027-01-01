@@ -640,6 +640,13 @@ pub fn map_give_letter(map: u64, number: u64, width: u32, height: u32, left: f64
     std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_letter(number, m, own) }
 }
 
+/// Brings where the words of a text that does not write spaces may break, with a zero-width space between the words.
+@export("map_give_segments")
+pub fn map_give_segments(map: u64, number: u64, segmented: [u8]) {
+    let text = std.text.from_utf8_slice(segmented) catch { std.Malformed { .. } => { return } }
+    std.hot.with_box_mut<Held, ()>(map) { mut held => held.view.give_segments(number, text) }
+}
+
 /// Which fonts of the device to use, as a list of two texts in JSON: for all letters, and for Chinese, Japanese and Korean. Empty for none.
 @export("map_choose_fonts")
 pub fn map_choose_fonts(map: u64, fonts: [u8]) {

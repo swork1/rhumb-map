@@ -1,0 +1,146 @@
+namespace symbol
+
+priv fn bidi_chars(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at = 0
+    while at < text.len() {
+        let c = std.text.decode_char(text, at)
+        out.push(text[at..at + c.len].clone())
+        at += c.len
+    }
+    out
+}
+
+priv fn bidi_visual(text: str) -> str {
+    let chars = bidi_chars(text)
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    let order = visual_order(codes, analysis, 0, codes.len())
+    let out = ""
+    for i in order { out = "$out${chars[i]}" }
+    out
+}
+
+test "a right-to-left text is drawn from its last letter to its first" {
+    assert bidi_visual("ابج") == "جبا"
+    assert bidi_visual("שלום") == "םולש"
+    assert bidi_visual("abc") == "abc"
+    assert !has_rtl([97, 98, 99]) && has_rtl([0x627]) && has_rtl([0x5E9]) && is_rtl(0x200F)
+    let hebrew = levels([0x5E9, 0x5DC, 0x5D5, 0x5DD])
+    assert hebrew.values == [1, 1, 1, 1] && hebrew.bases == [1, 1, 1, 1]
+    let latin = levels([97, 98, 99])
+    assert latin.values == [0, 0, 0] && latin.bases == [0, 0, 0]
+}
+
+test "numbers stay in their own order inside a right-to-left text" {
+    assert bidi_visual("شارع الملك 123 فهد") == "دهف 123 كلملا عراش"
+    assert bidi_visual("سلام۳۹") == "۳۹مالس"
+    let codes = [c.to_u64() for c in "شارع الملك 123 فهد".chars()]
+    let analysis = levels(codes)
+    assert analysis.bases[0] == 1
+    assert analysis.values[11] == 2 && analysis.values[12] == 2 && analysis.values[13] == 2
+    assert analysis.values[0] == 1
+}
+
+test "parentheses take the direction of what they hold and are mirrored" {
+    assert bidi_visual("شارع (الملك 123) فهد") == "دهف )123 كلملا( عراش"
+    let codes = [c.to_u64() for c in "شارع (الملك 123) فهد".chars()]
+    let analysis = levels(codes)
+    assert analysis.values[5] == 1 && analysis.values[15] == 1
+    assert bidi_visual("abc (123) def") == "abc (123) def"
+    assert bidi_visual("abc (שלום) def") == "abc )םולש( def"
+    assert mirror(0x28) == 0x29 && mirror(0x29) == 0x28 && mirror(0x5B) == 0x5D && mirror(0x7B) == 0x7D
+    assert mirror(0x3C) == 0x3E && mirror(0xAB) == 0xBB && mirror(0xBB) == 0xAB && mirror(0x41) == 0x41
+}
+
+test "a text starts in the direction of its first strong letter" {
+    assert bidi_visual("Cairo القاهرة") == "Cairo ةرهاقلا"
+    assert bidi_visual("القاهرة Cairo") == "Cairo ةرهاقلا"
+    let latin = levels([c.to_u64() for c in "Cairo القاهرة".chars()])
+    let rtl = levels([c.to_u64() for c in "القاهرة Cairo".chars()])
+    assert latin.bases[0] == 0 && latin.bases[latin.bases.len() - 1] == 0
+    assert rtl.bases[0] == 1 && rtl.bases[rtl.bases.len() - 1] == 1
+    let digits = levels([c.to_u64() for c in "123".chars()])
+    assert digits.bases == [0, 0, 0]
+}
+
+test "paragraphs break at new lines and separators" {
+    let text = "سلام\nabc\u{1C}שלום"
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    assert class_of(0x1C) == .B && class_of(0x0A) == .B && class_of(0x0D) == .B && class_of(0x2029) == .B
+    assert analysis.bases[0] == 1 && analysis.bases[5] == 0 && analysis.bases[9] == 1
+    let first = visual_order(codes, analysis, 0, 4)
+    let second = visual_order(codes, analysis, 5, 8)
+    assert first == [3, 2, 1, 0] && second == [5, 6, 7]
+    let third = visual_order(codes, analysis, 9, 13)
+    assert third == [12, 11, 10, 9]
+}
+
+test "marks between letters do not break joining or order" {
+    assert class_of(0x64E) == .NSM && class_of(0x5B0) == .NSM
+    assert bidi_visual("بَب") == "بَب"
+    assert bidi_visual("بَ") == "َب"
+}
+
+priv fn bidi_letter(code: u64) -> Letter { Letter { code, advance: 10.0, scale: 1.0, high: LETTER, down: 1.0 } }
+
+test "a line of right-to-left words is reversed, and lines stay in order" {
+    let text = "ابج دهو"
+    let letters = [bidi_letter(c.to_u64()) for c in text.chars()]
+    let how = Lines { most: 40.0, height: 30.0, spacing: 0.0, align: (0.0, 0.0), justify: 0.0 }
+    assert line_ends(letters, how) == [4, 7]
+    let laid = lay_out(letters, line_ends(letters, how), how)
+    let first: Vec<u64> = []
+    let second: Vec<u64> = []
+    let y0 = laid.letters[0].y
+    for put in laid.letters {
+        if put.y == y0 { first.push(put.letter) } else { second.push(put.letter) }
+    }
+    assert first == [2, 1, 0] && second == [6, 5, 4]
+}
+
+test "each line of a right-to-left paragraph keeps its own words" {
+    let text = "شارع الملك"
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    let first = visual_order(codes, analysis, 0, 5)
+    let second = visual_order(codes, analysis, 5, 10)
+    assert first == [4, 3, 2, 1, 0] && second == [9, 8, 7, 6, 5]
+}
+
+test "left-to-right letters next to right-to-left ones keep their own order and numbers" {
+    assert bidi_visual("abc 123") == "abc 123"
+    assert bidi_visual("abc سلام 123") == "abc 123 مالس"
+    let codes = [c.to_u64() for c in "abc سلام 123".chars()]
+    let analysis = levels(codes)
+    assert analysis.values[0] == 0 && analysis.values[4] == 1 && analysis.values[9] == 2
+}
+
+test "isolates keep their own direction and leave what is around them alone" {
+    let text = "(\u{2068}بغداد\u{2069}) Baghdad بغداد"
+    let codes = [c.to_u64() for c in text.chars()]
+    let analysis = levels(codes)
+    assert analysis.bases[0] == 0
+    assert analysis.values[0] == 0 && analysis.values[1] == 0 && analysis.values[7] == 0 && analysis.values[8] == 0
+    assert analysis.values[2] == 1 && analysis.values[6] == 1
+    assert analysis.values[10] == 0 && analysis.values[18] == 1 && analysis.values[22] == 1
+    let order = visual_order(codes, analysis, 0, codes.len())
+    assert order[0] == 0 && order[1] == 1 && order[2] == 6 && order[6] == 2 && order[7] == 7 && order[8] == 8
+    assert mirror(0x28) == 0x29
+    // An LRI holds a right-to-left script at an even level; an RLI holds left-to-right at an odd one.
+    let lri = levels([c.to_u64() for c in "a \u{2066}שלום\u{2069} b".chars()])
+    assert lri.values[0] == 0 && lri.values[3] == 3 && lri.values[6] == 3
+    let rli = levels([c.to_u64() for c in "a \u{2067}abc\u{2069} b".chars()])
+    assert rli.values[3] == 2 && rli.values[5] == 2
+    // A nested isolate does not decide the level of the one around it.
+    let nested = levels([c.to_u64() for c in "\u{2068}a \u{2067}ب\u{2069} c\u{2069}".chars()])
+    assert nested.values[1] == 2 && nested.values[4] == 3 && nested.values[7] == 2
+    // Deeply nested isolates stop at the bidi depth limit instead of overflowing the stack.
+    let deep: Vec<u64> = []
+    for _ in 0..300 { deep.push(0x2068) }
+    deep.push(0x628)
+    for _ in 0..300 { deep.push(0x2069) }
+    let capped = levels(deep)
+    assert capped.values.len() == 601
+}

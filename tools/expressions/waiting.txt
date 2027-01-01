@@ -15,7 +15,6 @@ interpolate/linear-color-array
 interpolate/linear-number-array
 interpolate/projection
 interpolate/uninterpolable-output/null
-is-supported-script
 legacy/identity/color_array
 legacy/identity/enum-default
 legacy/identity/number_array

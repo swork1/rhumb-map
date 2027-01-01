@@ -48,7 +48,7 @@ pub fn Image.around(image: Image, box: Box, align: (f64, f64)) -> Vec<Piece> {
             let (a, b, c, d) = (across[i], across[i + 1], down[j], down[j + 1])
             if b.0 <= a.0 || d.0 <= c.0 { continue }
             pieces.push(Piece {
-                from: (image.left + a.0, image.top + c.0), size: (b.0 - a.0, d.0 - c.0), at: (a.1, c.1), room: (b.1 - a.1, d.1 - c.1), group: .None,
+                from: (image.left + a.0, image.top + c.0), size: (b.0 - a.0, d.0 - c.0), at: (a.1, c.1), room: (b.1 - a.1, d.1 - c.1), turn: 0.0, group: .None,
             })
         }
     }

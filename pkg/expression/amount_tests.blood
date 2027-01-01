@@ -26,7 +26,7 @@ test "options of numbers that cannot be are refused" {
 }
 
 test "scripts that are drawn letter by letter are supported" {
-    for (word, on) in [("Zürich 東京", true), ("سلام", false), ("देव", false), ("", true)] {
+    for (word, on) in [("Zürich 東京", true), ("سلام", true), ("שלום", true), ("देव", true), ("ܣܘܪܝܝܐ", false), ("", true)] {
         let e = Expression.read(Value.from_json(std.json.Value.parse("[\"is-supported-script\", \"$word\"]")?), .Flag)?
         assert e.value_at(0.0, .None, .Null)? == Value.Flag { on }
     }

@@ -158,6 +158,7 @@ priv fn write(
     for section in merge_sections(move words.text.sections_at(zoom, feature)) {
         if section.text == "" && section.images.len() == 0 { continue }
         let written = match form { "uppercase" => section.text.upper(), "lowercase" => section.text.lower(), _ => section.text.clone() }
+        written = letters.shape_arabic(written)
         let fonts = section.fonts.clone() ?? usual.clone()
         let down = match section.align.clone() ?? "bottom" { "top" => 0.0f64, "center" => 0.5f64, _ => 1.0f64 }
         if section.images.len() > 0 {
@@ -171,6 +172,20 @@ priv fn write(
         if !cut_letters(mut text, mut keys, mut part_of, written, fonts.clone(), section.scale ?? 1.0, down, parts.len(), mut stock, mut counter) { here = false }
         if section.color is .Some(c) { colors.push(c) }
         parts.push(Part { fonts, group: if section.color is .Some(_) { .Some(colors.len() - 1) } else { .None } })
+    }
+    let codes: Vec<u64> = [l.code for l in text]
+    if symbol.has_rtl(codes) {
+        let analysis = symbol.levels(codes)
+        for i in 0..text.len() {
+            if analysis.values[i] % 2 == 0 { continue }
+            let code = text[i].code
+            let mirrored = symbol.mirror(code)
+            if mirrored == code || keys[i] != code { continue }
+            let fonts = parts[part_of[i]].fonts.clone()
+            if stock.letters.find(fonts, mirrored, mut counter) == .NotYet { here = false }
+            keys[i] = mirrored
+            if stock.letters.get(fonts, mirrored) is .Some(letter) { text[i].advance = letter.advance } else { text[i].advance = 0.0 }
+        }
     }
     let directions = words.directions.words_at(zoom)
     let stands = text.any({ l => symbol.can_stand(l.code) }) && match lying {
@@ -216,10 +231,11 @@ priv fn write(
     }
     let auto = words.justify.word_at(zoom, feature) == "auto"
     let justify = match words.justify.word_at(zoom, feature) { "left" => 0.0f64, "right" => 1.0f64, "auto" => places.0, _ => 0.5f64 }
+    let arabic = text.any({ l => letters.has_arabic(l.code) })
     let lines = symbol.Lines {
         // A text along a line breaks only where it says so.
         most: if lying == .AtPoint { words.most.number_at(zoom, feature) * letters.SIZE } else { ENDLESS }, height: words.height.number_at(zoom, feature) * letters.SIZE,
-        spacing: words.spacing.number_at(zoom, feature) * letters.SIZE, align: places, justify,
+        spacing: if arabic { 0.0 } else { words.spacing.number_at(zoom, feature) * letters.SIZE }, align: places, justify,
     }
     let along = offset
     if lying == .Bent { offset = (0.0, 0.0) }
@@ -292,21 +308,46 @@ priv fn merge_sections(move sections: Vec<expression.Section>) -> Vec<expression
     all
 }
 
-/// Cuts one part of a text into letters, keeping a letter with its marks together. The last value says whether all are here.
+/// Cuts one part of a text into letters, keeping a letter with its marks together, and a complex script in its clusters.
+/// The last value says whether all are here.
 priv fn cut_letters(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_of: Vec<u64>, written: str, fonts: str, scale: f64, down: f64, part: u64, mut stock: Stock, mut counter: u64) -> bool {
     let here = true
     let at: u64 = 0
     while at < written.len() {
         let c = std.text.decode_char(written, at)
         let next = at + c.len
-        let end = next
-        while end < written.len() {
-            let mark = std.text.decode_char(written, end)
-            if !letters.is_mark(mark.c.to_u64()) { break }
-            end += mark.len
-        }
         let code = c.c.to_u64()
-        let key = if end > next {
+        if symbol.is_invisible(code) {
+            text.push(symbol.Letter { code, advance: 0.0, scale, high: symbol.LETTER, down })
+            keys.push(0)
+            part_of.push(part)
+            at = next
+            continue
+        }
+        let group = letters.complex_script_group(code)
+        let complex = group != 0 && !stops_complex_word(code)
+        let end = if complex { complex_word_end(written, at, group) } else {
+            let end = next
+            while end < written.len() {
+                let mark = std.text.decode_char(written, end)
+                if !letters.is_mark(mark.c.to_u64()) { break }
+                end += mark.len
+            }
+            end
+        }
+        if complex && splits_words(group) && end > next {
+            if !cut_complex_run(mut text, mut keys, mut part_of, written[at..end].clone(), fonts, scale, down, part, code, mut stock, mut counter) { here = false }
+            at = end
+            continue
+        }
+        if complex {
+            if !add_cluster_piece(mut text, mut keys, mut part_of, written, at, end, fonts, scale, down, part, mut stock, mut counter) { here = false }
+            at = end
+            continue
+        }
+        // Arabic shapes each letter and mark on its own, so a mark is not a cluster with its letter.
+        let cluster = end > next && !letters.has_arabic(code)
+        let key = if cluster {
             let (key, found) = stock.letters.find_cluster(fonts, written[at..end].clone(), code, mut counter)
             if found == .NotYet { here = false }
             key
@@ -319,7 +360,7 @@ priv fn cut_letters(mut text: Vec<symbol.Letter>, mut keys: Vec<u64>, mut part_o
         text.push(symbol.Letter { code, advance, scale, high: symbol.LETTER, down })
         keys.push(key)
         part_of.push(part)
-        at = end
+        at = if cluster { end } else { next }
     }
     here
 }
@@ -375,10 +416,19 @@ priv fn Content.add_form(content: Content, mut all: Written, laid: symbol.Text, 
             pieces.push(symbol.Piece.whole((spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale, at, part.group))
             continue
         }
-        pieces.push(symbol.Piece.whole(
+        let piece = symbol.Piece.whole(
             (spot.x.to_f64(), spot.y.to_f64()), (spot.width.to_f64(), spot.height.to_f64()), letter.ratio / scale,
-            (put.x + (letter.left - border) * scale + offset.0, put.y - (letter.top + border) * scale + offset.1), part.group,
-        ))
+            (put.x + (letter.left - border) * scale, put.y - (letter.top + border) * scale), part.group,
+        )
+        if turned {
+            // A letter that lies on its side in a text that goes down turns a quarter clockwise.
+            let local = piece.at
+            piece.at = (-(offset.1 + local.1), offset.0 + local.0)
+            piece.turn = 90.0
+        } else {
+            piece.at = (piece.at.0 + offset.0, piece.at.1 + offset.1)
+        }
+        pieces.push(piece)
     }
     all.rows.push(row)
     all.pieces.push(pieces)

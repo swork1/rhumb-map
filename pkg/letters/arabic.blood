@@ -1,0 +1,204 @@
+/// Shapes Arabic letters for the forms they take in a word, and joins lam and alef.
+namespace letters
+
+/// How a letter joins the letters beside it.
+@derive(Copy, Eq, Show)
+pub enum Join {
+    /// Joins on both sides.
+    Dual
+    /// Joins only to the letter before it.
+    Right
+    /// Joins the letters on both sides without changing itself, as tatweel and a zero-width joiner do.
+    Cause
+    /// A mark that is looked past when finding the letters beside it.
+    Transparent
+    /// Does not join.
+    Other
+}
+
+/// Each letter's presentation forms as [isolated, final, initial, medial].
+priv const FORMS: [(u64, u64, u64, u64, u64); 84] = [
+    (0x621, 0xFE80, 0, 0, 0), (0x622, 0xFE81, 0xFE82, 0, 0), (0x623, 0xFE83, 0xFE84, 0, 0),
+    (0x624, 0xFE85, 0xFE86, 0, 0), (0x625, 0xFE87, 0xFE88, 0, 0), (0x626, 0xFE89, 0xFE8A, 0xFE8B, 0xFE8C),
+    (0x627, 0xFE8D, 0xFE8E, 0, 0), (0x628, 0xFE8F, 0xFE90, 0xFE91, 0xFE92), (0x629, 0xFE93, 0xFE94, 0, 0),
+    (0x62A, 0xFE95, 0xFE96, 0xFE97, 0xFE98), (0x62B, 0xFE99, 0xFE9A, 0xFE9B, 0xFE9C), (0x62C, 0xFE9D, 0xFE9E, 0xFE9F, 0xFEA0),
+    (0x62D, 0xFEA1, 0xFEA2, 0xFEA3, 0xFEA4), (0x62E, 0xFEA5, 0xFEA6, 0xFEA7, 0xFEA8), (0x62F, 0xFEA9, 0xFEAA, 0, 0),
+    (0x630, 0xFEAB, 0xFEAC, 0, 0), (0x631, 0xFEAD, 0xFEAE, 0, 0), (0x632, 0xFEAF, 0xFEB0, 0, 0),
+    (0x633, 0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4), (0x634, 0xFEB5, 0xFEB6, 0xFEB7, 0xFEB8), (0x635, 0xFEB9, 0xFEBA, 0xFEBB, 0xFEBC),
+    (0x636, 0xFEBD, 0xFEBE, 0xFEBF, 0xFEC0), (0x637, 0xFEC1, 0xFEC2, 0xFEC3, 0xFEC4), (0x638, 0xFEC5, 0xFEC6, 0xFEC7, 0xFEC8),
+    (0x639, 0xFEC9, 0xFECA, 0xFECB, 0xFECC), (0x63A, 0xFECD, 0xFECE, 0xFECF, 0xFED0), (0x641, 0xFED1, 0xFED2, 0xFED3, 0xFED4),
+    (0x642, 0xFED5, 0xFED6, 0xFED7, 0xFED8), (0x643, 0xFED9, 0xFEDA, 0xFEDB, 0xFEDC), (0x644, 0xFEDD, 0xFEDE, 0xFEDF, 0xFEE0),
+    (0x645, 0xFEE1, 0xFEE2, 0xFEE3, 0xFEE4), (0x646, 0xFEE5, 0xFEE6, 0xFEE7, 0xFEE8), (0x647, 0xFEE9, 0xFEEA, 0xFEEB, 0xFEEC),
+    (0x648, 0xFEED, 0xFEEE, 0, 0), (0x649, 0xFEEF, 0xFEF0, 0xFBE8, 0xFBE9), (0x64A, 0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4),
+    (0x64B, 0xFE70, 0, 0, 0xFE71), (0x64C, 0xFE72, 0, 0, 0), (0x64D, 0xFE74, 0, 0, 0),
+    (0x64E, 0xFE76, 0, 0, 0xFE77), (0x64F, 0xFE78, 0, 0, 0xFE79), (0x650, 0xFE7A, 0, 0, 0xFE7B),
+    (0x651, 0xFE7C, 0, 0, 0xFE7D), (0x652, 0xFE7E, 0, 0, 0xFE7F), (0x671, 0xFB50, 0xFB51, 0, 0),
+    (0x677, 0xFBDD, 0, 0, 0), (0x679, 0xFB66, 0xFB67, 0xFB68, 0xFB69), (0x67A, 0xFB5E, 0xFB5F, 0xFB60, 0xFB61),
+    (0x67B, 0xFB52, 0xFB53, 0xFB54, 0xFB55), (0x67E, 0xFB56, 0xFB57, 0xFB58, 0xFB59), (0x67F, 0xFB62, 0xFB63, 0xFB64, 0xFB65),
+    (0x680, 0xFB5A, 0xFB5B, 0xFB5C, 0xFB5D), (0x683, 0xFB76, 0xFB77, 0xFB78, 0xFB79), (0x684, 0xFB72, 0xFB73, 0xFB74, 0xFB75),
+    (0x686, 0xFB7A, 0xFB7B, 0xFB7C, 0xFB7D), (0x687, 0xFB7E, 0xFB7F, 0xFB80, 0xFB81), (0x688, 0xFB88, 0xFB89, 0, 0),
+    (0x68C, 0xFB84, 0xFB85, 0, 0), (0x68D, 0xFB82, 0xFB83, 0, 0), (0x68E, 0xFB86, 0xFB87, 0, 0),
+    (0x691, 0xFB8C, 0xFB8D, 0, 0), (0x698, 0xFB8A, 0xFB8B, 0, 0), (0x6A4, 0xFB6A, 0xFB6B, 0xFB6C, 0xFB6D),
+    (0x6A6, 0xFB6E, 0xFB6F, 0xFB70, 0xFB71), (0x6A9, 0xFB8E, 0xFB8F, 0xFB90, 0xFB91), (0x6AD, 0xFBD3, 0xFBD4, 0xFBD5, 0xFBD6),
+    (0x6AF, 0xFB92, 0xFB93, 0xFB94, 0xFB95), (0x6B1, 0xFB9A, 0xFB9B, 0xFB9C, 0xFB9D), (0x6B3, 0xFB96, 0xFB97, 0xFB98, 0xFB99),
+    (0x6BA, 0xFB9E, 0xFB9F, 0, 0), (0x6BB, 0xFBA0, 0xFBA1, 0xFBA2, 0xFBA3), (0x6BE, 0xFBAA, 0xFBAB, 0xFBAC, 0xFBAD),
+    (0x6C0, 0xFBA4, 0xFBA5, 0, 0), (0x6C1, 0xFBA6, 0xFBA7, 0xFBA8, 0xFBA9), (0x6C5, 0xFBE0, 0xFBE1, 0, 0),
+    (0x6C6, 0xFBD9, 0xFBDA, 0, 0), (0x6C7, 0xFBD7, 0xFBD8, 0, 0), (0x6C8, 0xFBDB, 0xFBDC, 0, 0),
+    (0x6C9, 0xFBE2, 0xFBE3, 0, 0), (0x6CB, 0xFBDE, 0xFBDF, 0, 0), (0x6CC, 0xFBFC, 0xFBFD, 0xFBFE, 0xFBFF),
+    (0x6D0, 0xFBE4, 0xFBE5, 0xFBE6, 0xFBE7), (0x6D2, 0xFBAE, 0xFBAF, 0, 0), (0x6D3, 0xFBB0, 0xFBB1, 0, 0),
+]
+
+@derive(Copy, Eq)
+priv enum Form { None, Isolated, Final, Initial, Medial }
+
+@derive(Copy)
+priv struct Item {
+    code: u64,
+    join: Join,
+    form: Form,
+    /// The letter before it joins forward to it.
+    before: bool,
+}
+
+/// Whether a letter is of the Arabic script, including its presentation forms.
+pub fn has_arabic(code: u64) -> bool {
+    code >= 0x600 && code <= 0x6FF || code >= 0x750 && code <= 0x77F || code >= 0x870 && code <= 0x89F
+        || code >= 0x8A0 && code <= 0x8FF || code >= 0xFB50 && code <= 0xFDFF || code >= 0xFE70 && code <= 0xFEFF
+}
+
+/// How a letter joins the letters beside it.
+pub fn joining(code: u64) -> Join {
+    if code == 0x200D || code == 0x640 { return .Cause }
+    if code == 0x200C { return .Other }
+    if is_mark(code) { return .Transparent }
+    if code >= 0x622 && code <= 0x64A {
+        if code == 0x626 || code == 0x628 || code >= 0x62A && code <= 0x62E || code >= 0x633 && code <= 0x63F || code >= 0x641 && code <= 0x647 || code >= 0x649 && code <= 0x64A { return .Dual }
+        if code != 0x621 { return .Right }
+        return .Other
+    }
+    if code == 0x679 || code == 0x67E || code == 0x686 || code == 0x6A9 || code == 0x6AF || code == 0x6BA || code == 0x6BE || code == 0x6C1 || code == 0x6C2 || code == 0x6CC { return .Dual }
+    if code == 0x688 || code == 0x691 || code == 0x698 || code == 0x6C0 || code == 0x6D2 || code == 0x6D3 { return .Right }
+    .Other
+}
+
+/// Shapes the Arabic letters of a text into their presentation forms. Joining control characters are taken out.
+pub fn shape_arabic(text: str) -> str {
+    let codes: Vec<u64> = [c.to_u64() for c in text.chars()]
+    let arabic = false
+    for code in codes { if has_arabic(code) { arabic = true; break } }
+    if !arabic { return text.clone() }
+    let items: Vec<Item> = Vec.with_capacity(codes.len())
+    for code in codes { items.push(Item { code, join: joining(code), form: .None, before: false }) }
+    for i in 0..items.len() {
+        if items[i].join == .Transparent {
+            let near_before = false
+            let j = i
+            while j > 0 {
+                j -= 1
+                if items[j].join != .Transparent { near_before = joins_forward(items[j].join); break }
+            }
+            let near_after = false
+            let k = i + 1
+            while k < items.len() {
+                if items[k].join != .Transparent { near_after = joins_backward(items[k].join); break }
+                k += 1
+            }
+            items[i].before = near_before
+            items[i].form = if near_before && near_after { .Medial } else { .Isolated }
+            continue
+        }
+        let before = false
+        let j = i
+        while j > 0 {
+            j -= 1
+            if items[j].join != .Transparent { before = joins_forward(items[j].join); break }
+        }
+        let after = false
+        let k = i + 1
+        while k < items.len() {
+            if items[k].join != .Transparent { after = joins_backward(items[k].join); break }
+            k += 1
+        }
+        items[i].before = before
+        items[i].form = match items[i].join {
+            .Dual => if before && after { .Medial } else if before { .Final } else if after { .Initial } else { .Isolated },
+            .Right => if before { .Final } else { .Isolated },
+            _ => .None,
+        }
+    }
+    let out: Vec<u64> = Vec.with_capacity(items.len())
+    let i = 0
+    while i < items.len() {
+        if items[i].code == 0x644 {
+            let next = i + 1
+            while next < items.len() && items[next].join == .Transparent { next += 1 }
+            if next < items.len() {
+                let ligature = match items[next].code { 0x622 => 0xFEF5u64, 0x623 => 0xFEF7, 0x625 => 0xFEF9, 0x627 => 0xFEFB, _ => 0 }
+                if ligature != 0 {
+                    out.push(ligature + if items[i].before { 1 } else { 0 })
+                    for j in i + 1..next { out.push(shaped(items[j])) }
+                    i = next + 1
+                    continue
+                }
+            }
+        }
+        let code = shaped(items[i])
+        if code != 0x200C && code != 0x200D { out.push(code) }
+        i += 1
+    }
+    let bytes: Vec<u8> = Vec.with_capacity(out.len() * 2)
+    for code in out { push_code(mut bytes, code) }
+    std.text.from_utf8(bytes) catch { std.Malformed { .. } => text.clone() }
+}
+
+priv fn joins_forward(join: Join) -> bool { join == .Dual || join == .Cause }
+
+priv fn joins_backward(join: Join) -> bool { join == .Dual || join == .Right || join == .Cause }
+
+/// The code of a letter in the form that its neighbours gave it.
+priv fn shaped(item: Item) -> u64 {
+    if item.form == .None { return item.code }
+    let forms = match forms_of(item.code) {
+        .Some(f) => f,
+        .None => return item.code,
+    }
+    let chosen = match item.form {
+        .Isolated => forms.1,
+        .Final => forms.2,
+        .Initial => forms.3,
+        .Medial => forms.4,
+        .None => 0,
+    }
+    if chosen != 0 { return chosen }
+    if forms.1 != 0 { return forms.1 }
+    item.code
+}
+
+priv fn forms_of(code: u64) -> Option<(u64, u64, u64, u64, u64)> {
+    let (low, high) = (0u64, FORMS.len())
+    while low < high {
+        let mid = (low + high) / 2
+        let f = FORMS[mid]
+        if code < f.0 { high = mid }
+        else if code > f.0 { low = mid + 1 }
+        else { return .Some(f) }
+    }
+    .None
+}
+
+priv fn push_code(mut bytes: Vec<u8>, code: u64) {
+    if code < 0x80 { bytes.push(code.to_u8()) }
+    else if code < 0x800 {
+        bytes.push((0xC0 + (code >> 6)).to_u8())
+        bytes.push((0x80 + (code & 63)).to_u8())
+    } else if code < 0x10000 {
+        bytes.push((0xE0 + (code >> 12)).to_u8())
+        bytes.push((0x80 + ((code >> 6) & 63)).to_u8())
+        bytes.push((0x80 + (code & 63)).to_u8())
+    } else {
+        bytes.push((0xF0 + (code >> 18)).to_u8())
+        bytes.push((0x80 + ((code >> 12) & 63)).to_u8())
+        bytes.push((0x80 + ((code >> 6) & 63)).to_u8())
+        bytes.push((0x80 + (code & 63)).to_u8())
+    }
+}

@@ -23,6 +23,9 @@ pub fn View.keep_apart(mut view: View, sources: bool) { view.apart = sources }
 /// Takes a letter that the page drew.
 pub fn View.give_letter(mut view: View, number: u64, m: letters.Measure, filled: [u8]) { view.stock.letters.give_drawing(number, m, filled) }
 
+/// Takes where the words of a text that does not write spaces may break.
+pub fn View.give_segments(mut view: View, number: u64, segmented: str) { view.stock.letters.give_segments(number, segmented) }
+
 /// Takes a file of letters. Returns false when the order was for something else.
 pub fn View.give_letters(mut view: View, number: u64, bytes: Vec<u8>) -> bool {
     if !view.stock.letters.waits_for(number) { return false }

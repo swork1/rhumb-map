@@ -93,8 +93,36 @@ test "scripts that need more than single letters are told once" {
     let count: u64 = 0
     let _ = all.find("A", 65, mut count)
     assert !all.take_joined()
-    let _ = all.find("A", 0x633, mut count)
+    let _ = all.find("A", 0x710, mut count)
     assert all.take_joined() && !all.take_joined()
+    let shaped = Letters.new(From.nothing())
+    let _ = shaped.find_cluster("A", "भारत", 0x92D, mut count)
+    assert !shaped.take_joined()
+    for code in [0x633u64, 0x5E9, 0x92D] {
+        let other = Letters.new(From.nothing())
+        let _ = other.find("A", code, mut count)
+        assert !other.take_joined()
+    }
+}
+
+test "complex scripts are known, and each has its own group" {
+    assert is_complex_script(0x926) && complex_script_group(0x926) == 1
+    assert complex_script_group(0xA8E0) == 1 && complex_script_group(0x980) == 2 && complex_script_group(0xE44) == 11
+    assert complex_script_group(0x1000) == 14 && complex_script_group(0xA9E0) == 14 && complex_script_group(0xAA60) == 14
+    assert complex_script_group(0x1780) == 15 && complex_script_group(0x19E0) == 15
+    assert complex_script_group(0x926) != complex_script_group(0x980) && complex_script_group(0xE44) != complex_script_group(0x1780)
+    assert !is_complex_script(65) && !is_complex_script(0x5E9) && !is_complex_script(0x633) && !is_complex_script(0x4E00)
+}
+
+test "words of scripts without spaces are asked for once and remembered" {
+    let all = Letters.new(From.nothing())
+    let count: u64 = 0
+    assert all.find_segments("ไทย", mut count) is .None
+    let orders = all.take_orders()
+    assert orders.len() == 1 && orders[0].number == 1 && orders[0].url == "" && orders[0].font == "segment" && orders[0].text == "ไทย"
+    assert all.find_segments("ไทย", mut count) is .None && all.take_orders().len() == 0
+    all.give_segments(1, "ไท\u{200B}ย")
+    assert all.find_segments("ไทย", mut count) == .Some("ไท\u{200B}ย")
 }
 
 test "letters are ordered again when they come from another address" {

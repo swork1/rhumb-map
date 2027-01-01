@@ -40,7 +40,7 @@ priv fn is_in(code: u64, parts: [(u64, u64)]) -> bool { parts.any({ part => code
 pub fn can_stand(code: u64) -> bool { is_in(code, STAND) }
 
 /// Whether a letter may have its own form for a text that goes down, even if it lies on its side otherwise.
-pub fn takes_vertical_form(code: u64) -> bool { !is_space(code) && code != IMAGE }
+pub fn takes_vertical_form(code: u64) -> bool { !is_space(code) && code != IMAGE && !letters.has_arabic(code) }
 
 priv fn form_of(code: u64) -> Option<u64> {
     for (from, to) in FORMS { if from == code { return .Some(to) } }
@@ -63,7 +63,8 @@ pub fn standing(codes: Vec<u64>, all: bool) -> Vec<Standing> {
             let own = codes[j]
             let form = if upright { form_of(own) } else { Option<u64>.None }
             let stands = form is .Some(_) || is_in(own, STAND) || is_in(own, SIGNS) || own == IMAGE || upright && is_foreign(own) && is_letter(own)
-            found.push(Standing { code: form ?? own, stands: !is_space(own) && (all || stands) })
+            // Arabic letters connect to each other, so they lie on their side rather than stand.
+            found.push(Standing { code: form ?? own, stands: !is_space(own) && !letters.has_arabic(own) && (all || stands) })
         }
         i = end
     }

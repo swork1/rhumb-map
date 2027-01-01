@@ -9,6 +9,9 @@ pub struct Letters {
     /// The number of each group of letters that are drawn as one, such as a letter with its marks.
     clusters: std.Map<str, u64>,
     next_cluster: u64,
+    /// Where the words of texts without spaces may break, and the orders that wait for them.
+    segments: std.Map<str, str>,
+    segment_numbers: std.Map<u64, str>,
     /// Another one after everything that comes, or does not.
     pub version: u64,
     pub atlas: Atlas,
@@ -85,7 +88,7 @@ pub fn From.nothing() -> From { From { url: .None, everything: .None, ideographs
 pub fn Letters.new(from: From) -> Letters {
     let faces: Vec<FaceState> = Vec.with_capacity(from.faces.len())
     for _ in 0..from.faces.len() { faces.push(FaceState { normal: .None, vertical: .None }) }
-    Letters { from: from.clone(), stacks: [], orders: [], clusters: std.Map.new(), next_cluster: 0, version: 0, atlas: Atlas.new(), joined: false, told: false, faces }
+    Letters { from: from.clone(), stacks: [], orders: [], clusters: std.Map.new(), next_cluster: 0, segments: std.Map.new(), segment_numbers: std.Map.new(), version: 0, atlas: Atlas.new(), joined: false, told: false, faces }
 }
 
 /// Lets go of all letters when they come from another address now.
@@ -96,6 +99,8 @@ pub fn Letters.take_from(mut all: Letters, url: Option<str>) {
     all.orders = []
     all.clusters = std.Map.new()
     all.next_cluster = 0
+    all.segments = std.Map.new()
+    all.segment_numbers = std.Map.new()
     for i in 0..all.faces.len() { all.faces[i] = FaceState { normal: .None, vertical: .None } }
     all.version += 1
     all.start_over()
@@ -111,6 +116,24 @@ pub fn Letters.find(mut all: Letters, stack: str, code: u64, mut counter: u64) -
 pub fn Letters.find_cluster(mut all: Letters, stack: str, text: str, base: u64, mut counter: u64) -> (u64, Found) {
     let key = all.cluster_key(text)
     (key, all.ask_for(stack, key, base, .Some(text.clone()), mut counter))
+}
+
+/// Where the words of a text that does not write spaces may break, as the page works it out. Asks for it once when it is not here.
+pub fn Letters.find_segments(mut all: Letters, text: str, mut counter: u64) -> Option<str> {
+    if all.segments.get_cloned(text.clone()) is .Some(segmented) { return .Some(segmented) }
+    for number in all.segment_numbers.keys() { if all.segment_numbers.get_cloned(number) == .Some(text.clone()) { return .None } }
+    counter += 1
+    all.segment_numbers.insert(counter, text.clone())
+    all.orders.push(Order { number: counter, url: "", text: text.clone(), font: "segment" })
+    .None
+}
+
+/// Takes where the words of a text that does not write spaces may break.
+pub fn Letters.give_segments(mut all: Letters, number: u64, segmented: str) {
+    let .Some(text) = all.segment_numbers.get_cloned(number) else { return }
+    let _ = all.segment_numbers.remove(number)
+    all.segments.insert(text.clone(), segmented.clone())
+    all.version += 1
 }
 
 /// Whether the letter or group under `key` is here, and if not, asks for it. `group` is its text for a group, or `.None` for one letter.
@@ -282,10 +305,29 @@ pub fn Letters.take_joined(mut all: Letters) -> bool {
     true
 }
 
-/// Hebrew, Arabic, the scripts of India and those around it: the first and the last of each part of Unicode.
-priv const JOINED: [(u64, u64); 5] = [(0x590, 0xDFF), (0x1000, 0x109F), (0x1780, 0x17FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFE)]
+/// Syriac, Thaana, NKo, Samaritan and Mandaic: the first and the last of each part of Unicode.
+priv const JOINED: [(u64, u64); 2] = [(0x700, 0x74F), (0x780, 0x85F)]
 
 pub fn is_joined(code: u64) -> bool { JOINED.any({ part => code >= part.0 && code <= part.1 }) }
+
+/// Scripts that are shaped as words, and not written from the right: the group of each script and the first and the last of
+/// each part of Unicode it covers. Zero is no group.
+priv const COMPLEX: [(u8, u64, u64); 19] = [
+    (1, 0x900, 0x97F), (1, 0xA8E0, 0xA8FF), (2, 0x980, 0x9FF), (3, 0xA00, 0xA7F), (4, 0xA80, 0xAFF),
+    (5, 0xB00, 0xB7F), (6, 0xB80, 0xBFF), (7, 0xC00, 0xC7F), (8, 0xC80, 0xCFF), (9, 0xD00, 0xD7F),
+    (10, 0xD80, 0xDFF), (11, 0xE00, 0xE7F), (12, 0xE80, 0xEFF), (13, 0xF00, 0xFFF),
+    (14, 0x1000, 0x109F), (14, 0xA9E0, 0xA9FF), (14, 0xAA60, 0xAA7F), (15, 0x1780, 0x17FF), (15, 0x19E0, 0x19FF),
+]
+
+/// Which group of scripts that are shaped as words this letter is in, or zero for none. Different scripts have different
+/// groups, so that letters next to each other without a space are not drawn as one word.
+pub fn complex_script_group(code: u64) -> u8 {
+    for (group, first, last) in COMPLEX { if code >= first && code <= last { return group } }
+    0
+}
+
+/// Whether this letter is in a script whose words are shaped as one, and which is not written from the right.
+pub fn is_complex_script(code: u64) -> bool { complex_script_group(code) != 0 }
 
 /// A letter as a text. `.None` when there is no letter with this number.
 priv fn text_of(code: u64) -> Option<str> {

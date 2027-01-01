@@ -272,6 +272,9 @@ export class Engine {
   /** Brings a letter that was drawn: what `drawLetter` gives. */
   giveLetter(number, { filled, width, height, left, top, advance }) { this.#withBytes("map_give_letter", filled, BigInt(number), width, height, left, top, advance); }
 
+  /** Brings where the words of a text that does not write spaces may break. */
+  giveSegments(number, segmented) { this.#withText("map_give_segments", segmented, BigInt(number)); }
+
   /** Which fonts of the device to use for all letters, and for Chinese, Japanese and Korean. "" for none. The next style gets them. */
   chooseFonts(everything, ideographs) { this.#withText("map_choose_fonts", JSON.stringify([everything, ideographs])); }
 

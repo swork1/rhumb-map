@@ -48,14 +48,21 @@ test("scripts that cannot be drawn right yet are warned about once", async () =>
     const container = document.body.appendChild(document.createElement("div"));
     container.style.cssText = "width: 100px; height: 100px";
     const map = new Map({ container, style: { version: 8, sources: { place: { type: "geojson", data: { type: "Point", coordinates: [0, 0] } } },
-      layers: [{ id: "words", type: "symbol", source: "place", layout: { "text-field": "سلام", "text-allow-overlap": true } }] } });
+      layers: [{ id: "words", type: "symbol", source: "place", layout: { "text-field": "ܣܘܪܝܝܐ", "text-allow-overlap": true } }] } });
     await map.once("idle");
+    const quiet = [];
+    console.warn = (text) => quiet.push(text);
+    for (const text of ["سلام", "שלום", "भारत"]) {
+      map.setLayoutProperty("words", "text-field", text);
+      await map.once("idle");
+    }
     map.remove();
     console.warn = warn;
-    return warned;
+    return { warned, quiet };
   });
-  assert.equal(warned.length, 1);
-  assert.match(warned[0], /^Rhumb Map: not supported yet: words in Arabic/);
+  assert.equal(warned.warned.length, 1);
+  assert.match(warned.warned[0], /^Rhumb Map: not supported yet: words in scripts such as Syriac/);
+  assert.deepEqual(warned.quiet, []);
 });
 
 test("words that would touch others are left out, and come back when there is room", async () => {
