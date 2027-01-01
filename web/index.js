@@ -11,8 +11,9 @@ import { Map } from "./map.js";
 import { Marker } from "./marker.js";
 import { NavigationControl } from "./navigation_control.js";
 import { Popup } from "./popup.js";
+import { addProtocol, removeProtocol } from "./protocols.js";
 import { ScaleControl } from "./scale_control.js";
 import { version } from "./version.js";
 
-export { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, supported, version };
-export default { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, supported, version };
+export { addProtocol, AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, removeProtocol, ScaleControl, supported, version };
+export default { addProtocol, AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, removeProtocol, ScaleControl, supported, version };

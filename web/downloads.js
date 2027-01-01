@@ -1,5 +1,7 @@
 // Downloads for one map. All of them stop when the map gets another style or goes away.
 
+import { protocolFor, protocolResponse } from "./protocols.js";
+
 const MOST = 64 * 1024 * 1024; // bytes of a file that comes whole
 
 export class Downloads {
@@ -47,7 +49,9 @@ export class Downloads {
    *  With `tile` there may be nothing at the address, and then it is `missing`.
    *  `kind` is what a page is told that it is for: "Source", "Tile", "Glyphs", "SpriteJSON", "SpriteImage" or "Image". */
   part(url, start, end, number, tile, kind) {
-    return this.#get(url, kind, end ? { headers: { Range: `bytes=${start}-${end - 1}` } } : {}, number, async (answer) => {
+    const range = end ? end - start : 0;
+    const options = { tile, range, ...(end && { headers: { Range: `bytes=${start}-${end - 1}` } }) };
+    return this.#get(url, kind, options, number, async (answer) => {
       if (tile && answer.status === 404) return { missing: true };
       if (!answer.ok) throw new Error(`the server answered ${answer.status}`);
       const whole = answer.status !== 206;
@@ -67,7 +71,12 @@ export class Downloads {
     try {
       const { url: other = url, headers, ...more } = (await this.#transform?.(url, kind)) ?? {};
       const all = { ...Object.fromEntries(new Headers(headers)), ...options.headers };
-      const result = await read(await fetch(other, { ...more, headers: all, signal }));
+      const load = protocolFor(other);
+      const answer = load
+        ? await protocolResponse(other.slice(0, other.indexOf("://")), load, other, kind, all, signal, options.tile, options.range)
+        : await fetch(other, { ...more, headers: all, signal });
+      if (answer === undefined) return undefined;
+      const result = await read(answer);
       return signal.aborted ? undefined : result;
     } catch (error) {
       if (signal.aborted) return undefined;
