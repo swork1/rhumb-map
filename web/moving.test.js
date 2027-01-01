@@ -182,12 +182,14 @@ test("time can be frozen in the middle of a movement", async () => {
     const map = new Map({ container, style: { version: 8, sources: {}, layers: [{ id: "back", type: "background" }] }, center: [0, 0], zoom: 2 });
     await map.once("idle");
     const frame = () => new Promise(requestAnimationFrame);
-    map.easeTo({ center: [20, 0], duration: 1000 });
-    for (let i = 0; i < 30 && map.getCenter().lng === 0; i++) await frame();
-    const moved = map.getCenter().lng;
-    setNow(now());
+    const start = now();
+    setNow(start);
+    map.easeTo({ center: [20, 0], duration: 400, essential: true });
     await frame();
-    const frozen = [map.getCenter().lng];
+    setNow(start + 200);
+    await frame();
+    const moved = map.getCenter().lng;
+    const frozen = [moved];
     for (let i = 0; i < 4; i++) { await frame(); frozen.push(map.getCenter().lng); }
     const stopped = isTimeFrozen();
     restoreNow();
