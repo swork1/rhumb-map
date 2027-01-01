@@ -1,8 +1,8 @@
-import { LngLat } from "./lng_lat.js";
+import { LngLat, wrapLng } from "./lng_lat.js";
 
-/** A west and east that do not cross as one interval on the circle of longitudes. */
+/** A west and east brought into -180..180, as one interval on the circle of longitudes. */
 const interval = (area) => {
-  const west = area.getWest(), east = area.getEast();
+  const west = wrapLng(area.getWest()), east = wrapLng(area.getEast());
   return [west, west > east ? east + 360 : east];
 };
 
@@ -55,10 +55,11 @@ export class LngLatBounds {
   /** Whether the two areas share any point, also across the 180th meridian. */
   intersects(other) {
     const area = LngLatBounds.convert(other);
+    if (this.isEmpty() || area.isEmpty()) return false;
     if (area.getNorth() < this.#south || area.getSouth() > this.#north) return false;
+    if (Math.abs(this.#east - this.#west) >= 360 || Math.abs(area.getEast() - area.getWest()) >= 360) return true;
     const [a0, a1] = interval(this), [b0, b1] = interval(area);
-    const shift = Math.round((a0 - b0) / 360) * 360;
-    return [shift - 360, shift, shift + 360].some((by) => b0 + by <= a1 && b1 + by >= a0);
+    return [-360, 0, 360].some((by) => b0 + by <= a1 && b1 + by >= a0);
   }
 
   /** A new area with its east moved by 360 when it crosses the 180th meridian. */

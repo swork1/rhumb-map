@@ -5,6 +5,12 @@ import { LngLatBounds } from "./lng_lat_bounds.js";
 const EARTH = 6371008.8; // its average radius, in meters
 const radians = (degrees) => (degrees * Math.PI) / 180;
 
+/** Brings a longitude into -180..180, with 180 for -180. */
+export function wrapLng(lng) {
+  const wrapped = (((lng + 180) % 360) + 360) % 360 - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
 export class LngLat {
   constructor(lng, lat) {
     this.lng = Number(lng);
@@ -27,10 +33,7 @@ export class LngLat {
   }
 
   /** A new place with the longitude between -180 and 180. Exactly -180 becomes 180. */
-  wrap() {
-    const lng = (((this.lng + 180) % 360) + 360) % 360 - 180;
-    return new LngLat(lng === -180 ? 180 : lng, this.lat);
-  }
+  wrap() { return new LngLat(wrapLng(this.lng), this.lat); }
 
   /** The area with everything that is so many meters away, or less. */
   toBounds(meters = 0) {

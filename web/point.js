@@ -25,7 +25,7 @@ export class Point {
     return new Point(this.x * cos - this.y * sin, this.x * sin + this.y * cos);
   }
   rotateAround(angle, p) { return this.sub(p).rotate(angle).add(p); }
-  matMult(m) { return new Point(m[0] * this.x + m[2] * this.y + m[4], m[1] * this.x + m[3] * this.y + m[5]); }
+  matMult(m) { return new Point(m[0] * this.x + m[1] * this.y, m[2] * this.x + m[3] * this.y); }
   unit() {
     const mag = this.mag();
     return mag > 0 ? new Point(this.x / mag, this.y / mag) : this.clone();
@@ -37,7 +37,7 @@ export class Point {
   dist(p) { return Math.hypot(this.x - p.x, this.y - p.y); }
   distSqr(p) { const dx = this.x - p.x, dy = this.y - p.y; return dx * dx + dy * dy; }
   angle() { return Math.atan2(this.y, this.x); }
-  angleTo(p) { return Math.atan2(p.y - this.y, p.x - this.x); }
+  angleTo(p) { return Math.atan2(this.y - p.y, this.x - p.x); }
   angleWith(p) { return this.angleWithSep(p.x, p.y); }
   angleWithSep(x, y) { return Math.atan2(this.x * y - this.y * x, this.x * x + this.y * y); }
 }

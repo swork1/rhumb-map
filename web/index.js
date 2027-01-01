@@ -12,16 +12,25 @@ import { LngLatBounds } from "./lng_lat_bounds.js";
 import { Map } from "./map.js";
 import { Marker } from "./marker.js";
 import { NavigationControl } from "./navigation_control.js";
-import clearStorage, * as page from "./page_settings.js";
+import * as page from "./page_settings.js";
 import { Point } from "./point.js";
 import { Popup } from "./popup.js";
 import { ScaleControl } from "./scale_control.js";
 import { version } from "./version.js";
 
+const { default: clearStorage, ...settings } = page;
+const all = {
+  AttributionControl, Evented, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker,
+  MercatorCoordinate, NavigationControl, Point, Popup, ScaleControl, supported, version, ...settings, ...clock,
+  accessToken: "", baseApiUrl: "", clearStorage,
+};
+for (const [name, get, set] of [
+  ["workerCount", page.getWorkerCount, page.setWorkerCount],
+  ["maxParallelImageRequests", page.getMaxParallelImageRequests, page.setMaxParallelImageRequests],
+  ["workerUrl", page.getWorkerUrl, page.setWorkerUrl],
+]) Object.defineProperty(all, name, { get, set, enumerable: true });
+
 export { AttributionControl, Evented, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Point, Popup, ScaleControl, supported, version };
 export * from "./clock.js";
 export * from "./page_settings.js";
-const all = { AttributionControl, Evented, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Point, Popup,
-  ScaleControl, supported, version, ...page, ...clock, accessToken: "", baseApiUrl: "", clearStorage };
-for (const [name, get, set] of [["workerCount", page.getWorkerCount, page.setWorkerCount], ["maxParallelImageRequests", page.getMaxParallelImageRequests, page.setMaxParallelImageRequests], ["workerUrl", page.getWorkerUrl, page.setWorkerUrl]]) Object.defineProperty(all, name, { get, set, enumerable: true });
 export default all;

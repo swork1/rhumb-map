@@ -19,7 +19,7 @@ import { LayerListeners } from "./layer_listeners.js";
 import { LngLat } from "./lng_lat.js";
 import { drawLetter } from "./letters.js";
 import { Keyboard } from "./keyboard.js";
-import { isTimeFrozen, now } from "./clock.js"; import { warn } from "./moves.js";
+import { warn } from "./moves.js";
 import { sizeOf } from "./pictures.js";
 import { Placed, withoutElements } from "./placed.js";
 import { pointOf } from "./point.js";
@@ -378,7 +378,7 @@ export class Map extends ImageCalls {
   }
 
   triggerRepaint() {
-    if (!this.#removed) this.#frame ||= requestAnimationFrame((time) => this.#draw(isTimeFrozen() ? now() : time));
+    if (!this.#removed) this.#frame ||= requestAnimationFrame((time) => this.#draw(time));
   }
 
   remove() {
@@ -474,7 +474,7 @@ export class Map extends ImageCalls {
     }
   }
 
-  #draw(time = now()) {
+  #draw(time = performance.now()) {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     const size = this.#size();

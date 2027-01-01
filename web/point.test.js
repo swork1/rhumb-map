@@ -35,7 +35,10 @@ test("a point turns around the origin, another point and a matrix", () => {
   const around = p.rotateAround(Math.PI / 2, new Point(2, 1));
   near(around.x, 3);
   near(around.y, 0);
-  assert.deepEqual(new Point(2, 3).matMult([2, 0, 0, 2, 10, 20]), new Point(14, 26));
+  assert.deepEqual(new Point(2, 3).matMult([2, 1, 0, 3]), new Point(7, 9));
+  const rotated = new Point(1, 0).matMult([0, -1, 1, 0]);
+  near(rotated.x, 0);
+  near(rotated.y, 1);
   const perp = p.perp();
   near(perp.x, 0);
   near(perp.y, 1);
@@ -52,7 +55,8 @@ test("lengths and angles", () => {
   assert.equal(p.distSqr(new Point(0, 0)), 25);
   assert.ok(p.equals(new Point(3, 4)) && !p.equals(new Point(4, 3)));
   near(new Point(1, 0).angle(), 0);
-  near(new Point(0, 0).angleTo(new Point(0, 1)), Math.PI / 2);
+  near(new Point(0, 1).angleTo(new Point(0, 0)), Math.PI / 2);
+  near(new Point(0, 0).angleTo(new Point(0, 1)), -Math.PI / 2);
   near(new Point(1, 0).angleWith(new Point(0, 1)), Math.PI / 2);
   near(new Point(1, 0).angleWithSep(0, 1), Math.PI / 2);
 });

@@ -203,9 +203,10 @@ test("the default export has the fields pages set on the library", async () => {
     library.clearStorage((error) => { stored = error; });
     await new Promise((resolve) => setTimeout(resolve, 5));
     Object.assign(library, { workerCount: 1, maxParallelImageRequests: 16, workerUrl: "" });
-    return { before, after, stored };
+    return { before, after, stored, hasDefault: "default" in library };
   });
   assert.deepEqual(got.before, ["", "", 1, 16, ""]);
   assert.deepEqual(got.after, ["key", "https://example.com", 4, 8, "/worker.js", 4, 8, "/worker.js"]);
   assert.equal(got.stored, null);
+  assert.equal(got.hasDefault, false);
 });

@@ -38,6 +38,10 @@ test("intersects sees shared points and the 180th meridian", () => {
   assert.equal(across.intersects([[-179, -5], [-175, 5]]), true);
   assert.equal(across.intersects([[0, -5], [10, 5]]), false);
   assert.equal(across.intersects([[-170, -10], [170, 10]]), true);
+  assert.equal(new LngLatBounds([-180, -10], [180, 10]).intersects([[10, -5], [20, 5]]), true);
+  assert.equal(new LngLatBounds([370, 0], [380, 10]).intersects([[15, 0], [25, 10]]), true);
+  assert.equal(new LngLatBounds([200, -10], [-170, 10]).intersects([[-175, -5], [-172, 5]]), true);
+  assert.equal(new LngLatBounds([0, 0], [1, 1]).intersects(new LngLatBounds()), false);
   assert.equal(new LngLatBounds().intersects([[0, 0], [1, 1]]), false);
 });
 

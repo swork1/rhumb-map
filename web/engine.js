@@ -1,6 +1,7 @@
 // Starts the WebAssembly, and passes text and numbers in and out of it. `wasm/exports.blood` has the other side.
 // Everything after the start is immediate, because a page may ask a new map something on the next line.
 
+import { isTimeFrozen, now } from "./clock.js";
 import { Memory } from "./memory.js";
 import { withoutElements } from "./placed.js";
 import { sampleEasing } from "./trip.js";
@@ -102,7 +103,7 @@ export class Engine {
   wheel(x, y, turn, unit, fine) { wasm.map_wheel(this.#map, x, y, turn, unit, fine ? 1 : 0); }
 
   /** Moves the map on by itself if it does that. Returns the events since the last time. */
-  goOn(time, { width, height }) { return this.#events("map_go_on", time, width, height); }
+  goOn(time, { width, height }) { return this.#events("map_go_on", isTimeFrozen() ? now() : time, width, height); }
 
   /** `[longitude, latitude, zoom, least zoom, most zoom, zoom that it is on its way to, bearing, pitch, least pitch, most pitch, then the room at the top, right, bottom and left, then elevation, roll, and whether the middle follows the ground]` */
   where({ width, height }) { return this.#map === undefined ? this.#last : this.#doubles("map_where", 21, width, height); }

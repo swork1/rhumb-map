@@ -3,6 +3,8 @@
 /** A point on the screen, in pixels of the page. */
 export class Point {
   constructor(x: number, y: number);
+  x: number;
+  y: number;
   /** From a `Point`, `[x, y]` or `{ x, y }`. */
   static convert(a: Point | [number, number] | { x: number; y: number }): Point;
   clone(): Point;
@@ -14,7 +16,7 @@ export class Point {
   divByPoint(p: Point): Point;
   rotate(angle: number): Point;
   rotateAround(angle: number, p: Point): Point;
-  matMult(m: number[]): Point;
+  matMult(m: [number, number, number, number]): Point;
   unit(): Point;
   perp(): Point;
   round(): Point;
@@ -27,7 +29,6 @@ export class Point {
   angleWith(p: Point): number;
   angleWithSep(x: number, y: number): number;
 }
-export interface Point { x: number; y: number }
 export type PointLike = Point | [number, number] | { x: number; y: number };
 
 export type LngLatLike = LngLat | [number, number] | { lng: number; lat: number } | { lon: number; lat: number };

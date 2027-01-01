@@ -32,7 +32,7 @@ async function look(all) {
   container.style.cssText = "width: 100px; height: 100px";
   const map = new all.Map({ container });
   const place = new all.LngLat(0, 0);
-  const made = { Map: map, Marker: new all.Marker(), LngLat: place, MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
+  const made = { Map: map, Marker: new all.Marker(), LngLat: place, Point: new all.Point(0, 0), MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
   // Only classes have members to compare; plain public functions are checked by name below.
   const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && /^class\b/.test(String(all[name])));
   const seen = {
