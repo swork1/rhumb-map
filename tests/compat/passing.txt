@@ -432,6 +432,7 @@ filter/mixed-legacy-expression
 filter/modulo
 filter/none
 filter/pitch
+font-faces/complex-scripts
 font-faces/vertical-alternates
 font-faces/vertical-forms
 geojson/clustered
@@ -652,6 +653,8 @@ image/raster-opacity
 image/raster-saturation
 image/raster-visibility
 image/world-wrap
+is-supported-script/filter
+is-supported-script/layout
 light/ambient-color/literal
 light/ambient-color/pattern
 light/anchor/default
@@ -1424,6 +1427,14 @@ text-anchor/right
 text-anchor/top
 text-anchor/top-left
 text-anchor/top-right
+text-arabic/letter-spacing
+text-arabic/line-break
+text-arabic/line-break-mixed
+text-arabic/mixed-numeric
+text-arabic/multi-paragraph
+text-arabic/persian-and-urdu
+text-arabic/thin-halo
+text-arabic/wrapped-mixed-and-numbers
 text-breaking/left-parenthesis
 text-breaking/whitespace
 text-color/default
@@ -1435,6 +1446,7 @@ text-color/property-function
 text-color/translucent
 text-color/transparent
 text-field/formatted
+text-field/formatted-arabic
 text-field/formatted-grapheme-sections
 text-field/formatted-images
 text-field/formatted-images-constant-size
@@ -1663,6 +1675,7 @@ text-writing-mode/line_label/chinese-punctuation
 text-writing-mode/line_label/latin
 text-writing-mode/line_label/mixed-upright-digits
 text-writing-mode/line_label/mixed-upright-edge-cases
+text-writing-mode/point_label/cjk-arabic-vertical-mode
 text-writing-mode/point_label/cjk-horizontal-vertical-mode
 text-writing-mode/point_label/cjk-multiline-vertical-horizontal-mode
 text-writing-mode/point_label/cjk-punctuation-vertical-mode
