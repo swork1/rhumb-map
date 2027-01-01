@@ -1,5 +1,6 @@
 // Puts elements of the page at places on the map, for popups and markers.
 
+import { now } from "./clock.js";
 import { LngLat } from "./lng_lat.js";
 
 /** How far an element is moved from its place, in parts of its width and height, so that this part of it is there. */
@@ -20,8 +21,20 @@ export function locate(map, place) {
 }
 
 /** Moves an element there. `kind` is the name of its class, which gets another one for the anchor. */
-export function moveTo(box, kind, anchor, x, y, more = "") {
+export function moveTo(box, kind, anchor, x, y, round, more = "") {
   for (const name of Object.keys(ANCHORS)) box.classList.toggle(`${kind}-anchor-${name}`, name === anchor);
   const [across, along] = ANCHORS[anchor];
-  box.style.transform = `translate(${across}%, ${along}%) translate(${Math.round(x)}px, ${Math.round(y)}px)${more}`;
+  const [atX, atY] = round ? [Math.round(x), Math.round(y)] : [x, y];
+  box.style.transform = `translate(${across}%, ${along}%) translate(${atX}px, ${atY}px)${more}`;
+}
+
+/** Asks the map whether higher ground hides a place, at most once in 100 ms unless `force`. Returns nothing when it did not ask. */
+export function coverAsk(map) {
+  let asked = -Infinity;
+  return (place, higher, force = false) => {
+    const at = now();
+    if (!force && at - asked < 100) return undefined;
+    asked = at;
+    return map._covered(place, higher);
+  };
 }

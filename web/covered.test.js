@@ -111,6 +111,33 @@ test("marker opacity options and setOpacity work while covered and uncovered", a
   assert.deepEqual(seen.flat, [["", false], ["0.55", false], ["0.8", false], ["0.33", false], ["0.44", false]]);
 });
 
+test("a popup behind a ridge is faint only when locationOccludedOpacity is given", async () => {
+  const seen = await run(async ({ map, idle, Popup }) => {
+    const plain = new Popup().setLngLat([0, 20]).setText("plain").addTo(map);
+    const text = new Popup({ locationOccludedOpacity: "0.35" }).setLngLat([0, 20]).setText("faint").addTo(map);
+    const number = new Popup({ locationOccludedOpacity: 0.5 }).setLngLat([0, 20]).setText("num").addTo(map);
+    const opacities = () => [plain, text, number].map((one) => one.getElement().style.opacity);
+    const before = opacities();
+    map.setTerrain({ source: "heights", exaggeration: 300 });
+    await idle();
+    const covered = [...opacities(), text.isOpen()];
+    map.setBearing(180);
+    await idle();
+    const turned = opacities().slice(1);
+    map.setBearing(0);
+    await idle();
+    const again = opacities().slice(1);
+    map.setTerrain();
+    await idle();
+    return { before, covered, turned, again, flat: opacities().slice(1) };
+  });
+  assert.deepEqual(seen.before, ["", "", ""]);
+  assert.deepEqual(seen.covered, ["", "0.35", "0.5", true]);
+  assert.deepEqual(seen.turned, ["", ""]);
+  assert.deepEqual(seen.again, ["0.35", "0.5"]);
+  assert.deepEqual(seen.flat, ["", ""]);
+});
+
 test("a map without terrain never touches opacity", async () => {
   const seen = await run(async ({ map, idle, look, box, Marker }) => {
     const pin = new Marker().setLngLat([0, 20]).addTo(map);
