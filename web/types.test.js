@@ -33,7 +33,8 @@ async function look(all) {
   const map = new all.Map({ container });
   const place = new all.LngLat(0, 0);
   const made = { Map: map, Marker: new all.Marker(), LngLat: place, MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
-  const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && name !== "supported");
+  // Only classes have members to compare; plain public functions are checked by name below.
+  const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && /^class\b/.test(String(all[name])));
   const seen = {
     exports: Object.keys(all),
     classes: Object.fromEntries(classes.map((name) => [name, { made: names(made[name] ?? all[name].prototype), own: names(all[name]).filter((one) => !["length", "name", "prototype"].includes(one)) }])),
