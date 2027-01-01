@@ -93,11 +93,16 @@ test "scripts that need more than single letters are told once" {
     let count: u64 = 0
     let _ = all.find("A", 65, mut count)
     assert !all.take_joined()
-    let _ = all.find("A", 0x633, mut count)
+    let _ = all.find("A", 0x710, mut count)
     assert all.take_joined() && !all.take_joined()
     let shaped = Letters.new(From.nothing())
     let _ = shaped.find_cluster("A", "भारत", 0x92D, mut count)
     assert !shaped.take_joined()
+    for code in [0x633u64, 0x5E9, 0x92D] {
+        let other = Letters.new(From.nothing())
+        let _ = other.find("A", code, mut count)
+        assert !other.take_joined()
+    }
 }
 
 test "complex scripts are known, and each has its own group" {

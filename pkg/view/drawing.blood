@@ -41,7 +41,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let complete = view.load(eye, steps) && sheets_here
     eye = view.camera(width, height)
     view.tell_missing()
-    if view.stock.letters.take_joined() { view.news.unsupported.push("words in Arabic, Hebrew, Hindi and scripts like these, of which the letters are not joined or in the right order") }
+    if view.stock.letters.take_joined() { view.news.unsupported.push("words in scripts such as Syriac or Thaana, of which the letters are not joined or in the right order") }
     for o in view.stock.letters.take_orders() {
         let kind = if o.url != "" && o.text != "" { "FontFace" } else { "Glyphs" }
         view.news.orders.push(Order { letter: o.text.clone(), font: o.font.clone(), kind, ..Order.download(o.number, o.url, 0, 0, false) })
