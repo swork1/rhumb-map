@@ -1,7 +1,7 @@
 // Tells a page when the style and the data of its map change.
 
 /** The calls that give a source other data, or a place. */
-const SOURCE_CALLS = ["addSource", "setData", "updateData", "setClusterOptions", "setImage"];
+const SOURCE_CALLS = ["addSource", "setData", "updateData", "setClusterOptions", "setImage", "setTiles", "setUrl", "refreshTiles"];
 const STATE_CALLS = ["setFeatureState", "removeFeatureState"];
 
 /** Fires `styledata` and `sourcedata`, `styledataloading` and `sourcedataloading`, and with each of them `data` or `dataloading`. */
@@ -36,7 +36,7 @@ export class DataEvents {
     if (call === "setTerrain") this.#map.fire("terrain", { terrain: id ?? null });
     if (STATE_CALLS.includes(call)) return;
     if (call === "removeSource") this.#coming.delete(id);
-    if (call !== "setData" && call !== "updateData") this.#restyled = true;
+    if (!["setData", "updateData", "refreshTiles"].includes(call)) this.#restyled = true;
     if (!SOURCE_CALLS.includes(call)) return;
     this.#coming.set(id, true);
     this.#fireSource(id, "loading");

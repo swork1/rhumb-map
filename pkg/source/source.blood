@@ -388,6 +388,11 @@ pub fn Source.has_mvt(s: Source, key: u64) -> bool {
     if s.mvt is .Some(m) { m.has(key) } else { false }
 }
 
+/// The keys of the vector tiles that are here.
+pub fn Source.mvt_keys(s: Source) -> Vec<u64> {
+    if s.mvt is .Some(m) { [key for key in m.tiles.keys()] } else { [] }
+}
+
 /// A vector tile as the server sent it, without what packed it.
 pub fn Source.mvt_bytes(s: Source, key: u64) -> Option<view Vec<u8>> {
     let .Some(m) = s.mvt else { return .None }

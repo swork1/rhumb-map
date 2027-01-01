@@ -3,7 +3,7 @@
 import { readPicture } from "./pictures.js";
 
 /** Whatever goes wrong is told to the engine. Returns whether it got an answer: not when the download was stopped, or the map is gone. */
-export async function deliver({ number, url, start, end, picture, raster, heights, tile, kind, letter, font }, { engine, downloads, placed, pictures, fonts, addRaster, isRemoved }) {
+export async function deliver({ number, url, start, end, picture, raster, heights, tile, kind, letter, font }, { engine, downloads, placed, pictures, fonts, addRaster, isRemoved, failed }) {
   if (tile && !raster) engine.expectWork();
   try {
     if (kind === "Page") {
@@ -41,7 +41,7 @@ export async function deliver({ number, url, start, end, picture, raster, height
       engine.givePicture(number, pixels, part.expires);
     }
   } catch (error) {
-    if (!isRemoved()) engine.refuse(number, error.message);
+    if (!isRemoved()) { failed?.(error); engine.refuse(number, error.message); }
   }
   return !isRemoved();
 }

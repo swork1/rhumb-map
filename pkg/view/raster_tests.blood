@@ -147,6 +147,40 @@ test "renewing a raster tile keeps its loaded_at and a failed renewal keeps the 
     assert other.take_news().orders.len() == 0
 }
 
+test "refreshTiles asks for raster tiles again, all or some, and forgets empty ones" {
+    let v = View.new()
+    let _ = v.set_style(RASTER_STYLE)?
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 4
+    for o in orders { v.give_picture(o.number, 64, 64) }
+    assert v.draw(512.0, 512.0).complete
+    let _ = v.take_news()
+    let _ = v.change(r#"["refreshTiles", "r", [{"z": 1, "x": 0, "y": 0}]]"#)?
+    assert !v.draw(512.0, 512.0).complete
+    let one = v.take_news().orders
+    assert one.len() == 1 && one[0].z == 1 && one[0].x == 0 && one[0].y == 0
+    v.give_picture(one[0].number, 64, 64)
+    assert v.draw(512.0, 512.0).complete
+    let _ = v.take_news()
+    let _ = v.change(r#"["refreshTiles", "r"]"#)?
+    assert !v.draw(512.0, 512.0).complete
+    assert v.take_news().orders.len() == 4
+
+    let blank = View.new()
+    let _ = blank.set_style(r#"{"version": 8, "zoom": 0, "sources": {"r": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"], "maxzoom": 0}},
+        "layers": [{"id": "sat", "type": "raster", "source": "r"}]}"#)?
+    let _ = blank.draw(256.0, 256.0)
+    let first = blank.take_news().orders[0].number
+    blank.give(first, true, [])
+    assert blank.draw(256.0, 256.0).complete
+    let _ = blank.take_news()
+    let _ = blank.change(r#"["refreshTiles", "r", [{"z": 0, "x": 0, "y": 0}]]"#)?
+    assert !blank.draw(256.0, 256.0).complete
+    let again = blank.take_news().orders
+    assert again.len() == 1 && again[0].url == "/t/0/0/0.png"
+}
+
 test "raster fallback uses loaded parent, fades in new tile, and evicts unused LRU textures" {
     let v = View.new()
     let _ = v.set_style(r#"{"version": 8, "zoom": 0, "sources": {"r": {"type": "raster", "tiles": ["/t/{z}/{x}/{y}.png"], "maxzoom": 4}},

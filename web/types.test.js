@@ -18,7 +18,8 @@ function described(name, own = false) {
   let short = body.replace(/\/\*\*[^]*?\*\//g, "");
   for (let before; before !== short;) [before, short] = [short, short.replace(/\{[^{}]*\}/g, "").replace(/\([^()]+\)/g, "()")];
   const names = [...short.matchAll(/(?:^|;|\{) *(static )?(?:readonly )?(\w+)\??[(<:]/gm)].filter(([, isOwn]) => Boolean(isOwn) === own).map(([, , name]) => name);
-  return new Set([...names, ...(above ? described(above, own) : [])].filter((name) => name !== "constructor"));
+  const base = above === "Error" ? (own ? [] : ["name", "message", "stack", "toString"]) : above ? described(above, own) : [];
+  return new Set([...names, ...base].filter((name) => name !== "constructor"));
 }
 
 /** In the page: what there really is, without what is not promised. */
@@ -32,12 +33,12 @@ async function look(all) {
   container.style.cssText = "width: 100px; height: 100px";
   const map = new all.Map({ container });
   const place = new all.LngLat(0, 0);
-  const made = { Map: map, Marker: new all.Marker(), LngLat: place, Point: new all.Point(0, 0), MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
+  const made = { Map: map, Marker: new all.Marker(), LngLat: place, Point: new all.Point(0, 0), AJAXError: new all.AJAXError(404, "Not Found", "/x", new Blob()), MercatorCoordinate: all.MercatorCoordinate.fromLngLat(place), FreeCameraOptions: map.getFreeCameraOptions() };
   // Only classes have members to compare; plain public functions are checked by name below.
   const classes = Object.keys(all).filter((name) => typeof all[name] === "function" && /^class\b/.test(String(all[name])));
   const seen = {
     exports: Object.keys(all),
-    classes: Object.fromEntries(classes.map((name) => [name, { made: names(made[name] ?? all[name].prototype), own: names(all[name]).filter((one) => !["length", "name", "prototype"].includes(one)) }])),
+    classes: Object.fromEntries(classes.map((name) => [name, { made: names(made[name] ?? all[name].prototype), own: Object.getOwnPropertyNames(all[name]).filter((one) => !["length", "name", "prototype"].includes(one)) }])),
     parts: Object.fromEntries(["dragPan", "scrollZoom", "dragRotate", "touchZoomRotate", "keyboard"].map((name) => [name, names(map[name])])),
   };
   map.remove();

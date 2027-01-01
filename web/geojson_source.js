@@ -17,6 +17,7 @@ export function geojsonSource(id, { data, ...rest }, change, ask, readData) {
     get _data() { if (dirty) { current = readData(); dirty = false; } return current; },
     set _data(next) { current = next; dirty = false; },
     serialize: () => ({ ...rest, data: own._data }),
+    getData: async () => own._data,
     setData(data) { change("setData", id, data); own._data = data; return own; },
     /** Applies `{ removeAll, remove, add, update }` by feature id or `promoteId`; refused with `generateId` or a source `filter`. */
     updateData(diff) { change("updateData", id, diff); dirty = true; return own; },

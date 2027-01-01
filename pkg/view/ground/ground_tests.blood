@@ -30,6 +30,24 @@ test "heights are downloaded, and say how high a place is" {
     assert v.height_at(west, false) is .None && v.credits() == "[]"
 }
 
+test "refreshTiles downloads the heights again and the ground uses them" {
+    let v = View.new()
+    let _ = v.set_style(GROUND)?
+    let _ = v.draw(512.0, 512.0)
+    let orders = v.take_news().orders
+    assert orders.len() == 4
+    for o in orders { v.give_heights(o.number, 4, 4, plain(4, 1000)) }
+    assert v.draw(512.0, 512.0).complete
+    let _ = v.take_news()
+    let _ = v.change(r#"["refreshTiles", "t"]"#)?
+    assert !v.draw(512.0, 512.0).complete
+    let again = v.take_news().orders
+    assert again.len() == 4 && again.all({ o => o.heights && o.picture })
+    for o in again { v.give_heights(o.number, 4, 4, plain(4, 3000)) }
+    assert v.draw(512.0, 512.0).complete
+    assert v.height_at(camera.Center { lon: -90.0, lat: 45.0 }, false) == .Some(3000.0)
+}
+
 test "the middle follows the heights while clamped, and keeps the height it is given otherwise" {
     let v = View.new()
     let _ = v.set_style(GROUND)?

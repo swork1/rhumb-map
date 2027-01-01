@@ -46,6 +46,32 @@ export type ResourceType = "Style" | "Source" | "Tile" | "Glyphs" | "SpriteJSON"
 /** Can return another address for a download, and more of what `fetch` takes. */
 export type RequestTransformFunction = (url: string, kind: ResourceType) => RequestParameters | undefined | void | Promise<RequestParameters | undefined | void>;
 
+export interface ProtocolRequest {
+  url: string;
+  type: "json" | "arrayBuffer" | "image";
+  headers?: { [name: string]: string };
+}
+export interface ProtocolResponse {
+  /** Bytes, a text, or for JSON a value. A tile without data is a tile that is not there. */
+  data?: ArrayBuffer | ArrayBufferView | Blob | string | object;
+  cacheControl?: string;
+  expires?: Date | string;
+}
+/** Loads an address of a protocol that a page added with `addProtocol`. */
+export type ProtocolLoad = (request: ProtocolRequest, abortController: AbortController) => ProtocolResponse | Promise<ProtocolResponse>;
+/** Adds `load` for `name://` addresses, for every map on the page. */
+export function addProtocol(name: string, load: ProtocolLoad): void;
+export function removeProtocol(name: string): void;
+
+/** An error from a download that a server answered with an HTTP error. */
+export class AJAXError extends Error {
+  constructor(status: number, statusText: string, url: string, body: Blob);
+  status: number;
+  statusText: string;
+  url: string;
+  body: Blob;
+}
+
 export interface MapOptions {
   /** An element, or its id. */
   container: string | HTMLElement;
@@ -304,6 +330,8 @@ export class Map extends Evented<MapEvents> {
   /** Say which source it is, as in `getSource<GeoJSONSource>("places")`. */
   getSource<Kind extends Source = Source>(id: string): Kind | undefined;
   removeSource(id: string): this;
+  /** Downloads the tiles of a source again, all of them or only those given. */
+  refreshTiles(sourceId: string, tileIds?: { x: number; y: number; z: number }[]): this;
   /** Custom layers get the projection matrices, nearZ, farZ and fov, without shaderData, getProjectionData or renderTerrainHeightMap. */
   /** `before` is the id of the layer that comes on top of it. Its source can be written in the layer. */
   addLayer(layer: LayerSpecification | (Omit<SourceLayerSpecification, "source"> & { source: SourceSpecification }), before?: string): this;
