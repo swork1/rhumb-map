@@ -12,7 +12,8 @@ import { Marker } from "./marker.js";
 import { NavigationControl } from "./navigation_control.js";
 import { Popup } from "./popup.js";
 import { ScaleControl } from "./scale_control.js";
+import { TerrainControl } from "./terrain_control.js";
 import { version } from "./version.js";
 
-export { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, supported, version };
-export default { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, supported, version };
+export { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, TerrainControl, supported, version };
+export default { AttributionControl, FreeCameraOptions, FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, MercatorCoordinate, NavigationControl, Popup, ScaleControl, TerrainControl, supported, version };

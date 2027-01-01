@@ -5,6 +5,9 @@ import { openBrowser } from "../tests/browser/open_browser.js";
 const browser = await openBrowser({});
 after(() => browser.close());
 
+const HEIGHTS = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const TERRAIN_STYLE = { version: 8, sources: { heights: { type: "raster-dem", tiles: [HEIGHTS], maxzoom: 0 } }, layers: [{ id: "b", type: "background" }] };
+
 /** Runs in the page: a map of 400 by 300 pixels with the looks of the library, and `act` is the code of a test. */
 async function use(rhumb, { act, options }) {
   if (!document.querySelector("link")) {
@@ -96,6 +99,34 @@ test("the compass shows where north is, and puts it on top", async () => {
     return [...seen, map.getBearing(), container.querySelectorAll(".mapboxgl-ctrl-compass").length];
   }, { bearing: 30 });
   assert.deepEqual(seen, [0, "rotate(-30deg)", "rotate(-90deg)", 0, 0]);
+});
+
+test("a terrain control turns 3D ground on and off and follows the map", async () => {
+  const seen = await run(async ({ map, container, TerrainControl }) => {
+    await map.once("load");
+    const control = new TerrainControl({ source: "heights", exaggeration: 2 });
+    map.addControl(control, "top-left");
+    const button = container.querySelector(".mapboxgl-ctrl-top-left .mapboxgl-ctrl-terrain");
+    const look = () => [map.getTerrain(), button.classList.contains("mapboxgl-ctrl-terrain-enabled"), button.title, button.ariaLabel];
+    const before = look();
+    const heard = [];
+    map.on("terrain", ({ terrain }) => heard.push(terrain));
+    button.click();
+    const on = look();
+    map.setTerrain(null);
+    const off = look();
+    map.setTerrain({ source: "heights", exaggeration: 3 });
+    const changed = look();
+    map.removeControl(control);
+    return { before, on, off, changed, heard, left: container.querySelectorAll(".mapboxgl-ctrl-terrain").length,
+      group: button.parentNode.className, names: button.className };
+  }, { attributionControl: false, style: TERRAIN_STYLE });
+  assert.deepEqual(seen.before, [null, false, "Turn on 3D ground", "Turn on 3D ground"]);
+  assert.deepEqual(seen.on, [{ source: "heights", exaggeration: 2 }, true, "Turn off 3D ground", "Turn off 3D ground"]);
+  assert.deepEqual(seen.off, [null, false, "Turn on 3D ground", "Turn on 3D ground"]);
+  assert.deepEqual(seen.changed, [{ source: "heights", exaggeration: 3 }, true, "Turn off 3D ground", "Turn off 3D ground"]);
+  assert.deepEqual(seen.heard, [{ source: "heights", exaggeration: 2 }, null, { source: "heights", exaggeration: 3 }]);
+  assert.deepEqual([seen.left, seen.group, seen.names], [0, "mapboxgl-ctrl mapboxgl-ctrl-group", "mapboxgl-ctrl-terrain mapboxgl-ctrl-terrain-enabled"]);
 });
 
 test("the scale tells a round length, and is that long", async () => {
