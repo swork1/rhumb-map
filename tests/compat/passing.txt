@@ -858,6 +858,14 @@ projection/globe/atmosphere/zoom
 projection/globe/background
 projection/globe/background-opacity
 projection/globe/background-pattern
+projection/globe/circle-pitch-alignment/map-scale-map
+projection/globe/circle-pitch-alignment/map-scale-viewport
+projection/globe/circle-pitch-alignment/viewport-scale-map
+projection/globe/circle-pitch-alignment/viewport-scale-viewport
+projection/globe/circle-pitch-alignment/zoom-transition
+projection/globe/circle-planet
+projection/globe/fill-extrusion
+projection/globe/fill-extrusion-translate
 projection/globe/fill-planet-pitched
 projection/globe/fill-planet-pole
 projection/globe/fill-planet-solid
@@ -866,6 +874,7 @@ projection/globe/fill-seams/checkerboard
 projection/globe/fill-seams/ocean
 projection/globe/fill-translate
 projection/globe/fog
+projection/globe/fog-fill-extrusion
 projection/globe/fog-high-altitude
 projection/globe/fog-transition
 projection/globe/heatmap
@@ -881,7 +890,10 @@ projection/globe/raster-warped
 projection/globe/sky
 projection/globe/sky-transition
 projection/globe/sky-vertical-perspective
+projection/globe/vertical-perspective-circle-translate/around-the-world
 projection/globe/vertical-perspective-clipping-mask
+projection/globe/vertical-perspective-overscaled
+projection/globe/vertical-perspective-zoom-20
 projection/globe/zoom-transition
 projection/mercator/raster-planet
 projection/perspective
@@ -988,8 +1000,10 @@ query/regressions/mapbox-gl-js#6555
 query/regressions/mapbox-gl-js#7883
 query/regressions/mapbox-gl-js#8999
 query/regressions/mapbox-gl-js#8999-2
+query/regressions/maplibre-gl-js#5255
 query/regressions/maplibre-gl-js#8542
 query/regressions/maplibre-gl-js#8542-2
+query/regressions/maplibre-gl-js#8560
 query/regressions/maplibre-gl-js#8874
 query/remove-feature-state/default
 query/symbol-features-in/fractional-outside
