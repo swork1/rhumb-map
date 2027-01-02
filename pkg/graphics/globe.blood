@@ -12,6 +12,7 @@ uniform highp vec4 globeOrigin;
 uniform highp vec2 globeOriginPos;
 uniform highp vec3 globeMix;
 uniform highp vec2 globeShift;
+uniform highp vec4 globeView;
 out highp float v_tile_x;
 const float GLOBE_PI = 3.141592653589793;
 const float GLOBE_RADIUS = 6371008.8;
@@ -100,7 +101,7 @@ vec4 globe_project(vec2 pt, vec2 raw_pt, float elev, mat4 flat_matrix) {
   vec4 globe_pos = globeMatrix * vec4(elevated, 1.0);
   globe_pos.z = globe_clip_z(elevated) * globe_pos.w;
   if (globeMix.x > 0.999) return globe_pos;
-  vec4 flat_pos = flat_matrix * vec4(pt, 0.0, 1.0);
+  vec4 flat_pos = flat_matrix * vec4(pt, 0.0, 1.0) * globeView.x;
   vec4 result = globe_pos;
   result.xyw = mix(flat_pos.xyw, globe_pos.xyw, globeMix.x);
   result.z = mix(0.0, globe_pos.z, clamp((globeMix.x - 0.2) / 0.8, 0.0, 1.0));
@@ -124,7 +125,7 @@ vec3 globe_turn(vec3 vec, vec2 angles) {
   vec3 down = cross(right, vec);
   right = normalize(right);
   down = normalize(down);
-  vec2 turn = tan(angles);
+  vec2 turn = vec2(globe_tan_small(angles.x), globe_tan_small(angles.y));
   return normalize(vec + right * turn.x + down * turn.y);
 }
 
@@ -135,7 +136,7 @@ vec3 globe_turn_from_origin(vec3 offset, vec2 angles) {
   vec3 down = cross(right, vec);
   right = normalize(right);
   down = normalize(down);
-  vec2 turn = tan(angles);
+  vec2 turn = vec2(globe_tan_small(angles.x), globe_tan_small(angles.y));
   vec3 d = right * turn.x + down * turn.y;
   float hold = sqrt(1.0 + dot(d, d));
   return offset + (d - vec * (dot(d, d) / (1.0 + hold))) / hold;
@@ -152,11 +153,30 @@ vec4 globe_project_at(vec2 flat_pt, vec3 sphere, mat4 flat_matrix) {
   vec4 globe_pos = globeMatrix * vec4(sphere, 1.0);
   globe_pos.z = globe_clip_z(sphere) * globe_pos.w;
   if (globeMix.x > 0.999) return globe_pos;
-  vec4 flat_pos = flat_matrix * vec4(flat_pt, 0.0, 1.0);
+  vec4 flat_pos = flat_matrix * vec4(flat_pt, 0.0, 1.0) * globeView.x;
   vec4 result = globe_pos;
   result.xyw = mix(flat_pos.xyw, globe_pos.xyw, globeMix.x);
   result.z = mix(0.0, globe_pos.z, clamp((globeMix.x - 0.2) / 0.8, 0.0, 1.0));
   return result;
+}
+
+// The same for something raised above the ground, keeping the depth of the globe's own matrix.
+vec4 globe_project_3d(vec2 pt, vec2 raw_pt, float elev, mat4 flat_matrix) {
+  v_tile_x = pt.x;
+  vec3 sphere = project_sphere_offset(pt, raw_pt);
+  vec3 origin = globe_tile_origin();
+  vec3 elevated = sphere * (1.0 + elev / GLOBE_RADIUS) + origin * (elev / GLOBE_RADIUS);
+  vec4 globe_pos = globeMatrix * vec4(elevated, 1.0);
+  if (globeMix.x > 0.999) return globe_pos;
+  vec4 flat_pos = flat_matrix * vec4(pt, elev, 1.0) * globeView.x;
+  return mix(flat_pos, globe_pos, globeMix.x);
+}
+
+// Turns the axes of a tile into the east, south and up at a place on the globe.
+mat3 globe_rotation(vec3 v) {
+  vec3 right = normalize(vec3(v.z, 0.0, -v.x));
+  vec3 down = normalize(cross(right, v));
+  return mat3(right, down, v);
 }
 
 // How much wider a line has to be in tile units so that it keeps its width on the screen across latitudes.
@@ -171,6 +191,28 @@ float globe_line_scale(float tile_y) {
   return mix(1.0, scale / max(globe_cos_lat(tile_y), 1e-6), globeMix.x);
 }
 #endif
+"#
+
+/// Where a tile of a globe is drawn to keep the depth of its ground, under what stands on it.
+pub const GLOBE_DEPTH_PLACE: str = r#"
+layout(location = 0) in vec2 point;
+uniform mat4 matrix;
+#include globe_place
+invariant gl_Position;
+void main() {
+#ifdef GLOBE
+  gl_Position = globe_project_3d(point, point, 0.0, matrix);
+#else
+  gl_Position = matrix * vec4(point, 0.0, 1.0);
+#endif
+}
+"#
+
+/// Writes nothing: only the depth counts.
+pub const GLOBE_DEPTH_PAINT: str = r#"
+precision mediump float;
+out vec4 result;
+void main() { result = vec4(0.0); }
 "#
 
 /// Drops what is beyond the tile's sides when the tile wraps around the antimeridian. It is only in programs with `GLOBE`.

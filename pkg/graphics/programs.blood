@@ -33,6 +33,8 @@ pub const WITH_FRAME: f32 = 272.0
 pub const WITH_SIGNS: f32 = 288.0
 /// The depth of the ground, in a picture.
 pub const WITH_DEPTH: f32 = 304.0
+/// The depth of a tile of the globe, under what stands on it.
+pub const WITH_GLOBE_DEPTH: f32 = 320.0
 /// The looks are in a table.
 pub const BY: f32 = 1.0
 /// Lines with dashes, lines that are moved sideways, and lines and buildings with a pattern. With dashes and a pattern, each line has dashes of its own.
@@ -44,7 +46,7 @@ pub const PAT: f32 = 8.0
 /// Icons and words raised above their place.
 pub const LIFT: f32 = 2.0
 /// All of those are below this.
-pub const PROGRAMS: u64 = 320
+pub const PROGRAMS: u64 = 336
 /// Added to a program that draws on the globe.
 pub const GLOBE_PROGRAM: f32 = 512.0
 
@@ -78,6 +80,7 @@ pub fn program(number: u64) -> Option<(str, str)> {
         17 => (PICTURE_PLACE, FRAME_PAINT),
         18 => (PICTURE_PLACE, SIGNS_PAINT),
         19 => (GROUND_PLACE, DEPTH_PAINT),
+        20 => (GLOBE_DEPTH_PLACE, GLOBE_DEPTH_PAINT),
         _ => { return .None }
     }
     let start = "#version 300 es\n#define ROW $ROW\n"
@@ -102,7 +105,7 @@ pub fn program(number: u64) -> Option<(str, str)> {
 /// The pixel text of a program when the map shows how often each pixel is drawn. Most programs count as one, whatever color they have.
 pub fn overdraw_paint(number: u64, paint: str) -> str {
     let family = number / 16 % 32
-    if family == 8 || family == 9 || family == 17 || family == 18 || family == 19 { return paint.clone() }
+    if family == 8 || family == 9 || family == 17 || family == 18 || family == 19 || family == 20 { return paint.clone() }
     let body = std.text.join(paint.split("void main()"), "void painted()")
     let end = if family == 15 { "void main() { result = texelFetch(picture, ivec2(gl_FragCoord.xy), 0); }" }
         else if family == 13 { "void main() { painted(); result = vec4(0.0); }" }

@@ -48,7 +48,7 @@ pub fn Placed.draw_on_globe(
     let tile = [left.to_f32(), top.to_f32(), width.to_f32(), height.to_f32()]
     let origin_pos = [ox.to_f32(), oy.to_f32()]
     let mix = [globeness.to_f32(), 0.0f32, camera.planet_scale(center.lat).to_f32()]
-    push_globe_numbers(mut steps, matrix, clip, tile, origin32, origin_pos, mix, [0.0f32, 0.0f32])
+    push_globe_numbers(mut steps, matrix, clip, tile, origin32, origin_pos, mix, [0.0f32, 0.0f32], globe_view(eye, 1.0))
     let mesh_zoom = std.num.max(zoom, 0.0).floor().to_u64()
     let (shape, count) = view.globe_mesh(fill.tile_granularity(mesh_zoom), false, false, false)
     push_globe_mesh_step(mut steps, shape, count)

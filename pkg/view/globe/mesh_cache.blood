@@ -43,7 +43,7 @@ pub fn View.forget_globe_meshes(mut view: View) {
 /// The numbers that say where a tile lies on the globe.
 priv fn push_globe_numbers(
     mut steps: Vec<f32>, matrix: [f32; 16], clip: [f32; 4], tile: [f32; 4], origin: [f32; 4],
-    origin_pos: [f32; 2], mix: [f32; 3], shift: [f32; 2],
+    origin_pos: [f32; 2], mix: [f32; 3], shift: [f32; 2], view: [f32; 4],
 ) {
     steps.push(graphics.GLOBE_TILE)
     for n in matrix { steps.push(n) }
@@ -53,10 +53,22 @@ priv fn push_globe_numbers(
     for n in origin_pos { steps.push(n) }
     for n in mix { steps.push(n) }
     for n in shift { steps.push(n) }
+    for n in view { steps.push(n) }
+}
+
+/// Whether MapLibre draws the tiles of this view relative to their own origin at `zoom`: only a plain vertical-perspective projection does.
+pub fn View.tile_relative(view: View, zoom: f64) -> bool {
+    let .Some(s) = view.style else { return false }
+    s.projection.is_vertical_perspective() && zoom >= 10.0
+}
+
+/// The numbers that say how far the eye is from the middle, in pixels, and how much coarser the tile is drawn, for a tile's globe shaders.
+priv fn globe_view(eye: camera.Camera, scale: f64) -> [f32; 4] {
+    [(eye.tall() * eye.away()).to_f32(), eye.world().to_f32(), scale.to_f32(), 0.0f32]
 }
 
 /// Says that what follows lies on `spot` of the globe, moved by `by` pixels on the screen.
-priv fn push_globe_tile(mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Spot, globeness: f64, by: (f64, f64)) {
+priv fn push_globe_tile(mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Spot, globeness: f64, by: (f64, f64), relative: bool) {
     let g = camera.GlobeView.from_camera(eye)
     let scale = (1u64 << spot.z).to_f64()
     let inv = 1.0 / scale
@@ -69,20 +81,22 @@ priv fn push_globe_tile(mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Sp
         camera.planet_scale(eye.center().lat).to_f32(),
     ]
     let shift = [(east / tile_px).to_f32(), (south / tile_px).to_f32()]
-    if eye.zoom() >= 10.0 {
+    let scale = if globeness > 0.0 && eye.zoom() > 4.0 { camera.globe_tile_scale(eye, eye.zoom(), spot) } else { 1.0 }
+    let view = globe_view(eye, scale)
+    if relative {
         let rel = g.tile_relative(eye, spot)
         let origin_pos = [(rel.tile_origin_position[0] / 8192.0).to_f32(), (rel.tile_origin_position[1] / 8192.0).to_f32()]
-        push_globe_numbers(mut steps, rel.matrix, rel.clipping_plane, tile, rel.tile_origin, origin_pos, mix, shift)
+        push_globe_numbers(mut steps, rel.matrix, rel.clipping_plane, tile, rel.tile_origin, origin_pos, mix, shift, view)
     } else {
         let clip = [g.clipping_plane[0].to_f32(), g.clipping_plane[1].to_f32(), g.clipping_plane[2].to_f32(), g.clipping_plane[3].to_f32()]
-        push_globe_numbers(mut steps, g.mvp_f32, clip, tile, [0.0, 0.0, 0.0, 0.0], [0.0, 0.0], mix, shift)
+        push_globe_numbers(mut steps, g.mvp_f32, clip, tile, [0.0, 0.0, 0.0, 0.0], [0.0, 0.0], mix, shift, view)
     }
 }
 
 /// Turns the globe off again, so that what follows lies flat.
 priv fn push_globe_off(mut steps: Vec<f32>) {
     steps.push(graphics.GLOBE_TILE)
-    for _ in 0..35u64 { steps.push(0.0) }
+    for _ in 0..39u64 { steps.push(0.0) }
 }
 
 /// Says which tile mesh the graphics card draws next.

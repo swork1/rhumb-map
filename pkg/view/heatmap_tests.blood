@@ -28,7 +28,7 @@ test "a heatmap draws its points, colors and opacity in order" {
     let spot = camera.Spot { z: 0, x: 0, y: 0, world: 0 }
     let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, 256.0, 128.0)
     let steps: Vec<f32> = []
-    add_heatmap(mut steps, file, [Shown { area: spot, from: spot }], h, 7, eye, 0.0)
+    add_heatmap(mut steps, file, [Shown { area: spot, from: spot }], h, 7, eye, 0.0, false)
     assert steps.len() == 1052
     assert steps[0] == 43.0 && steps[1] == 44.0 && steps[2] == 1.0 && steps[3] == 0.0 && steps[4] == 3.0 && steps[5] == 0.0
     assert steps[6] == 12.0 && steps[7] == 0.5 && steps[8] == 2.0
@@ -47,6 +47,6 @@ test "a heatmap with no opacity draws nothing" {
     let spot = camera.Spot { z: 0, x: 0, y: 0, world: 0 }
     let eye = camera.Camera.new(camera.Center { lon: 0.0, lat: 0.0 }, 0.0, 256.0, 128.0)
     let steps: Vec<f32> = []
-    add_heatmap(mut steps, file, [Shown { area: spot, from: spot }], h, 7, eye, 0.0)
+    add_heatmap(mut steps, file, [Shown { area: spot, from: spot }], h, 7, eye, 0.0, false)
     assert steps.len() == 0
 }

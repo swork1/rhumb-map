@@ -171,3 +171,7 @@ pub const GLOBE_ATMOSPHERE: f32 = 62.0
 pub const GLOBE_FOG: f32 = 63.0
 /// Draws the fog over one tile of the globe: the flat matrix (16), the fog matrix (16), and where the eye is in the tile's sphere (3).
 pub const GLOBE_FOG_TILE: f32 = 64.0
+/// Where the light is for the buildings of a globe: a unit direction in the space of the planet (3).
+pub const GLOBE_LIGHT: f32 = 66.0
+/// Draws the depth of one tile of the globe, to hide what is behind it: the flat matrix (16).
+pub const GLOBE_DEPTH: f32 = 67.0

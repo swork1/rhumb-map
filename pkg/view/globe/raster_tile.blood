@@ -6,7 +6,7 @@ pub fn emit_raster_on_globe(
     mut view: View, mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Spot, globeness: f64,
     texture: u64, opacity: f32, look: [f32; 6], uv: [f32; 4],
 ) {
-    push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+    push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0), view.tile_relative(eye.zoom()))
     let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), false, north_pole_of(spot), south_pole_of(spot))
     push_globe_mesh_step(mut steps, shape, count)
     emit_raster(mut steps, texture, opacity, look, uv, eye.matrix(spot))

@@ -37,12 +37,16 @@ test "a globe is drawn with flat layers, and warned with what comes later" {
     assert default_atmosphere.unsupported == [] && default_atmosphere.sky is .Some(_)
     let terrain = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"t": {"type": "raster-dem", "url": "/t.json"}}, "layers": [], "terrain": {"source": "t"}}"#)?
     assert terrain.unsupported == ["projection"]
-    let circle = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [{"id": "c", "type": "circle", "source": "g"}]}"#)?
-    assert circle.unsupported == ["projection"]
+    let circle = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [{"id": "c", "type": "circle", "source": "g"}, {"id": "b", "type": "fill-extrusion", "source": "g"}]}"#)?
+    assert circle.unsupported == []
+    let symbol = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [{"id": "s", "type": "symbol", "source": "g"}]}"#)?
+    assert symbol.unsupported == ["projection"]
     // Changing a layer adds or removes the warning.
     let changed = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": []}"#)?
     assert changed.unsupported == []
-    assert changed.change(r#"["addLayer", {"id": "c", "type": "circle", "source": "g"}]"#)? == ["projection"]
+    assert changed.change(r#"["addLayer", {"id": "c", "type": "circle", "source": "g"}]"#)? == []
+    assert changed.change(r#"["addLayer", {"id": "s", "type": "symbol", "source": "g"}]"#)? == ["projection"]
+    assert changed.change(r#"["removeLayer", "s"]"#)? == []
     assert changed.change(r#"["removeLayer", "c"]"#)? == []
     assert changed.change(r#"["setProjection", "identity"]"#)? == ["projection"]
     assert changed.change(r#"["setProjection", "mercator"]"#)? == []

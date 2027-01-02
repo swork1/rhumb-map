@@ -42,6 +42,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     eye = view.camera(width, height)
     let on_globe = eye.is_globe()
     let globeness = if on_globe { view.globeness(eye.zoom()) } else { 0.0 }
+    let relative = view.tile_relative(eye.zoom())
     view.tell_missing()
     if view.stock.letters.take_joined() { view.news.unsupported.push("words in scripts such as Syriac or Thaana, of which the letters are not joined or in the right order") }
     for o in view.stock.letters.take_orders() {
@@ -90,11 +91,12 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     }
     // Some of the ground still has an old picture.
     if view.ground is .Some(g) && g.behind { d.complete = false }
+    let globe_depth = false
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
         if !on_globe && s.terrain is .Some(_) && !s.layers[i].stands() && !(s.layers[i].look is .Custom { .. }) { continue }
-        if on_globe && (s.layers[i].look is .Circle { .. } || s.layers[i].look is .Building { .. } || s.layers[i].look is .Symbol { .. } || s.layers[i].look is .Custom { .. }) { continue }
+        if on_globe && (s.layers[i].look is .Symbol { .. } || s.layers[i].look is .Custom { .. }) { continue }
         if s.layers[i].source() is .Some(from) && !view.files[from].has_pictures() && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
             .Background { background: b } => { clear = view.add_background(mut d.steps, b, eye, globeness, clear) }
@@ -112,11 +114,12 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
             .Building { building: b } => {
                 clear = false
+                if on_globe && !globe_depth { globe_depth = true; add_globe_depth(mut view, mut d.steps, eye, globeness) }
                 // Fog comes later, where no building is. But the sky has to be behind what is seen through.
                 if !has_sky && !b.opacity.is_always(1.0) { has_sky = true; add_sky(mut d.steps, s, eye, true) }
                 let tall = std.num.max(view.files[b.source].tall, fill_building_tables(mut view, mut d.steps, shown[b.source], b, s.layers[i], eye.zoom()))
                 if tall > view.files[b.source].tall { view.files[b.source].tall = tall; view.fading = true }
-                add_buildings(mut d.steps, mut marks, view.files[b.source], shown[b.source], b, number, s.light, view.ground, eye, mut view.stock)
+                add_buildings(mut d.steps, mut marks, view.files[b.source], shown[b.source], b, number, s.light, view.ground, eye, globeness, relative, mut view.stock)
             }
             .Heatmap { heatmap: h } => {
                 if h.opacity.number_at(eye.zoom(), .None) <= 0.0 { continue }
@@ -126,7 +129,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                         for n in looks_of_heatmap(h, eye.zoom(), .Some(one)) { list.push(n) }
                     }
                 }
-                add_heatmap(mut d.steps, view.files[h.source], shown[h.source], h, number, eye, globeness)
+                add_heatmap(mut d.steps, view.files[h.source], shown[h.source], h, number, eye, globeness, relative)
             }
             .Symbol { symbol } => {
                 clear = false
@@ -395,7 +398,7 @@ priv fn ready(
             let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
             let matrix = eye.shifted(eye.matrix(shown[i].from), by.0, by.1)
             if eye.is_globe() {
-                push_globe_tile(mut steps, eye, shown[i].from, globeness, by)
+                push_globe_tile(mut steps, eye, shown[i].from, globeness, by, view.tile_relative(eye.zoom()))
                 push_globe_square(mut steps)
                 matrix = eye.matrix(shown[i].from)
             }
@@ -506,7 +509,7 @@ priv fn mark_tiles(mut view: View, mut steps: Vec<f32>, mut marks: Marks, shown:
     marks.first = marks.next
     for s in shown {
         if eye.is_globe() {
-            push_globe_tile(mut steps, eye, s.area, globeness, by)
+            push_globe_tile(mut steps, eye, s.area, globeness, by, view.tile_relative(eye.zoom()))
             let (shape, count) = view.globe_mesh(fill.stencil_granularity(s.area.z), false, north_pole_of(s.area), south_pole_of(s.area))
             push_globe_mesh_step(mut steps, shape, count)
             steps.push(graphics.TILE)

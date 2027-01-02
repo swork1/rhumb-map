@@ -263,6 +263,43 @@ test("a globe draws its sky, fog and atmosphere, and setSky and global state cha
   assert.ok(seen.half > 0 && seen.bright > seen.half * 1.5, `atmosphere ${seen.dull}, ${seen.half}, ${seen.bright}`);
 });
 
+test("circles and buildings bend onto the globe", async () => {
+  const circle = await browser.run(look, {
+    width: 256, height: 256, center: [0, 0], zoom: 2,
+    style: { version: 8, projection: { type: "globe" },
+      sources: { dots: { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [0, 0] } } } },
+      layers: [
+        { id: "back", type: "background", paint: { "background-color": "#fff" } },
+        { id: "dots", type: "circle", source: "dots", paint: { "circle-radius": 14, "circle-color": "#ff0000", "circle-translate": [20, -10] } },
+      ] },
+    samples: [["pixel", [148, 118]], ["place", [0, 0]], ["place", [0, 15]], ["pixel", [2, 2]]],
+  });
+  assert.deepEqual(circle.errors, []);
+  assert.deepEqual(circle.warnings, []);
+  const [dot, middle, off, corner] = circle.seen;
+  assert.ok(dot[0] > 200 && dot[1] < 30 && dot[2] < 30 && dot[3] > 200, `dot ${dot}`);
+  assert.deepEqual(middle.slice(2), [255, 255, 255, 255]);
+  assert.deepEqual(off.slice(2), [255, 255, 255, 255]);
+  assert.deepEqual(corner, [255, 255, 255, 255]);
+  assert.deepEqual(circle.seen.slice(4), [true, true]);
+
+  const building = await browser.run(look, {
+    width: 256, height: 256, center: [10, 10], zoom: 8,
+    style: { version: 8, projection: { type: "globe" },
+      sources: { blocks: { type: "geojson", data: { type: "Feature", properties: { height: 100 }, geometry: { type: "Polygon", coordinates: [[[9.8, 9.8], [10.2, 9.8], [10.2, 10.2], [9.8, 10.2], [9.8, 9.8]]] } } } },
+      layers: [
+        { id: "back", type: "background", paint: { "background-color": "#fff" } },
+        { id: "blocks", type: "fill-extrusion", source: "blocks", paint: { "fill-extrusion-color": "#ff0000", "fill-extrusion-height": ["get", "height"] } },
+      ] },
+    samples: [["place", [10, 10]], ["pixel", [2, 2]]],
+  });
+  assert.deepEqual(building.errors, []);
+  assert.deepEqual(building.warnings, []);
+  const [roof, away] = building.seen;
+  assert.ok(roof[2] > 120 && roof[3] < 80 && roof[4] < 80 && roof[5] > 200, `roof ${roof}`);
+  assert.deepEqual(away, [255, 255, 255, 255]);
+});
+
 test("a globe warns once about what it cannot draw yet, and takes that back", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const warnings = [];
@@ -274,7 +311,7 @@ test("a globe warns once about what it cannot draw yet, and takes that back", as
       const point = { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [0, 0] } };
       const style = { version: 8, projection: { type: "globe" }, sources: { dots: { type: "geojson", data: point } }, layers: [
         { id: "back", type: "background", paint: { "background-color": "#fff" } },
-        { id: "dots", type: "circle", source: "dots", paint: { "circle-radius": 8 } },
+        { id: "dots", type: "symbol", source: "dots" },
       ] };
       const map = new Map({ container, style, center: [0, 0], zoom: 0, pixelRatio: 1, attributionControl: false, preserveDrawingBuffer: true });
       const errors = [];

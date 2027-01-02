@@ -1,0 +1,13 @@
+/// The depth of the globe's ground, drawn before what stands on it.
+namespace view
+
+/// Draws the depth of the tiles that cover the screen, so that buildings hide the ground and the fog behind them.
+pub fn add_globe_depth(mut view: View, mut steps: Vec<f32>, eye: camera.Camera, globeness: f64) {
+    for spot in eye.spots(0, camera.ZOOM_MOST.to_u64()) {
+        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0), view.tile_relative(eye.zoom()))
+        let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), true, north_pole_of(spot), south_pole_of(spot))
+        push_globe_mesh_step(mut steps, shape, count)
+        steps.push(graphics.GLOBE_DEPTH)
+        for n in eye.with_buildings(eye.matrix(spot)) { steps.push(n) }
+    }
+}

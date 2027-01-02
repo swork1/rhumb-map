@@ -88,8 +88,8 @@ priv fn draped(layer: style.Layer) -> bool {
 }
 
 /// Where the eye is relative to the sphere's origin of one tile, or to the planet when the tile has no origin.
-priv fn fog_camera_position(eye: camera.Camera, g: camera.GlobeView, spot: camera.Spot) -> [f64; 3] {
-    let origin = if eye.zoom() >= 10.0 {
+priv fn fog_camera_position(eye: camera.Camera, g: camera.GlobeView, spot: camera.Spot, relative: bool) -> [f64; 3] {
+    let origin = if relative {
         let rel = g.tile_relative(eye, spot)
         camera.tile_to_sphere(spot, rel.tile_origin_position[0] / 8192.0, rel.tile_origin_position[1] / 8192.0)
     } else { [0.0f64, 0.0, 0.0] }
@@ -114,8 +114,9 @@ pub fn add_globe_fog(mut view: View, mut steps: Vec<f32>, s: style.Style, eye: c
     push_sky_colors(mut steps, sky, zoom)
     for n in marks { steps.push(n.to_f32()) }
     for n in froms { steps.push(n.to_f32()) }
+    let relative = view.tile_relative(zoom)
     for spot in eye.spots(0, camera.ZOOM_MOST.to_u64()) {
-        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0), relative)
         let north = spot.y == 0
         let south = spot.y == (1u64 << spot.z) - 1
         let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), true, north, south)
@@ -123,7 +124,7 @@ pub fn add_globe_fog(mut view: View, mut steps: Vec<f32>, s: style.Style, eye: c
         steps.push(graphics.GLOBE_FOG_TILE)
         for n in eye.matrix(spot) { steps.push(n) }
         for n in camera.fog_matrix(eye, spot) { steps.push(n) }
-        for n in fog_camera_position(eye, g, spot) { steps.push(n.to_f32()) }
+        for n in fog_camera_position(eye, g, spot, relative) { steps.push(n.to_f32()) }
     }
 }
 

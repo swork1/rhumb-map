@@ -1,0 +1,71 @@
+namespace fill
+
+priv fn building_run(start: u64, end: u64) -> rhumb_tile.Run { rhumb_tile.Run { start, end } }
+
+test "buildings on a globe are cut along the grid, keeping their roofs whole" {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [
+        rhumb_tile.Point { x: 1024, y: 1024 }, rhumb_tile.Point { x: 7168, y: 1024 },
+        rhumb_tile.Point { x: 7168, y: 7168 }, rhumb_tile.Point { x: 1024, y: 7168 },
+    ]
+    shapes.triangles = [
+        rhumb_tile.Triangle { a: shapes.points[0], b: shapes.points[1], c: shapes.points[2] },
+        rhumb_tile.Triangle { a: shapes.points[0], b: shapes.points[2], c: shapes.points[3] },
+    ]
+    shapes.parts = [rhumb_tile.Part { points: building_run(0, 4), closed: true, role: .Outline }]
+    shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: building_run(0, 1), triangles: building_run(0, 2), parent: .None }]
+    let b = Buildings.new(false)
+    b.subdivide(4)
+    b.add(rhumb_tile.Layer { name: 0, extent: 8192, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+    // A square four cells across has sixteen cells, each roofed with two triangles and walled on all sides.
+    assert b.triangles.len() == 3 * (32 + 32)
+    let roof_area = 0.0
+    let wall_count = 0u64
+    for i in 0..b.triangles.len() / 3 {
+        let a = b.triangles[i * 3].to_u64()
+        let c = b.triangles[i * 3 + 1].to_u64()
+        let d = b.triangles[i * 3 + 2].to_u64()
+        let pa = b.points[a * BUILDING_EACH..(a + 1) * BUILDING_EACH]
+        let pb = b.points[c * BUILDING_EACH..(c + 1) * BUILDING_EACH]
+        let pc = b.points[d * BUILDING_EACH..(d + 1) * BUILDING_EACH]
+        if pa[2] == ROOF {
+            let cross = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0])
+            assert cross < 0.0
+            roof_area += -cross.to_f64() / 2.0
+        } else {
+            wall_count += 1
+        }
+    }
+    let side: f64 = 6.0 / 8.0
+    assert (roof_area - side * side).abs() < 1e-5
+    assert wall_count == 32
+    // Every roof point is rounded to the globe's grid.
+    for i in 0..b.points.len() / BUILDING_EACH {
+        let p = b.points[i * BUILDING_EACH..(i + 1) * BUILDING_EACH]
+        if p[2] == ROOF {
+            for v in [p[0], p[1]] {
+                let scaled = (v.to_f64() * 8192.0).round()
+                assert ((v.to_f64() * 8192.0 - scaled).abs()) < 1e-4
+            }
+        }
+    }
+}
+
+test "a building inside one cell is left as it was" {
+    let shapes = rhumb_tile.Shapes.new()
+    shapes.points = [
+        rhumb_tile.Point { x: 10, y: 30 }, rhumb_tile.Point { x: 20, y: 30 },
+        rhumb_tile.Point { x: 20, y: 40 }, rhumb_tile.Point { x: 10, y: 40 },
+    ]
+    shapes.triangles = [
+        rhumb_tile.Triangle { a: shapes.points[0], b: shapes.points[1], c: shapes.points[2] },
+        rhumb_tile.Triangle { a: shapes.points[0], b: shapes.points[2], c: shapes.points[3] },
+    ]
+    shapes.parts = [rhumb_tile.Part { points: building_run(0, 4), closed: true, role: .Outline }]
+    shapes.features = [rhumb_tile.Feature { kind: rhumb_tile.AREA, parts: building_run(0, 1), triangles: building_run(0, 2), parent: .None }]
+    let b = Buildings.new(false)
+    b.subdivide(4)
+    b.add(rhumb_tile.Layer { name: 0, extent: 100, version: 2, grows: false, shapes, ids: [], columns: [] }, [.Some(0)])
+    // Two roof triangles and two for each of four walls.
+    assert b.triangles.len() == 3 * (2 + 8)
+}
