@@ -1,0 +1,31 @@
+/// The depth that the fog over a globe's ground reads from each tile, as on a flat map.
+namespace camera
+
+/// The matrix that makes a tile of the globe's Mercator picture into fog depth, as MapLibre makes it.
+pub fn fog_matrix(c: Camera, spot: Spot) -> [f32; 16] {
+    let aspect = if c.height > 0.0 { c.width / c.height } else { 1.0 }
+    let fov = c.angle() * PI / 180.0
+    let camera_to_center = c.height * c.away
+    let depths = c.depths()
+    let near = depths.sea * camera_to_center
+    let far = depths.far * camera_to_center
+    let m = perspective(aspect, fov, near, far)
+    let (ax, ay) = c.aside()
+    m[8] = -ax
+    m[9] = -ay
+    m = mul(m, scale3(1.0, -1.0, 1.0))
+    m = mul(m, translate3(0.0, 0.0, -camera_to_center))
+    m = mul(m, rotate_z(-c.roll * PI / 180.0))
+    m = mul(m, rotate_x(c.pitch * PI / 180.0))
+    m = mul(m, rotate_z(-c.bearing * PI / 180.0))
+    let scale = (1u64 << spot.z).to_f64()
+    let world = c.world()
+    let tile = world / scale
+    let east = ((spot.x.to_f64() + spot.world.to_f64() * scale) / scale - c.x) * world
+    let south = (spot.y.to_f64() / scale - c.y) * world
+    m = mul(m, translate3(east, south, -c.elevation * c.pixels_of_meter()))
+    m = mul(m, scale3(tile, tile, 1.0))
+    let out = [0.0f32; 16]
+    for i in 0..16u64 { out[i] = m[i].to_f32() }
+    out
+}

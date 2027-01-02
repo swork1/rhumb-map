@@ -135,7 +135,7 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/camera/`, `pkg/view/symbols/projected.blood`, `pkg/graphics/sky.blood` | Rolling the camera, and looking above the horizon (`mercator_camera_math.ts`, `symbol/projection.ts`, `sky.fragment.glsl`) |
 | `pkg/graphics/calls/custom.blood`, `pkg/view/raster.blood` | Custom layers, and sharp photos (`draw_custom.ts`, `terrain.fragment.glsl`) |
 | `pkg/camera/globe/`, `pkg/view/globe/` | The globe's camera, coverage, tile-relative matrices and subdivision meshes (`vertical_perspective_camera_math.ts`, `globe_camera_math.ts`, `globe_utils.ts`, `vertical_perspective_projection.ts`, `covering_tiles.ts`, `create_tile_mesh.ts`) |
-| `pkg/graphics/globe.blood`, `pkg/view/globe/sky.blood`, `pkg/graphics/sky.blood` | Bending tiles onto the sphere, hiding its far side, and the sky and fog around it (`_projection_globe.vertex.glsl`, `globe_utils.ts`, `sky.fragment.glsl`, `sky.vertex.glsl`, `fog.fragment.glsl`, `fog.vertex.glsl`, `sky_program.ts`, `fog_program.ts`, `draw_fog.ts`) |
+| `pkg/graphics/globe.blood`, `pkg/view/globe/sky.blood`, `pkg/graphics/sky.blood`, `pkg/graphics/atmosphere.blood` | Bending tiles onto the sphere, hiding its far side, and the sky, atmosphere and fog around it (`_projection_globe.vertex.glsl`, `globe_utils.ts`, `sky.fragment.glsl`, `sky.vertex.glsl`, `atmosphere.fragment.glsl`, `atmosphere.vertex.glsl`, `fog.fragment.glsl`, `fog.vertex.glsl`, `sky_program.ts`, `fog_program.ts`, `draw_sky.ts`, `draw_fog.ts`) |
 | `pkg/circle/circle.blood`, `pkg/source/source.blood` | Heatmap kernels cut into a grid on the globe (`heatmap_bucket.ts`, `circle_bucket_builder.ts`, `heatmap.vertex.glsl`, `heatmap.fragment.glsl`) |
 
 From others:
@@ -146,5 +146,6 @@ From others:
 | `pkg/letters/drawn.blood` | [TinySDF](https://github.com/mapbox/tiny-sdf), and Felzenszwalb and Huttenlocher, [Distance Transforms of Sampled Functions](https://www.theoryofcomputing.org/articles/v008a019/) |
 | `pkg/view/placed.blood` | Paul S. Heckbert, [Fundamentals of Texture Mapping and Image Warping](https://www.cs.cmu.edu/~ph/texfund/texfund.pdf) |
 | `pkg/graphics/layers.blood` | [Compositing and Blending Level 1](https://www.w3.org/TR/compositing-1/) |
+| `pkg/graphics/atmosphere.blood` | [glsl-atmosphere](https://github.com/wwwtyro/glsl-atmosphere), Unlicense |
 | `pkg/color/names.blood`, `pkg/color/spaces.blood` | [CSS Color Level 4](https://www.w3.org/TR/css-color-4/#named-colors), and Björn Ottosson's [description of Oklab](https://bottosson.github.io/posts/oklab/) |
 | `pkg/mlt/` | [MapLibre Tile specification](https://github.com/maplibre/maplibre-tile-spec), [CC0-1.0](https://github.com/maplibre/maplibre-tile-spec/blob/main/LICENSE) |

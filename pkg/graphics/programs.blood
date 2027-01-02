@@ -15,6 +15,10 @@ pub const WITH_PATTERN: f32 = 80.0
 pub const WITH_PICTURE: f32 = 96.0
 pub const WITH_BUILDING: f32 = 112.0
 pub const WITH_SKY: f32 = 128.0
+/// The glow of the air around a globe.
+pub const WITH_ATMOSPHERE: f32 = 129.0
+/// The fog over the ground of a globe.
+pub const WITH_GLOBE_FOG: f32 = 130.0
 pub const WITH_GROUND: f32 = 144.0
 pub const WITH_SLOPES: f32 = 160.0
 pub const WITH_HILLSHADE: f32 = 176.0
@@ -79,6 +83,12 @@ pub fn program(number: u64) -> Option<(str, str)> {
     let start = "#version 300 es\n#define ROW $ROW\n"
     if globe { start = "$start#define GLOBE\n" }
     if base / 16 == 15 { return .Some(("$start${with_parts(PICTURE_PLACE, globe)}", "$start#define BLEND ${base % 16}\n${LAYER_PAINT}")) }
+    if base / 16 == 8 {
+        if !globe { return .Some(("$start${with_parts(PLACE, false)}", "$start${with_parts(SKY_PAINT, false)}")) }
+        let variant = base % 16
+        let (place, paint) = if variant == 1 { (SKY_GLOBE_PLACE, ATMOSPHERE_PAINT) } else if variant == 2 { (GLOBE_FOG_PLACE, GLOBE_FOG_PAINT) } else { (SKY_GLOBE_PLACE, SKY_GLOBE_PAINT) }
+        return .Some(("$start${with_parts(place, globe)}", "$start${with_parts(paint, globe)}"))
+    }
     // For outlines, the table has the color in the second place.
     if base % 2 == 1 { start = "$start#define BY ${if base / 16 == 1 || base / 16 == 4 { 1u64 } else { 0 }}\n" }
     if base / 16 == 4 && base / 2 % 2 == 1 { start = "$start#define LIFT\n" }

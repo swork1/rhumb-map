@@ -334,6 +334,33 @@ test "the bounds and light frame follow the middle of the globe" {
     assert g_near(g_length(polar_light), 1.0, 1e-12)
 }
 
+/// The fog depth of a tile point under a fog matrix, from 0 at the middle of the screen to 1 at the far end.
+priv fn g_fog_depth(m: [f32; 16], u: f64, v: f64) -> f64 {
+    let z = m[2].to_f64() * u + m[6].to_f64() * v + m[14].to_f64()
+    let w = m[3].to_f64() * u + m[7].to_f64() * v + m[15].to_f64()
+    (z / w) * 0.5 + 0.5
+}
+
+test "the fog matrix of a globe tile measures depth from the middle to the far end" {
+    let c = Camera.new(Center { lon: 0.0, lat: 0.0 }, 5.0, 512.0, 512.0).tilted(60.0)
+    let world = c.world()
+    let center = [c.x, c.y]
+    let north = [c.x, c.y - 0.02]
+    let wide = fog_matrix(c, Spot { z: 0, x: 0, y: 0, world: 0 })
+    let fine = fog_matrix(c, Spot { z: 5, x: 16, y: 16, world: 0 })
+    let fine_point = [(center[0] * 32.0 - 16.0, center[1] * 32.0 - 16.0), (north[0] * 32.0 - 16.0, north[1] * 32.0 - 16.0)]
+    assert g_near(g_fog_depth(wide, center[0], center[1]), 0.0, 1e-5)
+    assert g_near(g_fog_depth(fine, fine_point[0].0, fine_point[0].1), 0.0, 1e-5)
+    let far_wide = g_fog_depth(wide, north[0], north[1])
+    let far_fine = g_fog_depth(fine, fine_point[1].0, fine_point[1].1)
+    assert far_wide > 0.3 && far_wide <= 1.0
+    assert g_near(far_wide, far_fine, 1e-4)
+    // A tile to the west of the middle measures the same point the same way.
+    let east = fog_matrix(c, Spot { z: 5, x: 17, y: 16, world: 0 })
+    assert g_near(g_fog_depth(east, center[0] * 32.0 - 17.0, center[1] * 32.0 - 16.0), 0.0, 1e-5)
+    assert world > 0.0
+}
+
 test "tile distances stay non-negative across the antimeridian and poles" {
     for px in [-0.1f64, 0.02, 0.1, 0.98, 1.05] {
         for py in [0.0f64, 0.1, 0.5, 0.95] {

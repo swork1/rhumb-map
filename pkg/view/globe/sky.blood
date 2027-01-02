@@ -1,4 +1,4 @@
-/// The sky around a globe, and the fog over its ground.
+/// The sky around a globe, the air that glows around it, and the fog over its ground.
 namespace view
 
 priv const GLOBE_PI: f64 = 3.141592653589793
@@ -38,36 +38,136 @@ priv fn globe_fog_range(eye: camera.Camera, g: camera.GlobeView) -> [f64; 2] {
     if center_distance < horizon { [center_distance, horizon] } else { [horizon, 2.0 * horizon] }
 }
 
-/// Says that the sky around the globe, or the fog over its ground when `over`, is drawn.
-pub fn add_globe_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, globeness: f64, over: bool) {
-    let .Some(sky) = s.sky else { return }
-    let zoom = eye.zoom()
-    let fog_from = sky.fog_from.number_at(zoom, .None)
+/// The globe camera, the ray inverse, the unit direction to its center, and how high the eye is in globe radii.
+priv fn sky_state(eye: camera.Camera) -> (camera.GlobeView, [f64; 16], [f64; 3], f64) {
     let g = camera.GlobeView.from_camera(eye)
     let (inverse, center) = g.sky_view()
     let dist = (center[0] * center[0] + center[1] * center[1] + center[2] * center[2]).sqrt()
     let height = if dist > 1e-9 && g.radius_px > 0.0 { dist / g.radius_px - 1.0 } else { 0.0 }
-    let (ux, uy, uz): (f64, f64, f64) = if dist > 1e-9 { (center[0] / dist, center[1] / dist, center[2] / dist) } else { (0.0, 0.0, -1.0) }
-    let fog = if fog_from >= 1.0 { 0.0 } else { globe_fog_opacity(sky, eye, height, globeness) }
-    if over && fog <= 0.0 { return }
-    let atmo = sky.atmosphere_blend.number_at(zoom, .None) * altitude_blend(height)
-    let amounts = [eye.tall() * eye.away(), globeness, atmo, 0.0]
-    let range = globe_fog_range(eye, g)
-    steps.push(graphics.GLOBE_SKY)
-    steps.push(if over { 1.0 } else { 0.0 })
+    let dir = if dist > 1e-9 { [center[0] / dist, center[1] / dist, center[2] / dist] } else { [0.0f64, 0.0, -1.0] }
+    (g, inverse, dir, height)
+}
+
+priv fn horizon_begin(eye: camera.Camera) -> f64 {
+    if eye.horizon() is .Some((begin, _)) { begin } else { eye.tall() * 100.0 }
+}
+
+priv fn horizon_end(eye: camera.Camera) -> f64 {
+    if eye.horizon() is .Some((_, end)) { end } else { eye.tall() * 100.0 }
+}
+
+priv fn push_sky_colors(mut steps: Vec<f32>, sky: style.Sky, zoom: f64) {
     for color in [sky.color.color_at(zoom, .None), sky.horizon.color_at(zoom, .None), sky.fog.color_at(zoom, .None)] {
-        steps.push(color.r)
-        steps.push(color.g)
-        steps.push(color.b)
-        steps.push(color.a)
+        for n in [color.r, color.g, color.b, color.a] { steps.push(n) }
     }
+}
+
+/// The sky above a globe, blending with the flat sky while the map turns from one to the other.
+pub fn add_globe_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, globeness: f64) {
+    let .Some(sky) = s.sky else { return }
+    let zoom = eye.zoom()
+    let (g, inverse, dir, height) = sky_state(eye)
     let half = eye.tall() / 2.0
-    let marks: [f64; 4] = [0.0, 0.0, sky.blend.number_at(zoom, .None) * half, fog]
+    let marks = [horizon_begin(eye), horizon_end(eye), sky.blend.number_at(zoom, .None) * half, 0.0]
+    let froms = [sky.fog_from.number_at(zoom, .None), sky.horizon_from.number_at(zoom, .None), 0.0, 0.0]
+    let amounts = [eye.tall() * eye.away(), globeness, sky.atmosphere_blend.number_at(zoom, .None) * altitude_blend(height), 0.0]
+    steps.push(graphics.GLOBE_SKY)
+    steps.push(0.0)
+    push_sky_colors(mut steps, sky, zoom)
     for n in marks { steps.push(n.to_f32()) }
-    let froms: [f64; 4] = [fog_from, sky.horizon_from.number_at(zoom, .None), 0.0, 0.0]
     for n in froms { steps.push(n.to_f32()) }
     for n in inverse { steps.push(n.to_f32()) }
-    for n in [ux, uy, uz, height] { steps.push(n.to_f32()) }
+    for n in [dir[0], dir[1], dir[2], height] { steps.push(n.to_f32()) }
     for n in amounts { steps.push(n.to_f32()) }
-    for n in range { steps.push(n.to_f32()) }
+    for n in globe_fog_range(eye, g) { steps.push(n.to_f32()) }
+}
+
+/// Whether a layer is drawn to the ground like MapLibre's layers that are rendered to texture.
+priv fn draped(layer: style.Layer) -> bool {
+    layer.look is .Background { .. } || layer.look is .Fill { .. } || layer.look is .Line { .. } || layer.look is .Raster { .. } || layer.look is .Hillshade { .. } || layer.look is .Relief { .. }
+}
+
+/// Where the eye is relative to the sphere's origin of one tile, or to the planet when the tile has no origin.
+priv fn fog_camera_position(eye: camera.Camera, g: camera.GlobeView, spot: camera.Spot) -> [f64; 3] {
+    let origin = if eye.zoom() >= 10.0 {
+        let rel = g.tile_relative(eye, spot)
+        camera.tile_to_sphere(spot, rel.tile_origin_position[0] / 8192.0, rel.tile_origin_position[1] / 8192.0)
+    } else { [0.0f64, 0.0, 0.0] }
+    [g.camera_pos[0] - origin[0], g.camera_pos[1] - origin[1], g.camera_pos[2] - origin[2]]
+}
+
+/// The fog over the ground of a globe, on the tiles that cover the screen.
+pub fn add_globe_fog(mut view: View, mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, globeness: f64) {
+    let .Some(sky) = s.sky else { return }
+    let zoom = eye.zoom()
+    let fog_from = sky.fog_from.number_at(zoom, .None)
+    if fog_from >= 1.0 { return }
+    if !s.layers.any({ layer => layer.shows(zoom) && draped(layer) }) { return }
+    let (g, _, _, height) = sky_state(eye)
+    let fog = globe_fog_opacity(sky, eye, height, globeness)
+    if fog <= 0.0 { return }
+    let half = eye.tall() / 2.0
+    let marks = [horizon_begin(eye), horizon_end(eye), sky.blend.number_at(zoom, .None) * half, fog]
+    let froms = [fog_from, sky.horizon_from.number_at(zoom, .None), 0.0, 0.0]
+    steps.push(graphics.NO_TILES)
+    steps.push(graphics.GLOBE_FOG)
+    push_sky_colors(mut steps, sky, zoom)
+    for n in marks { steps.push(n.to_f32()) }
+    for n in froms { steps.push(n.to_f32()) }
+    for spot in eye.spots(0, camera.ZOOM_MOST.to_u64()) {
+        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+        let north = spot.y == 0
+        let south = spot.y == (1u64 << spot.z) - 1
+        let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), true, north, south)
+        push_globe_mesh_step(mut steps, shape, count)
+        steps.push(graphics.GLOBE_FOG_TILE)
+        for n in eye.matrix(spot) { steps.push(n) }
+        for n in camera.fog_matrix(eye, spot) { steps.push(n) }
+        for n in fog_camera_position(eye, g, spot) { steps.push(n.to_f32()) }
+    }
+}
+
+priv fn sun_rotate_x(v: [f64; 3], angle: f64) -> [f64; 3] {
+    let (c, s) = (angle.cos(), angle.sin())
+    [v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]]
+}
+
+priv fn sun_rotate_y(v: [f64; 3], angle: f64) -> [f64; 3] {
+    let (c, s) = (angle.cos(), angle.sin())
+    [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]
+}
+
+priv fn sun_rotate_z(v: [f64; 3], angle: f64) -> [f64; 3] {
+    let (c, s) = (angle.cos(), angle.sin())
+    [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]]
+}
+
+/// Where the sun is for the light of a style, in the view space of the camera.
+priv fn sun_position(light: style.Light, eye: camera.Camera) -> [f64; 3] {
+    let zoom = eye.zoom()
+    let pos = light.position.numbers_at(zoom, .None)
+    let radius = if pos.len() > 0 { pos[0] } else { 1.15 }
+    let azimuthal = (if pos.len() > 1 { pos[1] } else { 210.0 } + 90.0) * GLOBE_PI / 180.0
+    let polar = (if pos.len() > 2 { pos[2] } else { 30.0 }) * GLOBE_PI / 180.0
+    let v = [-radius * azimuthal.cos() * polar.sin(), -radius * azimuthal.sin() * polar.sin(), -radius * polar.cos()]
+    if light.anchor.word_at(zoom, .None) == "map" {
+        let center = eye.center()
+        v = sun_rotate_y(v, -center.lon * GLOBE_PI / 180.0)
+        v = sun_rotate_x(v, center.lat * GLOBE_PI / 180.0)
+        v = sun_rotate_z(v, eye.bearing() * GLOBE_PI / 180.0)
+        v = sun_rotate_x(v, -eye.pitch() * GLOBE_PI / 180.0)
+        v = sun_rotate_z(v, eye.roll() * GLOBE_PI / 180.0)
+    }
+    v
+}
+
+/// The glow of the air around the globe, at the end of a drawing.
+pub fn add_atmosphere(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, globeness: f64) {
+    let .Some(sky) = s.sky else { return }
+    let (_, _, _, height) = sky_state(eye)
+    let blend = sky.atmosphere_blend.number_at(eye.zoom(), .None) * globeness * altitude_blend(height)
+    if !(blend > 0.0) { return }
+    let sun = sun_position(s.light, eye)
+    steps.push(graphics.GLOBE_ATMOSPHERE)
+    for n in [sun[0], sun[1], sun[2], blend] { steps.push(n.to_f32()) }
 }

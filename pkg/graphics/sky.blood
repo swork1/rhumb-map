@@ -40,62 +40,46 @@ void main() {
 }
 "#
 
-/// The sky around a globe and the fog over its ground.
+/// The sky around a globe, blending with the flat sky while the map turns from one to the other.
 pub const SKY_GLOBE_PAINT: str = r#"
 precision highp float;
 uniform vec2 size;
 uniform float ratio;
-uniform bool over;
+uniform vec4 tilt;
+uniform vec2 roll;
 uniform vec4 colors[3];
 uniform vec4 marks;
-uniform vec4 from;
 uniform vec4 skyGlobe; // the unit direction from the eye to the globe's center, and how high the eye is in globe radii
 uniform vec4 skyAmounts; // the eye's distance to the middle in pixels of the page, how strongly it bends, how much atmosphere
-uniform vec2 skyRange; // the fog's distances at the middle and at the horizon, in globe radii
 in highp vec3 v_sky_ray;
 out vec4 result;
 const float ATMOSPHERE = 100000.0 / 6371000.0;
-const float GAMMA = 2.2;
-vec4 to_linear(vec4 c) { return pow(c, vec4(GAMMA)); }
-vec4 to_gamma(vec4 c) { return pow(c, vec4(1.0 / GAMMA)); }
 void main() {
+  float right = (gl_FragCoord.x - size.x / 2.0 * (1.0 + tilt.z)) / ratio;
+  float up = (gl_FragCoord.y - size.y / 2.0 * (1.0 + tilt.w)) / ratio;
+  float above = up * roll.x - right * roll.y;
+  float blend = above - marks.x;
   vec3 ray = normalize(v_sky_ray);
   vec3 center = skyGlobe.xyz;
   float height = skyGlobe.w;
   float distance = 1.0 + height;
   float toward = dot(ray, center);
-  if (!over) {
+  float opacity = 1.0;
+  if (skyAmounts.y > 0.0) {
     float angle_to_center = acos(clamp(toward, -1.0, 1.0));
     float horizon_angle = asin(min(1.0 / distance, 1.0));
-    float blend = ((angle_to_center - horizon_angle) * skyAmounts.x + 1.0) * ratio;
-    if (blend <= 0.0) discard;
-    float opacity = 1.0;
-    if (skyAmounts.y > 0.0) {
-      float closest = max(toward * distance, 0.0);
-      float lowest = sqrt(max(distance * distance - closest * closest, 0.0)) - 1.0;
-      float atmosphere_height = ATMOSPHERE;
-      float inside = 1.0 - smoothstep(atmosphere_height, 10.0 * atmosphere_height, height);
-      float through = 1.0 - smoothstep(0.0, atmosphere_height, lowest);
-      opacity = inside * through * (1.0 - skyAmounts.z);
-    }
-    float width = marks.z * ratio;
-    vec4 sky = blend < width ? mix(colors[0], colors[1], pow(1.0 - blend / max(width, 1e-6), 2.0)) : colors[0];
-    result = vec4(sky.rgb * sky.a, sky.a) * mix(1.0, opacity, skyAmounts.y);
-  } else {
-    if (marks.w <= 0.0) discard;
-    float along = toward * distance;
-    float apart = distance * distance - 1.0;
-    float disc = along * along - apart;
-    if (disc < 0.0) discard;
-    float depth = along - sqrt(disc);
-    if (depth <= 0.0) discard;
-    float ratio_d = depth / max(skyRange.x, 1e-12);
-    float fog_depth = (ratio_d - 1.0) / max(ratio_d * (1.0 - skyRange.x / max(skyRange.y, 1e-12)), 1e-12);
-    if (fog_depth <= from.x) discard;
-    float blend_color = from.y < 1.0 ? smoothstep(from.y, 1.0, fog_depth) : 0.0;
-    vec4 fog = to_gamma(mix(to_linear(colors[2]), to_linear(colors[1]), blend_color));
-    float factor = clamp((fog_depth - from.x) / max(1.0 - from.x, 1e-6), 0.0, 1.0);
-    result = fog * (factor * factor * marks.w);
+    float globe_blend = (angle_to_center - horizon_angle) * skyAmounts.x + 1.0;
+    blend = skyAmounts.y >= 1.0 ? globe_blend : mix(blend, globe_blend, skyAmounts.y);
+    float closest = max(toward * distance, 0.0);
+    float lowest = sqrt(max(distance * distance - closest * closest, 0.0)) - 1.0;
+    float atmosphere_height = ATMOSPHERE;
+    float inside = 1.0 - smoothstep(atmosphere_height, 10.0 * atmosphere_height, height);
+    float through = 1.0 - smoothstep(0.0, atmosphere_height, lowest);
+    opacity = inside * through * (1.0 - skyAmounts.z);
   }
+  if (blend <= 0.0) discard;
+  float width = marks.z;
+  vec4 sky = blend < width ? mix(colors[0], colors[1], pow(1.0 - blend / max(width, 1e-6), 2.0)) : colors[0];
+  result = vec4(sky.rgb * sky.a, sky.a) * mix(1.0, opacity, skyAmounts.y);
 }
 "#

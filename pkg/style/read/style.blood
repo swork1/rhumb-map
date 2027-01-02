@@ -55,7 +55,7 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
             "bearing" => { style.bearing = .Some(number(value, key, -std.f64.INFINITY, std.f64.INFINITY)?) }
             "pitch" => { style.pitch = .Some(number(value, key, -1000.0, 1000.0)?) }
             "roll" => { style.roll = .Some(number(value, key, -1000.0, 1000.0)?) }
-            "name" | "metadata" | "centerAltitude" | "state" | "$$comment" => {}
+            "name" | "metadata" | "centerAltitude" | "state" | "$$comment" | "timeout" | "maxPitch" => {}
             "glyphs" => {
                 if tiles.kind_of(value)? != .Null {
                     let raw = words(value, "glyphs")?
@@ -104,7 +104,6 @@ priv fn projection_cannot_be_drawn(s: Style) -> bool {
     if s.projection.is_mercator() { return false }
     if !s.projection.is_globe_supported() { return true }
     if s.terrain is .Some(_) { return true }
-    if s.sky is .Some(sky) { if sky.has_sky_colors || !sky.atmosphere_blend.is_always(0.0) { return true } }
     s.layers.any({ layer => layer.look is .Circle { .. } || layer.look is .Building { .. } || layer.look is .Symbol { .. } || layer.look is .Custom { .. } })
 }
 

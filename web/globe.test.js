@@ -182,6 +182,87 @@ test("a globe projects and unprojects, and drag, wheel and turn move around it",
   assert.ok(Math.abs(got.bearing) > 1, `bearing ${got.bearing}`);
 });
 
+test("a globe draws its sky, fog and atmosphere, and setSky and global state change them", async () => {
+  const seen = await browser.run(async ({ Map }) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.style.cssText = "width: 128px; height: 128px";
+    const style = {
+      version: 8, projection: { type: "globe" }, state: { skyColor: { default: "#0000ff" } },
+      sources: {}, layers: [{ id: "back", type: "background", paint: { "background-color": "#ccaa83" } }],
+      sky: {
+        "sky-color": ["global-state", "skyColor"], "horizon-color": "#00ff00", "fog-color": "#00ff00",
+        "sky-horizon-blend": 0, "horizon-fog-blend": 0, "fog-ground-blend": 0, "atmosphere-blend": 0,
+      },
+    };
+    const map = new Map({ container, style, center: [0, 0], zoom: 9, pitch: 80, maxPitch: 85, pixelRatio: 1, attributionControl: false, preserveDrawingBuffer: true });
+    const errors = [];
+    map.on("error", ({ error }) => errors.push(error.message));
+    const column = async () => {
+      if (!map.loaded()) await map.once("idle");
+      await map.once("render", map.triggerRepaint());
+      const copy = document.createElement("canvas");
+      [copy.width, copy.height] = [1, 128];
+      const all = copy.getContext("2d");
+      all.drawImage(map.getCanvas(), 0, 0, 1, 128);
+      const bytes = all.getImageData(0, 0, 1, 128).data;
+      const rows = [];
+      for (let y = 0; y < 128; y++) rows.push([...bytes.slice(y * 4, y * 4 + 4)]);
+      return rows;
+    };
+    await map.once("idle");
+    const blue = await column();
+    map.setGlobalStateProperty("skyColor", "#ff0000");
+    const red = await column();
+    map.setSky({ "sky-color": "#00ff00", "sky-horizon-blend": 0, "fog-ground-blend": 1 });
+    const green = await column();
+    const kept = map.getSky();
+    map.remove();
+
+    const box = document.body.appendChild(document.createElement("div"));
+    box.style.cssText = "width: 128px; height: 128px";
+    const otherStyle = { version: 8, projection: { type: "globe" }, light: { anchor: "map", position: [1.5, 90, 90] }, sources: {}, layers: [{ id: "b", type: "background", paint: { "background-color": "#000000" } }] };
+    const other = new Map({ container: box, style: otherStyle, center: [0, 0], zoom: 1, pixelRatio: 1, attributionControl: false, preserveDrawingBuffer: true });
+    other.on("error", ({ error }) => errors.push(error.message));
+    const glow = async (blend) => {
+      other.setSky({ "atmosphere-blend": blend });
+      await other.once("idle");
+      await other.once("render", other.triggerRepaint());
+      const copy = document.createElement("canvas");
+      copy.width = copy.height = 128;
+      const all = copy.getContext("2d");
+      all.drawImage(other.getCanvas(), 0, 0);
+      const bytes = all.getImageData(0, 0, 128, 128).data;
+      let sum = 0;
+      for (let i = 0; i < bytes.length; i += 4) sum += bytes[i] + bytes[i + 1] + bytes[i + 2];
+      return sum;
+    };
+    await other.once("idle");
+    const dull = await glow(0);
+    const half = await glow(0.5);
+    const bright = await glow(1);
+    other.remove();
+    return { blue, red, green, kept, dull, half, bright, errors };
+  });
+  assert.deepEqual(seen.errors, []);
+  const top = (rows) => rows[0];
+  assert.ok(top(seen.blue)[2] > 200 && top(seen.blue)[0] < 20 && top(seen.blue)[1] < 20, `blue sky ${top(seen.blue)}`);
+  assert.ok(top(seen.red)[0] > 200 && top(seen.red)[1] < 20 && top(seen.red)[2] < 20, `red sky ${top(seen.red)}`);
+  assert.ok(top(seen.green)[1] > 200 && top(seen.green)[0] < 20 && top(seen.green)[2] < 20, `green sky ${top(seen.green)}`);
+  assert.deepEqual(seen.green[127], [204, 170, 131, 255]);
+  let fogRow = 0;
+  let most = -999;
+  for (let y = 0; y < 128; y++) {
+    const [r, g, b] = seen.blue[y];
+    const greenness = g - Math.max(r, b);
+    if (greenness > most) { most = greenness; fogRow = y; }
+  }
+  assert.ok(most > 80, `green fog ${seen.blue[fogRow]} at ${fogRow}`);
+  assert.deepEqual(seen.green[fogRow].slice(0, 3), [204, 170, 131]);
+  assert.deepEqual(seen.kept, { "sky-color": "#00ff00", "sky-horizon-blend": 0, "fog-ground-blend": 1 });
+  assert.equal(seen.dull, 0);
+  assert.ok(seen.half > 0 && seen.bright > seen.half * 1.5, `atmosphere ${seen.dull}, ${seen.half}, ${seen.bright}`);
+});
+
 test("a globe warns once about what it cannot draw yet, and takes that back", async () => {
   const seen = await browser.run(async ({ Map }) => {
     const warnings = [];

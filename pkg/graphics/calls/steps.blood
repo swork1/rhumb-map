@@ -6,6 +6,8 @@ namespace graphics
 pub const CLEAR: f32 = 1.0
 /// The same, over what is there.
 pub const COVER: f32 = 2.0
+/// The same over one tile: the matrix (16), then red, green, blue and alpha.
+pub const COVER_TILE: f32 = 65.0
 /// Marks where a tile is: its mark, then its matrix. What is drawn with this mark stays inside.
 pub const TILE: f32 = 3.0
 /// Forgets all marks.
@@ -162,3 +164,10 @@ pub const GLOBE_MESH: f32 = 60.0
 /// eye's distance to the middle in pixels of the page, how strongly it bends and how much atmosphere is blended (4), and the fog's
 /// distances at the middle and at the horizon in globe radii (2).
 pub const GLOBE_SKY: f32 = 61.0
+/// Draws the glow of the air around a globe: where the sun is (3), and how strongly the air shows.
+pub const GLOBE_ATMOSPHERE: f32 = 62.0
+/// Sets the colors and amounts of the fog over the ground of a globe, like the sky: the colors of the sky, horizon and fog (12),
+/// where the sky changes color and how thick the fog is (4), and where the fog begins and takes the horizon's color (4).
+pub const GLOBE_FOG: f32 = 63.0
+/// Draws the fog over one tile of the globe: the flat matrix (16), the fog matrix (16), and where the eye is in the tile's sphere (3).
+pub const GLOBE_FOG_TILE: f32 = 64.0

@@ -32,9 +32,9 @@ test "a globe is drawn with flat layers, and warned with what comes later" {
     let empty_sky = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {}, "layers": [], "sky": {"atmosphere-blend": 0}}"#)?
     assert empty_sky.unsupported == [] && empty_sky.sky is .Some(_)
     let colored = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {}, "layers": [], "sky": {"sky-color": "white"}}"#)?
-    assert colored.unsupported == ["projection"]
+    assert colored.unsupported == [] && colored.sky is .Some(_)
     let default_atmosphere = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {}, "layers": [], "sky": {}}"#)?
-    assert default_atmosphere.unsupported == ["projection"]
+    assert default_atmosphere.unsupported == [] && default_atmosphere.sky is .Some(_)
     let terrain = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"t": {"type": "raster-dem", "url": "/t.json"}}, "layers": [], "terrain": {"source": "t"}}"#)?
     assert terrain.unsupported == ["projection"]
     let circle = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [{"id": "c", "type": "circle", "source": "g"}]}"#)?

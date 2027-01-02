@@ -140,6 +140,67 @@ test "a globe tile draws its programs and mesh, then turns off cleanly" {
     }
 }
 
+test "atmosphere and globe fog are globe programs with their own shaders and numbers" {
+    let .Some((sky_place, sky_paint)) = program((WITH_SKY + GLOBE_PROGRAM).to_u64()) else { fail std.Malformed { at: 0 } }
+    let .Some((air_place, air_paint)) = program((WITH_ATMOSPHERE + GLOBE_PROGRAM).to_u64()) else { fail std.Malformed { at: 1 } }
+    let .Some((fog_place, fog_paint)) = program((WITH_GLOBE_FOG + GLOBE_PROGRAM).to_u64()) else { fail std.Malformed { at: 2 } }
+    assert sky_place == air_place && sky_paint != air_paint && sky_paint != fog_paint && air_paint != fog_paint
+    assert air_paint.contains("atmosphereBlend") && air_paint.contains("sunPos") && air_paint.contains("scattered(")
+    assert fog_place.contains("fogMatrix") && fog_place.contains("fogCamera") && fog_paint.contains("clip_globe()") && fog_paint.contains("from.x")
+    for text in [air_place, air_paint, fog_place, fog_paint] {
+        assert text.contains("#define GLOBE\n")
+        assert text.contains("void main()")
+        assert !text.contains("#error") && !text.contains("#include")
+        for name in uniform_names(text) { assert is_taken(name) }
+    }
+}
+
+test "globe tile pictures, atmosphere and fog give their matrices and numbers" {
+    let steps: Vec<f32> = []
+    add_all(mut steps, globe_tile_step(true))
+    for n in [GLOBE_MESH, 7.0, 42.0] { steps.push(n) }
+    let sky: Vec<f32> = [GLOBE_SKY, 0.0]
+    for i in 0..20u64 { sky.push((i + 1).to_f32()) }
+    for i in 0..16u64 { sky.push((i + 21).to_f32()) }
+    for i in 0..4u64 { sky.push((i + 37).to_f32()) }
+    for i in 0..4u64 { sky.push((i + 41).to_f32()) }
+    for n in [0.02f32, 0.05] { sky.push(n) }
+    add_all(mut steps, sky)
+    steps.push(COVER_TILE)
+    for i in 0..16u64 { steps.push((i + 1).to_f32()) }
+    for n in [0.1f32, 0.2, 0.3, 0.4] { steps.push(n) }
+    for n in [GLOBE_ATMOSPHERE, 1.0, 2.0, 3.0, 0.6] { steps.push(n) }
+    steps.push(GLOBE_FOG)
+    for i in 0..20u64 { steps.push((i + 60).to_f32()) }
+    steps.push(GLOBE_FOG_TILE)
+    for i in 0..16u64 { steps.push((i + 80).to_f32()) }
+    for i in 0..16u64 { steps.push((i + 100).to_f32()) }
+    for n in [4.0f32, 5.0, 6.0] { steps.push(n) }
+    let calls = calls_of(steps, 300.0, 200.0, 2.0, 0.9396926, false)
+    let at = draw_starts(calls)
+    assert at.len() == 4
+    assert calls[at[0] + 1] == WITH_SKY + GLOBE_PROGRAM
+    // A tile picture gets the tile's own matrix as its flat matrix, not the whole screen.
+    let cover = at[1]
+    assert calls[cover + 1] == WITH_AREA + GLOBE_PROGRAM && calls[cover + 5] == 7.0 && calls[cover + 7] == CORNERS
+    assert given(calls, cover, MATRIX) == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]
+    assert given(calls, cover, COLOR) == [0.1f32, 0.2, 0.3, 0.4]
+    // The glow of the air has no globe tile, and carries only its sun and strength.
+    let air = at[2]
+    assert calls[air + 1] == WITH_ATMOSPHERE + GLOBE_PROGRAM && calls[air + 2] == SCREENS
+    assert given(calls, air, SUN_POS) == [1.0, 2.0, 3.0] && given(calls, air, ATMOSPHERE_BLEND) == [0.6]
+    assert given(calls, air, GLOBE_MATRIX).len() == 0 && given(calls, air, GLOBE_MIX).len() == 0
+    // The fog over a globe tile takes its sky colors, its two matrices and the eye's place on the tile.
+    let fog = at[3]
+    assert calls[fog + 1] == WITH_GLOBE_FOG + GLOBE_PROGRAM && calls[fog + 2] == 0.0 && calls[fog + 3] == ONCE
+    assert calls[fog + 5] == 7.0 && calls[fog + 7] == CORNERS && calls[fog + 8] == 0.0 && calls[fog + 9] == 42.0
+    assert given(calls, fog, MATRIX) == [80.0, 81.0, 82.0, 83.0, 84.0, 85.0, 86.0, 87.0, 88.0, 89.0, 90.0, 91.0, 92.0, 93.0, 94.0, 95.0]
+    assert given(calls, fog, FOG_MATRIX) == [100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0, 111.0, 112.0, 113.0, 114.0, 115.0]
+    assert given(calls, fog, FOG_CAMERA) == [4.0f32, 5.0, 6.0] && given(calls, fog, FOG_RANGE) == [0.02f32, 0.05]
+    assert given(calls, fog, FOG_COLORS) == [60.0, 61.0, 62.0, 63.0, 64.0, 65.0, 66.0, 67.0, 68.0, 69.0, 70.0, 71.0]
+    assert given(calls, fog, FOG_MARKS) == [72.0, 73.0, 74.0, 75.0] && given(calls, fog, FOG_FROM) == [76.0, 77.0, 78.0, 79.0]
+}
+
 test "without globe steps the calls are the flat calls they always were" {
     let steps: Vec<f32> = [CLEAR, 0.1, 0.2, 0.3, 0.0, TRIANGLES, 7.0, 3.0, 6.0, 2.0, 1.0, 0.0, 0.0, 1.0]
     for n in EVERYWHERE { steps.push(n) }

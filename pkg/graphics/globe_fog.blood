@@ -1,0 +1,64 @@
+namespace graphics
+
+/// Where a ground tile of a globe goes, and both its globe fog depth and its flat fog depth.
+pub const GLOBE_FOG_PLACE: str = r#"
+layout(location = 0) in vec2 point;
+uniform mat4 matrix;
+uniform mat4 fogMatrix;
+uniform vec3 fogCamera;
+uniform vec2 fogRange;
+#include globe_place
+out highp vec2 v_fog_pos;
+out highp vec2 v_globe_fog_pos;
+void main() {
+  gl_Position = globe_project(point, point, 0.0, matrix);
+  v_fog_pos = (fogMatrix * vec4(point, 0.0, 1.0)).zw;
+  vec3 sphere = project_sphere_offset(point, point);
+  float ratio = distance(sphere, fogCamera) / fogRange.x;
+  v_globe_fog_pos = vec2(ratio - 1.0, ratio * (1.0 - fogRange.x / fogRange.y));
+}
+"#
+
+/// The fog in front of the ground of a globe, and the sky it turns into above the horizon during the transition.
+pub const GLOBE_FOG_PAINT: str = r#"
+precision highp float;
+uniform vec2 size;
+uniform float ratio;
+uniform vec4 tilt;
+uniform vec2 roll;
+uniform vec4 colors[3];
+uniform vec4 marks;
+uniform vec4 from;
+in highp vec2 v_fog_pos;
+in highp vec2 v_globe_fog_pos;
+out vec4 result;
+#include globe_clip
+const float GAMMA = 2.2;
+vec4 to_linear(vec4 c) { return pow(c, vec4(GAMMA)); }
+vec4 to_gamma(vec4 c) { return pow(c, vec4(1.0 / GAMMA)); }
+void main() {
+  clip_globe();
+  float globeness = globeMix.x;
+  float flat_depth = 0.0;
+  float fog_depth = v_globe_fog_pos.x / max(v_globe_fog_pos.y, 1e-12);
+  if (globeness <= 0.999) {
+    flat_depth = v_fog_pos.x / v_fog_pos.y * 0.5 + 0.5;
+    fog_depth = mix(flat_depth, fog_depth, globeness);
+  }
+  if (fog_depth <= from.x) discard;
+  float blend_color = from.y < 1.0 ? smoothstep(from.y, 1.0, fog_depth) : 0.0;
+  vec4 color = to_gamma(mix(to_linear(colors[2]), to_linear(colors[1]), blend_color));
+  if (globeness <= 0.999 && flat_depth >= 1.0) {
+    float right = (gl_FragCoord.x - size.x / 2.0 * (1.0 + tilt.z)) / ratio;
+    float up = (gl_FragCoord.y - size.y / 2.0 * (1.0 + tilt.w)) / ratio;
+    float above = up * roll.x - right * roll.y;
+    float above_horizon = max(above - marks.x, 0.0) * (1.0 - globeness);
+    if (above_horizon > 0.0) {
+      float sky_blend = marks.z > 0.0 ? pow(max(1.0 - above_horizon / marks.z, 0.0), 2.0) : 0.0;
+      color = mix(colors[0], color, sky_blend);
+    }
+  }
+  float factor = clamp((fog_depth - from.x) / max(1.0 - from.x, 1e-6), 0.0, 1.0);
+  result = vec4(color.rgb * color.a, color.a) * (factor * factor * marks.w);
+}
+"#

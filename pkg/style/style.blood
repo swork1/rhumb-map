@@ -132,8 +132,6 @@ pub struct Sky {
     pub horizon_from: Setting,
     /// How much of the atmosphere is drawn around a globe.
     pub atmosphere_blend: Setting,
-    /// Whether the sky has colors of its own, beyond how much atmosphere is shown.
-    pub has_sky_colors: bool,
 }
 
 @derive(Copy, Eq, Show)

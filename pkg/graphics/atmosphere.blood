@@ -1,0 +1,88 @@
+namespace graphics
+
+/// Light scattered by the air around a globe, as seen along the ray through each pixel.
+pub const ATMOSPHERE_PAINT: str = r#"
+precision highp float;
+uniform mat4 skyInverse;
+uniform vec4 skyGlobe;
+uniform vec3 sunPos;
+uniform float atmosphereBlend;
+in highp vec3 v_sky_ray;
+out vec4 result;
+const float PI = 3.141592653589793;
+const int PRIMARY_STEPS = 5;
+const int LIGHT_STEPS = 3;
+const float PLANET = 6371e3;
+const float AIR = 6471e3;
+const vec2 NONE = vec2(1e5, -1e5);
+
+vec2 meet(vec3 start, vec3 dir, float radius) {
+  float a = dot(dir, dir);
+  float b = 2.0 * dot(dir, start);
+  float c = dot(start, start) - radius * radius;
+  float d = b * b - 4.0 * a * c;
+  if (d < 0.0) return NONE;
+  float root = sqrt(d);
+  return vec2((-b - root) / (2.0 * a), (-b + root) / (2.0 * a));
+}
+
+vec4 scattered(vec3 dir, vec3 start, vec3 sun, float strength, float planet, float air, vec3 rayleigh, float mie, float rayleigh_height, float mie_height, float phase) {
+  sun = normalize(sun);
+  dir = normalize(dir);
+  vec2 span = meet(start, dir, air);
+  if (span.x > span.y) return vec4(0.0, 0.0, 0.0, 1.0);
+  if (span.x < 0.0) span.x = 0.0;
+  vec2 ground = meet(start, dir, planet);
+  if (ground.x <= ground.y && ground.x > 0.0) span.y = min(span.y, ground.x);
+  float step_size = (span.y - span.x) / float(PRIMARY_STEPS);
+  float at = span.x + step_size * 0.5;
+  vec3 total_rayleigh = vec3(0.0);
+  vec3 total_mie = vec3(0.0);
+  float rayleigh_depth = 0.0;
+  float mie_depth = 0.0;
+  float mu = dot(dir, sun);
+  float mu2 = mu * mu;
+  float phase2 = phase * phase;
+  float pr = 3.0 / (16.0 * PI) * (1.0 + mu2);
+  float pm = 3.0 / (8.0 * PI) * ((1.0 - phase2) * (mu2 + 1.0)) / (pow(1.0 + phase2 - 2.0 * mu * phase, 1.5) * (2.0 + phase2));
+  for (int i = 0; i < PRIMARY_STEPS; i++) {
+    vec3 sample_at = start + dir * at;
+    float height = length(sample_at) - planet;
+    float ray_step = exp(-height / rayleigh_height) * step_size;
+    float mie_step = exp(-height / mie_height) * step_size;
+    rayleigh_depth += ray_step;
+    mie_depth += mie_step;
+    float light_step = meet(sample_at, sun, air).y / float(LIGHT_STEPS);
+    float light_at = light_step * 0.5;
+    float light_rayleigh = 0.0;
+    float light_mie = 0.0;
+    for (int j = 0; j < LIGHT_STEPS; j++) {
+      vec3 light_pos = sample_at + sun * light_at;
+      float light_height = length(light_pos) - planet;
+      light_rayleigh += exp(-light_height / rayleigh_height) * light_step;
+      light_mie += exp(-light_height / mie_height) * light_step;
+      light_at += light_step;
+    }
+    vec3 attenuation = exp(-(mie * (mie_depth + light_mie) + rayleigh * (rayleigh_depth + light_rayleigh)));
+    total_rayleigh += ray_step * attenuation;
+    total_mie += mie_step * attenuation;
+    at += step_size;
+  }
+  float opacity = exp(-(length(rayleigh) * length(total_rayleigh) + mie * length(total_mie)));
+  vec3 color = strength * (pr * rayleigh * total_rayleigh + pm * mie * total_mie);
+  return vec4(color, opacity);
+}
+
+void main() {
+  vec3 eye = -skyGlobe.xyz * (1.0 + skyGlobe.w) * PLANET;
+  vec4 color = scattered(
+    normalize(v_sky_ray), eye, sunPos, 22.0, PLANET, AIR,
+    vec3(5.5e-6, 13.0e-6, 22.4e-6), 21e-6, 8e3, 1.2e3, 0.758
+  );
+  color.rgb = 1.0 - exp(-color.rgb);
+  color = pow(color, vec4(1.0 / 2.2));
+  float light = max(color.r, max(color.g, color.b));
+  float alpha = max(1.0 - color.a, light);
+  result = vec4(color.rgb, alpha) * atmosphereBlend;
+}
+"#
