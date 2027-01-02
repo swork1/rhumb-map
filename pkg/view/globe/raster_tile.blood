@@ -1,0 +1,54 @@
+/// Raster tiles and placed pictures on the globe.
+namespace view
+
+/// Says that what follows is drawn on `spot` with its tile mesh, and draws one picture there.
+pub fn emit_raster_on_globe(
+    mut view: View, mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Spot, globeness: f64,
+    texture: u64, opacity: f32, look: [f32; 6], uv: [f32; 4],
+) {
+    push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+    let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), false, north_pole_of(spot), south_pole_of(spot))
+    push_globe_mesh_step(mut steps, shape, count)
+    emit_raster(mut steps, texture, opacity, look, uv, eye.matrix(spot))
+}
+
+/// Draws these raster tiles on the globe, with fallbacks where a tile is missing or fading in.
+pub fn RasterSource.draw_on_globe(
+    mut r: RasterSource, mut view: View, mut steps: Vec<f32>, layer: style.Raster, spots: Vec<camera.Spot>,
+    eye: camera.Camera, clock: Clock, drawings: u64, globeness: f64,
+) {
+    let zoom = eye.zoom()
+    let opacity = layer.opacity.number_at(zoom, .None)
+    let fade_ms = layer.fade_duration.number_at(zoom, .None)
+    let look = look_of_raster(layer, zoom)
+    for spot in spots {
+        let key = tiles.tile_key(spot.z, spot.x, spot.y)
+        if r.tiles.get_view(key) is .Some(tile) {
+            r.used.insert(key, drawings)
+            let fade = if fade_ms <= 0.0 { 1.0 } else {
+                std.num.min(std.num.max((clock.now - tile.loaded_at) / fade_ms, 0.0), 1.0)
+            }
+            if opacity <= 0.0 { continue }
+            if fade < 1.0 {
+                view.fading = true
+                r.draw_fallback_on_globe(mut view, mut steps, spot, eye, opacity, look, drawings, globeness)
+            }
+            emit_raster_on_globe(mut view, mut steps, eye, spot, globeness, tile.texture, (opacity * fade).to_f32(), look, [0.0, 0.0, 1.0, 1.0])
+        } else if opacity > 0.0 && !r.blank.contains(key) {
+            r.draw_fallback_on_globe(mut view, mut steps, spot, eye, opacity, look, drawings, globeness)
+        }
+    }
+}
+
+/// Draws what is here instead of a tile on the globe.
+priv fn RasterSource.draw_fallback_on_globe(
+    mut r: RasterSource, mut view: View, mut steps: Vec<f32>, spot: camera.Spot, eye: camera.Camera,
+    opacity: f64, look: [f32; 6], drawings: u64, globeness: f64,
+) {
+    for (area, from) in r.instead_of(spot) {
+        let key = tiles.tile_key(from.z, from.x, from.y)
+        let .Some(tile) = r.tiles.get_view(key) else { continue }
+        r.used.insert(key, drawings)
+        emit_raster_on_globe(mut view, mut steps, eye, area, globeness, tile.texture, opacity.to_f32(), look, uv_rect(area, from))
+    }
+}

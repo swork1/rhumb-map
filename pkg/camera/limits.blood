@@ -39,6 +39,7 @@ pub fn Camera.kept_in(c: Camera, limits: Limits) -> Camera {
 
 /// Zooms in until the limits fill the screen, and then moves until nothing else can be seen, as if the map were not turned or tilted.
 pub fn Camera.stay_inside(mut c: Camera) {
+    if c.globe { return }
     let l = c.limits
     let least = std.num.max(c.height / (l.bottom - l.top), c.width / (l.right - l.left))
     if c.world() < least { c.zoom = std.num.min((least / TILE).log2(), ZOOM_MOST) }

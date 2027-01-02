@@ -118,6 +118,49 @@ test "extreme coordinates are left alone and do not hang" {
     assert f.edges == [3, 4, 5, 6]
 }
 
+test "subdivide_tile reaches the north pole from an edge on the top of the tile" {
+    let f = sub_quad_fill(true, 7.0)
+    f.subdivide_tile(4, true, false)
+    assert sub_has_point(f, 0.0, NORTH_POLE_Y) && sub_has_point(f, 0.5, NORTH_POLE_Y) && sub_has_point(f, 1.0, NORTH_POLE_Y)
+    assert !sub_has_point(f, 0.0, SOUTH_POLE_Y)
+    let caps: u64 = 0
+    let each = f.each()
+    for i in 0..(f.triangles.len() / 3) {
+        let a = f.triangles[i * 3].to_u64() * each
+        let b = f.triangles[i * 3 + 1].to_u64() * each
+        let c = f.triangles[i * 3 + 2].to_u64() * each
+        if f.points[a + 1] == NORTH_POLE_Y || f.points[b + 1] == NORTH_POLE_Y || f.points[c + 1] == NORTH_POLE_Y {
+            caps += 1
+            assert f.points[a + 2] == 7.0 && f.points[b + 2] == 7.0 && f.points[c + 2] == 7.0
+        }
+    }
+    assert caps == 8
+}
+
+test "subdivide_tile reaches the south pole from an edge on the bottom of the tile" {
+    let f = sub_quad_fill(false, 0.0)
+    f.subdivide_tile(4, false, true)
+    assert sub_has_point(f, 0.0, SOUTH_POLE_Y) && sub_has_point(f, 0.5, SOUTH_POLE_Y) && sub_has_point(f, 1.0, SOUTH_POLE_Y)
+    assert !sub_has_point(f, 0.0, NORTH_POLE_Y)
+    let caps: u64 = 0
+    let each = f.each()
+    for i in 0..(f.triangles.len() / 3) {
+        let a = f.triangles[i * 3].to_u64() * each
+        let b = f.triangles[i * 3 + 1].to_u64() * each
+        let c = f.triangles[i * 3 + 2].to_u64() * each
+        if f.points[a + 1] == SOUTH_POLE_Y || f.points[b + 1] == SOUTH_POLE_Y || f.points[c + 1] == SOUTH_POLE_Y { caps += 1 }
+    }
+    assert caps == 8
+}
+
+test "subdivide_tile without poles cuts like subdivide" {
+    let a = sub_quad_fill(false, 0.0)
+    let b = sub_quad_fill(false, 0.0)
+    a.subdivide(4)
+    b.subdivide_tile(4, false, false)
+    assert a.points == b.points && a.triangles == b.triangles && a.edges == b.edges
+}
+
 test "fill granularity follows MapLibre's globe settings" {
     assert fill_granularity(0) == 128 && fill_granularity(1) == 64
     assert fill_granularity(6) == 2 && fill_granularity(7) == 2 && fill_granularity(20) == 2

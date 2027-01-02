@@ -164,8 +164,8 @@ test "setProjection accepts mercator shapes and warns for others" {
     assert s.change(r#"["setProjection", {"type": "mercator"}]"#)?.len() == 0
     assert s.change(r#"["setProjection", {"name": "mercator"}]"#)?.len() == 0
     assert s.change(r#"["setProjection", null]"#)?.len() == 0
-    assert s.change(r#"["setProjection", "globe"]"#)? == ["projection"]
-    assert s.change(r#"["setProjection", {"name": "globe"}]"#)? == ["projection"]
+    assert s.change(r#"["setProjection", "globe"]"#)? == []
+    assert s.change(r#"["setProjection", {"name": "globe"}]"#)? == []
     assert s.change(r#"["setProjection", {"type": "equalEarth"}]"#)? == ["projection"]
     let bad = try { let _ = s.change(r#"["setProjection", 5]"#)?; "" } catch { BadStyle { at, .. } => at }
     assert bad == "projection"

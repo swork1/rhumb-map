@@ -62,7 +62,10 @@ pub fn View.go(mut view: View, trip: Trip, width: f64, height: f64) {
         camera.Travel.around(from, zoom, bearing, pitch, roll, x, y, padding.aside(width, height))
     } else {
         let here = from.center()
-        let to = view.with_sight(camera.Camera.beside(camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }, zoom, width, height, padding)).kept_in(view.motion.limits).facing(bearing).tilted(pitch).rolled(roll).moved(trip.right, trip.down)
+        let center = camera.Center { lon: trip.lng ?? here.lon, lat: trip.lat ?? here.lat }
+        let base = camera.Camera.beside(center, zoom, width, height, padding)
+        let aimed = if view.globeness(zoom) > 0.0 { base.as_globe(center, zoom) } else { base.kept_in(view.motion.limits) }
+        let to = view.with_sight(aimed).facing(bearing).tilted(pitch).rolled(roll).moved(trip.right, trip.down)
         if trip.fly { camera.Travel.flight(from, to, trip.curve, trip.peak) } else { camera.Travel.straight(from, to) }
     }
     let duration = trip.duration ?? if trip.fly { 1000.0 * travel.length() / trip.speed } else { EASE_TIME }

@@ -156,3 +156,9 @@ pub const CUSTOM_LAYER: f32 = 58.0
 pub const GLOBE_TILE: f32 = 59.0
 /// The mesh of the tile on the globe: its shape and how many corners it has. With 0 for its shape, the ordinary square is drawn.
 pub const GLOBE_MESH: f32 = 60.0
+/// Draws the sky above the horizon of a globe, or its fog over the ground: whether over, the colors of the sky, horizon and fog (12),
+/// where the sky changes color and how thick the fog is (4), where the fog begins and takes the horizon's color (4), the inverse
+/// projection matrix (16), the unit direction to the globe's center and the eye's height above the surface in globe radii (4), the
+/// eye's distance to the middle in pixels of the page, how strongly it bends and how much atmosphere is blended (4), and the fog's
+/// distances at the middle and at the horizon in globe radii (2).
+pub const GLOBE_SKY: f32 = 61.0

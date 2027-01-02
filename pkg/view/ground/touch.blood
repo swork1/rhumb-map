@@ -19,6 +19,7 @@ pub struct Touched {
 
 /// Nothing on flat ground, or in the sky.
 pub fn View.touched(view: View, eye: camera.Camera, x: f64, y: f64) -> Option<Touched> {
+    if eye.is_globe() { return .None }
     let .Some(g) = view.ground else { return .None }
     let .Some((at, meters)) = eye.ground_at(x, y) { east, south => g.meters_at(east, south) } else { return .None }
     let by = AROUND_TOUCH / eye.world()
@@ -29,12 +30,14 @@ pub fn View.touched(view: View, eye: camera.Camera, x: f64, y: f64) -> Option<To
 /// The place at a point of a screen of this size.
 pub fn View.place_at(view: View, x: f64, y: f64, width: f64, height: f64) -> camera.Center {
     let eye = view.camera(width, height)
+    if eye.is_globe() { return camera.GlobeView.from_camera(eye).unproject(x, y, eye.elevation()) }
     if view.touched(eye, x, y) is .Some(t) { camera.place_in_world(t.at.0, t.at.1) } else { eye.place_at(x, y) }
 }
 
 /// Whether there is ground at a point of a screen of this size, and not sky.
 pub fn View.is_on_surface(view: View, x: f64, y: f64, width: f64, height: f64) -> bool {
     let eye = view.camera(width, height)
+    if eye.is_globe() { return camera.GlobeView.from_camera(eye).is_on_globe(x, y) }
     if eye.rise() > 0.0 { return view.touched(eye, x, y) is .Some(_) }
     if eye.pitch() == 0.0 { return true }
     y >= eye.middle().1 - eye.least_horizon()
@@ -43,6 +46,10 @@ pub fn View.is_on_surface(view: View, x: f64, y: f64, width: f64, height: f64) -
 /// Where a place is on a screen of this size, or beside it.
 pub fn View.point_of(view: View, place: camera.Center, width: f64, height: f64) -> (f64, f64) {
     let eye = view.camera(width, height)
+    if eye.is_globe() {
+        let (x, y, _) = camera.GlobeView.from_camera(eye).project(place, eye.elevation())
+        return (x, y)
+    }
     if view.ground is .Some(g) {
         let b = camera.box_of([place.lon, place.lat, place.lon, place.lat])
         if g.meters_at(b[0], b[1]) is .Some(meters) { return eye.point_at(place, meters) }
@@ -52,23 +59,27 @@ pub fn View.point_of(view: View, place: camera.Center, width: f64, height: f64) 
 
 /// The camera after a finger moved by so many pixels and is at `x`, `y` now. The place under it stays there.
 pub fn View.dragged(view: View, eye: camera.Camera, right: f64, down: f64, x: f64, y: f64) -> camera.Camera {
+    if eye.is_globe() { return eye.globe_dragged(right, down) }
     if view.touched(eye, x - right, y - down) is .Some(t) { eye.holding_at(t.at, t.meters, x, y) } else { eye.dragged(right, down, x, y) }
 }
 
 /// The camera at another zoom, with the same place at a point of the screen.
 pub fn View.zoomed(view: View, eye: camera.Camera, zoom: f64, x: f64, y: f64) -> camera.Camera {
+    if eye.is_globe() { return eye.globe_zoomed(zoom, x, y) }
     let new = eye.zoomed(zoom, x, y)
     if view.touched(eye, x, y) is .Some(t) { new.holding_at(t.at, t.meters, x, y) } else { new }
 }
 
 /// The camera with another direction on top, and the same place at a point of the screen.
 pub fn View.turned(view: View, eye: camera.Camera, bearing: f64, x: f64, y: f64) -> camera.Camera {
+    if eye.is_globe() { return eye.globe_turned(bearing, x, y) }
     if view.touched(eye, x, y) is .Some(t) { eye.facing(bearing).holding_at(t.at, t.meters, x, y) } else { eye.turned(bearing, x, y) }
 }
 
 /// The camera that sees the map. When its eye would be in the ground, it is raised out of it.
 pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
     let eye = view.asked_camera(width, height)
+    if eye.is_globe() { return eye }
     if view.ground is .Some(g) && eye.rise() > 0.0 {
         if g.held is .Some(_) { return eye }
         // Not before it is known how high the middle is, which the map follows.
@@ -85,6 +96,7 @@ pub fn View.camera(view: View, width: f64, height: f64) -> camera.Camera {
 /// While fingers move the map, the eye stays as high as it is, or the ground under them would go up and down with the hills in the middle
 /// of the screen. It only goes up when it would come too near to the ground.
 pub fn View.keep_height(mut view: View, eye: camera.Camera) {
+    if eye.is_globe() { return }
     let .Some(g) = std.mem.take(mut view.ground) else { return }
     if eye.rise() > 0.0 {
         let (at, meters) = eye.place_of_eye()

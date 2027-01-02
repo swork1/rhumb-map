@@ -5,20 +5,29 @@ namespace circle
 
 pub struct Circles {
     grouped: bool,
+    grid: bool,
     /// Six corners for each circle: its middle, with the tile from 0 to 1, then -1 or 1 to the side and down. With `grouped`,
-    /// the number of the feature's group comes last.
+    /// the number of the feature's group comes last. With a grid, sixteen corners, in rows, and the order of their triangles.
     pub corners: Vec<f32>,
+    /// Which corners make the triangles, when they are in a grid.
+    pub order: Vec<u32>,
     /// For circles that are sorted: what they are sorted by, and at which corner those with that end.
     pub runs: Vec<(f64, u64)>,
 }
 
-pub fn Circles.new(grouped: bool) -> Circles { Circles { grouped, corners: [], runs: [] } }
+pub fn Circles.new(grouped: bool) -> Circles { Circles { grouped, grid: false, corners: [], order: [], runs: [] } }
+
+/// Makes each circle a grid of four by four corners, so that it follows a globe's surface.
+pub fn Circles.use_grid(mut circles: Circles) { circles.grid = true }
 
 /// How many numbers there are for each corner.
 pub fn Circles.each(circles: Circles) -> u64 { if circles.grouped { 5 } else { 4 } }
 
 /// Two triangles that fill a square.
 priv const SQUARE: [(f32, f32); 6] = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+
+/// Where the corners of a grid of four by four lie on each side, from -1 to 1. The same as MapLibre uses for heatmap kernels.
+priv const GRID: [f32; 4] = [-1.0, -3.0 / 7.0, 3.0 / 7.0, 1.0]
 
 /// Adds a circle for each point of a layer, also for those of lines and outlines. `groups` says for each feature which group it
 /// is in, or `.None` to leave it out. What is outside the tile is also in the tile next to it, so it is left out here.
@@ -50,8 +59,26 @@ priv fn Circles.add_point(mut circles: Circles, p: rhumb_tile.Point, extent: i64
     if p.x < 0 || p.y < 0 || p.x >= extent || p.y >= extent { return }
     let x = (p.x.to_f64() / extent.to_f64()).to_f32()
     let y = (p.y.to_f64() / extent.to_f64()).to_f32()
+    if circles.grid { circles.add_grid_point(x, y, group); return }
     for (right, down) in SQUARE {
         for n in [x, y, right, down] { circles.corners.push(n) }
         if circles.grouped { circles.corners.push(group.to_f32()) }
+    }
+}
+
+priv fn Circles.add_grid_point(mut circles: Circles, x: f32, y: f32, group: u64) {
+    let base = circles.corners.len() / circles.each()
+    for down in GRID {
+        for right in GRID {
+            for n in [x, y, right, down] { circles.corners.push(n) }
+            if circles.grouped { circles.corners.push(group.to_f32()) }
+        }
+    }
+    for row in 0..3u64 {
+        for column in 0..3u64 {
+            let lower = (base + row * 4 + column).to_u32()
+            let upper = lower + 4
+            for n in [lower, upper + 1, lower + 1, lower, upper, upper + 1] { circles.order.push(n) }
+        }
     }
 }

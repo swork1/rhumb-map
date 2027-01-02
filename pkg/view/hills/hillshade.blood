@@ -31,7 +31,7 @@ priv fn color_at(colors: Vec<color.Color>, i: u64) -> color.Color {
 }
 
 /// Draws a hillshade layer over the tiles that can be seen.
-pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillshade, spots: Vec<camera.Spot>, eye: camera.Camera) {
+pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillshade, spots: Vec<camera.Spot>, eye: camera.Camera, globeness: f64) {
     let zoom = eye.zoom()
     let exag = h.exaggeration.number_at(zoom, .None)
     let directions = h.directions_at(zoom)
@@ -88,6 +88,7 @@ pub fn View.draw_hillshade(mut view: View, mut steps: Vec<f32>, h: style.Hillsha
         let (top, bottom) = tile_latitudes(part.from)
         shade[4] = top
         shade[5] = bottom
+        if eye.is_globe() { push_height_tile(mut view, mut steps, eye, part.area, globeness) }
         for n in [graphics.HILLSHADE, part.table.slopes.to_f32()] { steps.push(n) }
         for n in shade { steps.push(n) }
         for n in uv_rect(part.area, part.from) { steps.push(n) }

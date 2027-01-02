@@ -1,13 +1,14 @@
 /// What is above the horizon of a tilted map, and the fog in front of it: `sky`.
 namespace style
 
-priv const SKY: [(str, Usual, bool); 6] = [
+priv const SKY: [(str, Usual, bool); 7] = [
     ("sky-color", .Color { r: 136.0 / 255.0, g: 198.0 / 255.0, b: 252.0 / 255.0 }, ALL),
     ("horizon-color", .Color { r: 1.0, g: 1.0, b: 1.0 }, ALL),
     ("fog-color", .Color { r: 1.0, g: 1.0, b: 1.0 }, ALL),
     ("sky-horizon-blend", .Number { n: 0.8, low: 0.0, high: 1.0 }, ALL),
     ("fog-ground-blend", .Number { n: 0.5, low: 0.0, high: 1.0 }, ALL),
     ("horizon-fog-blend", .Number { n: 0.8, low: 0.0, high: 1.0 }, ALL),
+    ("atmosphere-blend", .Number { n: 1.0, low: 0.0, high: 1.0 }, ALL),
 ]
 
 /// Reads `sky`. Nothing when it is `null`.
@@ -16,15 +17,17 @@ priv fn read_sky(value: std.json.Cursor, mut missing: Vec<str>) -> Option<Sky> f
     need_kind(value, .Object, "sky", "an object")?
     let own = named(SKY)
     let fields = value
+    let has_colors = false
     while tiles.next_member(mut fields)? is .Some(field) {
         let key = field.key.clone()
-        // Only a globe has an atmosphere.
-        if own.read(field.value, "sky", key, mut missing)? || key == "atmosphere-blend" { continue }
+        if key != "atmosphere-blend" { has_colors = true }
+        if own.read(field.value, "sky", key, mut missing)? { continue }
         missing.push("$key of sky")
     }
     .Some(Sky {
         color: own.get("sky-color"), horizon: own.get("horizon-color"), fog: own.get("fog-color"), blend: own.get("sky-horizon-blend"),
         fog_from: own.get("fog-ground-blend"), horizon_from: own.get("horizon-fog-blend"),
+        atmosphere_blend: own.get("atmosphere-blend"), has_sky_colors: has_colors,
     })
 }
 
@@ -33,6 +36,7 @@ pub fn Style.put_sky(mut style: Style, json: str) fails { BadStyle, std.json.Bad
     let filled = style.fill_in(json)?
     style.sky = read_sky(std.json.Cursor.new(std.bytes.of_str(filled)), mut missing)?
     for what in missing { style.unsupported.push(what.clone()) }
+    style.tell_projection()
 }
 
 /// Gives the map another sky, or none. `json` is like `sky` in a style.
@@ -40,6 +44,7 @@ pub fn Style.set_sky(mut style: Style, json: Option<str>) fails { BadStyle, std.
     style.put_sky(json ?? "null")?
     style.put_rest("sky", json)
     if json is .None && style.fog_json() is .Some(fog) { style.apply_fog(fog)? }
+    style.tell_projection()
 }
 
 priv fn Style.fog_json(style: Style) -> Option<str> {
@@ -72,6 +77,7 @@ priv fn fog_to_sky(value: std.json.Cursor, mut missing: Vec<str>) -> Option<Sky>
     .Some(Sky {
         color: own.get("sky-color"), horizon: own.get("horizon-color"), fog: own.get("fog-color"), blend: own.get("sky-horizon-blend"),
         fog_from: own.get("fog-ground-blend"), horizon_from: own.get("horizon-fog-blend"),
+        atmosphere_blend: own.get("atmosphere-blend"), has_sky_colors: true,
     })
 }
 
@@ -81,6 +87,7 @@ pub fn Style.apply_fog(mut style: Style, json: str) fails { BadStyle, std.json.B
     let next = fog_to_sky(std.json.Cursor.new(std.bytes.of_str(filled)), mut missing)?
     for what in missing { style.unsupported.push(what.clone()) }
     if !style.has_sky() { style.sky = next }
+    style.tell_projection()
 }
 
 /// Gives the map another fog, or none. `sky` wins when both are set.

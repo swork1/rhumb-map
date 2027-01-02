@@ -71,35 +71,51 @@ pub fn View.let_go_of_gradients(mut view: View, which: |Gradient| -> bool) {
 pub fn View.draw_flat(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera) {
     let (opacity, way) = layer.blend_at(eye.zoom())
     if opacity <= 0.0 { return }
-    if opacity == 1.0 && way == 0 { view.draw_alone(mut steps, mut marks, layer, shown, clock, eye); return }
+    let globeness = if eye.is_globe() { view.globeness(eye.zoom()) } else { 0.0 }
+    if opacity == 1.0 && way == 0 { view.draw_alone(mut steps, mut marks, layer, shown, clock, eye, globeness); return }
     steps.push(graphics.LAYER)
     let before = steps.len()
     // Its picture has marks of its own.
     let own = Marks.new()
-    view.draw_alone(mut steps, mut own, layer, shown, clock, eye)
+    view.draw_alone(mut steps, mut own, layer, shown, clock, eye, globeness)
     if steps.len() == before { steps.truncate(before - 1); return }
+    if eye.is_globe() { push_globe_off(mut steps) }
     for n in [graphics.LAYER_DONE, opacity.to_f32(), way.to_f32()] { steps.push(n) }
 }
 
-priv fn View.draw_alone(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera) {
+priv fn View.draw_alone(mut view: View, mut steps: Vec<f32>, mut marks: Marks, layer: style.Layer, shown: Vec<Shown>, clock: Clock, eye: camera.Camera, globeness: f64) {
     match layer.look {
         .Fill { fill: f } => {
-            if f.pattern is .Some(p) { add_fill_pattern(mut steps, mut marks, view.files[f.source], shown, f, p, layer.number, eye, mut view.stock) }
-            else { add_fill(mut steps, mut marks, view.files[f.source], shown, f, layer.number, eye) }
+            let file = view.files[f.source]
+            if f.pattern is .Some(p) {
+                let stock = std.mem.replace(mut view.stock, Stock.new())
+                add_fill_pattern(mut view, mut steps, mut marks, file, shown, f, p, layer.number, eye, globeness, mut stock)
+                view.stock = stock
+            } else { add_fill(mut view, mut steps, mut marks, file, shown, f, layer.number, eye, globeness) }
         }
         .Line { line: l } => {
-            if l.pattern is .Some(p) { add_line_pattern(mut steps, mut marks, view.files[l.source], shown, l, p, layer.number, eye, mut view.stock) }
-            else { add_line(mut steps, mut marks, view.files[l.source], shown, l, layer.number, view.gradients, eye) }
+            let file = view.files[l.source]
+            if l.pattern is .Some(p) {
+                let stock = std.mem.replace(mut view.stock, Stock.new())
+                add_line_pattern(mut view, mut steps, mut marks, file, shown, l, p, layer.number, eye, globeness, mut stock)
+                view.stock = stock
+            } else {
+                let gradients = view.gradients.clone()
+                add_line(mut view, mut steps, mut marks, file, shown, l, layer.number, gradients, eye, globeness)
+            }
         }
         .Raster { raster: r } => {
             if std.mem.take(mut view.files[r.source].raster) is .Some(src) {
-                src.draw_layer(mut steps, r, [s.area for s in shown], eye, clock, view.drawings, mut view.fading)
+                src.draw_layer(mut view, mut steps, r, [s.area for s in shown], eye, clock, view.drawings, globeness)
                 view.files[r.source].raster = .Some(src)
             }
-            if view.files[r.source].placed is .Some(p) { p.draw(mut steps, r, eye, clock, mut view.fading) }
+            if std.mem.take(mut view.files[r.source].placed) is .Some(p) {
+                p.draw(mut view, mut steps, r, eye, clock, globeness)
+                view.files[r.source].placed = .Some(p)
+            }
         }
-        .Hillshade { hillshade: h } => { view.draw_hillshade(mut steps, h, [s.area for s in shown], eye) }
-        .Relief { relief: r } => { view.draw_relief(mut steps, r, layer.number, [s.area for s in shown], eye) }
+        .Hillshade { hillshade: h } => { view.draw_hillshade(mut steps, h, [s.area for s in shown], eye, globeness) }
+        .Relief { relief: r } => { view.draw_relief(mut steps, r, layer.number, [s.area for s in shown], eye, globeness) }
         _ => {}
     }
 }

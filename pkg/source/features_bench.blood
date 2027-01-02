@@ -54,7 +54,7 @@ pub fn bench_points_5000(mut b: std.perf.Bencher) -> u64 {
     let acc = 0
     while b.step() {
         let groups = Groups.new()
-        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }
+        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0, globe: false }
         let circles = s.circles(0, BENCH_PLACE, "", choice, mut groups)
         acc = acc.wrapping_add(circles.corners.len() + groups.features.len())
     }
@@ -67,7 +67,7 @@ pub fn bench_points_5000_nodist(mut b: std.perf.Bencher) -> u64 {
     let acc = 0
     while b.step() {
         let groups = Groups.new()
-        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }
+        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0, globe: false }
         let circles = s.circles(0, BENCH_PLACE, "", choice, mut groups)
         acc = acc.wrapping_add(circles.corners.len() + groups.features.len())
     }
@@ -81,8 +81,8 @@ pub fn bench_line_1000(mut b: std.perf.Bencher) -> u64 {
     let acc = 0
     while b.step() {
         let groups = Groups.new()
-        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0 }
-        let lines = s.lines(0, BENCH_PLACE, "", kind, .None, choice, mut groups)
+        let choice = Choice { filter: .Some(filter), sort: .None, zoom: 0.0, looks: .None, measured: false, offset: false, round: 0.0, globe: false }
+        let lines = s.lines(0, BENCH_PLACE, "", kind, .None, choice, false, mut groups)
         acc = acc.wrapping_add(lines.corners.len() + groups.features.len())
     }
     acc

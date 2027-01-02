@@ -48,6 +48,11 @@ pub struct Teller {
     globe_on: bool,
     globe_data: [f32; 35],
     globe_mesh: (f32, f32),
+    sky_globe_on: bool,
+    sky_inverse: [f32; 16],
+    sky_globe: [f32; 4],
+    sky_amounts: [f32; 4],
+    sky_range: [f32; 2],
 }
 
 /// `width` and `height` are how many pixels the screen has, `ratio` is how many of those there are for one of the page, `sharp_from` is the cosine of the pitch above which photos are filtered sharply, and `overdraw` shows how often each pixel is drawn.
@@ -57,6 +62,7 @@ pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64, sharp_from
         calls: Vec.with_capacity(2 * steps.len()), prerender: [], start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(GLOBE_PROGRAM.to_u64() + PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
         lift: [0.0, 0.0], sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0, sharp_from, overdraw,
         globe_on: false, globe_data: [0.0; 35], globe_mesh: (0.0, 0.0),
+        sky_globe_on: false, sky_inverse: [0.0; 16], sky_globe: [0.0; 4], sky_amounts: [0.0; 4], sky_range: [0.0; 2],
     }
     t.target()
     let at = 0u64
@@ -121,7 +127,7 @@ pub fn Teller.draw(mut t: Teller, with: f32, mark: f32, points: (f32, f32, f32),
 }
 
 pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32, points: (f32, f32, f32), kind: f32, matrix: [f32]) {
-    let globe = t.globe_on && t.screen is .None && draws_on_globe(with)
+    let globe = (t.globe_on && t.screen is .None && draws_on_globe(with)) || (with == WITH_SKY && t.sky_globe_on && t.screen is .None)
     let program = if globe { with + GLOBE_PROGRAM } else { with }
     let layer = program >= WITH_LAYER && program < WITH_LAYER + 16.0
     let counted = if t.overdraw { program + COUNTED_PROGRAM } else { program }
@@ -136,7 +142,7 @@ pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32
     t.give(RATIO, [t.paper.ratio])
     t.give(TILTED_BY, t.paper.tilt)
     t.give(ROLL, t.paper.roll)
-    if globe {
+    if globe && with != WITH_SKY {
         t.give(GLOBE_MATRIX, t.globe_data[0..16])
         t.give(GLOBE_CLIP, t.globe_data[16..20])
         t.give(GLOBE_TILE_DATA, t.globe_data[20..24])
@@ -149,6 +155,12 @@ pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32
         t.give(FOG_COLORS, t.sky[0..12])
         t.give(FOG_MARKS, t.sky[12..16])
         t.give(FOG_FROM, t.sky[16..20])
+    }
+    if globe && with == WITH_SKY {
+        t.give(SKY_INVERSE, t.sky_inverse)
+        t.give(SKY_GLOBE, t.sky_globe)
+        t.give(SKY_AMOUNTS, t.sky_amounts)
+        t.give(SKY_RANGE, t.sky_range)
     }
 }
 

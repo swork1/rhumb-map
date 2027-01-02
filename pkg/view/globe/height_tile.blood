@@ -1,0 +1,9 @@
+/// The parts of hillshade and relief pictures that lie on the globe.
+namespace view
+
+/// Says that what follows is drawn on `spot` with its tile mesh.
+pub fn push_height_tile(mut view: View, mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Spot, globeness: f64) {
+    push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+    let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), false, north_pole_of(spot), south_pole_of(spot))
+    push_globe_mesh_step(mut steps, shape, count)
+}

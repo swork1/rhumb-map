@@ -7,7 +7,7 @@ priv fn looks_of_heatmap(h: style.Heatmap, zoom: f64, feature: Option<view expre
     [h.radius.number_at(zoom, feature).to_f32(), h.weight.number_at(zoom, feature).to_f32(), 0.0, 0.0]
 }
 
-priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: style.Heatmap, layer: u64, eye: camera.Camera) {
+priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: style.Heatmap, layer: u64, eye: camera.Camera, globeness: f64) {
     let zoom = eye.zoom()
     let opacity = h.opacity.number_at(zoom, .None)
     if opacity <= 0.0 { return }
@@ -23,11 +23,19 @@ priv fn add_heatmap(mut steps: Vec<f32>, file: MapFile, shown: Vec<Shown>, h: st
         let .Some(held) = file.held(place_of(tile.from), wanted_heatmap(h)) else { continue }
         if held.triangles == 0 { continue }
         let matrix = eye.matrix(tile.from)
+        if eye.is_globe() {
+            push_globe_tile(mut steps, eye, tile.from, globeness, (0.0, 0.0))
+            // The shader turns each point's corners around the sphere, by so many pixels of the map.
+            let last = steps.len()
+            steps[last - 2] = eye.world().to_f32()
+            steps[last - 1] = 0.0
+        }
         for n in [if differs { graphics.HEATMAP_POINTS_BY } else { graphics.HEATMAP_POINTS }, held.number.to_f32(), 0.0, held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }, radius, weight, intensity] { steps.push(n) }
         for n in matrix { steps.push(n) }
     }
     steps.push(graphics.HEATMAP_COLORS)
     for c in h.colors { for n in [c.r, c.g, c.b, c.a] { steps.push(n) } }
+    if eye.is_globe() { push_globe_off(mut steps) }
     steps.push(graphics.HEATMAP_DRAW)
     steps.push(opacity.to_f32())
 }

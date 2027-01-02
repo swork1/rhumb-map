@@ -49,7 +49,7 @@ export class StyleCalls extends Moves {
   setTransition(transition) { return this.#change("setTransition", transition); }
   getTransition() { const s = this.getStyle(); return s ? { duration: s.transition?.duration ?? 300, delay: s.transition?.delay ?? 0 } : null; }
 
-  /** Only `mercator` is drawn; any other projection warns and the map stays flat. */
+  /** `mercator` and `globe` are drawn where their layers allow it; what cannot be drawn warns. */
   setProjection(projection) { return this.#change("setProjection", projection); }
   getProjection() {
     const p = this.getStyle()?.projection;

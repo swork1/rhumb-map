@@ -10,6 +10,7 @@ pub fn Style.change(mut style: Style, call: str) -> Vec<str> fails { BadStyle } 
     style.known = known
     style.free_unused()
     done?
+    style.tell_projection()
     style.unsupported.clone()
 }
 
@@ -210,6 +211,7 @@ pub fn Style.add_layer(mut style: Style, given: str, before: Option<str>, mut kn
         e => { known.truncate(sources); fail BadStyle { at: "layer \"$id\"", why: "is not JSON: ${e.format()}" } }
     }
     style.put_layer(Written { id, text, custom }, layer, before)?
+    style.tell_projection()
 }
 
 /// Where a layer is in the list.
