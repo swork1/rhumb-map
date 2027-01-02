@@ -49,11 +49,11 @@ priv fn sky_state(eye: camera.Camera) -> (camera.GlobeView, [f64; 16], [f64; 3],
 }
 
 priv fn horizon_begin(eye: camera.Camera) -> f64 {
-    if eye.horizon() is .Some((begin, _)) { begin } else { -1e9 }
+    if eye.horizon() is .Some((begin, _)) { begin } else { eye.tall() * 100.0 }
 }
 
 priv fn horizon_end(eye: camera.Camera) -> f64 {
-    if eye.horizon() is .Some((_, end)) { end } else { -1e9 }
+    if eye.horizon() is .Some((_, end)) { end } else { eye.tall() * 100.0 }
 }
 
 priv fn push_sky_colors(mut steps: Vec<f32>, sky: style.Sky, zoom: f64) {
@@ -166,7 +166,7 @@ pub fn add_atmosphere(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, g
     let .Some(sky) = s.sky else { return }
     let (_, _, _, height) = sky_state(eye)
     let blend = sky.atmosphere_blend.number_at(eye.zoom(), .None) * globeness * altitude_blend(height)
-    if blend <= 0.0 || !(blend > 0.0) { return }
+    if !(blend > 0.0) { return }
     let sun = sun_position(s.light, eye)
     steps.push(graphics.GLOBE_ATMOSPHERE)
     for n in [sun[0], sun[1], sun[2], blend] { steps.push(n.to_f32()) }

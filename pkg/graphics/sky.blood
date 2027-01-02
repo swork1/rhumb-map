@@ -69,7 +69,7 @@ void main() {
     float angle_to_center = acos(clamp(toward, -1.0, 1.0));
     float horizon_angle = asin(min(1.0 / distance, 1.0));
     float globe_blend = (angle_to_center - horizon_angle) * skyAmounts.x + 1.0;
-    blend = mix(blend, globe_blend, skyAmounts.y);
+    blend = skyAmounts.y >= 1.0 ? globe_blend : mix(blend, globe_blend, skyAmounts.y);
     float closest = max(toward * distance, 0.0);
     float lowest = sqrt(max(distance * distance - closest * closest, 0.0)) - 1.0;
     float atmosphere_height = ATMOSPHERE;

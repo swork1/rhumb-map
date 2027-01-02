@@ -35,11 +35,15 @@ names_in() { { grep -v '^#' "$1" || true; } | sed 's/ .*//' | sort -u; }
 count() { grep -c . <<<"$1" || true; }
 
 # The list only grows, so a passing test cannot quietly break.
+mkdir -p "$out"
+names_in "$list" >"$out/listed"
+names_in "$chosen" >"$out/chosen"
 if git cat-file -e "origin/main:$list" 2>/dev/null; then
-  gone=$(comm -23 <(git show "origin/main:$list" | names_in /dev/stdin) <(names_in "$list"))
+  git show "origin/main:$list" | names_in /dev/stdin >"$out/main_listed"
+  gone=$(comm -23 "$out/main_listed" "$out/listed")
   if [ -n "$gone" ]; then printf 'compat: these tests may not leave %s:\n%s\n' "$list" "$gone"; exit 1; fi
 fi
-both=$(comm -12 <(names_in "$list") <(names_in "$chosen"))
+both=$(comm -12 "$out/listed" "$out/chosen")
 if [ -n "$both" ]; then printf 'compat: these tests are on both lists, so take them out of %s:\n%s\n' "$chosen" "$both"; exit 1; fi
 
 # --- Run ---------------------------------------------------------------------
@@ -50,39 +54,43 @@ else
   scripts/setup-blood.sh
   scripts/build-wasm.sh
 fi
-mkdir -p "$out"
 tests=.cache/maplibre/tests-$MAPLIBRE_VERSION/test/integration
 queries=.cache/maplibre/query-tests-$MAPLIBRE_VERSION/test/integration/query/tests
 tests_in() { (cd "$1" && find . -name style.json | sed "s|^\./|$2|; s|/style\.json$||"); }
-all=$({ tests_in "$tests/render/tests" ""; tests_in "$queries" query/; } | sort)
-if [ "$mode" = listed ]; then names=$(cat "$list" "$chosen" | names_in /dev/stdin); else names=$all; fi
-if [ $# -gt 0 ]; then names=$(grep -F "$(printf '%s\n' "$@")" <<<"$names") || { echo "compat: no test matches"; exit 2; }; fi
+cat "$list" "$chosen" | names_in /dev/stdin >"$out/expected"
+if [ "$mode" = listed ]; then cp "$out/expected" "$out/names"; else { tests_in "$tests/render/tests" ""; tests_in "$queries" query/; } | sort >"$out/names"; fi
+if [ $# -gt 0 ]; then
+  grep -F "$(printf '%s\n' "$@")" "$out/names" >"$out/filtered" || { echo "compat: no test matches"; exit 2; }
+  mv "$out/filtered" "$out/names"
+fi
 if [ "$mode" = upstream ]; then library=.cache/maplibre/maplibre-gl-$MAPLIBRE_VERSION; else library=web; fi
-node tests/compat/run.js "$tests" "$queries" ".cache/maplibre/pixelmatch-$PIXELMATCH_VERSION" "$library" "$out/report.html" <<<"$names" >"$out/results.txt"
+node tests/compat/run.js "$tests" "$queries" ".cache/maplibre/pixelmatch-$PIXELMATCH_VERSION" "$library" "$out/report.html" <"$out/names" >"$out/results.txt"
 
 # --- Report ------------------------------------------------------------------
 # Each line is a result, a test, and why. A test that went missing on the way counts as broken.
 only() { awk -v want="$1" '$1 == want { print $2 }' "$out/results.txt" | sort; }
-passed=$(only pass)
-looks=$(only differs)
-missing=$(only missing)
-wrong=$(only error)
-echo "compat: $(count "$passed") passed, $(count "$looks") look different, $(count "$missing") need something we do not have, $(count "$wrong") went wrong"
+only pass >"$out/passed"
+only differs >"$out/looks"
+only missing >"$out/missing"
+only error >"$out/wrong"
+lines_of() { wc -l <"$1" | tr -d ' '; }
+echo "compat: $(lines_of "$out/passed") passed, $(lines_of "$out/looks") look different, $(lines_of "$out/missing") need something we do not have, $(lines_of "$out/wrong") went wrong"
 if [ "$mode" = upstream ] || [ "$mode" = named ]; then grep -v '^pass' "$out/results.txt" | head -50 || true; fi
 
-good=$(printf '%s\n%s\n' "$passed" "$(comm -12 <(names_in "$chosen") <(echo "$looks"))" | sort)
-broken=$(comm -23 <(comm -12 <(cat "$list" "$chosen" | names_in /dev/stdin) <(sort <<<"$names")) <(echo "$good"))
+{ cat "$out/passed"; comm -12 "$out/chosen" "$out/looks"; } | sort -u >"$out/good"
+comm -12 "$out/expected" "$out/names" >"$out/checked"
+broken=$(comm -23 "$out/checked" "$out/good")
 # Those on the other list may match here and not on another computer.
-luck=$(comm -12 <(names_in "$chosen") <(echo "$passed"))
-new=$(comm -13 <(cat "$list" "$chosen" | names_in /dev/stdin) <(echo "$passed") | grep . || true)
+luck=$(comm -12 "$out/chosen" "$out/passed")
+new=$(comm -13 "$out/expected" "$out/passed" | grep . || true)
 
 # What most of the other tests wait for, so that it is clear what to make next.
 wanted() { sed -n 's/^missing [^ ]* //p' "$out/results.txt" | sed 's/^layer "[^"]*": //' | sort | uniq -c | sort -rn | head -"$1"; }
 name_some() { head -10 <<<"$1" | sed 's/.*/- `&`/'; if [ "$(count "$1")" -gt 10 ]; then echo "- and $(($(count "$1") - 10)) more"; fi; echo; }
 summarize() {
-  printf '## Pictures compared with MapLibre\n\n| Tests | Count |\n| --- | ---: |\n| Passed | %s |\n' "$(count "$passed")"
-  printf '| Look different | %s |\n| Need something we do not have | %s |\n' "$(count "$looks")" "$(count "$missing")"
-  printf '| Went wrong | %s |\n| **Total** | **%s** |\n\n' "$(count "$wrong")" "$(count "$names")"
+  printf '## Pictures compared with MapLibre\n\n| Tests | Count |\n| --- | ---: |\n| Passed | %s |\n' "$(lines_of "$out/passed")"
+  printf '| Look different | %s |\n| Need something we do not have | %s |\n' "$(lines_of "$out/looks")" "$(lines_of "$out/missing")"
+  printf '| Went wrong | %s |\n| **Total** | **%s** |\n\n' "$(lines_of "$out/wrong")" "$(lines_of "$out/names")"
   printf 'Listed tests that no longer pass: %s\n\n' "$(count "$broken")"
   if [ -n "$broken" ]; then name_some "$broken"; fi
   printf 'Passing tests that are not listed yet: %s\n\n' "$(count "$new")"
@@ -92,7 +100,7 @@ summarize() {
 
 case $mode in
   update)
-    { grep '^#' "$list" || true; printf '%s\n%s\n' "$(names_in "$list")" "$new" | grep . | sort -u; } >"$out/list" || true
+    { grep '^#' "$list" || true; { cat "$out/listed"; printf '%s\n' "$new"; } | grep . | sort -u; } >"$out/list" || true
     cp "$out/list" "$list"
     echo "compat: $(count "$new") new passes listed"
     if [ -n "$luck" ]; then printf 'compat: these match here, though %s says that they may not:\n%s\n' "$chosen" "$luck"; fi
