@@ -81,7 +81,7 @@ priv fn fill_building_tables(mut view: View, mut steps: Vec<f32>, shown: Vec<Sho
     tall
 }
 
-priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, b: style.Building, layer: u64, light: style.Light, ground: Option<Ground>, eye: camera.Camera, mut stock: Stock) {
+priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, b: style.Building, layer: u64, light: style.Light, ground: Option<Ground>, eye: camera.Camera, globeness: f64, relative: bool, mut stock: Stock) {
     let zoom = eye.zoom()
     let differs = b.by_feature is .Some(_)
     if !differs && b.opacity.number_at(zoom, .None) <= 0.0 { return }
@@ -89,6 +89,11 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
     if !differs && b.pattern is .Some(p) && pick_pattern(p, zoom, .None, mut stock) is .None { return }
     let by = shift_of(b.translate, eye)
     let lit = light_on_map(light, eye)
+    if eye.is_globe() {
+        let globe_light = camera.GlobeView.from_camera(eye).transform_light(eye, [-lit[0].to_f64(), -lit[1].to_f64(), lit[2].to_f64()])
+        steps.push(graphics.GLOBE_LIGHT)
+        for n in globe_light { steps.push(n.to_f32()) }
+    }
     let ao = [b.ao_wall_intensity.number_at(zoom, .None).to_f32(), b.ao_wall_radius.number_at(zoom, .None).to_f32()]
     let clear = !b.opacity.is_always(1.0) || patterned
     // The marks of the tiles are in the way of counting how often a pixel was drawn.
@@ -102,6 +107,7 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
             drawn.push(tile.from)
             let .Some(held) = file.held(place_of(tile.from), wanted_buildings(b)) else { continue }
             stand_on(mut steps, ground, tile.from)
+            if eye.is_globe() { push_globe_tile(mut steps, eye, tile.from, globeness, by, relative) }
             for n in [if patterned { graphics.BUILDINGS_PAT } else { graphics.BUILDINGS }, held.number.to_f32(), held.triangles.to_f32(), if differs { layer.to_f32() } else { 0.0 }] { steps.push(n) }
             if !differs {
                 let (tile_z, _, _) = tile_origin_px(place_of(tile.from), tile.from.world, zoom)
@@ -109,7 +115,8 @@ priv fn add_buildings(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, show
                 if b.pattern is .Some(p) { for n in pattern_of_building(b, p, zoom, tile.from, .None, mut stock) { steps.push(n) } }
             }
             for n in [lit[0], lit[1], lit[2], lit[3], lit[4], lit[5], lit[6], if b.darker.flag_at(zoom) { 1.0f32 } else { 0.0 }, eye.times().to_f32(), ao[0], ao[1], 0.0, lit[7], lit[8], lit[9], lit[10]] { steps.push(n) }
-            for n in eye.with_buildings(eye.shifted(eye.matrix(tile.from), by.0, by.1)) { steps.push(n) }
+            let matrix = if eye.is_globe() { eye.with_buildings(eye.matrix(tile.from)) } else { eye.with_buildings(eye.shifted(eye.matrix(tile.from), by.0, by.1)) }
+            for n in matrix { steps.push(n) }
         }
     }
     if clear { for n in [graphics.SEEN_THROUGH, 0.0, graphics.NO_TILES] { steps.push(n) } }

@@ -5,6 +5,10 @@ namespace graphics
 pub const BUILDING_PLACE: str = r#"
 uniform mat4 matrix;
 #include height_at
+#include globe_place
+#ifdef GLOBE
+  uniform highp vec3 globeLight;
+#endif
 uniform highp vec4 looks[4]; // light and strength, light color and darker flag, ground scale and wall occlusion, and ambient light
 layout(location = 0) in vec2 point;
 layout(location = 1) in vec2 beside; // which way it looks, and the middle of the building
@@ -48,10 +52,24 @@ void main() {
   // On a slope, a building begins below the ground on its lower side.
   float below = split > 0.0 && top == 0.0 && sizes.x == 0.0 ? max(ground - height_at(point) * looks[2].x, 0.0) + 5.0 : 0.0;
   float elevation = ground + (top > 0.0 ? sizes.y : sizes.x) - below;
+#ifdef GLOBE
+  vec2 center = point + globeShift;
+  vec3 sphere = project_sphere_offset(center, point);
+  gl_Position = globe_project_3d(center, point, elevation, matrix);
+#else
   gl_Position = matrix * vec4(point, elevation, 1);
+#endif
   bool roof = beside.x > 1.0;
   float turn = beside.x * 6.283185307179586;
-  float faces = clamp(dot(roof ? vec3(0, 0, 1) : vec3(cos(turn), sin(turn), 0), looks[0].xyz), 0.0, 1.0);
+  vec3 localNormal = roof ? vec3(0, 0, 1) : vec3(cos(turn), sin(turn), 0);
+  float localDirectional = clamp(dot(localNormal, looks[0].xyz), 0.0, 1.0);
+  float faces = localDirectional;
+#ifdef GLOBE
+  mat3 rotation = globe_rotation(globe_tile_origin() + sphere);
+  vec3 globeNormal = vec3(-localNormal.x, -localNormal.y, localNormal.z);
+  float globeDirectional = clamp(dot(rotation * globeNormal, globeLight), 0.0, 1.0);
+  faces = mix(localDirectional, globeDirectional, globeMix.x);
+#endif
   // The stronger the light, the darker is what it does not reach. Dark colors get more than their own brightness.
   float peak = max(1.0 + strong - dot(shade.rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0);
   float direct = faces * (peak - (1.0 - strong));

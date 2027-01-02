@@ -13,6 +13,8 @@ pub struct Buildings {
     patterned: bool,
     /// Whether the rings were rounded, so walls share normals at their corners.
     pub rounded: bool,
+    /// How finely they are cut along a globe's grid. 1 for not cut.
+    gran: u64,
     pub points: Vec<f32>,
     /// Three points for each triangle: which of those above they are.
     pub triangles: Vec<u32>,
@@ -20,13 +22,14 @@ pub struct Buildings {
 
 pub const BUILDING_EACH: u64 = 5
 
-pub fn Buildings.new(patterned: bool) -> Buildings { Buildings { patterned, rounded: false, points: [], triangles: [] } }
+pub fn Buildings.new(patterned: bool) -> Buildings { Buildings { patterned, rounded: false, gran: 1, points: [], triangles: [] } }
 
 /// How many numbers there are for each point.
 pub fn Buildings.each(b: Buildings) -> u64 { if b.patterned { BUILDING_EACH + 1 } else { BUILDING_EACH } }
 
 /// Adds the areas of a layer, but no lines. `groups` says for each feature which group it is in, or `.None` to leave it out.
 pub fn Buildings.add(mut b: Buildings, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
+    if b.gran > 1 { b.add_grid(layer, groups); return }
     let shapes = layer.shapes
     let extent = layer.extent.to_f64()
     for number in 0..shapes.features.len() {

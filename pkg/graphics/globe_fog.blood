@@ -10,8 +10,9 @@ uniform vec2 fogRange;
 #include globe_place
 out highp vec2 v_fog_pos;
 out highp vec2 v_globe_fog_pos;
+invariant gl_Position;
 void main() {
-  gl_Position = globe_project(point, point, 0.0, matrix);
+  gl_Position = globe_project_3d(point, point, 0.0, matrix);
   v_fog_pos = (fogMatrix * vec4(point, 0.0, 1.0)).zw;
   vec3 sphere = project_sphere_offset(point, point);
   float ratio = distance(sphere, fogCamera) / fogRange.x;

@@ -44,7 +44,7 @@ pub fn View.add_background(mut view: View, mut steps: Vec<f32>, b: style.Backgro
 priv fn add_globe_background_color(mut view: View, mut steps: Vec<f32>, c: color.Color, eye: camera.Camera, globeness: f64) {
     let premultiplied = times_alpha(c)
     for spot in eye.spots(0, camera.ZOOM_MOST.to_u64()) {
-        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0), view.tile_relative(eye.zoom()))
         let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), false, north_pole_of(spot), south_pole_of(spot))
         push_globe_mesh_step(mut steps, shape, count)
         steps.push(graphics.COVER_TILE)
@@ -67,7 +67,7 @@ priv fn add_globe_background_pattern(
     let drawn = false
     for spot in eye.spots(0, camera.ZOOM_MOST.to_u64()) {
         let (tile_z, ox, oy) = tile_origin_px(rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y }, spot.world, zoom)
-        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0), view.tile_relative(eye.zoom()))
         let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), false, north_pole_of(spot), south_pole_of(spot))
         push_globe_mesh_step(mut steps, shape, count)
         for n in [

@@ -6,6 +6,7 @@ pub const CIRCLE_PLACE: str = r#"
 uniform mat4 matrix;
 #include on_map
 #include stands
+#include globe_place
 uniform highp sampler2D behind;
 layout(location = 0) in vec2 point;
 layout(location = 1) in vec2 beside;
@@ -41,6 +42,37 @@ void main() {
   edge = look(1);
   vec4 sizes = look(2);
   float reach = max(sizes.x + sizes.z, 1e-6);
+#ifdef GLOBE
+  seen = 1.0;
+  away = beside;
+  soft = vec2(max(sizes.y, 1.0 / ratio / reach), sizes.z > 0.0 ? sizes.x / reach : 2.0);
+  // The last of the sizes says how it lies on a tilted map: 1 for flat on it, and 2 more for as large everywhere.
+  bool lies = mod(sizes.w, 2.0) == 1.0;
+  bool scale_with_map = sizes.w < 2.0;
+  vec2 center = point + globeShift;
+  vec3 center_vec = project_sphere_offset(center, point);
+  float angle_per_px = 6.283185307179586 * globeMix.z / globeView.y * globeView.z;
+  float tile_px_inv = 1.0 / (globeTile.z * globeView.y);
+  if (lies) {
+    float angle_scale = angle_per_px * reach;
+    vec2 corner = center;
+    if (scale_with_map) {
+      corner += beside * reach * tile_px_inv;
+    } else {
+      vec4 projected_center = globe_project_at(center, center_vec, matrix);
+      float factor = projected_center.w / globeView.x;
+      corner += beside * reach * tile_px_inv * factor;
+      angle_scale *= factor;
+    }
+    vec3 corner_vec = globe_turn_at(center, center_vec, beside * angle_scale);
+    gl_Position = globe_project_at(corner, corner_vec, matrix);
+  } else {
+    vec4 position = globe_project(center, vec2(0.0), 0.0, matrix);
+    if (position.z / position.w > 1.0) position.xy = vec2(10000.0);
+    position.xy += beside * vec2(1, -1) * reach * 2.0 * ratio / size * globeView.x * (scale_with_map ? 1.0 : position.w / globeView.x);
+    gl_Position = position;
+  }
+#else
   gl_Position = matrix * vec4(point, height_at(point), 1);
   seen = 1.0;
   if (split != 0.0) seen = visibility(gl_Position.xyz / gl_Position.w);
@@ -52,6 +84,7 @@ void main() {
   else gl_Position.xy += beside * vec2(1, -1) * reach * larger * 2.0 * ratio / size;
   if (seen <= 0.0) gl_Position = vec4(-2.0, -2.0, -2.0, 1.0);
   away = beside;
+#endif
 }
 "#
 

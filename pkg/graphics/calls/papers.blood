@@ -91,8 +91,12 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         for i in 0..3 { t.fog_camera[i] = steps[at + 33 + i] }
         t.changes += 1
         let mesh = if t.globe_mesh.0 > 0.0 && t.screen is .None { (t.globe_mesh.0, 0.0f32, t.globe_mesh.1) } else { whole }
-        t.draw_how(WITH_GLOBE_FOG, 0.0, ONCE, 0.0, mesh, CORNERS, steps[at + 1..at + 17])
+        t.draw_how(WITH_GLOBE_FOG, DEEP + FRONT, ONCE, 0.0, mesh, CORNERS, steps[at + 1..at + 17])
         return at + 36
+    }
+    if step == GLOBE_DEPTH {
+        t.draw_how(WITH_GLOBE_DEPTH, DEEP + FRONT + UNSEEN, ALL, 0.0, mesh, CORNERS, steps[at + 1..at + 17])
+        return at + 17
     }
     if step == DRAPE {
         let pass = if t.pass == 1.0 { UNSEEN } else if t.pass == 2.0 { EXACT } else { 0.0 }

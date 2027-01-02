@@ -46,7 +46,8 @@ pub struct Teller {
     /// The map shows how often each pixel is drawn.
     overdraw: bool,
     globe_on: bool,
-    globe_data: [f32; 35],
+    globe_data: [f32; 39],
+    globe_light: [f32; 3],
     globe_mesh: (f32, f32),
     sky_globe_on: bool,
     sky_inverse: [f32; 16],
@@ -65,7 +66,7 @@ pub fn calls_of(steps: Vec<f32>, width: f64, height: f64, ratio: f64, sharp_from
     let t = Teller {
         calls: Vec.with_capacity(2 * steps.len()), prerender: [], start: 0, paper: screen, screen: .None, changes: 1, told: Vec.filled(GLOBE_PROGRAM.to_u64() + PROGRAMS, 0u64), stand: (0.0, 0.0), time: [0.0, 0.0],
         lift: [0.0, 0.0], sky: [0.0; 20], pass: 0.0, dashes: (0, 0), depth_picture: 0.0, depth_size: (0.0, 0.0), depths: [], measure: .None, own: false, offset: .None, pattern: .None, gradient: .None, resolution: 0.0, sharp_from, overdraw,
-        globe_on: false, globe_data: [0.0; 35], globe_mesh: (0.0, 0.0),
+        globe_on: false, globe_data: [0.0; 39], globe_light: [0.0; 3], globe_mesh: (0.0, 0.0),
         sky_globe_on: false, sky_inverse: [0.0; 16], sky_globe: [0.0; 4], sky_amounts: [0.0; 4], sky_range: [0.0; 2], sun: [0.0; 3], atmosphere: 0.0, fog_camera: [0.0; 3], fog_matrix: [0.0; 16],
     }
     t.target()
@@ -109,9 +110,14 @@ priv fn Teller.note(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if step == LINE_PAT { t.measure = .Some(steps[at + 2]); t.pattern = .Some(at + 1); return if steps[at + 1] == 0.0 { at + 9 } else { at + 3 } }
     if step == GLOBE_TILE {
         t.globe_on = steps[at + 31] > 0.0
-        for i in 0..35u64 { t.globe_data[i] = steps[at + 1 + i] }
+        for i in 0..39u64 { t.globe_data[i] = steps[at + 1 + i] }
         t.changes += 1
-        return at + 36
+        return at + 40
+    }
+    if step == GLOBE_LIGHT {
+        for i in 0..3u64 { t.globe_light[i] = steps[at + 1 + i] }
+        t.changes += 1
+        return at + 4
     }
     if step == GLOBE_MESH { t.globe_mesh = (steps[at + 1], steps[at + 2]); return at + 3 }
     at
@@ -132,6 +138,7 @@ pub fn Teller.draw(mut t: Teller, with: f32, mark: f32, points: (f32, f32, f32),
 
 pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32, points: (f32, f32, f32), kind: f32, matrix: [f32]) {
     let sky_like = with >= WITH_SKY && with < WITH_SKY + 16.0
+    let building_like = with >= WITH_BUILDING && with < WITH_BUILDING + 16.0
     let globe = (t.globe_on && t.screen is .None && draws_on_globe(with)) || (sky_like && t.sky_globe_on && t.screen is .None) || (with == WITH_GLOBE_FOG && t.screen is .None)
     let program = if globe { with + GLOBE_PROGRAM } else { with }
     let layer = program >= WITH_LAYER && program < WITH_LAYER + 16.0
@@ -155,6 +162,10 @@ pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32
         t.give(GLOBE_ORIGIN_POS, t.globe_data[28..30])
         t.give(GLOBE_MIX, t.globe_data[30..33])
         t.give(GLOBE_SHIFT, t.globe_data[33..35])
+        t.give(GLOBE_VIEW, t.globe_data[35..39])
+    }
+    if globe && building_like {
+        t.give(GLOBE_LIGHT_DATA, t.globe_light)
     }
     if with == WITH_SKY || with == WITH_GROUND || with == WITH_GLOBE_FOG {
         t.give(FOG_COLORS, t.sky[0..12])
@@ -181,7 +192,7 @@ pub fn Teller.draw_how(mut t: Teller, with: f32, how: f32, marks: f32, mark: f32
 /// Areas, outlines, lines, patterns, pictures, hillshade, heat map points, gradients and relief draw on the globe. Other programs do not.
 priv fn draws_on_globe(with: f32) -> bool {
     let family = with.to_u64() / 16
-    family == 0 || family == 1 || family == 2 || family == 5 || family == 6 || family == 11 || family == 12 || family == 14 || family == 16
+    family == 0 || family == 1 || family == 2 || family == 3 || family == 5 || family == 6 || family == 7 || family == 11 || family == 12 || family == 14 || family == 16 || family == 20
 }
 
 /// Draws a picture over the whole paper.

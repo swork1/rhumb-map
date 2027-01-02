@@ -133,6 +133,23 @@ priv fn globe_tile_desired_zoom(lod: GlobeLod, distance_2d: f64) -> f64 {
     desired
 }
 
+/// How much coarser a tile is drawn than the globe would ask for there: below 1 when the source has no finer tiles for a closer zoom.
+pub fn globe_tile_scale(c: Camera, zoom: f64, spot: Spot) -> f64 {
+    let desired = std.num.max(zoom, 0.0).floor().to_u64()
+    let wanted = if desired > 4 {
+        let center = c.center()
+        let center_x = center.lon / 360.0 + 0.5
+        let center_y = north_to_south(center.lat)
+        let (cam_x, cam_y, center_z, cam_z) = globe_camera_mercator(c, center)
+        let lod = globe_lod(c, zoom, center_x, center_y, center_z, cam_x, cam_y, cam_z)
+        std.num.max(globe_tile_desired_zoom(lod, globe_distance_to_tile(cam_x, cam_y, spot)).floor(), 0.0)
+    } else {
+        desired.to_f64()
+    }
+    let overscaled = std.num.max(spot.z.to_f64(), wanted)
+    std.f64.pow(2.0, spot.z.to_f64() - overscaled)
+}
+
 /// The integral of `cos(x)` to a power, from one angle to another, by the middle of ten steps.
 priv fn globe_integral_cos_p(p: f64, x1: f64, x2: f64) -> f64 {
     let sum = 0.0f64

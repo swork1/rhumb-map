@@ -1,0 +1,301 @@
+﻿/// Cuts buildings along the grid of a globe, so that their walls and roofs bend around it.
+namespace fill
+
+/// How many parts a side of a tile has for buildings on a globe.
+priv const GRID: i64 = 8192
+
+/// Sets how finely buildings are cut along the globe's grid. At 1, they are not cut.
+pub fn Buildings.subdivide(mut b: Buildings, gran: u64) { b.gran = std.num.max(gran, 1) }
+
+/// A point of a tile in its extent, rounded to the globe's grid.
+priv fn round_grid(v: i64, extent: i64) -> i64 {
+    (v.to_f64() * GRID.to_f64() / extent.to_f64() + 0.5).floor().to_i64()
+}
+
+/// Rounds as JavaScript's Math.round does: halves go up.
+priv fn js_round(v: f64) -> i64 { (v + 0.5).floor().to_i64() }
+
+/// Adds the areas of a layer, but no lines, cut along the globe's grid.
+pub fn Buildings.add_grid(mut b: Buildings, layer: rhumb_tile.Layer, groups: [Option<u64>]) {
+    let shapes = layer.shapes
+    let extent = layer.extent
+    let cell = (GRID.to_u64() / b.gran).to_f64()
+    for number in 0..shapes.features.len() {
+        let feature = shapes.features[number]
+        let .Some(group) = groups[number] else { continue }
+        if feature.kind != rhumb_tile.AREA { continue }
+        let known: std.Map<(i64, i64), u32> = std.Map.new()
+        let beside: std.Set<(i64, i64)> = std.Set.new()
+        let ground = 0.0f32
+        let is_beside = false
+        let rings: Vec<(u64, f32)> = []
+        for i in feature.parts.start..feature.parts.end {
+            let part = shapes.parts[i]
+            if part.role == .LeftOut { continue }
+            let points = shapes.points_of(part)
+            if part.role == .Outline {
+                is_beside = is_outside(points, extent)
+                ground = ground_of(points, extent.to_f64())
+            }
+            if is_beside { for p in points { let _ = beside.insert((p.x, p.y)) }; continue }
+            rings.push((i, ground))
+        }
+        for i in feature.triangles.start..feature.triangles.end {
+            let t = shapes.triangles[i]
+            if [t.a, t.b, t.c].any({ p => beside.contains((p.x, p.y)) }) { continue }
+            let a = (round_grid(t.a.x, extent), round_grid(t.a.y, extent))
+            let c = (round_grid(t.b.x, extent), round_grid(t.b.y, extent))
+            let d = (round_grid(t.c.x, extent), round_grid(t.c.y, extent))
+            let cross = (c.0 - a.0) * (d.1 - a.1) - (c.1 - a.1) * (d.0 - a.0)
+            if cross == 0 { continue }
+            let (second, third) = if cross > 0 { (d, c) } else { (c, d) }
+            add_roof_triangle(mut b, mut known, cell, a, second, third, ground, group)
+        }
+        for (i, ring_ground) in rings {
+            let part = shapes.parts[i]
+            b.add_grid_walls(shapes.points_of(part), extent, part.role == .Hole, ring_ground, group, cell)
+        }
+    }
+}
+
+/// Cuts one roof triangle along the grid, sharing its points with its neighbours.
+priv fn add_roof_triangle(mut b: Buildings, mut known: std.Map<(i64, i64), u32>, cell: f64, a: (i64, i64), c: (i64, i64), d: (i64, i64), ground: f32, group: u64) {
+    let min_x = std.num.min(a.0, std.num.min(c.0, d.0)).to_f64()
+    let max_x = std.num.max(a.0, std.num.max(c.0, d.0)).to_f64()
+    let min_y = std.num.min(a.1, std.num.min(c.1, d.1)).to_f64()
+    let max_y = std.num.max(a.1, std.num.max(c.1, d.1)).to_f64()
+    if min_x == max_x || min_y == max_y { return }
+    let bx0 = (min_x / cell).floor().to_i64()
+    let bx1 = (max_x / cell).ceil().to_i64()
+    let by0 = (min_y / cell).floor().to_i64()
+    let by1 = (max_y / cell).ceil().to_i64()
+    if bx0 == bx1 && by0 == by1 {
+        let i0 = roof_vertex(mut b, mut known, a.0.to_f64(), a.1.to_f64(), ground, group)
+        let i1 = roof_vertex(mut b, mut known, c.0.to_f64(), c.1.to_f64(), ground, group)
+        let i2 = roof_vertex(mut b, mut known, d.0.to_f64(), d.1.to_f64(), ground, group)
+        for n in [i0, i1, i2] { b.triangles.push(n) }
+        return
+    }
+    let tri = [(a.0.to_f64(), a.1.to_f64()), (c.0.to_f64(), c.1.to_f64()), (d.0.to_f64(), d.1.to_f64())]
+    for kx in bx0..bx1 {
+        let x0 = kx.to_f64() * cell
+        let x1 = (kx + 1).to_f64() * cell
+        let after_x0 = grid_clip(tri[0..3], true, x0, false)
+        let strip = grid_clip(after_x0[0..after_x0.len()], true, x1, true)
+        if strip.len() < 3 { continue }
+        let (low, high) = grid_extent_y(strip[0..strip.len()])
+        let ky0 = (low / cell).floor().to_i64()
+        let ky1 = (high / cell).ceil().to_i64()
+        for ky in ky0..ky1 {
+            let y0 = ky.to_f64() * cell
+            let y1 = (ky + 1).to_f64() * cell
+            let below = grid_clip(strip[0..strip.len()], false, y0, false)
+            let part = grid_clip(below[0..below.len()], false, y1, true)
+            grid_fan(mut b, mut known, part, ground, group)
+        }
+    }
+}
+
+priv fn roof_vertex(mut b: Buildings, mut known: std.Map<(i64, i64), u32>, x: f64, y: f64, ground: f32, group: u64) -> u32 {
+    let key = (js_round(x), js_round(y))
+    if known.get_cloned(key) is .Some(n) { return n }
+    let n = next_index(b)
+    grid_push(mut b, rhumb_tile.Point { x: key.0, y: key.1 }, GRID.to_f64(), ROOF, ground, group, true, 0.0)
+    known.insert(key, n)
+    n
+}
+
+priv fn next_index(b: Buildings) -> u32 { (b.points.len() / b.each()).to_u32() }
+
+priv fn grid_push(mut b: Buildings, p: rhumb_tile.Point, extent: f64, way: f32, ground: f32, group: u64, top: bool, along: f64) {
+    for n in [(p.x.to_f64() / extent).to_f32(), (p.y.to_f64() / extent).to_f32(), way, ground, (2 * group + if top { 1u64 } else { 0 }).to_f32()] { b.points.push(n) }
+    if b.each() > BUILDING_EACH { b.points.push(along.to_f32()) }
+}
+
+priv fn grid_extent_y(poly: [(f64, f64)]) -> (f64, f64) {
+    let (low, high) = (poly[0].1, poly[0].1)
+    for p in poly {
+        low = std.num.min(low, p.1)
+        high = std.num.max(high, p.1)
+    }
+    (low, high)
+}
+
+/// The part of `poly` on one side of a grid line, keeping lower coordinates when `keep_low` is true.
+priv fn grid_clip(poly: [(f64, f64)], vertical: bool, bound: f64, keep_low: bool) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = []
+    if poly.len() == 0 { return out }
+    let prev = poly[poly.len() - 1]
+    let prev_in = grid_inside(poly_side(prev, vertical, bound, keep_low))
+    for point in poly {
+        let now_in = grid_inside(poly_side(point, vertical, bound, keep_low))
+        if now_in != prev_in {
+            let (px, py) = prev
+            let (qx, qy) = point
+            if vertical {
+                let t = (bound - px) / (qx - px)
+                out.push((bound, py + t * (qy - py)))
+            } else {
+                let t = (bound - py) / (qy - py)
+                out.push((px + t * (qx - px), bound))
+            }
+        }
+        if now_in { out.push(point) }
+        prev = point
+        prev_in = now_in
+    }
+    out
+}
+
+priv fn poly_side(point: (f64, f64), vertical: bool, bound: f64, keep_low: bool) -> f64 {
+    let v = if vertical { point.0 } else { point.1 }
+    if keep_low { bound - v } else { v - bound }
+}
+
+priv fn grid_inside(gap: f64) -> bool { gap >= 0.0 }
+
+priv fn grid_fan(mut b: Buildings, mut known: std.Map<(i64, i64), u32>, poly: Vec<(f64, f64)>, ground: f32, group: u64) {
+    let pts = grid_cleaned(poly)
+    if pts.len() < 3 { return }
+    let (x0, y0) = pts[0]
+    let first = roof_vertex(mut b, mut known, x0, y0, ground, group)
+    let (px, py) = pts[1]
+    let prev = roof_vertex(mut b, mut known, px, py, ground, group)
+    for i in 2..pts.len() {
+        let (nx, ny) = pts[i]
+        let now = roof_vertex(mut b, mut known, nx, ny, ground, group)
+        let cross = (px - x0) * (ny - y0) - (py - y0) * (nx - x0)
+        if cross.abs() > 1e-18 && first != prev && prev != now && now != first {
+            for n in [first, prev, now] { b.triangles.push(n) }
+        }
+        px = nx
+        py = ny
+        prev = now
+    }
+}
+
+priv fn grid_cleaned(poly: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = []
+    for p in poly {
+        if out.len() == 0 || grid_apart(out[out.len() - 1], p) { out.push(p) }
+    }
+    while out.len() > 1 && !grid_apart(out[0], out[out.len() - 1]) { out.truncate(out.len() - 1) }
+    out
+}
+
+priv fn grid_apart(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) > 1e-12
+}
+
+/// The walls along a ring, cut along the globe's grid. Those outside of the tile are in the next one, or only there
+/// because the area was cut.
+priv fn Buildings.add_grid_walls(mut b: Buildings, ring: [rhumb_tile.Point], extent: i64, hole: bool, ground: f32, group: u64, cell: f64) {
+    let count = ring.len()
+    if count < 2 { return }
+    let twice: f64 = 0.0
+    for i in 0..count { let (p, q) = (ring[i], ring[(i + 1) % count]); twice += p.x.to_f64() * q.y.to_f64() - q.x.to_f64() * p.y.to_f64() }
+    let outward = if (twice > 0.0) == hole { -1i64 } else { 1 }
+    let grid: Vec<(i64, i64)> = []
+    for p in ring { grid.push((round_grid(p.x, extent), round_grid(p.y, extent))) }
+    let cut: Vec<(i64, i64)> = subdivide_line(grid, cell)
+    if cut.len() < 2 { return }
+    let normals = if b.rounded { grid_normals(cut, outward) } else { [] }
+    let along = 0.0f64
+    for k in 0..(cut.len() - 1) {
+        let gp = cut[k]
+        let gq = cut[k + 1]
+        if gp == gq { continue }
+        if grid_cut_edge(gp, gq) { continue }
+        if b.rounded && normals[k] is .None { continue }
+        let (way_p, way_q) = if b.rounded {
+            let perp = normals[k] ?? (0.0, 0.0)
+            let last_seg = cut.len() - 2
+            let previous = if k > 0 { normals[k - 1] } else { normals[last_seg] }
+            let next = if k < last_seg { normals[k + 1] } else { normals[0] }
+            let start = smooth_normal(perp, previous)
+            let end = smooth_normal(perp, next)
+            (facing_f64(start.0, start.1), facing_f64(end.0, end.1))
+        } else {
+            let way = facing((gq.1 - gp.1) * outward, (gp.0 - gq.0) * outward)
+            (way, way)
+        }
+        let far = (gq.0 - gp.0).to_f64().hypot((gq.1 - gp.1).to_f64()) / GRID.to_f64()
+        let before = along
+        along += far
+        let p = rhumb_tile.Point { x: gp.0, y: gp.1 }
+        let q = rhumb_tile.Point { x: gq.0, y: gq.1 }
+        let first = next_index(b)
+        for (at, top, dist, way) in [(p, false, along, way_p), (q, false, before, way_q), (p, true, along, way_p), (q, true, before, way_q)] {
+            grid_push(mut b, at, GRID.to_f64(), way, ground, group, top, dist)
+        }
+        let order = if outward < 0 { [0u32, 1, 2, 2, 1, 3] } else { [0u32, 2, 1, 2, 3, 1] }
+        for n in order { b.triangles.push(first + n) }
+    }
+}
+
+priv fn grid_cut_edge(p: (i64, i64), q: (i64, i64)) -> bool {
+    p.0 == q.0 && (p.0 < 0 || p.0 > GRID) || p.1 == q.1 && (p.1 < 0 || p.1 > GRID)
+}
+
+/// The outward normal of each edge of a cut ring, or nothing for a boundary or zero-length edge.
+priv fn grid_normals(ring: Vec<(i64, i64)>, outward: i64) -> Vec<Option<(f64, f64)>> {
+    let count = ring.len()
+    let out: Vec<Option<(f64, f64)>> = []
+    for i in 0..count {
+        let (p, q) = (ring[i], ring[(i + 1) % count])
+        let (dx, dy) = ((q.0 - p.0).to_f64(), (q.1 - p.1).to_f64())
+        let side = outward.to_f64()
+        if dx == 0.0 && dy == 0.0 || grid_cut_edge(p, q) { out.push(.None) }
+        else { out.push(.Some((dy * side, -dx * side))) }
+    }
+    out
+}
+
+/// Cuts a ring along the grid, walking each edge from one grid line to the next as MapLibre does.
+priv fn subdivide_line(points: Vec<(i64, i64)>, cell: f64) -> Vec<(i64, i64)> {
+    let out: Vec<(i64, i64)> = []
+    if points.len() < 2 { return out }
+    out.push(points[0])
+    let open = points[0] != points[points.len() - 1]
+    let segments = if open { points.len() } else { points.len() - 1 }
+    for k in 0..segments {
+        let a = points[k]
+        let b = if k + 1 < points.len() { points[k + 1] } else { points[0] }
+        if a.0 == b.0 && a.1 == b.1 { continue }
+        walk_segment(mut out, a, b, cell)
+    }
+    out
+}
+
+priv fn walk_segment(mut out: Vec<(i64, i64)>, a: (i64, i64), b: (i64, i64), cell: f64) {
+    let dir_x = (b.0 - a.0).to_f64()
+    let dir_y = (b.1 - a.1).to_f64()
+    let (abs_x, abs_y) = (dir_x.abs(), dir_y.abs())
+    let has_x = dir_x != 0.0
+    let has_y = dir_y != 0.0
+    let last_x = a.0.to_f64()
+    let last_y = a.1.to_f64()
+    while true {
+        let next_x = if dir_x > 0.0 { ((last_x / cell).floor() + 1.0) * cell } else { ((last_x / cell).ceil() - 1.0) * cell }
+        let next_y = if dir_y > 0.0 { ((last_y / cell).floor() + 1.0) * cell } else { ((last_y / cell).ceil() - 1.0) * cell }
+        let to_boundary_x = (last_x - next_x).abs()
+        let to_boundary_y = (last_y - next_y).abs()
+        let to_end_x = (last_x - b.0.to_f64()).abs()
+        let to_end_y = (last_y - b.1.to_f64()).abs()
+        let real_x = if has_x { to_boundary_x / abs_x } else { std.f64.INFINITY }
+        let real_y = if has_y { to_boundary_y / abs_y } else { std.f64.INFINITY }
+        if (to_end_x <= to_boundary_x || !has_x) && (to_end_y <= to_boundary_y || !has_y) { break }
+        if (real_x < real_y && has_x) || !has_y {
+            last_x = next_x
+            last_y = last_y + dir_y * real_x
+            let next = (js_round(last_x), js_round(last_y))
+            if out[out.len() - 1] != next { out.push(next) }
+        } else {
+            last_x = last_x + dir_x * real_y
+            last_y = next_y
+            let next = (js_round(last_x), js_round(last_y))
+            if out[out.len() - 1] != next { out.push(next) }
+        }
+    }
+    if out[out.len() - 1] != b { out.push(b) }
+}

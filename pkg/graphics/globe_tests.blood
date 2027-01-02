@@ -44,7 +44,7 @@ priv fn uniform_names(text: str) -> Vec<str> {
 }
 
 test "globe programs have all their parts and take only what programs take" {
-    for base in [WITH_AREA, WITH_OUTLINE, WITH_LINE, WITH_PATTERN, WITH_PICTURE, WITH_SKY, WITH_HILLSHADE, WITH_RELIEF, WITH_HEAT_POINTS, WITH_GRADIENT] {
+    for base in [WITH_AREA, WITH_OUTLINE, WITH_LINE, WITH_CIRCLE, WITH_PATTERN, WITH_PICTURE, WITH_BUILDING, WITH_SKY, WITH_HILLSHADE, WITH_RELIEF, WITH_HEAT_POINTS, WITH_GRADIENT, WITH_GLOBE_DEPTH] {
         for added in [GLOBE_PROGRAM, COUNTED_PROGRAM + GLOBE_PROGRAM] {
             let number = (base + added).to_u64()
             let .Some((place, paint)) = program(number) else { fail std.Malformed { at: number } }
@@ -61,7 +61,7 @@ test "globe programs have all their parts and take only what programs take" {
 /// A GLOBE_TILE step whose numbers say where they are, with its mix turned on or off.
 priv fn globe_tile_step(on: bool) -> Vec<f32> {
     let step: Vec<f32> = [GLOBE_TILE]
-    for i in 0..35u64 { step.push((i + 1).to_f32()) }
+    for i in 0..39u64 { step.push((i + 1).to_f32()) }
     step[31] = if on { 0.8 } else { 0.0 }
     step[32] = 1.0
     step[33] = 0.5
@@ -130,12 +130,13 @@ test "a globe tile draws its programs and mesh, then turns off cleanly" {
         assert given(calls, d, GLOBE_ORIGIN_POS).len() == 2
         assert given(calls, d, GLOBE_MIX) == [0.8, 1.0, 0.5]
         assert given(calls, d, GLOBE_SHIFT) == [34.0, 35.0]
+        assert given(calls, d, GLOBE_VIEW) == [36.0, 37.0, 38.0, 39.0]
         assert given(calls, d, GLOBE_MATRIX) == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]
     }
     // Without a globe tile, the flat program and its own shape are back, and it takes no globe numbers.
     let d = at[2]
     assert calls[d + 1] == WITH_AREA && calls[d + 5] == 9.0 && calls[d + 7] == CORNERS
-    for place in [GLOBE_MATRIX, GLOBE_CLIP, GLOBE_TILE_DATA, GLOBE_ORIGIN, GLOBE_ORIGIN_POS, GLOBE_MIX, GLOBE_SHIFT] {
+    for place in [GLOBE_MATRIX, GLOBE_CLIP, GLOBE_TILE_DATA, GLOBE_ORIGIN, GLOBE_ORIGIN_POS, GLOBE_MIX, GLOBE_SHIFT, GLOBE_VIEW] {
         assert given(calls, d, place).len() == 0
     }
 }
@@ -192,13 +193,51 @@ test "globe tile pictures, atmosphere and fog give their matrices and numbers" {
     assert given(calls, air, GLOBE_MATRIX).len() == 0 && given(calls, air, GLOBE_MIX).len() == 0
     // The fog over a globe tile takes its sky colors, its two matrices and the eye's place on the tile.
     let fog = at[3]
-    assert calls[fog + 1] == WITH_GLOBE_FOG + GLOBE_PROGRAM && calls[fog + 2] == 0.0 && calls[fog + 3] == ONCE
+    assert calls[fog + 1] == WITH_GLOBE_FOG + GLOBE_PROGRAM && calls[fog + 2] == DEEP + FRONT && calls[fog + 3] == ONCE
     assert calls[fog + 5] == 7.0 && calls[fog + 7] == CORNERS && calls[fog + 8] == 0.0 && calls[fog + 9] == 42.0
     assert given(calls, fog, MATRIX) == [80.0, 81.0, 82.0, 83.0, 84.0, 85.0, 86.0, 87.0, 88.0, 89.0, 90.0, 91.0, 92.0, 93.0, 94.0, 95.0]
     assert given(calls, fog, FOG_MATRIX) == [100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0, 111.0, 112.0, 113.0, 114.0, 115.0]
     assert given(calls, fog, FOG_CAMERA) == [4.0f32, 5.0, 6.0] && given(calls, fog, FOG_RANGE) == [0.02f32, 0.05]
     assert given(calls, fog, FOG_COLORS) == [60.0, 61.0, 62.0, 63.0, 64.0, 65.0, 66.0, 67.0, 68.0, 69.0, 70.0, 71.0]
     assert given(calls, fog, FOG_MARKS) == [72.0, 73.0, 74.0, 75.0] && given(calls, fog, FOG_FROM) == [76.0, 77.0, 78.0, 79.0]
+}
+
+test "buildings on a globe take the light and the view, and the depth of the ground is drawn" {
+    let steps: Vec<f32> = []
+    add_all(mut steps, globe_tile_step(true))
+    for n in [GLOBE_MESH, 7.0, 42.0] { steps.push(n) }
+    for n in [GLOBE_LIGHT, 0.1, 0.2, 0.3] { steps.push(n) }
+    steps.push(BUILDINGS)
+    for n in [8.0f32, 9.0, 0.0] { steps.push(n) }
+    for i in 0..8u64 { steps.push((i + 10).to_f32()) }
+    for i in 0..16u64 { steps.push((i + 20).to_f32()) }
+    for i in 0..16u64 { steps.push((i + 40).to_f32()) }
+    steps.push(GLOBE_DEPTH)
+    for i in 0..16u64 { steps.push((i + 60).to_f32()) }
+    let calls = calls_of(steps, 300.0, 200.0, 2.0, 0.9396926, false)
+    let at = draw_starts(calls)
+    assert at.len() == 2
+    let building = at[0]
+    assert calls[building + 1] == WITH_BUILDING + AO + GLOBE_PROGRAM
+    assert given(calls, building, GLOBE_LIGHT_DATA) == [0.1f32, 0.2, 0.3]
+    assert given(calls, building, GLOBE_VIEW) == [36.0, 37.0, 38.0, 39.0]
+    assert given(calls, building, MATRIX) == [40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0, 53.0, 54.0, 55.0]
+    let depth = at[1]
+    assert calls[depth + 1] == WITH_GLOBE_DEPTH + GLOBE_PROGRAM
+    assert calls[depth + 2] == DEEP + FRONT + UNSEEN && calls[depth + 3] == ALL
+    assert calls[depth + 5] == 7.0 && calls[depth + 7] == CORNERS && calls[depth + 9] == 42.0
+    assert given(calls, depth, MATRIX) == [60.0, 61.0, 62.0, 63.0, 64.0, 65.0, 66.0, 67.0, 68.0, 69.0, 70.0, 71.0, 72.0, 73.0, 74.0, 75.0]
+    assert given(calls, depth, GLOBE_VIEW) == [36.0, 37.0, 38.0, 39.0]
+    // Flat programs are untouched and get no light.
+    let flat: Vec<f32> = [BUILDINGS]
+    for n in [8.0f32, 9.0, 0.0] { flat.push(n) }
+    for i in 0..8u64 { flat.push((i + 10).to_f32()) }
+    for i in 0..16u64 { flat.push((i + 20).to_f32()) }
+    for i in 0..16u64 { flat.push((i + 40).to_f32()) }
+    let plain = calls_of(flat, 300.0, 200.0, 2.0, 0.9396926, false)
+    let plain_at = draw_starts(plain)
+    assert plain[plain_at[0] + 1] == WITH_BUILDING + AO
+    assert given(plain, plain_at[0], GLOBE_LIGHT_DATA).len() == 0 && given(plain, plain_at[0], GLOBE_VIEW).len() == 0
 }
 
 test "without globe steps the calls are the flat calls they always were" {

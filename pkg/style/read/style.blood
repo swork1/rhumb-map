@@ -104,7 +104,7 @@ priv fn projection_cannot_be_drawn(s: Style) -> bool {
     if s.projection.is_mercator() { return false }
     if !s.projection.is_globe_supported() { return true }
     if s.terrain is .Some(_) { return true }
-    s.layers.any({ layer => layer.look is .Circle { .. } || layer.look is .Building { .. } || layer.look is .Symbol { .. } || layer.look is .Custom { .. } })
+    s.layers.any({ layer => layer.look is .Symbol { .. } || layer.look is .Custom { .. } })
 }
 
 /// Keeps `projection` in [[Style.unsupported]] while it cannot be drawn.
