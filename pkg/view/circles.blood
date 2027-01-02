@@ -12,7 +12,7 @@ priv fn looks_of_circles(c: style.Circle, zoom: f64, feature: Option<view expres
     ]
 }
 
-priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, c: style.Circle, layer: u64, ground: Option<Ground>, eye: camera.Camera) {
+priv fn add_circles(mut view: View, mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, c: style.Circle, layer: u64, ground: Option<Ground>, eye: camera.Camera, globeness: f64) {
     let looks = looks_of_circles(c, eye.zoom(), .None)
     let table = if c.by_feature is .Some(_) { Option<u64>.Some(layer) } else { Option<u64>.None }
     let all: Vec<Ready> = []
@@ -30,7 +30,7 @@ priv fn add_circles(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown:
     } else {
         // On huge screens there are more tiles than marks. Then each tile is drawn by itself.
         let sorts = c.sort is .Some(_) && shown.len() <= MARK_MOST
-        ready(mut steps, mut marks, file, shown, c.source, wanted_circles(c), shift_of(c.translate, eye), eye) { mut list, r =>
+        ready(mut view, mut steps, mut marks, file, shown, c.source, wanted_circles(c), shift_of(c.translate, eye), eye, globeness) { mut list, r =>
             // A circle may reach into the next tile. Only what stands in for another tile stays inside.
             let free = Ready { mark: if r.whole { 0 } else { r.mark }, ..r }
             if sorts { all.push(free) } else { add_circles_of(mut list, free, 0, r.held.triangles, looks, table) }

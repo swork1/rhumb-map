@@ -383,14 +383,19 @@ pub fn RasterSource.evict(mut r: RasterSource, now: u64, mut news: News) {
 /// Draws these tiles of a raster layer, using loaded parents or children where a tile is missing or fading in.
 pub fn RasterSource.draw_layer(
     mut r: RasterSource,
+    mut view: View,
     mut steps: Vec<f32>,
     layer: style.Raster,
     spots: Vec<camera.Spot>,
     eye: camera.Camera,
     clock: Clock,
     drawings: u64,
-    mut fading: bool,
+    globeness: f64,
 ) {
+    if eye.is_globe() {
+        r.draw_on_globe(mut view, mut steps, layer, spots, eye, clock, drawings, globeness)
+        return
+    }
     let zoom = eye.zoom()
     let opacity = layer.opacity.number_at(zoom, .None)
     let fade_ms = layer.fade_duration.number_at(zoom, .None)
@@ -404,7 +409,7 @@ pub fn RasterSource.draw_layer(
             }
             if opacity <= 0.0 { continue }
             if fade < 1.0 {
-                fading = true
+                view.fading = true
                 r.draw_fallback(mut steps, spot, eye, opacity, look, drawings)
             }
             emit_raster(mut steps, tile.texture, (opacity * fade).to_f32(), look, [0.0, 0.0, 1.0, 1.0], eye.matrix(spot))

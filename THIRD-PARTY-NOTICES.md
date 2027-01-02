@@ -134,6 +134,9 @@ From [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js):
 | `pkg/camera/eye.blood`, `pkg/gesture/glide.blood`, `web/moves.js` | A camera from two places, and how a drag glides on (`mercator_camera_solver.ts`, `map.ts`, `drag_pan.ts`, `handler_inertia.ts`) |
 | `pkg/camera/`, `pkg/view/symbols/projected.blood`, `pkg/graphics/sky.blood` | Rolling the camera, and looking above the horizon (`mercator_camera_math.ts`, `symbol/projection.ts`, `sky.fragment.glsl`) |
 | `pkg/graphics/calls/custom.blood`, `pkg/view/raster.blood` | Custom layers, and sharp photos (`draw_custom.ts`, `terrain.fragment.glsl`) |
+| `pkg/camera/globe/`, `pkg/view/globe/` | The globe's camera, coverage, tile-relative matrices and subdivision meshes (`vertical_perspective_camera_math.ts`, `globe_camera_math.ts`, `globe_utils.ts`, `vertical_perspective_projection.ts`, `covering_tiles.ts`, `create_tile_mesh.ts`) |
+| `pkg/graphics/globe.blood`, `pkg/view/globe/sky.blood`, `pkg/graphics/sky.blood` | Bending tiles onto the sphere, hiding its far side, and the sky and fog around it (`_projection_globe.vertex.glsl`, `globe_utils.ts`, `sky.fragment.glsl`, `sky.vertex.glsl`, `fog.fragment.glsl`, `fog.vertex.glsl`, `sky_program.ts`, `fog_program.ts`, `draw_fog.ts`) |
+| `pkg/circle/circle.blood`, `pkg/source/source.blood` | Heatmap kernels cut into a grid on the globe (`heatmap_bucket.ts`, `circle_bucket_builder.ts`, `heatmap.vertex.glsl`, `heatmap.fragment.glsl`) |
 
 From others:
 

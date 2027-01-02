@@ -56,6 +56,8 @@ pub struct View {
     last_place: Option<[f64; 8]>,
     /// The colors along lines that the graphics card has.
     gradients: Vec<Gradient>,
+    /// The tile meshes of the globe that the graphics card has.
+    globe_meshes: Vec<GlobeMeshEntry>,
     /// Counts the drawings.
     drawings: u64,
     /// How many height tables were made in this drawing.
@@ -145,7 +147,7 @@ pub struct Shape {
 }
 
 pub fn View.new() -> View {
-    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, elevation: 0.0, clamped: true, skirts: true, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false, overdraw: false }, rooms: [], anisotropic: 20.0, time: 0.0 }
+    View { style: .None, center: .None, zoom: .None, bearing: .None, pitch: .None, roll: .None, elevation: 0.0, clamped: true, skirts: true, sight: .None, padding: camera.NO_PADDING, motion: Motion.new(), files: [], early: std.Map.new(), ground: .None, news: News.new(), counter: 0, made: 0, sends: false, away: 0, stock: Stock.new(), told: std.Set.new(), fonts: letters.From.nothing(), emptied: 0, sheets: [], ratio: 1.0, apart: false, clock: Clock { now: 1.0, lasts: 0.0 }, fading: false, last_layers: [], last_place: .None, gradients: [], globe_meshes: [], drawings: 0, tables_made: 0, tables_wait: false, asked: false, helps: Helps { padding: false, boxes: false, tiles: false, overdraw: false }, rooms: [], anisotropic: 20.0, time: 0.0 }
 }
 
 pub fn News.new() -> News { News { orders: [], jobs: [], shapes: [], gone: [], gone_pictures: [], cancel: [], missing_images: [], unsupported: [], problems: [], warnings: [], tile_errors: [] } }
@@ -185,6 +187,7 @@ pub fn View.set_style_from(mut view: View, text: str, base: str, state: str) -> 
     }
     if std.mem.take(mut view.ground) is .Some(old) { old.source.drop_into(mut gone, mut cancel) }
     view.news = News.new()
+    view.globe_meshes = []
     view.news.gone_pictures = gone
     view.news.cancel = cancel
     view.stock.images.drop_leaving()
@@ -224,7 +227,15 @@ pub fn View.take_news(mut view: View) -> News {
 /// The camera that the page or a gesture asked for. Its eye can be in the ground.
 pub fn View.asked_camera(view: View, width: f64, height: f64) -> camera.Camera {
     let roll = view.roll ?? if view.style is .Some(s) { s.roll ?? 0.0 } else { 0.0 }
-    let eye = view.with_sight(camera.Camera.beside(view.center ?? camera.Center { lon: 0.0, lat: 0.0 }, view.motion.within_limits(view.zoom ?? 0.0), width, height, view.padding)).kept_in(view.motion.limits).facing(view.bearing ?? 0.0).tilted(view.motion.within_pitch(view.pitch ?? 0.0)).rolled(roll)
+    let center = view.center ?? camera.Center { lon: 0.0, lat: 0.0 }
+    let zoom = view.motion.within_limits(view.zoom ?? 0.0)
+    let base = camera.Camera.beside(center, zoom, width, height, view.padding)
+    let eye = if view.globeness(zoom) > 0.0 {
+        view.with_sight(base.as_globe(center, zoom)).facing(view.bearing ?? 0.0).tilted(view.motion.within_pitch(view.pitch ?? 0.0)).rolled(roll)
+    } else {
+        view.with_sight(base).kept_in(view.motion.limits).facing(view.bearing ?? 0.0).tilted(view.motion.within_pitch(view.pitch ?? 0.0)).rolled(roll)
+    }
+    if eye.is_globe() { return eye }
     let .Some(g) = view.ground else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
     let .Some(s) = view.style else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }
     let .Some(t) = s.terrain else { return if view.clamped { eye } else { eye.with_elevation(view.elevation) } }

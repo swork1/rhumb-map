@@ -117,13 +117,15 @@ test("setProjection, getProjection and projection option keep mercator and warn 
       map.setProjection("mercator").setProjection({ type: "mercator" }).setProjection({ name: "mercator" }).setProjection(null);
       map.setProjection({ name: "globe" });
       const named = map.getProjection();
+      const globeWarned = warnings.filter((w) => w.includes("projection")).length;
       map.setProjection({ type: ["step", ["zoom"], "mercator", 10, "globe"] });
       const expression = map.getProjection();
       map.setProjection({ type: "globe" });
+      const supportedWarned = warnings.filter((w) => w.includes("projection")).length;
       map.setProjection(5);
       const after = map.getProjection();
       map.remove();
-      return { first, named, expression, after, optionWarned, errors };
+      return { first, named, expression, after, optionWarned, globeWarned, supportedWarned, errors };
     } finally {
       console.warn = oldWarn;
     }
@@ -134,6 +136,8 @@ test("setProjection, getProjection and projection option keep mercator and warn 
     expression: { type: ["step", ["zoom"], "mercator", 10, "globe"] },
     after: { name: "globe", type: "globe" },
     optionWarned: 1,
+    globeWarned: 1,
+    supportedWarned: 1,
     errors: ["setProjection: projection must be text or an object"],
   });
 });

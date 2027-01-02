@@ -483,3 +483,13 @@ priv fn globe_inverse(m: [f64; 16]) -> [f64; 16] {
     }
     out
 }
+
+/// The inverse of the projection matrix, and where the globe's center is in the camera's view space, in pixels.
+pub fn GlobeView.sky_view(g: GlobeView) -> ([f64; 16], [f64; 3]) {
+    let inverse = globe_inverse(g.proj)
+    let clip = globe_times(g.mvp, [0.0, 0.0, 0.0, 1.0])
+    let pos = globe_times(inverse, clip)
+    let w = pos[3]
+    if w.abs() < 1e-15 { return (inverse, [0.0, 0.0, 0.0]) }
+    (inverse, [pos[0] / w, pos[1] / w, pos[2] / w])
+}

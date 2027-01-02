@@ -112,6 +112,53 @@ vec4 globe_project(vec2 pt, vec2 raw_pt, float elev, mat4 flat_matrix) {
   return result;
 }
 
+float globe_tan_small(float x) {
+  if (abs(x) >= 0.5) return tan(x);
+  float s = globe_sin_small(x);
+  return s / sqrt(1.0 - s * s);
+}
+
+// A point of the unit sphere turned by these small angles, to the right and down.
+vec3 globe_turn(vec3 vec, vec2 angles) {
+  vec3 right = vec3(vec.z, 0.0, -vec.x);
+  vec3 down = cross(right, vec);
+  right = normalize(right);
+  down = normalize(down);
+  vec2 turn = tan(angles);
+  return normalize(vec + right * turn.x + down * turn.y);
+}
+
+// The same, for a point measured from the tile's origin, keeping its distance from the origin.
+vec3 globe_turn_from_origin(vec3 offset, vec2 angles) {
+  vec3 vec = globe_tile_origin() + offset;
+  vec3 right = vec3(vec.z, 0.0, -vec.x);
+  vec3 down = cross(right, vec);
+  right = normalize(right);
+  down = normalize(down);
+  vec2 turn = tan(angles);
+  vec3 d = right * turn.x + down * turn.y;
+  float hold = sqrt(1.0 + dot(d, d));
+  return offset + (d - vec * (dot(d, d) / (1.0 + hold))) / hold;
+}
+
+vec3 globe_turn_at(vec2 at, vec3 offset, vec2 angles) {
+  if (!globe_near_origin(at)) return globe_turn(project_sphere(at, at), angles) - globe_tile_origin();
+  return globe_turn_from_origin(offset, angles);
+}
+
+// Projects a point of a tile whose place on the sphere, measured from the tile's origin, is already known.
+vec4 globe_project_at(vec2 flat_pt, vec3 sphere, mat4 flat_matrix) {
+  v_tile_x = flat_pt.x;
+  vec4 globe_pos = globeMatrix * vec4(sphere, 1.0);
+  globe_pos.z = globe_clip_z(sphere) * globe_pos.w;
+  if (globeMix.x > 0.999) return globe_pos;
+  vec4 flat_pos = flat_matrix * vec4(flat_pt, 0.0, 1.0);
+  vec4 result = globe_pos;
+  result.xyw = mix(flat_pos.xyw, globe_pos.xyw, globeMix.x);
+  result.z = mix(0.0, globe_pos.z, clamp((globeMix.x - 0.2) / 0.8, 0.0, 1.0));
+  return result;
+}
+
 // How much wider a line has to be in tile units so that it keeps its width on the screen across latitudes.
 float globe_cos_lat(float tile_y) {
   float merc_y = globeTile.y + globeTile.w * tile_y;

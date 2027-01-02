@@ -1,0 +1,91 @@
+/// Tile meshes for the globe, and the steps that turn it on and off.
+namespace view
+
+/// A mesh of tiles that the graphics card has. Meshes are shared by all tiles of the same shape.
+@derive(Copy)
+priv struct GlobeMeshEntry {
+    gran: u64,
+    border: bool,
+    north: bool,
+    south: bool,
+    shape: u64,
+    count: u64,
+}
+
+/// How much of the globe the style shows at this zoom: 0 for mercator, 1 for a globe.
+pub fn View.globeness(view: View, zoom: f64) -> f64 {
+    let .Some(s) = view.style else { return 0.0 }
+    if !s.projection.is_globe_supported() { return 0.0 }
+    s.projection.globeness_at(zoom)
+}
+
+/// The shape of a tile mesh, and how many corners it draws. Makes it once and keeps it.
+pub fn View.globe_mesh(mut view: View, gran: u64, border: bool, north: bool, south: bool) -> (u64, u64) {
+    for i in 0..view.globe_meshes.len() {
+        let entry = view.globe_meshes[i]
+        if entry.gran == gran && entry.border == border && entry.north == north && entry.south == south { return (entry.shape, entry.count) }
+    }
+    let mesh = fill.tile_mesh(gran, border, north, south)
+    let count = mesh.triangles.len()
+    view.counter += 1
+    let shape = view.counter
+    view.news.shapes.push(Shape { number: shape, each: 2, numbers: mesh.points, order: mesh.triangles })
+    view.globe_meshes.push(GlobeMeshEntry { gran, border, north, south, shape, count })
+    (shape, count)
+}
+
+/// Lets go of all tile meshes, so that the graphics card drops them.
+pub fn View.forget_globe_meshes(mut view: View) {
+    for entry in view.globe_meshes { view.news.gone.push(entry.shape) }
+    view.globe_meshes = []
+}
+
+/// The numbers that say where a tile lies on the globe.
+priv fn push_globe_numbers(
+    mut steps: Vec<f32>, matrix: [f32; 16], clip: [f32; 4], tile: [f32; 4], origin: [f32; 4],
+    origin_pos: [f32; 2], mix: [f32; 3], shift: [f32; 2],
+) {
+    steps.push(graphics.GLOBE_TILE)
+    for n in matrix { steps.push(n) }
+    for n in clip { steps.push(n) }
+    for n in tile { steps.push(n) }
+    for n in origin { steps.push(n) }
+    for n in origin_pos { steps.push(n) }
+    for n in mix { steps.push(n) }
+    for n in shift { steps.push(n) }
+}
+
+/// Says that what follows lies on `spot` of the globe, moved by `by` pixels on the screen.
+priv fn push_globe_tile(mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Spot, globeness: f64, by: (f64, f64)) {
+    let g = camera.GlobeView.from_camera(eye)
+    let rel = g.tile_relative(eye, spot)
+    let scale = (1u64 << spot.z).to_f64()
+    let inv = 1.0 / scale
+    let tile = [(spot.x.to_f64() / scale).to_f32(), (spot.y.to_f64() / scale).to_f32(), inv.to_f32(), inv.to_f32()]
+    let origin_pos = [(rel.tile_origin_position[0] / 8192.0).to_f32(), (rel.tile_origin_position[1] / 8192.0).to_f32()]
+    let (east, south) = eye.on_map(by.0, by.1)
+    let tile_px = eye.world() / scale
+    let mix = [
+        globeness.to_f32(),
+        if spot.z == 0 { 1.0f32 } else { 0.0 },
+        camera.planet_scale(eye.center().lat).to_f32(),
+    ]
+    let shift = [(east / tile_px).to_f32(), (south / tile_px).to_f32()]
+    push_globe_numbers(mut steps, rel.matrix, rel.clipping_plane, tile, rel.tile_origin, origin_pos, mix, shift)
+}
+
+/// Turns the globe off again, so that what follows lies flat.
+priv fn push_globe_off(mut steps: Vec<f32>) {
+    steps.push(graphics.GLOBE_TILE)
+    for _ in 0..35u64 { steps.push(0.0) }
+}
+
+/// Says which tile mesh the graphics card draws next.
+priv fn push_globe_mesh_step(mut steps: Vec<f32>, shape: u64, count: u64) {
+    for n in [graphics.GLOBE_MESH, shape.to_f32(), count.to_f32()] { steps.push(n) }
+}
+
+/// Says that the ordinary square of the tile is drawn again.
+priv fn push_globe_square(mut steps: Vec<f32>) {
+    for n in [graphics.GLOBE_MESH, 0.0, 0.0] { steps.push(n) }
+}

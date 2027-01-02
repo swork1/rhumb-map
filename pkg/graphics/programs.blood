@@ -62,7 +62,7 @@ pub fn program(number: u64) -> Option<(str, str)> {
         5 => (PATTERN_PLACE, PATTERN_PAINT),
         6 => (PICTURE_PLACE, PICTURE_PAINT),
         7 => (BUILDING_PLACE, BUILDING_PAINT),
-        8 => (PLACE, SKY_PAINT),
+        8 => if globe { (SKY_GLOBE_PLACE, SKY_GLOBE_PAINT) } else { (PLACE, SKY_PAINT) },
         9 => (GROUND_PLACE, GROUND_PAINT),
         10 => (PICTURE_PLACE, SLOPES_PAINT),
         11 => (PICTURE_PLACE, HILLSHADE_PAINT),

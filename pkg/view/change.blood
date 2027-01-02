@@ -9,8 +9,13 @@ pub fn View.change(mut view: View, call: str) -> Vec<str> fails { style.BadStyle
     if call.starts_with("[\"setClusterOptions\"") { view.write_data() }
     let .Some(s) = std.mem.take(mut view.style) else { fail style.BadStyle { at: "the style", why: "is not loaded yet" } }
     let old_sprites = s.sprites.clone()
+    let was_globe = s.projection.is_globe_supported()
     let done = try s.change(call)
     if s.sprites != old_sprites { view.sync_sprites(old_sprites, s.sprites) }
+    if was_globe != s.projection.is_globe_supported() {
+        view.forget_globe_meshes()
+        for i in 0..view.files.len() { if !view.files[i].has_pictures() { view.files[i].drop_tiles(mut view.news) } }
+    }
     for i in 0..s.sources.len() {
         let change = s.sources[i].change
         if change == .Nothing { continue }

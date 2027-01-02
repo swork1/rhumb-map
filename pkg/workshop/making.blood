@@ -37,10 +37,11 @@ pub fn Points.size(p: Points) -> u64 { 4 * p.numbers.len() + size_of_order(p.ord
 priv fn size_of_order(order: u64, points: u64) -> u64 { if points > 65535 { 4 * order } else { 2 * order } }
 
 /// Makes the shape of the layers with this name, in a tile that was found. `number` is what [[source.Found]] says.
-pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kind, name: str, ends: Option<view line.Ends>, choice: source.Choice, mut groups: source.Groups) -> Points {
+/// For a globe, areas and lines are cut along its grid.
+pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kind, name: str, ends: Option<view line.Ends>, choice: source.Choice, globe: bool, mut groups: source.Groups) -> Points {
     match kind {
         .Areas => {
-            let areas = from.areas(number, place, name, choice, mut groups)
+            let areas = from.areas(number, place, name, choice, globe, mut groups)
             let triangles = areas.triangles.len()
             let order = areas.triangles.clone()
             order.append_cloned(areas.edges)
@@ -51,13 +52,14 @@ pub fn make(from: source.Source, number: u64, place: rhumb_tile.Place, kind: Kin
             Points { each: buildings.each(), triangles: buildings.triangles.len(), numbers: buildings.points, order: buildings.triangles, runs: [], longest: 0.0 }
         }
         .Lines { kind: k } => {
-            let lines = from.lines(number, place, name, k, ends, choice, mut groups)
+            let lines = from.lines(number, place, name, k, ends, choice, globe, mut groups)
             Points { each: lines.each(), triangles: lines.order.len(), numbers: lines.corners, order: lines.order, runs: [], longest: lines.longest() }
         }
         .Circles => {
             let circles = from.circles(number, place, name, choice, mut groups)
             let each = circles.each()
-            Points { each, triangles: circles.corners.len() / each, numbers: circles.corners, order: [], runs: circles.runs, longest: 0.0 }
+            let triangles = if circles.order.len() > 0 { circles.order.len() } else { circles.corners.len() / each }
+            Points { each, triangles, numbers: circles.corners, order: circles.order, runs: circles.runs, longest: 0.0 }
         }
     }
 }

@@ -47,6 +47,7 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         return at + 25
     }
     if step == SKY {
+        t.sky_globe_on = false
         for i in 0..20 { t.sky[i] = steps[at + 2 + i] }
         t.changes += 1
         let over = steps[at + 1]
@@ -54,6 +55,19 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         t.draw_how(WITH_SKY, if over == 0.0 { 0.0 } else if over == 1.0 { DEEP } else { DEEP + REPLACES }, ALL, 0.0, whole, STRIP, FURTHEST)
         t.give(OVER, [over])
         return at + 22
+    }
+    if step == GLOBE_SKY {
+        t.sky_globe_on = true
+        for i in 0..20 { t.sky[i] = steps[at + 2 + i] }
+        for i in 0..16 { t.sky_inverse[i] = steps[at + 22 + i] }
+        for i in 0..4 { t.sky_globe[i] = steps[at + 38 + i] }
+        for i in 0..4 { t.sky_amounts[i] = steps[at + 42 + i] }
+        for i in 0..2 { t.sky_range[i] = steps[at + 46 + i] }
+        t.changes += 1
+        let over = steps[at + 1]
+        t.draw_how(WITH_SKY, if over == 0.0 { 0.0 } else if over == 1.0 { DEEP } else { DEEP + REPLACES }, ALL, 0.0, whole, STRIP, FURTHEST)
+        t.give(OVER, [over])
+        return at + 48
     }
     if step == DRAPE {
         let pass = if t.pass == 1.0 { UNSEEN } else if t.pass == 2.0 { EXACT } else { 0.0 }

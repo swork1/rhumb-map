@@ -2,7 +2,7 @@
 namespace view
 
 /// `layer` is the number of the layer, whose colors are in [[View.gradients]].
-pub fn View.draw_relief(mut view: View, mut steps: Vec<f32>, relief: style.Relief, layer: u64, spots: Vec<camera.Spot>, eye: camera.Camera) {
+pub fn View.draw_relief(mut view: View, mut steps: Vec<f32>, relief: style.Relief, layer: u64, spots: Vec<camera.Spot>, eye: camera.Camera, globeness: f64) {
     let zoom = eye.zoom()
     let opacity = relief.opacity.number_at(zoom, .None)
     let stops = [g.picture.to_f32() for g in view.gradients if g.layer == layer]
@@ -10,6 +10,7 @@ pub fn View.draw_relief(mut view: View, mut steps: Vec<f32>, relief: style.Relie
     let nearest = relief.resampling.word_at(zoom, .None) == "nearest"
     for part in view.height_parts(relief.source, spots) {
         if part.table.heights == 0 { continue }
+        if eye.is_globe() { push_height_tile(mut view, mut steps, eye, part.area, globeness) }
         for n in [graphics.RELIEF, part.table.heights.to_f32(), stops[0], opacity.to_f32(), if nearest { 1.0f32 } else { 0.0 }] { steps.push(n) }
         for n in uv_rect(part.area, part.from) { steps.push(n) }
         for n in eye.matrix(part.area) { steps.push(n) }

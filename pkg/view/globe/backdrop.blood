@@ -1,0 +1,82 @@
+/// The background of a map, flat or on the globe.
+namespace view
+
+priv fn north_pole_of(spot: camera.Spot) -> bool { spot.y == 0 }
+priv fn south_pole_of(spot: camera.Spot) -> bool { spot.y == (1u64 << spot.z) - 1 }
+
+/// Draws a background layer. Returns whether what is under it stays in the clear step.
+pub fn View.add_background(mut view: View, mut steps: Vec<f32>, b: style.Background, eye: camera.Camera, globeness: f64, clear: bool) -> bool {
+    let zoom = eye.zoom()
+    if eye.is_globe() {
+        if b.pattern is .Some(p) {
+            let stock = std.mem.replace(mut view.stock, Stock.new())
+            let drawn = add_globe_background_pattern(mut view, mut steps, b, p, eye, globeness, mut stock)
+            view.stock = stock
+            if drawn { return false }
+            return clear
+        }
+        let c = b.color_at(zoom)
+        if c.a > 0.0 { add_globe_background_color(mut view, mut steps, c, eye, globeness) }
+        return clear
+    }
+    if b.pattern is .Some(p) {
+        let stock = std.mem.replace(mut view.stock, Stock.new())
+        let drawn = add_background_pattern(mut steps, b, p, eye, mut stock)
+        view.stock = stock
+        if drawn { return false }
+        return clear
+    }
+    let c = b.color_at(zoom)
+    let premultiplied = times_alpha(c)
+    if view.helps.overdraw {
+        steps.push(graphics.COVER)
+        for part in premultiplied { steps.push(part) }
+    } else if clear {
+        for j in 0..4u64 { steps[j + 1] = premultiplied[j] + steps[j + 1] * (1.0 - c.a) }
+    } else if c.a > 0.0 {
+        steps.push(graphics.COVER)
+        for part in premultiplied { steps.push(part) }
+    }
+    clear
+}
+
+/// The background color over every tile of the globe that can be seen.
+priv fn add_globe_background_color(mut view: View, mut steps: Vec<f32>, c: color.Color, eye: camera.Camera, globeness: f64) {
+    let premultiplied = times_alpha(c)
+    for spot in eye.spots(0, camera.ZOOM_MOST.to_u64()) {
+        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+        let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), false, north_pole_of(spot), south_pole_of(spot))
+        push_globe_mesh_step(mut steps, shape, count)
+        steps.push(graphics.COVER)
+        for part in premultiplied { steps.push(part) }
+    }
+}
+
+/// The background pattern over every tile of the globe that can be seen.
+priv fn add_globe_background_pattern(
+    mut view: View, mut steps: Vec<f32>, b: style.Background, p: style.Setting, eye: camera.Camera, globeness: f64, mut stock: Stock,
+) -> bool {
+    let zoom = eye.zoom()
+    let opacity = b.opacity_at(zoom)
+    if opacity <= 0.0 { return false }
+    let .Some((slot, image)) = pick_pattern(p, zoom, .None, mut stock) else { return false }
+    let (dw, dh) = (slot.width.to_f64() / image.traits.ratio, slot.height.to_f64() / image.traits.ratio)
+    let tint = tint_of(image, b.color_at(zoom), opacity)
+    let ratio = signed_ratio(image)
+    let drawn = false
+    for spot in eye.spots(0, camera.ZOOM_MOST.to_u64()) {
+        let (tile_z, ox, oy) = tile_origin_px(rhumb_tile.Place { z: spot.z, x: spot.x, y: spot.y }, spot.world, zoom)
+        push_globe_tile(mut steps, eye, spot, globeness, (0.0, 0.0))
+        let (shape, count) = view.globe_mesh(fill.tile_granularity(spot.z), false, north_pole_of(spot), south_pole_of(spot))
+        push_globe_mesh_step(mut steps, shape, count)
+        for n in [
+            graphics.PATTERN, -1.0, 0.0, 4.0, 0.0,
+            slot.x.to_f32(), slot.y.to_f32(), slot.width.to_f32(), slot.height.to_f32(),
+            tile_z.to_f32(), tile_z.to_f32(), wrap_mod(ox, dw).to_f32(), wrap_mod(oy, dh).to_f32(),
+            ratio, tint[0], tint[1], tint[2], tint[3], 0.0,
+        ] { steps.push(n) }
+        for n in eye.matrix(spot) { steps.push(n) }
+        drawn = true
+    }
+    drawn
+}

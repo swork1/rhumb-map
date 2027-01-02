@@ -44,7 +44,7 @@ priv fn uniform_names(text: str) -> Vec<str> {
 }
 
 test "globe programs have all their parts and take only what programs take" {
-    for base in [WITH_AREA, WITH_OUTLINE, WITH_LINE, WITH_PATTERN, WITH_PICTURE, WITH_HILLSHADE, WITH_RELIEF, WITH_HEAT_POINTS, WITH_GRADIENT] {
+    for base in [WITH_AREA, WITH_OUTLINE, WITH_LINE, WITH_PATTERN, WITH_PICTURE, WITH_SKY, WITH_HILLSHADE, WITH_RELIEF, WITH_HEAT_POINTS, WITH_GRADIENT] {
         for added in [GLOBE_PROGRAM, COUNTED_PROGRAM + GLOBE_PROGRAM] {
             let number = (base + added).to_u64()
             let .Some((place, paint)) = program(number) else { fail std.Malformed { at: number } }

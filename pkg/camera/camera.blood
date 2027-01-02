@@ -53,6 +53,10 @@ pub struct Camera {
     /// How high something may stand on the ground, in meters. It can be seen when the ground below it is not on the screen.
     tall: f64,
     limits: Limits,
+    /// Whether the map is drawn on a globe, where latitude is kept as it is rather than turned into a square.
+    globe: bool,
+    /// The latitude of the middle of the screen in degrees, from -90 to 90, for a globe.
+    lat_deg: f64,
 }
 
 /// Where a tile is on the screen. Its top left corner is from the middle of the screen, on the map before it is tilted.
@@ -140,10 +144,19 @@ pub fn Camera.new(center: Center, zoom: f64, width: f64, height: f64) -> Camera 
 
 /// The same with room left free at the edges. What it looks at is in the middle of the rest.
 pub fn Camera.beside(center: Center, zoom: f64, width: f64, height: f64, padding: Padding) -> Camera {
-    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, ZOOM_LEAST, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, roll: 0.0, roll_cos: 1.0, roll_sin: 0.0, away: AWAY, relief: FLAT, elevation: 0.0, tall: 0.0, limits: FREE }
+    let c = Camera { x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, ZOOM_LEAST, ZOOM_MOST), width, height, aside: padding.aside(width, height), bearing: 0.0, cos: 1.0, sin: 0.0, screen_turn: 0.0, pitch: 0.0, up: 1.0, lean: 0.0, roll: 0.0, roll_cos: 1.0, roll_sin: 0.0, away: AWAY, relief: FLAT, elevation: 0.0, tall: 0.0, limits: FREE, globe: false, lat_deg: 0.0 }
     c.stay_inside()
     c
 }
+
+/// The same camera looking at a place on a globe, where the whole planet is seen. It keeps its limits out of the way, as a globe has none.
+pub fn Camera.as_globe(c: Camera, center: Center, zoom: f64) -> Camera {
+    let lat = within(center.lat, -90.0, 90.0)
+    Camera { globe: true, lat_deg: lat, x: center.lon / 360.0 + 0.5, y: north_to_south(center.lat), zoom: within(zoom, ZOOM_LEAST, ZOOM_MOST), ..c }
+}
+
+/// Whether this camera draws a globe.
+pub fn Camera.is_globe(c: Camera) -> bool { c.globe }
 
 /// The same camera with this direction on top. What it shows keeps its size, so it may show what is north or south of the world.
 pub fn Camera.facing(c: Camera, bearing: f64) -> Camera {
@@ -273,8 +286,10 @@ priv fn Camera.map_at(c: Camera, x: f64, y: f64) -> (f64, f64) {
 
 /// The place in the middle of the screen, from -180 up to 180 degrees east.
 pub fn Camera.center(c: Camera) -> Center {
+    let lon = (c.x - c.x.floor()) * 360.0 - 180.0
+    if c.globe { return Center { lon, lat: c.lat_deg } }
     let lat = (PI * (1.0 - 2.0 * c.y)).sinh().atan() * 180.0 / PI
-    Center { lon: (c.x - c.x.floor()) * 360.0 - 180.0, lat }
+    Center { lon, lat }
 }
 
 /// The place at a point of the screen. It can be in a copy of the world, so its longitude has no limits.

@@ -12,6 +12,8 @@ pub struct Job {
     pub zoom: f64,
     /// Whether the tile is MapLibre Tile (MLT) v1.
     pub mlt: bool,
+    /// Whether the shapes are cut along a globe's grid.
+    pub globe: bool,
     pub shapes: Vec<Wish>,
 }
 
@@ -137,9 +139,9 @@ pub fn do_job(bytes: [u8]) -> Done {
         let groups = source.Groups.new()
         let choice = source.Choice {
             filter: if filter is .Some(f) { .Some(f) } else { .None }, sort: if sort is .Some(e) { .Some(e) } else { .None }, zoom: job.zoom,
-            looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset, round: w.round,
+            looks: if w.looks is .Some(needs) { .Some(needs) } else { .None }, measured: w.measured, offset: w.offset, round: w.round, globe: job.globe,
         }
-        let points = make(from, number, place, w.kind, w.source_layer, if ends is .Some(e) { .Some(e) } else { .None }, choice, mut groups)
+        let points = make(from, number, place, w.kind, w.source_layer, if ends is .Some(e) { .Some(e) } else { .None }, choice, job.globe, mut groups)
         if points.drawn() > 0 { done.shapes.push(Made { number: w.number, points, groups: groups.features }) }
     }
     done

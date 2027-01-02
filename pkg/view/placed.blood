@@ -77,15 +77,19 @@ pub fn Placed.drop_into(mut p: Placed, mut gone: Vec<u64>, mut cancel: Vec<u64>)
 }
 
 /// Draws it in each world where it can be seen.
-pub fn Placed.draw(p: Placed, mut steps: Vec<f32>, layer: style.Raster, eye: camera.Camera, clock: Clock, mut fading: bool) {
+pub fn Placed.draw(p: Placed, mut view: View, mut steps: Vec<f32>, layer: style.Raster, eye: camera.Camera, clock: Clock, globeness: f64) {
     let .Some(picture) = p.picture else { return }
     let zoom = eye.zoom()
     let fade_ms = layer.fade_duration.number_at(zoom, .None)
     let fade = if fade_ms <= 0.0 { 1.0 } else { std.num.min(std.num.max((clock.now - p.loaded_at) / fade_ms, 0.0), 1.0) }
-    if fade < 1.0 { fading = true }
+    if fade < 1.0 { view.fading = true }
     let opacity = (layer.opacity.number_at(zoom, .None) * fade).to_f32()
     if opacity <= 0.0 { return }
     let look = look_of_raster(layer, zoom)
+    if eye.is_globe() {
+        p.draw_on_globe(mut view, mut steps, picture, opacity, look, eye, globeness)
+        return
+    }
     let area = eye.area()
     let (left, right) = ends([x for (x, _) in p.corners])
     let (top, bottom) = ends([y for (_, y) in p.corners])

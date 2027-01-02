@@ -1,0 +1,73 @@
+/// The sky around a globe, and the fog over its ground.
+namespace view
+
+priv const GLOBE_PI: f64 = 3.141592653589793
+/// How high the atmosphere reaches, as a part of the globe's radius.
+priv const ATMOSPHERE_HEIGHT: f64 = 100000.0 / 6371000.0
+/// Fog starts when the map is tilted so far, and is all there this many degrees later.
+priv const GLOBE_FOG_PITCH: f64 = 60.0
+priv const GLOBE_FOG_COMES: f64 = 10.0
+
+/// How much of the atmosphere shows at a height above the ground, in globe radii.
+priv fn altitude_blend(height: f64) -> f64 {
+    let x = std.num.clamp((height - ATMOSPHERE_HEIGHT) / (9.0 * ATMOSPHERE_HEIGHT), 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// How thick the fog over the ground of a globe is: by pitch, and none when the eye is above the atmosphere.
+priv fn globe_fog_opacity(sky: style.Sky, eye: camera.Camera, height: f64, globeness: f64) -> f64 {
+    let base = std.num.clamp((eye.pitch() - GLOBE_FOG_PITCH) / GLOBE_FOG_COMES, 0.0, 1.0)
+    if base <= 0.0 { return 0.0 }
+    let atmo = sky.atmosphere_blend.number_at(eye.zoom(), .None)
+    let altitude = altitude_blend(height)
+    let limb = (1.0 - altitude) * (1.0 - atmo * altitude)
+    base * (1.0 + (limb - 1.0) * globeness)
+}
+
+/// The distances from the eye at the middle of the screen and at the horizon, in globe radii.
+priv fn globe_fog_range(eye: camera.Camera, g: camera.GlobeView) -> [f64; 2] {
+    if !(g.radius_px > 0.0) { return [1.0, 2.0] }
+    let center_distance = eye.tall() * eye.away() / g.radius_px
+    let center_radius = camera.radius_at_elevation(eye.elevation())
+    let surface_radius = camera.radius_at_elevation(std.num.min(0.0, eye.elevation()))
+    let above = std.num.max(0.0, eye.elevation()) / camera.EARTH_RADIUS
+    let cos_pitch = (eye.pitch() * GLOBE_PI / 180.0).cos()
+    let horizon_sq = above * (center_radius + surface_radius) + center_distance * (center_distance + 2.0 * center_radius * cos_pitch)
+    if !(horizon_sq > 0.0) { return [1.0, 2.0] }
+    let horizon = horizon_sq.sqrt()
+    if center_distance < horizon { [center_distance, horizon] } else { [horizon, 2.0 * horizon] }
+}
+
+/// Says that the sky around the globe, or the fog over its ground when `over`, is drawn.
+pub fn add_globe_sky(mut steps: Vec<f32>, s: style.Style, eye: camera.Camera, globeness: f64, over: bool) {
+    let .Some(sky) = s.sky else { return }
+    let zoom = eye.zoom()
+    let fog_from = sky.fog_from.number_at(zoom, .None)
+    let g = camera.GlobeView.from_camera(eye)
+    let (inverse, center) = g.sky_view()
+    let dist = (center[0] * center[0] + center[1] * center[1] + center[2] * center[2]).sqrt()
+    let height = if dist > 1e-9 && g.radius_px > 0.0 { dist / g.radius_px - 1.0 } else { 0.0 }
+    let (ux, uy, uz): (f64, f64, f64) = if dist > 1e-9 { (center[0] / dist, center[1] / dist, center[2] / dist) } else { (0.0, 0.0, -1.0) }
+    let fog = if fog_from >= 1.0 { 0.0 } else { globe_fog_opacity(sky, eye, height, globeness) }
+    if over && fog <= 0.0 { return }
+    let atmo = sky.atmosphere_blend.number_at(zoom, .None) * altitude_blend(height)
+    let amounts = [eye.tall() * eye.away(), globeness, atmo, 0.0]
+    let range = globe_fog_range(eye, g)
+    steps.push(graphics.GLOBE_SKY)
+    steps.push(if over { 1.0 } else { 0.0 })
+    for color in [sky.color.color_at(zoom, .None), sky.horizon.color_at(zoom, .None), sky.fog.color_at(zoom, .None)] {
+        steps.push(color.r)
+        steps.push(color.g)
+        steps.push(color.b)
+        steps.push(color.a)
+    }
+    let half = eye.tall() / 2.0
+    let marks: [f64; 4] = [0.0, 0.0, sky.blend.number_at(zoom, .None) * half, fog]
+    for n in marks { steps.push(n.to_f32()) }
+    let froms: [f64; 4] = [fog_from, sky.horizon_from.number_at(zoom, .None), 0.0, 0.0]
+    for n in froms { steps.push(n.to_f32()) }
+    for n in inverse { steps.push(n.to_f32()) }
+    for n in [ux, uy, uz, height] { steps.push(n.to_f32()) }
+    for n in amounts { steps.push(n.to_f32()) }
+    for n in range { steps.push(n.to_f32()) }
+}

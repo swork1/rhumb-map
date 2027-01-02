@@ -12,20 +12,48 @@ test "a projection is mercator unless the style says otherwise" {
         assert s.projection.is_mercator() && s.unsupported.len() == 0
     }
     let flat = with_projection(r#""vertical-perspective""#)?
-    assert !flat.projection.is_mercator() && flat.projection.globeness_at(5.0) == 1.0 && flat.unsupported == ["projection"]
+    assert !flat.projection.is_mercator() && flat.projection.is_globe_supported() && flat.projection.globeness_at(5.0) == 1.0 && flat.unsupported == []
     let globe = with_projection(r#"{"type": "globe"}"#)?
-    assert !globe.projection.is_mercator() && globe.unsupported == ["projection"]
+    assert !globe.projection.is_mercator() && globe.projection.is_globe_supported() && globe.unsupported == []
     assert globe.projection.globeness_at(10.0) == 1.0 && globe.projection.globeness_at(11.0) == 1.0
     assert globe.projection.globeness_at(11.5) == 0.5 && globe.projection.globeness_at(12.0) == 0.0 && globe.projection.globeness_at(14.0) == 0.0
     assert globe.projection.raw == r#"{"type": "globe"}"#
+    for value in [r#""identity""#, r#"{"type": "equalEarth"}"#] {
+        let other = with_projection(value)?
+        assert !other.projection.is_mercator() && !other.projection.is_globe_supported() && other.unsupported == ["projection"]
+    }
+}
+
+test "a globe is drawn with flat layers, and warned with what comes later" {
+    let flat = Style.from_json(r#"{"version": 8, "projection": {"type": "globe"}, "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [
+        {"id": "b", "type": "background"}, {"id": "f", "type": "fill", "source": "g"}, {"id": "l", "type": "line", "source": "g"},
+        {"id": "h", "type": "heatmap", "source": "g"}]}"#)?
+    assert flat.unsupported == [] && flat.projection.is_globe_supported()
+    let empty_sky = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {}, "layers": [], "sky": {"atmosphere-blend": 0}}"#)?
+    assert empty_sky.unsupported == [] && empty_sky.sky is .Some(_)
+    let colored = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {}, "layers": [], "sky": {"sky-color": "white"}}"#)?
+    assert colored.unsupported == ["projection"]
+    let default_atmosphere = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {}, "layers": [], "sky": {}}"#)?
+    assert default_atmosphere.unsupported == ["projection"]
+    let terrain = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"t": {"type": "raster-dem", "url": "/t.json"}}, "layers": [], "terrain": {"source": "t"}}"#)?
+    assert terrain.unsupported == ["projection"]
+    let circle = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": [{"id": "c", "type": "circle", "source": "g"}]}"#)?
+    assert circle.unsupported == ["projection"]
+    // Changing a layer adds or removes the warning.
+    let changed = Style.from_json(r#"{"version": 8, "projection": "globe", "sources": {"g": {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}}, "layers": []}"#)?
+    assert changed.unsupported == []
+    assert changed.change(r#"["addLayer", {"id": "c", "type": "circle", "source": "g"}]"#)? == ["projection"]
+    assert changed.change(r#"["removeLayer", "c"]"#)? == []
+    assert changed.change(r#"["setProjection", "identity"]"#)? == ["projection"]
+    assert changed.change(r#"["setProjection", "mercator"]"#)? == []
 }
 
 test "projection expressions and global state change what the map shows" {
     let stated = Style.from_json(r#"{"version": 8, "state": {"p": {"default": "vertical-perspective"}}, "sources": {}, "layers": [], "projection": {"type": ["global-state", "p"]}}"#)?
-    assert !stated.projection.is_mercator() && stated.unsupported == ["projection"] && stated.projection.globeness_at(5.0) == 1.0
-    assert stated.change(r#"["setGlobalStateProperty", "p", "mercator"]"#)? == ["projection"]
+    assert !stated.projection.is_mercator() && stated.unsupported == [] && stated.projection.globeness_at(5.0) == 1.0
+    assert stated.change(r#"["setGlobalStateProperty", "p", "mercator"]"#)? == []
     assert !stated.projection.is_mercator() && stated.projection.globeness_at(5.0) == 0.0
-    assert stated.change(r#"["setGlobalStateProperty", "p", "globe"]"#)? == ["projection"]
+    assert stated.change(r#"["setGlobalStateProperty", "p", "globe"]"#)? == []
     assert stated.projection.globeness_at(11.0) == 1.0 && stated.projection.globeness_at(11.5) == 1.0 && stated.projection.globeness_at(12.0) == 1.0
     let mixed = with_projection(r#"{"type": ["interpolate", ["linear"], ["zoom"], 0, "vertical-perspective", 10, "mercator"]}"#)?
     assert mixed.projection.globeness_at(0.0) == 1.0 && mixed.projection.globeness_at(4.0) == 0.6

@@ -40,6 +40,8 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     }
     let complete = view.load(eye, steps) && sheets_here
     eye = view.camera(width, height)
+    let on_globe = eye.is_globe()
+    let globeness = if on_globe { view.globeness(eye.zoom()) } else { 0.0 }
     view.tell_missing()
     if view.stock.letters.take_joined() { view.news.unsupported.push("words in scripts such as Syriac or Thaana, of which the letters are not joined or in the right order") }
     for o in view.stock.letters.take_orders() {
@@ -66,19 +68,22 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
         tiles.push(with_symbols)
     }
     let .Some(s) = view.style else { return d }
-    view.find_slopes(mut d.steps, shown, tiles, eye.zoom())
-    view.place_symbols(mut d.steps, shown, tiles, eye)
+    if !on_globe {
+        view.find_slopes(mut d.steps, shown, tiles, eye.zoom())
+        view.place_symbols(mut d.steps, shown, tiles, eye)
+    }
     if changes { view.fading = true }
     view.make_height_tables(mut d.steps, s, shown, eye.zoom())
     if view.last_layers.len() > 0 { for n in [graphics.TIME, view.clock.now.to_f32(), view.clock.lasts.to_f32()] { d.steps.push(n) } }
     let marks = Marks.new()
     let clear = true
     // It lies over flat ground, but under icons, words and circles.
-    let has_sky = s.terrain is .Some(_)
-    if has_sky { add_sky(mut d.steps, s, eye, false) }
-    let depths = s.terrain is .Some(_) && s.layers.any({ layer => layer.shows(eye.zoom()) && layer.look is .Circle { .. } })
+    let has_sky = on_globe || s.terrain is .Some(_)
+    if on_globe { add_globe_sky(mut d.steps, s, eye, globeness, false) }
+    if has_sky && !on_globe { add_sky(mut d.steps, s, eye, false) }
+    let depths = !on_globe && s.terrain is .Some(_) && s.layers.any({ layer => layer.shows(eye.zoom()) && layer.look is .Circle { .. } })
     if depths { for n in [graphics.DEPTH_BEGIN, graphics.GROUND_DEPTH, width.to_f32(), height.to_f32()] { d.steps.push(n) } }
-    if s.terrain is .Some(_) { view.drape(mut d.steps, s, [i for i in 0..s.layers.len() if s.layers[i].shows(eye.zoom()) && !s.layers[i].stands()], shown, eye) }
+    if s.terrain is .Some(_) && !on_globe { view.drape(mut d.steps, s, [i for i in 0..s.layers.len() if s.layers[i].shows(eye.zoom()) && !s.layers[i].stands()], shown, eye) }
     if depths {
         let order = if view.ground is .Some(g) { g.orders[0] } else { 0u64 }
         for n in [graphics.DEPTH_END, order.to_f32(), length_of(0).to_f32()] { d.steps.push(n) }
@@ -88,21 +93,11 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     for i in 0..s.layers.len() {
         if !s.layers[i].shows(eye.zoom()) { continue }
         let number = s.layers[i].number
-        if s.terrain is .Some(_) && !s.layers[i].stands() && !(s.layers[i].look is .Custom { .. }) { continue }
+        if !on_globe && s.terrain is .Some(_) && !s.layers[i].stands() && !(s.layers[i].look is .Custom { .. }) { continue }
+        if on_globe && (s.layers[i].look is .Circle { .. } || s.layers[i].look is .Building { .. } || s.layers[i].look is .Symbol { .. } || s.layers[i].look is .Custom { .. }) { continue }
         if s.layers[i].source() is .Some(from) && !view.files[from].has_pictures() && !view.files[from].has_shapes(tiles[from], s.layers[i]) { clear = false; continue }
         match s.layers[i].look {
-            .Background { background: b } => {
-                if b.pattern is .Some(p) {
-                    if add_background_pattern(mut d.steps, b, p, eye, mut view.stock) { clear = false }
-                    continue
-                }
-                let c = b.color_at(eye.zoom())
-                let premultiplied = times_alpha(c)
-                // Backgrounds under everything else go in the first step.
-                if view.helps.overdraw { d.steps.push(graphics.COVER); for part in premultiplied { d.steps.push(part) } }
-                else if clear { for j in 0..4 { d.steps[j + 1] = premultiplied[j] + d.steps[j + 1] * (1.0 - c.a) } }
-                else if c.a > 0.0 { d.steps.push(graphics.COVER); for part in premultiplied { d.steps.push(part) } }
-            }
+            .Background { background: b } => { clear = view.add_background(mut d.steps, b, eye, globeness, clear) }
             .Circle { circle: c } => {
                 clear = false
                 if !has_sky { has_sky = true; add_sky(mut d.steps, s, eye, true) }
@@ -111,7 +106,9 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                         for n in looks_of_circles(c, eye.zoom(), .Some(one)) { list.push(n) }
                     }
                 }
-                add_circles(mut d.steps, mut marks, view.files[c.source], shown[c.source], c, number, view.ground, eye)
+                let file = view.files[c.source]
+                let ground = view.ground
+                add_circles(mut view, mut d.steps, mut marks, file, shown[c.source], c, number, ground, eye, globeness)
             }
             .Building { building: b } => {
                 clear = false
@@ -129,7 +126,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
                         for n in looks_of_heatmap(h, eye.zoom(), .Some(one)) { list.push(n) }
                     }
                 }
-                add_heatmap(mut d.steps, view.files[h.source], shown[h.source], h, number, eye)
+                add_heatmap(mut d.steps, view.files[h.source], shown[h.source], h, number, eye, globeness)
             }
             .Symbol { symbol } => {
                 clear = false
@@ -157,8 +154,9 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
         }
     }
-    if !has_sky { add_sky(mut d.steps, s, eye, true) }
-    view.add_helps(mut d.steps, shown, eye)
+    if on_globe { add_globe_sky(mut d.steps, s, eye, globeness, true) }
+    else if !has_sky { add_sky(mut d.steps, s, eye, true) }
+    if !on_globe { view.add_helps(mut d.steps, shown, eye) }
     // Only now is it known which pictures are needed.
     for i in 0..view.files.len() {
         if std.mem.take(mut view.files[i].raster) is .Some(r) { r.evict(view.drawings, mut view.news); view.files[i].raster = .Some(r) }
@@ -195,19 +193,21 @@ priv fn View.load(mut view: View, from: camera.Camera, steps: u64) -> bool {
     let by = Maker {
         stock: std.mem.replace(mut view.stock, Stock.new()), news: std.mem.replace(mut view.news, News.new()), counter: view.counter, steps, fading: view.clock.lasts > 0.0, sends: view.sends, away: view.away,
     }
-    if std.mem.take(mut view.ground) is .Some(g) {
-        let times = if s.terrain is .Some(t) { t.exaggeration.number_at(eye.zoom(), .None) } else { 1.0 }
-        g.waits = !g.load(eye, times, view.ratio, view.drawings, now, mut by.news, mut by.counter)
-        if g.waits { complete = false }
-        name_orders(mut by.news, mut before, g.id)
-        // New heights can bring other tiles into view.
-        eye = eye.with_relief(g.relief(eye, times))
-        if view.clamped && g.held is .None && view.motion.going is .None {
-            view.elevation = g.base * times
-            eye = eye.with_elevation(view.elevation)
-        }
-        view.ground = .Some(g)
-    } else if view.clamped { view.elevation = 0.0 }
+    if !eye.is_globe() {
+        if std.mem.take(mut view.ground) is .Some(g) {
+            let times = if s.terrain is .Some(t) { t.exaggeration.number_at(eye.zoom(), .None) } else { 1.0 }
+            g.waits = !g.load(eye, times, view.ratio, view.drawings, now, mut by.news, mut by.counter)
+            if g.waits { complete = false }
+            name_orders(mut by.news, mut before, g.id)
+            // New heights can bring other tiles into view.
+            eye = eye.with_relief(g.relief(eye, times))
+            if view.clamped && g.held is .None && view.motion.going is .None {
+                view.elevation = g.base * times
+                eye = eye.with_elevation(view.elevation)
+            }
+            view.ground = .Some(g)
+        } else if view.clamped { view.elevation = 0.0 }
+    }
     for i in 0..view.files.len() {
         if i > 0 { name_orders(mut by.news, mut before, s.sources[i - 1].id) }
         if !view.shows(i, eye.zoom()) {
@@ -380,27 +380,33 @@ priv struct Ready {
 
 /// The shapes to draw in all tiles that can be seen, with the marks of those tiles. All of it is moved `by` so much to the right and down.
 priv fn ready(
-    mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, source: u64, wanted: Wanted, by: (f64, f64), eye: camera.Camera,
+    mut view: View, mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, source: u64, wanted: Wanted, by: (f64, f64), eye: camera.Camera, globeness: f64,
     use: |mut Vec<f32>, Ready|,
 ) {
     for group in 0..(shown.len() + MARK_MOST - 1) / MARK_MOST {
         let from = group * MARK_MOST
         let to = std.num.min(from + MARK_MOST, shown.len())
-        if marks.of != .Some((source, group)) || marks.by != by { mark_tiles(mut steps, mut marks, shown[from..to], by, eye) }
+        if marks.of != .Some((source, group)) || marks.by != by { mark_tiles(mut view, mut steps, mut marks, shown[from..to], by, eye, globeness) }
         marks.of = .Some((source, group))
         marks.by = by
         for i in from..to {
             let .Some(held) = file.held(place_of(shown[i].from), wanted) else { continue }
-            use(mut steps, Ready { place: place_of(shown[i].from), world: shown[i].from.world, held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix: eye.shifted(eye.matrix(shown[i].from), by.0, by.1) })
+            let matrix = eye.shifted(eye.matrix(shown[i].from), by.0, by.1)
+            if eye.is_globe() {
+                push_globe_tile(mut steps, eye, shown[i].from, globeness, by)
+                push_globe_square(mut steps)
+                matrix = eye.matrix(shown[i].from)
+            }
+            use(mut steps, Ready { place: place_of(shown[i].from), world: shown[i].from.world, held, z: shown[i].from.z, whole: shown[i].from == shown[i].area, mark: marks.first + i - from, matrix })
         }
     }
 }
 
-priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, layer: u64, eye: camera.Camera) {
+priv fn add_fill(mut view: View, mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, f: style.Fill, layer: u64, eye: camera.Camera, globeness: f64) {
     let inside = f.color_at(eye.zoom(), .None)
     let outline = f.edges_at(eye.zoom(), .None)
     let differs = f.by_feature is .Some(_)
-    ready(mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye) { mut list, r =>
+    ready(mut view, mut steps, mut marks, file, shown, f.source, wanted_areas(f), shift_of(f.translate, eye), eye, globeness) { mut list, r =>
         let held = r.held
         if differs {
             if held.triangles > 0 { add_points_by(mut list, graphics.TRIANGLES_BY, r, 0, held.triangles, layer) }
@@ -414,7 +420,7 @@ priv fn add_fill(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     }
 }
 
-priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, gradients: Vec<Gradient>, eye: camera.Camera) {
+priv fn add_line(mut view: View, mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Vec<Shown>, l: style.Line, layer: u64, gradients: Vec<Gradient>, eye: camera.Camera, globeness: f64) {
     let zoom = eye.zoom()
     let own = l.has_own_dashes()
     let dashes: Option<line.Dashes> = if own { .None } else { dashes_at(l, zoom, .None) }
@@ -427,7 +433,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     let picture = [g.picture.to_f32() for g in gradients if g.layer == layer]
     let source_max = if file.source.zooms() is .Some((_, high)) { high } else { 18 }
     if l.by_feature is .Some(_) {
-        ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
+        ready(mut view, mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye, globeness) { mut list, r =>
             if l.kind.graded { add_gradient(mut list, l, picture[0], r, source_max) }
             if dashed { add_dashed(mut list, r, own, zoom) }
             if shifted { list.push(graphics.OFFSET); list.push(1.0); list.push(0.0) }
@@ -439,7 +445,7 @@ priv fn add_line(mut steps: Vec<f32>, mut marks: Marks, file: MapFile, shown: Ve
     if shade.a <= 0.0 { return }
     let sizes = sizes_of(l, zoom, .None)
     let offset = l.offset.number_at(zoom, .None).to_f32()
-    ready(mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye) { mut list, r =>
+    ready(mut view, mut steps, mut marks, file, shown, l.source, wanted_lines(l), shift_of(l.translate, eye), eye, globeness) { mut list, r =>
         if l.kind.graded { add_gradient(mut list, l, picture[0], r, source_max) }
         if dashed { add_dashed(mut list, r, own, zoom) }
         if shifted { list.push(graphics.OFFSET); list.push(0.0); list.push(offset) }
@@ -490,16 +496,25 @@ priv fn sizes_of(l: style.Line, zoom: f64, feature: Option<view expression.Featu
     [outer.to_f32(), inner.to_f32(), l.blur.number_at(zoom, feature).to_f32(), l.width.number_at(zoom.floor(), feature).to_f32()]
 }
 
-priv fn mark_tiles(mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], by: (f64, f64), eye: camera.Camera) {
+priv fn mark_tiles(mut view: View, mut steps: Vec<f32>, mut marks: Marks, shown: [Shown], by: (f64, f64), eye: camera.Camera, globeness: f64) {
     if marks.next + shown.len() > MARK_MOST + 1 {
         steps.push(graphics.NO_TILES)
         marks.next = 1
     }
     marks.first = marks.next
     for s in shown {
-        steps.push(graphics.TILE)
-        steps.push(marks.next.to_f32())
-        for n in eye.shifted(eye.matrix(s.area), by.0, by.1) { steps.push(n) }
+        if eye.is_globe() {
+            push_globe_tile(mut steps, eye, s.area, globeness, by)
+            let (shape, count) = view.globe_mesh(fill.stencil_granularity(s.area.z), true, north_pole_of(s.area), south_pole_of(s.area))
+            push_globe_mesh_step(mut steps, shape, count)
+            steps.push(graphics.TILE)
+            steps.push(marks.next.to_f32())
+            for n in eye.matrix(s.area) { steps.push(n) }
+        } else {
+            steps.push(graphics.TILE)
+            steps.push(marks.next.to_f32())
+            for n in eye.shifted(eye.matrix(s.area), by.0, by.1) { steps.push(n) }
+        }
         marks.next += 1
     }
 }

@@ -36,7 +36,6 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
             "zoom" => { style.zoom = .Some(number(value, "zoom", -1000.0, 1000.0)?) }
             "projection" => {
                 style.projection = Projection.read(style, raw_rest)?
-                if !style.projection.is_mercator() { style.unsupported.push("projection") }
             }
             "sprite" => {
                 let (sprites, rewritten) = read_sprites(value, base)?
@@ -97,11 +96,29 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
         if layer is .Some(l) { style.layers.push(l) }
     }
     style.known = known
+    style.tell_projection()
+}
+
+/// Whether the projection cannot be drawn yet: one that is not mercator or a globe, or a globe with features of later stages.
+priv fn projection_cannot_be_drawn(s: Style) -> bool {
+    if s.projection.is_mercator() { return false }
+    if !s.projection.is_globe_supported() { return true }
+    if s.terrain is .Some(_) { return true }
+    if s.sky is .Some(sky) { if sky.has_sky_colors || !sky.atmosphere_blend.is_always(0.0) { return true } }
+    s.layers.any({ layer => layer.look is .Circle { .. } || layer.look is .Building { .. } || layer.look is .Symbol { .. } || layer.look is .Custom { .. } })
+}
+
+/// Keeps `projection` in [[Style.unsupported]] while it cannot be drawn.
+pub fn Style.tell_projection(mut style: Style) {
+    style.unsupported.retain({ what => what != "projection" })
+    if !projection_cannot_be_drawn(style) { return }
+    let rest = std.mem.take(mut style.unsupported)
+    style.unsupported.push("projection")
+    for what in rest { style.unsupported.push(what.clone()) }
 }
 
 pub fn Style.set_projection(mut style: Style, json: Option<str>) fails { BadStyle, std.json.Bad } {
-    let updated = Projection.read(style, json ?? "")?
-    if !updated.is_mercator() { style.unsupported.push("projection") }
-    style.projection = updated
+    style.projection = Projection.read(style, json ?? "")?
     style.put_rest("projection", json)
+    style.tell_projection()
 }

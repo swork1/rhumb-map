@@ -64,6 +64,7 @@ pub fn Style.set_terrain(mut style: Style, json: Option<str>, known: Vec<KnownSo
     for what in missing { style.unsupported.push(what.clone()) }
     style.put_terrain(new)
     style.put_rest("terrain", json)
+    style.tell_projection()
 }
 
 pub fn Style.put_terrain(mut style: Style, move new: Option<Terrain>) {

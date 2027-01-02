@@ -51,6 +51,12 @@ pub fn Projection.is_mercator(p: Projection) -> bool {
     false
 }
 
+/// Whether the projection draws a globe, at any zoom or at some: the two names for it, or an expression that may choose it.
+pub fn Projection.is_globe_supported(p: Projection) -> bool {
+    let .Some(name) = p.name else { return true }
+    name == "globe" || name == "vertical-perspective"
+}
+
 /// How much of the globe it shows at this zoom: 0 for mercator, 1 for a globe.
 pub fn Projection.globeness_at(p: Projection, zoom: f64) -> f64 {
     if p.name is .Some(name) {

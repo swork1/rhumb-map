@@ -157,7 +157,7 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
     let choice = source.Choice {
         filter: if w.of.filter is .Some(n) { .Some(s.filters[n].expression) } else { .None },
         sort: if w.of.sort is .Some(n) { .Some(s.sorts[n].expression) } else { .None }, zoom: whole_zoom, looks: w.needed(), measured: w.measured, offset: w.offset,
-        round: round_of(s, w.of, whole_zoom),
+        round: round_of(s, w.of, whole_zoom), globe: s.projection.is_globe_supported(),
     }
     let groups = source.Groups.new()
     let squares = Squares.empty()
@@ -174,7 +174,7 @@ priv fn MapFile.make(mut file: MapFile, number: u64, place: rhumb_tile.Place, w:
         let corners = numbers.len() / symbol.EACH
         (Shape { number: own, each: symbol.EACH, numbers, order: [] }, (corners, corners, 4 * corners * symbol.EACH))
     } else if w.of.kind.for_workshop() is .Some(kind) {
-        let made = workshop.make(file.source, number, place, kind, w.of.source_layer, if w.of.ends() is .Some(n) { .Some(s.ends[n]) } else { .None }, choice, mut groups)
+        let made = workshop.make(file.source, number, place, kind, w.of.source_layer, if w.of.ends() is .Some(n) { .Some(s.ends[n]) } else { .None }, choice, s.projection.is_globe_supported(), mut groups)
         let counts = (made.triangles, made.drawn(), made.size())
         squares.runs = made.runs
         longest = made.longest

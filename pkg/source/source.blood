@@ -202,10 +202,11 @@ pub fn Source.fold_layer(mut s: Source, name: str) {
     }
 }
 
-/// The areas in the layers with this name, in a tile that was found.
-pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> fill.Fill {
+/// The areas in the layers with this name, in a tile that was found. For a globe, they are cut along its grid and reach the poles.
+pub fn Source.areas(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, globe: bool, mut groups: Groups) -> fill.Fill {
     let areas = fill.Fill.new(choice.looks is .Some(_))
     s.each_layer(number, place, name, choice, choice.round, mut groups) { layer, chosen, _ => areas.add(layer, chosen.groups, chosen.order) }
+    if globe { areas.subdivide_tile(fill.fill_granularity(place.z), place.y == 0, place.y == (1u64 << place.z) - 1) }
     areas
 }
 
@@ -218,10 +219,12 @@ pub fn Source.buildings(s: Source, number: u64, place: rhumb_tile.Place, name: s
 }
 
 /// The lines in the layers with this name, and the outlines of their areas, in a tile that was found. `ends` says how those of a feature differ from `kind`.
-pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, ends: Option<view line.Ends>, choice: Choice, mut groups: Groups) -> line.Lines {
+/// For a globe, they are cut along its grid.
+pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, kind: line.Kind, ends: Option<view line.Ends>, choice: Choice, globe: bool, mut groups: Groups) -> line.Lines {
     let lines = line.Lines.new(kind, if choice.offset { .Offset } else if choice.measured || kind.graded { .GroupAndDistance } else if choice.looks is .Some(_) { .Group } else { .Nothing })
     if s.piece is .Some(piece) { lines.know(piece.ways) }
     lines.enlarge((2.0f64).pow(choice.zoom - place.z.to_f64()))
+    if globe { lines.subdivide(line.line_granularity(place.z)) }
     s.each_layer(number, place, name, choice, 0.0, mut groups) { layer, chosen, features =>
         if ends is .Some(e) { lines.differ(if features.len() == 0 { [e.kind_of(kind, choice.zoom, .None)] } else { [e.kind_of(kind, choice.zoom, .Some(f)) for f in features] }) }
         lines.add(layer, chosen.groups, chosen.order)
@@ -232,6 +235,7 @@ pub fn Source.lines(s: Source, number: u64, place: rhumb_tile.Place, name: str, 
 /// A circle for each point in the layers with this name, in a tile that was found.
 pub fn Source.circles(s: Source, number: u64, place: rhumb_tile.Place, name: str, choice: Choice, mut groups: Groups) -> circle.Circles {
     let circles = circle.Circles.new(choice.looks is .Some(_))
+    if choice.globe { circles.use_grid() }
     s.each_layer(number, place, name, choice, 0.0, mut groups) { layer, chosen, _ => circles.add(layer, chosen.groups, chosen.order) }
     circles
 }

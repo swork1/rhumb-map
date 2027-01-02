@@ -22,7 +22,11 @@ void main() {
 #endif
   float reach = h.x * sqrt(max(-2.0 * log(1.0 / 4080.0 / (h.y * looks.z) / 0.3989422804014327), 0.0)) / 3.0;
 #ifdef GLOBE
-  gl_Position = globe_project(point, point, 0.0, matrix) + onMap(beside * reach);
+  vec2 angles = beside * reach * (GLOBE_PI * 2.0 / globeShift.x);
+  vec3 center_vec = project_sphere_offset(point, point);
+  vec3 corner_vec = globe_turn_at(point, center_vec, angles);
+  vec2 flat_pt = point + beside * reach / (globeShift.x * globeTile.z);
+  gl_Position = globe_project_at(flat_pt, corner_vec, matrix);
 #else
   gl_Position = matrix * vec4(point, 0, 1) + onMap(beside * reach);
 #endif

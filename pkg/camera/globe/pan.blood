@@ -14,8 +14,10 @@ pub fn Camera.globe_dragged(c: Camera, right: f64, down: f64) -> Camera {
     let pole_speed = 1.0 / planet_scale(std.num.min(center.lat.abs(), 60.0))
     let lng_speed = globe_lerp(1.0 / planet_scale(center.lat), pole_speed, speed_mix)
     let lon = center.lon - turned.0 * degrees_per_pixel * lng_speed
-    let lat = std.num.min(std.num.max(center.lat + turned.1 * degrees_per_pixel, -LAT_MOST), LAT_MOST)
-    let new = Camera { x: wrap_longitude(lon) / 360.0 + 0.5, y: north_to_south(lat), ..c }
+    let least = if c.globe { -90.0 } else { -LAT_MOST }
+    let most = if c.globe { 90.0 } else { LAT_MOST }
+    let lat = std.num.min(std.num.max(center.lat + turned.1 * degrees_per_pixel, least), most)
+    let new = Camera { x: wrap_longitude(lon) / 360.0 + 0.5, y: north_to_south(lat), lat_deg: if c.globe { lat } else { c.lat_deg }, ..c }
     new.stay_inside()
     new
 }
@@ -85,8 +87,10 @@ priv fn solve_globe_center(c: Camera, place: Center, x: f64, y: f64) -> Camera {
 
 /// The same camera with its center at a place in degrees.
 priv fn camera_at_center(c: Camera, lon: f64, lat: f64) -> Camera {
-    let safe_lat = std.num.min(std.num.max(lat, -LAT_MOST), LAT_MOST)
-    Camera { x: wrap_longitude(lon) / 360.0 + 0.5, y: north_to_south(safe_lat), ..c }
+    let least = if c.globe { -90.0 } else { -LAT_MOST }
+    let most = if c.globe { 90.0 } else { LAT_MOST }
+    let safe_lat = std.num.min(std.num.max(lat, least), most)
+    Camera { x: wrap_longitude(lon) / 360.0 + 0.5, y: north_to_south(safe_lat), lat_deg: if c.globe { safe_lat } else { c.lat_deg }, ..c }
 }
 
 /// A value moved from an old range into a new one, stopping at both ends. The old range may run backwards.

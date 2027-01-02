@@ -16,6 +16,8 @@ pub struct Choice {
     pub offset: bool,
     /// How far polygon corners are rounded, in meters, or 0 for sharp corners.
     pub round: f64,
+    /// Whether shapes are cut or split to follow a globe's curves.
+    pub globe: bool,
 }
 
 /// Features that look the same are in one group. For each there is one feature that stands for all.
