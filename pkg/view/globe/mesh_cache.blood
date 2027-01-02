@@ -58,11 +58,9 @@ priv fn push_globe_numbers(
 /// Says that what follows lies on `spot` of the globe, moved by `by` pixels on the screen.
 priv fn push_globe_tile(mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Spot, globeness: f64, by: (f64, f64)) {
     let g = camera.GlobeView.from_camera(eye)
-    let rel = g.tile_relative(eye, spot)
     let scale = (1u64 << spot.z).to_f64()
     let inv = 1.0 / scale
     let tile = [(spot.x.to_f64() / scale).to_f32(), (spot.y.to_f64() / scale).to_f32(), inv.to_f32(), inv.to_f32()]
-    let origin_pos = [(rel.tile_origin_position[0] / 8192.0).to_f32(), (rel.tile_origin_position[1] / 8192.0).to_f32()]
     let (east, south) = eye.on_map(by.0, by.1)
     let tile_px = eye.world() / scale
     let mix = [
@@ -71,7 +69,14 @@ priv fn push_globe_tile(mut steps: Vec<f32>, eye: camera.Camera, spot: camera.Sp
         camera.planet_scale(eye.center().lat).to_f32(),
     ]
     let shift = [(east / tile_px).to_f32(), (south / tile_px).to_f32()]
-    push_globe_numbers(mut steps, rel.matrix, rel.clipping_plane, tile, rel.tile_origin, origin_pos, mix, shift)
+    if eye.zoom() >= 10.0 {
+        let rel = g.tile_relative(eye, spot)
+        let origin_pos = [(rel.tile_origin_position[0] / 8192.0).to_f32(), (rel.tile_origin_position[1] / 8192.0).to_f32()]
+        push_globe_numbers(mut steps, rel.matrix, rel.clipping_plane, tile, rel.tile_origin, origin_pos, mix, shift)
+    } else {
+        let clip = [g.clipping_plane[0].to_f32(), g.clipping_plane[1].to_f32(), g.clipping_plane[2].to_f32(), g.clipping_plane[3].to_f32()]
+        push_globe_numbers(mut steps, g.mvp_f32, clip, tile, [0.0, 0.0, 0.0, 0.0], [0.0, 0.0], mix, shift)
+    }
 }
 
 /// Turns the globe off again, so that what follows lies flat.

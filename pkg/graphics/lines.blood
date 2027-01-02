@@ -109,11 +109,7 @@ void main() {
   part = progress.x;
 #endif
 #if defined(DASH) || defined(PAT)
-  #ifdef GLOBE
-    along = group.y * measure / line_scale;
-  #else
-    along = group.y * measure;
-  #endif
+  along = group.y * measure;
   #if defined(DASH) && defined(SHIFT)
     // Dashes are measured along the moved line, which is longer or shorter near its turns.
     along += sideways * offsetDist.x;

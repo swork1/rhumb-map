@@ -99,7 +99,7 @@ pub fn Style.read_parts(mut style: Style, root: std.json.Cursor, base: str) fail
     style.tell_projection()
 }
 
-/// Whether the projection cannot be drawn yet: one that is not mercator or a globe, or a globe with features of later stages.
+/// Whether the projection cannot be drawn yet: one that is not mercator or a globe, or a globe with features that are not drawn on it yet.
 priv fn projection_cannot_be_drawn(s: Style) -> bool {
     if s.projection.is_mercator() { return false }
     if !s.projection.is_globe_supported() { return true }

@@ -473,7 +473,7 @@ priv fn stepped_resolution(longest: f64, z: u64, source_max: u64) -> f32 {
 priv fn add_dashed(mut steps: Vec<f32>, r: Ready, own: bool, zoom: f64) {
     steps.push(graphics.DASHED)
     steps.push(if own { 1.0 } else { 0.0 })
-    steps.push((512.0 * std.f64.pow(2.0, zoom.floor() - r.z.to_f64())).to_f32())
+    steps.push((512.0 * std.f64.pow(2.0, std.num.max(zoom.floor(), 0.0) - r.z.to_f64())).to_f32())
 }
 
 priv fn dashes_at(l: style.Line, zoom: f64, feature: Option<view expression.Feature>) -> Option<line.Dashes> {
@@ -505,7 +505,7 @@ priv fn mark_tiles(mut view: View, mut steps: Vec<f32>, mut marks: Marks, shown:
     for s in shown {
         if eye.is_globe() {
             push_globe_tile(mut steps, eye, s.area, globeness, by)
-            let (shape, count) = view.globe_mesh(fill.stencil_granularity(s.area.z), true, north_pole_of(s.area), south_pole_of(s.area))
+            let (shape, count) = view.globe_mesh(fill.stencil_granularity(s.area.z), false, north_pole_of(s.area), south_pole_of(s.area))
             push_globe_mesh_step(mut steps, shape, count)
             steps.push(graphics.TILE)
             steps.push(marks.next.to_f32())

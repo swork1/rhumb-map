@@ -24,7 +24,7 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
     if step == RASTER {
         t.draw(WITH_PICTURE, 0.0, mesh, kind, steps[at + 13..at + 29])
         // What is far away on a tilted map comes from smaller copies of the picture, or it would flicker.
-        t.show(FROM_ATLAS, steps[at + 1], 0.0, if steps[at + 8] > 0.5 { NEAREST } else if t.paper.tilt[1] == 0.0 { SMOOTH } else if t.paper.tilt[0] < t.sharp_from { SHARP } else { CLOSEST })
+        t.show(FROM_ATLAS, steps[at + 1], 0.0, if steps[at + 8] > 0.5 { NEAREST } else if t.paper.tilt[1] == 0.0 && !t.globe_on { SMOOTH } else if t.paper.tilt[0] < t.sharp_from { SHARP } else { CLOSEST })
         t.give(OPACITY, [steps[at + 2]])
         t.give(ADJUST, steps[at + 3..at + 7])
         t.give(CONTRAST, [steps[at + 7]])
