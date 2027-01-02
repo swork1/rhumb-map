@@ -5,13 +5,13 @@ test "a sky has the usual colors, and can change" {
     let .Some(sky) = s.sky else { fail std.Malformed { at: 0 } }
     assert (sky.color.color_at(3.0, .None).r * 255.0).round() == 136.0 && sky.fog.color_at(3.0, .None).b == 1.0
     assert sky.fog_from.number_at(3.0, .None) == 0.25 && sky.blend.number_at(3.0, .None) == 0.8 && s.unsupported.len() == 0
-    assert sky.atmosphere_blend.number_at(3.0, .None) == 0.5 && sky.has_sky_colors
+    assert sky.atmosphere_blend.number_at(3.0, .None) == 0.5
     let only = Style.from_json(r#"{"version": 8, "sources": {}, "layers": [], "sky": {"atmosphere-blend": 0}}"#)?
     let .Some(bare) = only.sky else { fail std.Malformed { at: 0 } }
-    assert bare.atmosphere_blend.is_always(0.0) && !bare.has_sky_colors
+    assert bare.atmosphere_blend.is_always(0.0)
     let usual = Style.from_json(r#"{"version": 8, "sources": {}, "layers": [], "sky": {}}"#)?
     let .Some(base) = usual.sky else { fail std.Malformed { at: 0 } }
-    assert base.atmosphere_blend.is_always(1.0) && !base.has_sky_colors
+    assert base.atmosphere_blend.is_always(1.0)
     let _ = s.change(r#"["setSky", {"sky-horizon-blend": ["interpolate", ["linear"], ["zoom"], 0, 0, 10, 1]}]"#)?
     let .Some(new) = s.sky else { fail std.Malformed { at: 0 } }
     assert new.blend.number_at(5.0, .None) == 0.5 && new.fog_from.number_at(5.0, .None) == 0.5

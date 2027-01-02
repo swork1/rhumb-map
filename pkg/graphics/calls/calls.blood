@@ -83,7 +83,7 @@ pub const UNDER_LAYER: f32 = -7.0
 pub const GROUND_DEPTH: f32 = -8.0
 
 /// What programs take, by the names in their texts. The numbers below are the places in it.
-pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops under behind resolution lifted roll globeMatrix globeClip globeTile globeOrigin globeOriginPos globeMix globeShift skyInverse skyGlobe skyAmounts skyRange"
+pub const TAKES: str = "matrix size ratio tilt split heights color sizes looks measure offset pattern dashes atlas parts shown time turn scale rect opacity adjust contrast colors marks from over slopeTable shade accum pat table picture points part stops under behind resolution lifted roll globeMatrix globeClip globeTile globeOrigin globeOriginPos globeMix globeShift skyInverse skyGlobe skyAmounts skyRange sunPos atmosphereBlend fogCamera fogRange fogMatrix"
 pub const MATRIX: f32 = 0.0
 pub const SIZE: f32 = 1.0
 pub const RATIO: f32 = 2.0
@@ -136,3 +136,8 @@ pub const SKY_INVERSE: f32 = 48.0
 pub const SKY_GLOBE: f32 = 49.0
 pub const SKY_AMOUNTS: f32 = 50.0
 pub const SKY_RANGE: f32 = 51.0
+pub const SUN_POS: f32 = 52.0
+pub const ATMOSPHERE_BLEND: f32 = 53.0
+pub const FOG_CAMERA: f32 = 54.0
+pub const FOG_RANGE: f32 = 55.0
+pub const FOG_MATRIX: f32 = 56.0

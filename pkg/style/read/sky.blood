@@ -17,17 +17,15 @@ priv fn read_sky(value: std.json.Cursor, mut missing: Vec<str>) -> Option<Sky> f
     need_kind(value, .Object, "sky", "an object")?
     let own = named(SKY)
     let fields = value
-    let has_colors = false
     while tiles.next_member(mut fields)? is .Some(field) {
         let key = field.key.clone()
-        if key != "atmosphere-blend" { has_colors = true }
         if own.read(field.value, "sky", key, mut missing)? { continue }
         missing.push("$key of sky")
     }
     .Some(Sky {
         color: own.get("sky-color"), horizon: own.get("horizon-color"), fog: own.get("fog-color"), blend: own.get("sky-horizon-blend"),
         fog_from: own.get("fog-ground-blend"), horizon_from: own.get("horizon-fog-blend"),
-        atmosphere_blend: own.get("atmosphere-blend"), has_sky_colors: has_colors,
+        atmosphere_blend: own.get("atmosphere-blend"),
     })
 }
 
@@ -77,7 +75,7 @@ priv fn fog_to_sky(value: std.json.Cursor, mut missing: Vec<str>) -> Option<Sky>
     .Some(Sky {
         color: own.get("sky-color"), horizon: own.get("horizon-color"), fog: own.get("fog-color"), blend: own.get("sky-horizon-blend"),
         fog_from: own.get("fog-ground-blend"), horizon_from: own.get("horizon-fog-blend"),
-        atmosphere_blend: own.get("atmosphere-blend"), has_sky_colors: true,
+        atmosphere_blend: own.get("atmosphere-blend"),
     })
 }
 

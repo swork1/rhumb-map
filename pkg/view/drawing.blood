@@ -79,7 +79,7 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
     let clear = true
     // It lies over flat ground, but under icons, words and circles.
     let has_sky = on_globe || s.terrain is .Some(_)
-    if on_globe { add_globe_sky(mut d.steps, s, eye, globeness, false) }
+    if on_globe { add_globe_sky(mut d.steps, s, eye, globeness) }
     if has_sky && !on_globe { add_sky(mut d.steps, s, eye, false) }
     let depths = !on_globe && s.terrain is .Some(_) && s.layers.any({ layer => layer.shows(eye.zoom()) && layer.look is .Circle { .. } })
     if depths { for n in [graphics.DEPTH_BEGIN, graphics.GROUND_DEPTH, width.to_f32(), height.to_f32()] { d.steps.push(n) } }
@@ -154,8 +154,10 @@ pub fn View.draw_after(mut view: View, steps: u64, width: f64, height: f64) -> D
             }
         }
     }
-    if on_globe { add_globe_sky(mut d.steps, s, eye, globeness, true) }
-    else if !has_sky { add_sky(mut d.steps, s, eye, true) }
+    if on_globe {
+        add_globe_fog(mut view, mut d.steps, s, eye, globeness)
+        add_atmosphere(mut d.steps, s, eye, globeness)
+    } else if !has_sky { add_sky(mut d.steps, s, eye, true) }
     if !on_globe { view.add_helps(mut d.steps, shown, eye) }
     // Only now is it known which pictures are needed.
     for i in 0..view.files.len() {

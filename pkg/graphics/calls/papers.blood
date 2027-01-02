@@ -21,6 +21,11 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         t.give(COLOR, steps[at + 1..at + 5])
         return at + 5
     }
+    if step == COVER_TILE {
+        t.draw(WITH_AREA, 0.0, mesh, kind, steps[at + 1..at + 17])
+        t.give(COLOR, steps[at + 17..at + 21])
+        return at + 21
+    }
     if step == RASTER {
         t.draw(WITH_PICTURE, 0.0, mesh, kind, steps[at + 13..at + 29])
         // What is far away on a tilted map comes from smaller copies of the picture, or it would flicker.
@@ -68,6 +73,26 @@ pub fn Teller.draw_flat(mut t: Teller, steps: Vec<f32>, at: u64) -> u64 {
         t.draw_how(WITH_SKY, if over == 0.0 { 0.0 } else if over == 1.0 { DEEP } else { DEEP + REPLACES }, ALL, 0.0, whole, STRIP, FURTHEST)
         t.give(OVER, [over])
         return at + 48
+    }
+    if step == GLOBE_ATMOSPHERE {
+        t.sun = [steps[at + 1], steps[at + 2], steps[at + 3]]
+        t.atmosphere = steps[at + 4]
+        t.changes += 1
+        t.draw_how(WITH_ATMOSPHERE, SCREENS, ALL, 0.0, whole, STRIP, FURTHEST)
+        return at + 5
+    }
+    if step == GLOBE_FOG {
+        for i in 0..20 { t.sky[i] = steps[at + 1 + i] }
+        t.changes += 1
+        return at + 21
+    }
+    if step == GLOBE_FOG_TILE {
+        for i in 0..16 { t.fog_matrix[i] = steps[at + 17 + i] }
+        for i in 0..3 { t.fog_camera[i] = steps[at + 33 + i] }
+        t.changes += 1
+        let mesh = if t.globe_mesh.0 > 0.0 && t.screen is .None { (t.globe_mesh.0, 0.0f32, t.globe_mesh.1) } else { whole }
+        t.draw_how(WITH_GLOBE_FOG, 0.0, ONCE, 0.0, mesh, CORNERS, steps[at + 1..at + 17])
+        return at + 36
     }
     if step == DRAPE {
         let pass = if t.pass == 1.0 { UNSEEN } else if t.pass == 2.0 { EXACT } else { 0.0 }
